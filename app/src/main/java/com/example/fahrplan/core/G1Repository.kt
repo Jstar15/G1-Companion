@@ -1,0 +1,47 @@
+package com.example.fahrplan.repository
+
+import android.app.Application
+import com.example.fahrplan.core.G1
+import com.example.fahrplan.manager.G1DisplayManager
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlin.time.Duration.Companion.seconds
+
+class G1Repository(private val application: Application) {
+    // Independent scope for hardware connections that survive ViewModel clears
+    private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected = _isConnected.asStateFlow()
+
+    private val _isConnecting = MutableStateFlow(false)
+    val isConnecting = _isConnecting.asStateFlow()
+
+    var connectedG1: G1? = null
+        private set
+
+    val displayManager = G1DisplayManager(repositoryScope)
+
+    fun connectToGlasses() {
+        repositoryScope.launch {
+            if (_isConnected.value || _isConnecting.value) return@launch
+            _isConnecting.value = true
+            G1.find(15.seconds).firstOrNull()?.let { found ->
+                if (found.connect(application, repositoryScope)) {
+                    connectedG1 = found
+                    displayManager.setG1(found)
+                    _isConnected.value = true
+                }
+            }
+            _isConnecting.value = false
+        }
+    }
+
+    fun disconnect() {
+        displayManager.setG1(null)
+        repositoryScope.launch { connectedG1?.disconnect() }
+        _isConnected.value = false
+    }
+}

@@ -1,0 +1,93 @@
+package com.example.fahrplan.ui.navigation
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.fahrplan.ui.components.PlaceholderScreen
+import com.example.fahrplan.ui.screens.HomeScreen
+import com.example.fahrplan.ui.screens.LiveTranslationScreen
+import com.example.fahrplan.ui.screens.MicLoopbackScreen
+import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.LiveTranslationViewModel
+import com.example.fahrplan.viewmodel.MicTestViewModel
+import com.example.fahrplan.viewmodel.SettingsViewModel
+
+sealed class Screen(val route: String) {
+    object Home : Screen("home")
+    object LiveTranslation : Screen("live_translation")
+    object MicLoopback : Screen("mic_loopback")
+    object Settings : Screen("settings")
+}
+
+@Composable
+fun G1App(
+    factory: ViewModelProvider.Factory,
+    settingsViewModel: SettingsViewModel
+) {
+    val navController = rememberNavController()
+    // Instantiate connection logic bound to the NavHost lifecycle
+    val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.values.all { it }) {
+            connectionViewModel.connectToGlasses()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val permissions = mutableListOf(Manifest.permission.RECORD_AUDIO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissions.addAll(
+                listOf(
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_ADVERTISE
+                )
+            )
+        } else {
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        permissionLauncher.launch(permissions.toTypedArray())
+    }
+
+    NavHost(navController = navController, startDestination = Screen.Home.route) {
+        composable(Screen.Home.route) {
+            HomeScreen(
+                onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
+                onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+            )
+        }
+        composable(Screen.LiveTranslation.route) {
+            val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
+            LiveTranslationScreen(
+                liveTranslationViewModel = liveTranslationViewModel,
+                settingsViewModel = settingsViewModel,
+                connectionViewModel = connectionViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.MicLoopback.route) {
+            val micTestViewModel: MicTestViewModel = viewModel(factory = factory)
+            MicLoopbackScreen(
+                micTestViewModel = micTestViewModel,
+                settingsViewModel = settingsViewModel,
+                connectionViewModel = connectionViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.Settings.route) {
+            PlaceholderScreen("Settings", onBack = { navController.popBackStack() })
+        }
+    }
+}
