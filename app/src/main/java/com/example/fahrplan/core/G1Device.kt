@@ -1,0 +1,213 @@
+package com.example.fahrplan.core
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import no.nordicsemi.android.ble.ktx.suspend
+import no.nordicsemi.android.support.v18.scanner.ScanResult
+import java.util.Date
+import kotlin.time.Duration.Companion.seconds
+
+internal class G1Device(
+    private val scanResult: ScanResult
+) {
+
+    @SuppressLint("MissingPermission")
+    val name = scanResult.device.name
+    val address = scanResult.device.address
+
+    // state flow ----------------------------------------------------------------------------------
+
+    data class State(
+        val connectionState: G1.ConnectionState = G1.ConnectionState.UNINITIALIZED,
+        val batteryPercentage: Int? = null
+    )
+
+    private val writableState = MutableStateFlow<State>(State())
+    val state = writableState.asStateFlow()
+
+    private val writableMicData = MutableSharedFlow<ByteArray>()
+    val micData = writableMicData.asSharedFlow()
+
+    // NEW: Expose the hardware button events
+    private val writableQuickNoteEvents = MutableSharedFlow<Boolean>()
+    val quickNoteEvents = writableQuickNoteEvents.asSharedFlow()
+
+    // manager -------------------------------------------------------------------------------------
+
+    private lateinit var manager: G1BLEManager
+
+    // connection ----------------------------------------------------------------------------------
+
+    @SuppressLint("MissingPermission")
+    suspend fun connect(context: Context, scope: CoroutineScope): Boolean {
+        if(this::manager.isInitialized.not()) {
+            manager = G1BLEManager(scanResult.device.name, context, scope)
+            scope.launch {
+                manager.connectionState.collect {
+                    Log.d("G1Device", "CONNECTION_STATUS ${scanResult.device.name} = ${it}")
+                    writableState.value = state.value.copy(
+                        connectionState = it
+                    )
+                }
+            }
+            scope.launch {
+                manager.incoming.collect { packet ->
+                    when(packet) {
+                        is BatteryLevelResponsePacket -> {
+                            if(state.value.batteryPercentage != packet.level) {
+                                writableState.value = state.value.copy(
+                                    batteryPercentage = packet.level
+                                )
+                            }
+                        }
+                        is MicDataPacket -> {
+                            // Suppressed logging to avoid console spam during high-speed audio stream
+                            scope.launch {
+                                writableMicData.emit(packet.data)
+                            }
+                        }
+                        // NEW: Listen for the TouchBar packet and emit its state
+                        is QuickNotePacket -> {
+                            Log.d("G1Device", "TouchBar Packet received. Pressed: ${packet.isPressed}")
+                            scope.launch {
+                                writableQuickNoteEvents.emit(packet.isPressed)
+                            }
+                        }
+                        else -> {
+                            // is this the response we're expecting?
+                            val request = currentRequest
+                            if(request != null && packet.responseTo == request.outgoing.type) {
+                                // service the request, and advance the queue until a command is successfully sent
+                                request.callback.invoke(packet)
+                                advanceQueue()
+                            } else {
+                                // TODO: emit it as an unrequested packet
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            manager.connect(scanResult.device)
+                .useAutoConnect(true)
+                .retry(3)
+                .timeout(30_000)
+                .suspend()
+
+            // High speed mode
+            manager.highSpeedMode()
+
+            startPeriodicBatteryCheck(scope)
+            return true
+        } catch (e: Throwable) {
+            Log.e(
+                "G1BLEManager",
+                "ERROR: Device connection error ${e}"
+            )
+            return false
+        }
+    }
+
+    suspend fun disconnect() {
+        stopHeartbeat()
+        manager.disconnect().suspend()
+    }
+
+    private suspend fun advanceQueue() {
+        var nextRequest = queuedRequests.removeFirstOrNull()
+        var successfullySent = false
+        while (nextRequest != null && !successfullySent) {
+            currentRequest = nextRequest.copy(
+                expires = Date().time + REQUEST_EXPIRATION_MILLIS
+            )
+            successfullySent = manager.send(nextRequest.outgoing)
+            if(!successfullySent) {
+                // TODO: log send error
+                nextRequest.callback(null)
+                nextRequest = queuedRequests.removeFirstOrNull()
+            }
+        }
+        if(nextRequest == null) {
+            currentRequest = null
+        }
+    }
+
+    // request and response mechanism --------------------------------------------------------------
+
+    private val REQUEST_EXPIRATION_MILLIS = 5000
+
+    private data class Request(
+        val outgoing: OutgoingPacket,
+        val callback: (IncomingPacket?) -> Unit,
+        val expires: Long = 0
+    )
+
+    private val queuedRequests = mutableListOf<Request>()
+    private var currentRequest: Request? = null
+
+    suspend fun sendRequest(outgoing: OutgoingPacket) = manager.send(outgoing)
+
+    suspend fun sendRequestForResponse(outgoing: OutgoingPacket): IncomingPacket? {
+        val deferred = CompletableDeferred<IncomingPacket?>()
+        val request = Request(
+            outgoing = outgoing,
+            callback = { deferred.complete(it) }
+        )
+
+        if(queuedRequests.isEmpty() && currentRequest == null) {
+            currentRequest = request.copy(expires = Date().time + REQUEST_EXPIRATION_MILLIS)
+            if(!manager.send(outgoing)) {
+                currentRequest = null
+                return null
+            }
+        } else {
+            queuedRequests.add(request)
+        }
+
+        return deferred.await()
+    }
+
+    // heartbeat (battery check) -------------------------------------------------------------------
+
+    private var batteryCheckJob: Job? = null
+
+    private fun startPeriodicBatteryCheck(scope: CoroutineScope) {
+        batteryCheckJob?.cancel()
+        batteryCheckJob = scope.launch {
+            while (isActive) {
+                sendBatteryCheck()
+                delay(15.seconds)
+            }
+        }
+    }
+
+    private suspend fun sendBatteryCheck() {
+        if(!manager.send(BatteryLevelRequestPacket())) {
+            // TODO: log error
+        }
+
+        // if current request has expired, return failure and advance queue
+        val request = currentRequest
+        if(request != null && request.expires < Date().time) {
+            request.callback(null)
+            advanceQueue()
+        }
+    }
+
+    private fun stopHeartbeat() {
+        batteryCheckJob?.cancel()
+        batteryCheckJob = null
+    }
+}

@@ -1,0 +1,89 @@
+// 1. Import Properties to read the file
+import java.util.Properties
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    // Removed the broken secrets plugin
+}
+
+// 2. Read local.properties manually
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
+}
+
+android {
+    namespace = "com.example.fahrplan"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.example.fahrplan"
+        minSdk = 28
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += ""
+            }
+        }
+
+        // 3. Inject the API key directly into BuildConfig
+        val apiKey = localProperties.getProperty("OPENAI_API_KEY") ?: "KEY_NOT_FOUND"
+        buildConfigField("String", "OPENAI_API_KEY", "\"$apiKey\"")
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true // Keep this so BuildConfig is generated
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.14"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+}
+
+dependencies {
+    // AndroidX & Compose Base
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.coroutines.android)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(platform(libs.androidx.compose.bom))
+
+    // Compose UI Components
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.navigation.compose)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Core Module Dependency
+    //implementation(project(":core"))
+
+    // BLE
+    implementation(libs.nordic.ble.ktx)
+    implementation(libs.nordic.ble.common)
+    implementation(libs.nordic.scanner)
+}

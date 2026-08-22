@@ -1,0 +1,149 @@
+package com.example.fahrplan.services
+
+import android.util.Base64
+import android.util.Log
+import com.example.fahrplan.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class WhisperTranscriber(
+    private val scope: CoroutineScope
+) {
+    var model: String = "gpt-realtime-2.1-mini"
+        set(value) {
+            if (field != value) {
+                field = value
+                if (_isConnected.value) {
+                    // Reconnect to apply new model
+                    stop()
+                    start()
+                }
+            }
+        }
+
+    var sourceLanguage: String = "th"
+        set(value) {
+            if (field != value) {
+                field = value
+                updateSessionIfConnected()
+            }
+        }
+
+    private fun updateSessionIfConnected() {
+        if (_isConnected.value) {
+            webSocket?.let { sendSessionUpdate(it) }
+        }
+    }
+
+    companion object {
+        private const val TAG = "WhisperTranscriber"
+        private const val BASE_WS_URL = "wss://api.openai.com/v1/realtime?model="
+        const val OPENAI_API_KEY = BuildConfig.OPENAI_API_KEY
+    }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile
+    private var webSocket: WebSocket? = null
+
+    private val _isConnected = MutableStateFlow(false)
+    val isConnected = _isConnected.asStateFlow()
+
+    private val _partialTranscript = MutableStateFlow("")
+    val partialTranscript = _partialTranscript.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
+    fun start() {
+        if (_isConnected.value) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                _error.value = null
+                connect(OPENAI_API_KEY)
+            } catch (e: Exception) {
+                _error.value = e.message ?: "Start failed"
+            }
+        }
+    }
+
+    private fun connect(token: String) {
+        val request = Request.Builder().url(BASE_WS_URL + model).addHeader("Authorization", "Bearer $token").build()
+        webSocket = client.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                _isConnected.value = true
+                sendSessionUpdate(webSocket)
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) = handleMessage(text)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                _isConnected.value = false
+                _error.value = t.message
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                _isConnected.value = false
+            }
+        })
+    }
+
+    private fun sendSessionUpdate(socket: WebSocket) {
+        val session = JSONObject()
+            .put("type", "realtime")
+            .put("instructions", "You are a transcription assistant. Transcribe $sourceLanguage accurately with punctuation.")
+            .put("audio", JSONObject().put("input", JSONObject().put("transcription", JSONObject().put("model", "gpt-realtime-whisper").put("language", sourceLanguage))))
+            .put("output_modalities", JSONArray().apply { put("text") })
+        socket.send(JSONObject().put("type", "session.update").put("session", session).toString())
+    }
+
+    fun sendAudio(pcm: ByteArray) {
+        if (!_isConnected.value || pcm.isEmpty()) return
+        val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)
+        webSocket?.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
+    }
+
+    fun commitAudio() {
+        webSocket?.send(JSONObject().put("type", "input_audio_buffer.commit").toString())
+    }
+
+    private fun handleMessage(text: String) {
+        try {
+            val json = JSONObject(text)
+            when (json.optString("type")) {
+                "conversation.item.input_audio_transcription.delta" -> {
+                    val delta = json.optString("delta")
+                    if (delta.isNotEmpty()) _partialTranscript.value += delta
+                }
+                "error" -> _error.value = json.optJSONObject("error")?.optString("message")
+            }
+        } catch (e: Exception) { Log.e(TAG, "Parse error", e) }
+    }
+
+    fun updateLiveText(newText: String) {
+        _partialTranscript.value = newText
+    }
+
+    fun clearLive() {
+        _partialTranscript.value = ""
+    }
+
+    fun stop() {
+        webSocket?.close(1000, "Stopped")
+        webSocket = null
+        _isConnected.value = false
+    }
+
+    fun release() = stop()
+}

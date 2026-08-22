@@ -1,0 +1,157 @@
+package com.example.fahrplan.services
+
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+data class TranslatedPhrase(
+    val originalText: String,
+    val translatedText: String,
+    val confidence: String,
+    val id: Long = System.nanoTime()
+)
+
+class TranslateService(
+    private val apiKey: String,
+    private val scope: CoroutineScope
+) {
+    var model: String = "gpt-4o-mini"
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    // Increased context for better natural English
+    private val contextBuffer = mutableListOf<String>()
+    private val maxContextSize = 10
+    
+    private val translationCache = mutableMapOf<String, String>()
+
+    private val _translatedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
+    val translatedPhrases = _translatedPhrases.asStateFlow()
+
+    private val translationQueue = Channel<TranslationRequest>(Channel.UNLIMITED)
+
+    private data class TranslationRequest(
+        val originalText: String,
+        val phraseId: Long,
+        val sourceLang: String,
+        val targetLang: String
+    )
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (request in translationQueue) {
+                processTranslation(request)
+            }
+        }
+    }
+
+    fun queueTranslation(text: String, sourceLang: String, targetLang: String) {
+        val trimmedText = text.trim()
+        if (trimmedText.isEmpty()) return
+
+        val alreadyPending = _translatedPhrases.value.any { 
+            it.originalText == trimmedText && it.translatedText == "Translating..." 
+        }
+        if (alreadyPending) return
+
+        val cachedResult = translationCache[trimmedText]
+        if (cachedResult != null) {
+            _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(trimmedText, cachedResult, "high")
+            return
+        }
+
+        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low")
+        _translatedPhrases.value = _translatedPhrases.value + phrase
+        
+        scope.launch {
+            translationQueue.send(TranslationRequest(trimmedText, phrase.id, sourceLang, targetLang))
+        }
+    }
+
+    private suspend fun processTranslation(request: TranslationRequest) {
+        try {
+            val contextText = if (contextBuffer.isEmpty()) "Start of conversation." 
+                             else contextBuffer.joinToString("\n")
+
+            val systemPrompt = """
+                You are a professional, context-aware live interpreter. 
+                Translate speech from ${request.sourceLang} to ${request.targetLang}.
+                
+                GOALS:
+                1. Provide natural, conversational English. Avoid literal translations that sound robotic.
+                2. Use the provided context to resolve ambiguities (who is speaking, what are they talking about).
+                3. If the current input makes you realize the PREVIOUS translation was wrong, provide a corrected version.
+
+                JSON RESPONSE FORMAT:
+                {
+                  "translation": "Natural English for the current chunk",
+                  "confidence": "high/medium/low",
+                  "correction": "Optional: Updated version of the LAST phrase only if it was wrong. Append ' (corrected)' to it."
+                }
+            """.trimIndent()
+
+            val json = JSONObject()
+                .put("model", model)
+                .put("response_format", JSONObject().put("type", "json_object"))
+                .put("messages", JSONArray().apply {
+                    put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    put(JSONObject().put("role", "user").put("content", "Conversation History:\n$contextText\n\nCurrent input to translate: ${request.originalText}"))
+                })
+
+            val httpRequest = Request.Builder()
+                .url("https://api.openai.com/v1/chat/completions")
+                .addHeader("Authorization", "Bearer $apiKey")
+                .post(json.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+
+            client.newCall(httpRequest).execute().use { response ->
+                val body = response.body?.string() ?: return
+                val result = JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                val parsed = JSONObject(result)
+
+                val translatedText = parsed.getString("translation")
+                val confidence = parsed.optString("confidence", "medium")
+                val correction = parsed.optString("correction", "")
+
+                translationCache[request.originalText] = translatedText
+
+                _translatedPhrases.value = _translatedPhrases.value.mapIndexed { index, phrase ->
+                    when {
+                        // Update current phrase
+                        phrase.id == request.phraseId -> 
+                            phrase.copy(translatedText = translatedText, confidence = confidence)
+                        
+                        // Apply correction to the PREVIOUS phrase if provided
+                        correction.isNotEmpty() && index == _translatedPhrases.value.size - 2 ->
+                            phrase.copy(translatedText = correction)
+                            
+                        else -> phrase
+                    }
+                }
+
+                contextBuffer.add("${request.originalText} -> $translatedText")
+                if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+            }
+        } catch (e: Exception) { Log.e("TranslateService", "Translation Error", e) }
+    }
+
+    fun clear() {
+        _translatedPhrases.value = emptyList()
+        contextBuffer.clear()
+        translationCache.clear()
+    }
+}
