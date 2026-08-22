@@ -1,7 +1,6 @@
 package com.example.fahrplan.viewmodel
 
 import android.app.Application
-import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.manager.LiveTranscriptionManager
@@ -20,7 +19,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class LiveTranslationViewModel(
     application: Application,
     private val repository: G1Repository,
-    private val settings: SettingsViewModel // Assuming you share settings instance or inject preferences
+    private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
     private val whisperTranscriber = WhisperTranscriber(viewModelScope)
@@ -41,12 +40,15 @@ class LiveTranslationViewModel(
     }
 
     init {
-        // Process text through stabilizer
+        // 1. Send all partial text to the stabilizer (it handles timing and deduplication internally)
         whisperTranscriber.partialTranscript
-            .onEach { text -> stabilizer.processTranscript(text) }
+            .onEach { text ->
+                val currentLang = settings.sourceLanguage.value
+                stabilizer.processTranscript(text, currentLang, viewModelScope)
+            }
             .launchIn(viewModelScope)
 
-        // Stream results to glasses HUD
+        // 2. Stream finalized translations to glasses HUD
         translateService.translatedPhrases
             .onEach { phrases ->
                 if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
