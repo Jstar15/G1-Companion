@@ -90,7 +90,7 @@ class LiveTranslationViewModel(
         liveTranscriptionDisplayJob = viewModelScope.launch {
             while (this.isActive) {
                 if (translateService.translatedPhrases.value.isEmpty()) {
-                    repository.displayManager.enqueue("Listening...")
+                    //repository.displayManager.enqueue("Listening...")
                 }
                 delay(5000.milliseconds)
             }
@@ -104,6 +104,7 @@ class LiveTranslationViewModel(
         if (settings.liveTranslationSource.value == MicLoopbackManager.AudioSource.GLASSES) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
+            this.clearLiveTranscription();
         }
     }
 
