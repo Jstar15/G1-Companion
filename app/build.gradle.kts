@@ -78,7 +78,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.navigation.compose)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
+    implementation("com.google.mlkit:language-id:17.0.4")
     // Core Module Dependency
     //implementation(project(":core"))
 
