@@ -19,6 +19,9 @@ class G1Repository(private val application: Application) {
     private val _isConnecting = MutableStateFlow(false)
     val isConnecting = _isConnecting.asStateFlow()
 
+    private val _glassesState = MutableStateFlow<G1.State?>(null)
+    val glassesState = _glassesState.asStateFlow()
+
     var connectedG1: G1? = null
         private set
 
@@ -33,6 +36,11 @@ class G1Repository(private val application: Application) {
                     connectedG1 = found
                     displayManager.setG1(found)
                     _isConnected.value = true
+                    repositoryScope.launch {
+                        found.state.collect { state ->
+                            _glassesState.value = state
+                        }
+                    }
                 }
             }
             _isConnecting.value = false

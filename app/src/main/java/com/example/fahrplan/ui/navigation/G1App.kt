@@ -16,6 +16,7 @@ import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
 import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.MicTestViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
@@ -62,7 +63,9 @@ fun G1App(
 
     NavHost(navController = navController, startDestination = Screen.Home.route) {
         composable(Screen.Home.route) {
+            val homeViewModel: HomeViewModel = viewModel(factory = factory)
             HomeScreen(
+                homeViewModel = homeViewModel,
                 onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
                 onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) }

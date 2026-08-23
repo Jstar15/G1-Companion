@@ -1,40 +1,200 @@
 package com.example.fahrplan.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.core.G1
+import com.example.fahrplan.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    homeViewModel: HomeViewModel,
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
+    val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
+    val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
+    val isConnecting by homeViewModel.isConnecting.collectAsState()
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text("G1 Assistant") }) }
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("G1 Assistant", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(16.dp)
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MenuButton("Live Translation", onNavigateToLiveTranslation)
-            MenuButton("Mic Loopback", onNavigateToMicLoopback)
-            MenuButton("Settings", onNavigateToSettings)
+            // Status Header
+            StatusHeader(
+                connectionState = connectionState,
+                batteryPercentage = batteryPercentage,
+                isConnecting = isConnecting,
+                onConnectClick = { homeViewModel.connect() }
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Button Grid
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    HomeMenuButton(
+                        text = "Translation",
+                        icon = Icons.Default.Translate,
+                        onClick = onNavigateToLiveTranslation
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Mic Test",
+                        icon = Icons.Default.Mic,
+                        onClick = onNavigateToMicLoopback
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Settings",
+                        icon = Icons.Default.Settings,
+                        onClick = onNavigateToSettings
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-fun MenuButton(text: String, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = Modifier.fillMaxWidth().height(80.dp)) {
-        Text(text, style = MaterialTheme.typography.headlineSmall)
+fun StatusHeader(
+    connectionState: G1.ConnectionState?,
+    batteryPercentage: Int?,
+    isConnecting: Boolean,
+    onConnectClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (connectionState == G1.ConnectionState.CONNECTED) Icons.Default.Bluetooth else Icons.Default.BluetoothDisabled,
+                        contentDescription = null,
+                        tint = if (connectionState == G1.ConnectionState.CONNECTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when (connectionState) {
+                            G1.ConnectionState.CONNECTED -> "Connected"
+                            G1.ConnectionState.CONNECTING -> "Connecting..."
+                            else -> "Disconnected"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                
+                if (connectionState == G1.ConnectionState.CONNECTED && batteryPercentage != null) {
+                    Text(
+                        text = "Battery: $batteryPercentage%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (connectionState != G1.ConnectionState.CONNECTED) {
+                Button(
+                    onClick = onConnectClick,
+                    enabled = !isConnecting,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    if (isConnecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text("Connect")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeMenuButton(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    ElevatedCard(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(120.dp),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(32.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }

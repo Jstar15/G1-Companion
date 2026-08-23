@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.ui.navigation.G1App
 import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.MicTestViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
@@ -27,6 +28,9 @@ class G1ViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
+            modelClass.isAssignableFrom(HomeViewModel::class.java) -> {
+                HomeViewModel(application, repository) as T
+            }
             modelClass.isAssignableFrom(ConnectionViewModel::class.java) -> {
                 ConnectionViewModel(application, repository) as T
             }
