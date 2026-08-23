@@ -16,10 +16,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -47,6 +49,10 @@ class VoiceNotesViewModel(
 
     private val _voiceNotes = MutableStateFlow<List<VoiceNote>>(emptyList())
     val voiceNotes = _voiceNotes.asStateFlow()
+
+    // Error handling state for UI feedback
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
 
     // Player state
     private var mediaPlayer: MediaPlayer? = null
@@ -137,29 +143,46 @@ class VoiceNotesViewModel(
 
         if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
-                // Open EvenAimodeToActivate the microphone // Hack
-                g1.setMicrophoneHeadLift(true)
-                g1.startEvenAIMode()
+                try {
+                    // Open EvenAimodeToActivate the microphone // Hack
+                    g1.setMicrophoneHeadLift(true)
+                    g1.startEvenAIMode()
 
-                val text = mutableListOf<String>("Start Voice Recorder..")
-                g1.displayTextPage(text)
+                    val text = mutableListOf<String>("Start Voice Recorder..")
+                    g1.displayTextPage(text)
 
-                micLoopbackManager.glassesMicFlow = g1.micData
-                micLoopbackManager.startRecording()
+                    micLoopbackManager.glassesMicFlow = g1.micData
+
+                    // Wait up to 3 seconds for the first packet to arrive
+                    val firstPacket = withTimeoutOrNull(1500) {
+                        g1.micData.first()
+                    }
+
+                    if (firstPacket == null) {
+                        Log.e("VoiceNotesViewModel", "Glasses microphone failed to emit initial packets.")
+                        _errorMessage.value = "Recording failed: No audio received from glasses."
+                        g1.stopEvenAIMode()
+                        return@launch
+                    }
+
+                    // Packets confirmed, safe to start recording
+                    micLoopbackManager.startRecording()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.e("VoiceNotesViewModel", "Error starting recording", e)
+                    _errorMessage.value = "Error starting recording: ${e.localizedMessage ?: "Unknown error"}"
+                    g1.stopEvenAIMode()
+                }
             }
         } else {
             micLoopbackManager.startRecording()
         }
 
         testDisplayJob?.cancel()
-        testDisplayJob = viewModelScope.launch {
-            val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-            while (this.isActive) {
-                //val randomText = (1..5).map { chars.random() }.joinToString("")
-                //repository.displayManager.enqueue("REC: $randomText")
-                delay(2000.milliseconds)
-            }
-        }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
     }
 
     fun stopMicRecording() {

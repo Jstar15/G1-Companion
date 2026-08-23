@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -34,6 +35,10 @@ class LiveTranslationViewModel(
     val whisperError = whisperTranscriber.error
     val translatedPhrases = translateService.translatedPhrases
     val partialTranscript = whisperTranscriber.partialTranscript
+
+    // Error handling state for UI feedback
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
 
     private var g1AudioJob: Job? = null
     private var liveTranscriptionDisplayJob: Job? = null
@@ -148,19 +153,45 @@ class LiveTranslationViewModel(
         val source = settings.liveTranslationSource.value
         liveTranscriptionManager.activeSource = source
 
-        if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
+        if (source == MicLoopbackManager.AudioSource.GLASSES) {
+            if (g1 == null) {
+                _errorMessage.value = "Failed to start: Glasses not connected."
+                return
+            }
+
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch {
-                g1.setMicrophoneHeadLift(true)
-                g1.startEvenAIMode()
+                try {
+                    g1.setMicrophoneHeadLift(true)
+                    g1.startEvenAIMode()
 
-                val sourceLang = settings.sourceLanguage.value.uppercase()
-                val targetLang = settings.targetLanguage.value.uppercase()
-                val text = listOf("Translating $sourceLang to $targetLang...")
-                g1.displayTextPage(text)
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val targetLang = settings.targetLanguage.value.uppercase()
+                    val text = listOf("Translating $sourceLang to $targetLang...")
+                    g1.displayTextPage(text)
 
-                liveTranscriptionManager.glassesMicFlow = g1.micData
-                liveTranscriptionManager.startListening()
+                    liveTranscriptionManager.glassesMicFlow = g1.micData
+
+                    // Wait up to 3 seconds for the first packet to arrive
+                    val firstPacket = withTimeoutOrNull(1500) {
+                        g1.micData.first()
+                    }
+
+                    if (firstPacket == null) {
+                        Log.e("LiveTranslationVM", "Glasses microphone failed to emit initial packets.")
+                        _errorMessage.value = "Translation failed: No audio received from glasses."
+                        g1.stopEvenAIMode()
+                        return@launch
+                    }
+
+                    // Packets confirmed, safe to start listening/transcribing
+                    liveTranscriptionManager.startListening()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.e("LiveTranslationVM", "Error starting transcription", e)
+                    _errorMessage.value = "Error starting transcription: ${e.localizedMessage ?: "Unknown error"}"
+                    g1.stopEvenAIMode()
+                }
             }
         } else {
             liveTranscriptionManager.startListening()
@@ -175,6 +206,10 @@ class LiveTranslationViewModel(
                 delay(5000.milliseconds)
             }
         }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
     }
 
     fun stopLiveTranscription() {
