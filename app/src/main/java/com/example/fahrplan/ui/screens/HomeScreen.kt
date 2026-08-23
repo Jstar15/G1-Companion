@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,7 +31,8 @@ fun HomeScreen(
     homeViewModel: HomeViewModel,
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
-    onNavigateToSettings: () -> Unit
+    onNavigateToSettings: () -> Unit,
+    onNavigateToEventMonitor: () -> Unit
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -90,6 +92,13 @@ fun HomeScreen(
                         text = "Settings",
                         icon = Icons.Default.Settings,
                         onClick = onNavigateToSettings
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Events",
+                        icon = Icons.Default.Monitor,
+                        onClick = onNavigateToEventMonitor
                     )
                 }
             }

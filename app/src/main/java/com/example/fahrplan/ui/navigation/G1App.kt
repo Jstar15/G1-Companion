@@ -15,17 +15,20 @@ import com.example.fahrplan.ui.components.PlaceholderScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
 import com.example.fahrplan.ui.screens.MicLoopbackScreen
+import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
+import com.example.fahrplan.viewmodel.EventMonitorViewModel
 
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object LiveTranslation : Screen("live_translation")
     object MicLoopback : Screen("voice_notes")
     object Settings : Screen("settings")
+    object EventMonitor : Screen("event_monitor")
 }
 
 @Composable
@@ -68,7 +71,8 @@ fun G1App(
                 homeViewModel = homeViewModel,
                 onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
                 onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) }
             )
         }
         composable(Screen.LiveTranslation.route) {
@@ -91,6 +95,13 @@ fun G1App(
         }
         composable(Screen.Settings.route) {
             PlaceholderScreen("Settings", onBack = { navController.popBackStack() })
+        }
+        composable(Screen.EventMonitor.route) {
+            val eventMonitorViewModel: EventMonitorViewModel = viewModel(factory = factory)
+            EventMonitorScreen(
+                viewModel = eventMonitorViewModel,
+                onBack = { navController.popBackStack() }
+            )
         }
     }
 }

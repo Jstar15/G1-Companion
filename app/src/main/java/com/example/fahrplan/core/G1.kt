@@ -63,6 +63,8 @@ class G1 {
     // NEW: Expose the button press state
     lateinit var quickNoteEvents: Flow<Boolean>
 
+    lateinit var deviceEvents: Flow<G1Event>
+
     // construction --------------------------------------------------------------------------------
 
     private constructor(right: G1Device, left: G1Device) {
@@ -75,6 +77,8 @@ class G1 {
 
         // NEW: Merge the button events from both stems
         this.quickNoteEvents = merge(left.quickNoteEvents, right.quickNoteEvents)
+
+        this.deviceEvents = merge(left.deviceEvents, right.deviceEvents)
 
         this.state = right.state.combineState(left.state) { l, r ->
             val lConnectionState = l.connectionState

@@ -85,6 +85,8 @@ enum class IncomingPacketType(
 
     // NEW: Listen for the 0x21 TouchBar packet
     QUICK_NOTE_TRIGGER("QUICK_NOTE_TRIGGER", hasFirst(0x21), { QuickNotePacket(it) }),
+
+    DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
     ;
     override fun toString() = label
 }
@@ -249,4 +251,38 @@ class QuickNotePacket(bytes: ByteArray): IncomingPacket(
     // Byte 0: 0x21
     // Byte 2: State (0x01 = pressed, 0x00 = released)
     val isPressed = bytes.size > 2 && bytes[2] == 0x01.toByte()
+}
+
+class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.DEVICE_EVENT,
+    bytes
+) {
+    val sub = if (bytes.size > 1) bytes[1] else 0x00.toByte()
+    val payload = if (bytes.size > 2) bytes[2] else 0x00.toByte()
+
+    fun toEvent(): G1Event? {
+        return when (sub) {
+            0x00.toByte() -> G1Event.TouchpadDoubleTap
+            0x01.toByte() -> G1Event.TouchpadSingleTap
+            0x02.toByte() -> G1Event.HeadUp
+            0x03.toByte() -> G1Event.HeadDown
+            0x04.toByte(), 0x05.toByte() -> G1Event.TouchpadTripleTap
+            0x06.toByte() -> G1Event.Worn
+            0x07.toByte() -> G1Event.NotWorn
+            0x08.toByte() -> G1Event.InCaseLidOpen
+            0x09.toByte() -> G1Event.GlassesSideCharging(payload == 0x01.toByte())
+            0x0A.toByte() -> G1Event.GlassesSideBatteryLevel(payload.toInt())
+            0x0B.toByte() -> G1Event.InCaseLidClosedCharging
+            0x0E.toByte() -> G1Event.CaseCharging(payload == 0x01.toByte())
+            0x0F.toByte() -> G1Event.CaseBatteryLevel(payload.toInt())
+            0x11.toByte() -> G1Event.BlePairedSuccess
+            0x12.toByte() -> G1Event.RightTouchpadGesture
+            0x17.toByte() -> G1Event.LeftTouchpadPressedHeld
+            0x18.toByte() -> G1Event.LeftTouchpadReleased
+            0x1E.toByte() -> G1Event.OpenDashboard
+            0x1F.toByte() -> G1Event.CloseDashboard
+            0x20.toByte() -> G1Event.TranslateTranscribeDoubleTap
+            else -> null
+        }
+    }
 }

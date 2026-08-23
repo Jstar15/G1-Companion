@@ -43,6 +43,9 @@ internal class G1Device(
     private val writableQuickNoteEvents = MutableSharedFlow<Boolean>()
     val quickNoteEvents = writableQuickNoteEvents.asSharedFlow()
 
+    private val writableDeviceEvents = MutableSharedFlow<G1Event>()
+    val deviceEvents = writableDeviceEvents.asSharedFlow()
+
     // manager -------------------------------------------------------------------------------------
 
     private lateinit var manager: G1BLEManager
@@ -82,6 +85,14 @@ internal class G1Device(
                             Log.d("G1Device", "TouchBar Packet received. Pressed: ${packet.isPressed}")
                             scope.launch {
                                 writableQuickNoteEvents.emit(packet.isPressed)
+                            }
+                        }
+                        is DeviceEventPacket -> {
+                            Log.d("G1Device", "Device Event Packet received: ${packet.sub} ${packet.payload}")
+                            packet.toEvent()?.let { event ->
+                                scope.launch {
+                                    writableDeviceEvents.emit(event)
+                                }
                             }
                         }
                         else -> {
