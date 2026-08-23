@@ -1,0 +1,347 @@
+package com.example.fahrplan.manager
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaRecorder
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.example.fahrplan.cpp.Cpp
+import com.example.fahrplan.utils.RNNoiseHelper
+import com.example.fahrplan.utils.WavUtils
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.takeWhile
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.abs
+
+class AudioRecorderService : Service() {
+
+    inner class LocalBinder : Binder() {
+        fun getService(): AudioRecorderService = this@AudioRecorderService
+    }
+
+    private val binder = LocalBinder()
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    companion object {
+        private const val TAG = "AudioRecorderService"
+        private const val SAMPLE_RATE = 16_000
+        private const val CHANNEL_MASK_IN = AudioFormat.CHANNEL_IN_MONO
+        private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
+        private const val NOTIFICATION_ID = 101
+        private const val CHANNEL_ID = "AudioRecordChannel"
+    }
+
+    var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
+    var glassesMicFlow: Flow<ByteArray>? = null
+    var rnNoiseEnabled = true
+
+    val isRecording = MutableStateFlow(false)
+    val amplitude = MutableStateFlow(0f)
+
+    private var recordingJob: Job? = null
+    private var lc3DecoderState: Long = 0L
+
+    @Volatile private var audioRecord: AudioRecord? = null
+    @Volatile private var audioTrack: AudioTrack? = null
+
+    private val rnNoiseHelper = RNNoiseHelper()
+
+    // --- Audio Focus Properties ---
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                Log.i(TAG, "Audio focus lost completely. Stopping recording.")
+                stopRecording()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                Log.i(TAG, "Audio focus lost transiently (e.g., phone call). Stopping recording.")
+                stopRecording()
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                Log.i(TAG, "Audio focus gained.")
+                // Typically, we require user intervention to restart a recording.
+            }
+        }
+    }
+    // ------------------------------
+
+    private val voiceNotesDir by lazy {
+        File(filesDir, "voice_notes").apply { if (!exists()) mkdirs() }
+    }
+    private val tempPcmFile by lazy { File(cacheDir, "temp_recording.pcm") }
+
+    private val recordingBufferSize: Int by lazy {
+        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_MASK_IN, ENCODING)
+        if (minBuffer > 0) (minBuffer * 2).coerceAtLeast(4096) else 8192
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Voice Notes Recording",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun promoteToForeground() {
+        createNotificationChannel()
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Recording Voice Note")
+            .setContentText("Microphone is active in the background")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Replace with your app's drawable
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun demoteFromForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+            val result = audioManager?.requestAudioFocus(audioFocusRequest!!)
+            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else {
+            @Suppress("DEPRECATION")
+            val result = audioManager?.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+            )
+            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager?.abandonAudioFocus(audioFocusChangeListener)
+        }
+    }
+
+    fun startRecording() {
+        if (isRecording.value) {
+            Log.d(TAG, "Already recording")
+            return
+        }
+
+        // Elevate the service to foreground right before we begin capturing audio
+        promoteToForeground()
+
+        // Request Audio Focus before taking over the microphone
+        if (!requestAudioFocus()) {
+            Log.e(TAG, "Failed to gain audio focus. Cannot start recording.")
+            demoteFromForeground()
+            return
+        }
+
+        recordingJob?.cancel()
+        recordingJob = null
+        rnNoiseHelper.reset()
+        amplitude.value = 0f
+        isRecording.value = true
+
+        runCatching {
+            if (tempPcmFile.exists()) tempPcmFile.delete()
+        }.onFailure { Log.e(TAG, "Unable to delete old recording", it) }
+
+        recordingJob = serviceScope.launch {
+            if (activeSource == MicLoopbackManager.AudioSource.GLASSES) {
+                recordFromGlasses(this)
+            } else {
+                recordFromPhone(this)
+            }
+
+            if (tempPcmFile.exists() && tempPcmFile.length() > 0) {
+                val timestamp = System.currentTimeMillis()
+                val wavFile = File(voiceNotesDir, "Recording_$timestamp.wav")
+                WavUtils.writeWavHeader(tempPcmFile, wavFile, SAMPLE_RATE)
+                tempPcmFile.delete()
+                Log.i(TAG, "Saved recording to ${wavFile.absolutePath}")
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun recordFromPhone(coroutineScope: CoroutineScope) {
+        var totalPcmBytes = 0L
+        var readIterations = 0
+        var record: AudioRecord? = null
+
+        try {
+            Log.i(TAG, "START PHONE MICROPHONE: sampleRate=$SAMPLE_RATE buffer=$recordingBufferSize")
+
+            record = AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                CHANNEL_MASK_IN,
+                ENCODING,
+                recordingBufferSize
+            )
+
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                Log.e(TAG, "AudioRecord failed to initialize")
+                isRecording.value = false
+                demoteFromForeground()
+                abandonAudioFocus()
+                return
+            }
+
+            audioRecord = record
+            val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
+            val readBuffer = ByteArray(readBufferSize)
+
+            record.startRecording()
+
+            FileOutputStream(tempPcmFile).use { fos ->
+                while (isRecording.value && coroutineScope.isActive) {
+                    val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
+                    if (bytesRead < 0) break
+                    if (bytesRead == 0) continue
+
+                    readIterations++
+                    val validBytes = bytesRead - (bytesRead % 2)
+                    if (validBytes <= 0) continue
+
+                    val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
+                    val processedPcm = if (rnNoiseEnabled) {
+                        runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                    } else pcm
+
+                    fos.write(processedPcm)
+                    totalPcmBytes += processedPcm.size.toLong()
+                    calculateAmplitude(processedPcm)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Phone microphone recording error", e)
+        } finally {
+            runCatching { record?.stop() }
+            runCatching { record?.release() }
+            if (audioRecord === record) audioRecord = null
+            isRecording.value = false
+        }
+    }
+
+    private suspend fun recordFromGlasses(coroutineScope: CoroutineScope) {
+        val flow = glassesMicFlow ?: return.also {
+            Log.e(TAG, "Glasses mic flow not provided")
+            isRecording.value = false
+            demoteFromForeground()
+            abandonAudioFocus()
+        }
+
+        var totalPcmBytes = 0L
+
+        try {
+            Log.i(TAG, "START GLASSES MICROPHONE (LC3 DECODE)")
+            lc3DecoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
+
+            FileOutputStream(tempPcmFile).use { fos ->
+                flow.takeWhile { isRecording.value && coroutineScope.isActive }
+                    .collect { encodedData ->
+                        val pcm = Cpp.decodeLC3(lc3DecoderState, encodedData, SAMPLE_RATE)
+                        if (pcm == null || pcm.isEmpty()) return@collect
+
+                        val processedPcm = if (rnNoiseEnabled) {
+                            runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                        } else pcm
+
+                        fos.write(processedPcm)
+                        totalPcmBytes += processedPcm.size.toLong()
+                        calculateAmplitude(processedPcm)
+                    }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Glasses microphone recording error", e)
+        } finally {
+            if (lc3DecoderState != 0L) {
+                Cpp.destroyLC3Decoder(lc3DecoderState)
+                lc3DecoderState = 0L
+            }
+            isRecording.value = false
+        }
+    }
+
+    private fun calculateAmplitude(pcm: ByteArray) {
+        if (pcm.size < 2) return
+        var max = 0
+        for (i in 0 until pcm.size - 1 step 2) {
+            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+            val value = abs(sample)
+            if (value > max) max = value
+        }
+        amplitude.value = max / 32768.0f
+    }
+
+    fun stopRecording() {
+        if (!isRecording.value) return
+        isRecording.value = false
+
+        // Remove the persistent notification and release focus
+        demoteFromForeground()
+        abandonAudioFocus()
+
+        runCatching { audioRecord?.stop() }
+        recordingJob?.cancel()
+        recordingJob = null
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stopRecording()
+        serviceScope.cancel()
+        runCatching { rnNoiseHelper.release() }
+        runCatching {
+            audioTrack?.stop()
+            audioTrack?.release()
+        }
+    }
+}

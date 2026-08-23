@@ -1,0 +1,313 @@
+package com.example.fahrplan.manager
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Binder
+import android.os.Build
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.example.fahrplan.cpp.Cpp
+import com.example.fahrplan.services.WhisperTranscriber
+import com.example.fahrplan.utils.RNNoiseHelper
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.takeWhile
+import kotlin.math.abs
+
+class LiveTranscriptionService : Service() {
+
+    inner class LocalBinder : Binder() {
+        fun getService(): LiveTranscriptionService = this@LiveTranscriptionService
+    }
+
+    private val binder = LocalBinder()
+    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    companion object {
+        private const val TAG = "LiveTranscribeService"
+        private const val SAMPLE_RATE = 24_000
+        private const val CHANNEL_MASK_IN = AudioFormat.CHANNEL_IN_MONO
+        private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
+        private const val NOTIFICATION_ID = 102 // Different ID from AudioRecorderService
+        private const val CHANNEL_ID = "LiveTranscriptionChannel"
+    }
+
+    // Passed in via binding
+    var transcriber: WhisperTranscriber? = null
+    var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
+    var glassesMicFlow: Flow<ByteArray>? = null
+    var rnNoiseEnabled = true
+
+    val isListening = MutableStateFlow(false)
+    val amplitude = MutableStateFlow(0f)
+
+    private var listeningJob: Job? = null
+    private var currentJobId = 0
+    @Volatile private var audioRecord: AudioRecord? = null
+
+    // --- Audio Focus Properties ---
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                Log.i(TAG, "Audio focus lost. Stopping transcription.")
+                stopListening()
+            }
+        }
+    }
+    // ------------------------------
+
+    private val recordingBufferSize: Int by lazy {
+        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_MASK_IN, ENCODING)
+        if (minBuffer > 0) (minBuffer * 2).coerceAtLeast(4096) else 8192
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Live Transcription",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun promoteToForeground() {
+        createNotificationChannel()
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Live Transcription Active")
+            .setContentText("Listening in the background")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Update to your app's icon
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun demoteFromForeground() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+    }
+
+    private fun requestAudioFocus(): Boolean {
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setOnAudioFocusChangeListener(audioFocusChangeListener)
+                .build()
+            audioManager?.requestAudioFocus(audioFocusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager?.requestAudioFocus(
+                audioFocusChangeListener,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager?.abandonAudioFocus(audioFocusChangeListener)
+        }
+    }
+
+    fun startListening() {
+        if (isListening.value) {
+            Log.d(TAG, "Already listening")
+            return
+        }
+
+        if (transcriber == null) {
+            Log.e(TAG, "Transcriber is not set. Cannot start listening.")
+            return
+        }
+
+        promoteToForeground()
+
+        if (!requestAudioFocus()) {
+            Log.e(TAG, "Failed to gain audio focus.")
+            demoteFromForeground()
+            return
+        }
+
+        listeningJob?.cancel()
+        val jobId = ++currentJobId
+        amplitude.value = 0f
+        isListening.value = true
+
+        // Ensure the web socket connects
+        transcriber?.start()
+
+        listeningJob = serviceScope.launch {
+            if (activeSource == MicLoopbackManager.AudioSource.GLASSES) {
+                listenFromGlasses(this, jobId)
+            } else {
+                listenFromPhone(this, jobId)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int) {
+        var record: AudioRecord? = null
+        val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
+
+        try {
+            record = AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                CHANNEL_MASK_IN,
+                ENCODING,
+                recordingBufferSize
+            )
+
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                Log.e(TAG, "AudioRecord failed to initialize")
+                if (currentJobId == jobId) isListening.value = false
+                demoteFromForeground()
+                abandonAudioFocus()
+                return
+            }
+
+            audioRecord = record
+            val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
+            val readBuffer = ByteArray(readBufferSize)
+
+            record.startRecording()
+            Log.i(TAG, "Live phone microphone started, streaming to Whisper...")
+
+            while (isListening.value && coroutineScope.isActive) {
+                val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
+
+                if (bytesRead <= 0) continue
+                val validBytes = bytesRead - (bytesRead % 2)
+                if (validBytes <= 0) continue
+
+                val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
+                val processedPcm = if (rnNoiseEnabled) {
+                    runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                } else pcm
+
+                transcriber?.sendAudio(processedPcm)
+                calculateAmplitude(processedPcm)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Microphone recording error", e)
+        } finally {
+            runCatching { record?.stop() }
+            runCatching { record?.release() }
+            localRnNoiseHelper.release()
+            if (audioRecord === record) audioRecord = null
+            if (currentJobId == jobId) {
+                transcriber?.commitAudio()
+                isListening.value = false
+            }
+        }
+    }
+
+    private suspend fun listenFromGlasses(coroutineScope: CoroutineScope, jobId: Int) {
+        val flow = glassesMicFlow ?: return.also {
+            if (currentJobId == jobId) isListening.value = false
+            demoteFromForeground()
+            abandonAudioFocus()
+        }
+
+        var localDecoderState = 0L
+        val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
+
+        try {
+            Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 24kHz PCM)")
+            localDecoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
+
+            flow.takeWhile { isListening.value && coroutineScope.isActive }
+                .collect { encodedData ->
+                    val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
+                    if (pcm == null || pcm.isEmpty()) return@collect
+
+                    val processedPcm = if (rnNoiseEnabled) {
+                        runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                    } else pcm
+
+                    transcriber?.sendAudio(processedPcm)
+                    calculateAmplitude(processedPcm)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "Glasses microphone recording error", e)
+        } finally {
+            if (localDecoderState != 0L) {
+                Cpp.destroyLC3Decoder(localDecoderState)
+            }
+            localRnNoiseHelper.release()
+            if (currentJobId == jobId) {
+                transcriber?.commitAudio()
+                isListening.value = false
+            }
+        }
+    }
+
+    private fun calculateAmplitude(pcm: ByteArray) {
+        if (pcm.size < 2) return
+        var max = 0
+        for (i in 0 until pcm.size - 1 step 2) {
+            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+            val value = abs(sample)
+            if (value > max) max = value
+        }
+        amplitude.value = max / 32768.0f
+    }
+
+    fun stopListening() {
+        if (!isListening.value) return
+        isListening.value = false
+
+        demoteFromForeground()
+        abandonAudioFocus()
+
+        runCatching { audioRecord?.stop() }
+        listeningJob?.cancel()
+        listeningJob = null
+        transcriber?.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stopListening()
+        serviceScope.cancel()
+    }
+}
