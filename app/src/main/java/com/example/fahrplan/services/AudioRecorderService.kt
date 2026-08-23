@@ -79,7 +79,6 @@ class AudioRecorderService : Service() {
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 Log.i(TAG, "Audio focus gained.")
-                // Typically, we require user intervention to restart a recording.
             }
         }
     }
@@ -95,7 +94,19 @@ class AudioRecorderService : Service() {
         if (minBuffer > 0) (minBuffer * 2).coerceAtLeast(4096) else 8192
     }
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    private var isForegroundPromoted = false
+
+    // Elevate to foreground immediately when the service starts
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteToForeground()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder {
+        // Also promote here just in case you are only calling bindService() from the UI
+        promoteToForeground()
+        return binder
+    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -110,32 +121,41 @@ class AudioRecorderService : Service() {
     }
 
     private fun promoteToForeground() {
+        if (isForegroundPromoted) return
+
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Recording Voice Note")
-            .setContentText("Microphone is active in the background")
+            .setContentTitle("Voice Note Service")
+            .setContentText("Connection active")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Replace with your app's drawable
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            isForegroundPromoted = true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start foreground service", e)
         }
     }
 
     private fun demoteFromForeground() {
+        if (!isForegroundPromoted) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+        isForegroundPromoted = false
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -172,13 +192,9 @@ class AudioRecorderService : Service() {
             return
         }
 
-        // Elevate the service to foreground right before we begin capturing audio
-        promoteToForeground()
-
         // Request Audio Focus before taking over the microphone
         if (!requestAudioFocus()) {
             Log.e(TAG, "Failed to gain audio focus. Cannot start recording.")
-            demoteFromForeground()
             return
         }
 
@@ -229,7 +245,6 @@ class AudioRecorderService : Service() {
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "AudioRecord failed to initialize")
                 isRecording.value = false
-                demoteFromForeground()
                 abandonAudioFocus()
                 return
             }
@@ -274,7 +289,6 @@ class AudioRecorderService : Service() {
         val flow = glassesMicFlow ?: return.also {
             Log.e(TAG, "Glasses mic flow not provided")
             isRecording.value = false
-            demoteFromForeground()
             abandonAudioFocus()
         }
 
@@ -325,8 +339,6 @@ class AudioRecorderService : Service() {
         if (!isRecording.value) return
         isRecording.value = false
 
-        // Remove the persistent notification and release focus
-        demoteFromForeground()
         abandonAudioFocus()
 
         runCatching { audioRecord?.stop() }
@@ -337,6 +349,10 @@ class AudioRecorderService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopRecording()
+
+        // ONLY tear down the foreground state here
+        demoteFromForeground()
+
         serviceScope.cancel()
         runCatching { rnNoiseHelper.release() }
         runCatching {

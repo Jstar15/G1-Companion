@@ -42,13 +42,13 @@
             android:name=".manager.AudioRecorderService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="microphone|connectedDevice" />
+            android:foregroundServiceType="connectedDevice" />
 
         <service
             android:name=".manager.LiveTranscriptionService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="microphone|connectedDevice" />
+            android:foregroundServiceType="connectedDevice" />
 
     </application>
 </manifest>

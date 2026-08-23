@@ -78,7 +78,19 @@ class LiveTranscriptionService : Service() {
         if (minBuffer > 0) (minBuffer * 2).coerceAtLeast(4096) else 8192
     }
 
-    override fun onBind(intent: Intent?): IBinder = binder
+    private var isForegroundPromoted = false
+
+    // Elevate to foreground immediately when the service starts
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteToForeground()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder {
+        // Also promote here just in case you are only calling bindService() from the UI
+        promoteToForeground()
+        return binder
+    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -93,32 +105,41 @@ class LiveTranscriptionService : Service() {
     }
 
     private fun promoteToForeground() {
+        if (isForegroundPromoted) return
+
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Live Transcription Active")
-            .setContentText("Listening in the background")
+            .setContentText("Connection active")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Update to your app's icon
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE // Matched to Manifest
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            isForegroundPromoted = true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to start foreground service", e)
         }
     }
 
     private fun demoteFromForeground() {
+        if (!isForegroundPromoted) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
+        isForegroundPromoted = false
     }
 
     private fun requestAudioFocus(): Boolean {
@@ -158,11 +179,10 @@ class LiveTranscriptionService : Service() {
             return
         }
 
-        promoteToForeground()
+        // Removed promoteToForeground() from here
 
         if (!requestAudioFocus()) {
             Log.e(TAG, "Failed to gain audio focus.")
-            demoteFromForeground()
             return
         }
 
@@ -200,7 +220,6 @@ class LiveTranscriptionService : Service() {
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "AudioRecord failed to initialize")
                 if (currentJobId == jobId) isListening.value = false
-                demoteFromForeground()
                 abandonAudioFocus()
                 return
             }
@@ -244,7 +263,6 @@ class LiveTranscriptionService : Service() {
     private suspend fun listenFromGlasses(coroutineScope: CoroutineScope, jobId: Int) {
         val flow = glassesMicFlow ?: return.also {
             if (currentJobId == jobId) isListening.value = false
-            demoteFromForeground()
             abandonAudioFocus()
         }
 
@@ -296,7 +314,7 @@ class LiveTranscriptionService : Service() {
         if (!isListening.value) return
         isListening.value = false
 
-        demoteFromForeground()
+        // Do NOT call demoteFromForeground() here!
         abandonAudioFocus()
 
         runCatching { audioRecord?.stop() }
@@ -308,6 +326,10 @@ class LiveTranscriptionService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopListening()
+
+        // ONLY tear down the foreground state here
+        demoteFromForeground()
+
         serviceScope.cancel()
     }
 }
