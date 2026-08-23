@@ -151,7 +151,14 @@ class LiveTranslationViewModel(
         if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch {
+                g1.setMicrophoneHeadLift(true)
                 g1.startEvenAIMode()
+
+                val sourceLang = settings.sourceLanguage.value.uppercase()
+                val targetLang = settings.targetLanguage.value.uppercase()
+                val text = listOf("Translating $sourceLang to $targetLang...")
+                g1.displayTextPage(text)
+
                 liveTranscriptionManager.glassesMicFlow = g1.micData
                 liveTranscriptionManager.startListening()
             }

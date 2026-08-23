@@ -100,14 +100,43 @@ class WhisperTranscriber(
     }
 
     private fun sendSessionUpdate(socket: WebSocket) {
+        // Map the ISO code to the full language name so the AI understands context
+        val languageName = when (sourceLanguage.lowercase()) {
+            "th" -> "Thai"
+            "en" -> "English"
+            "de" -> "German"
+            "es" -> "Spanish"
+            "fr" -> "French"
+            "ja" -> "Japanese"
+            "zh" -> "Chinese"
+            else -> sourceLanguage
+        }
+
+        // The exact rules to stop the AI from trying to be a "helpful translator"
+        val instructions = """
+            You are a strict, unilingual transcription engine. Your ONLY job is to transcribe speech in $languageName.
+            Follow these rules absolutely:
+            1. If the audio is in $languageName, output exactly what they said in $languageName.
+            2. If the audio is in English or ANY other language, IGNORE IT. Output absolutely nothing.
+            3. NEVER translate speech from one language to another. 
+            4. NEVER answer questions or act like an assistant.
+        """.trimIndent()
+
         val session = JSONObject()
             .put("type", "realtime")
-            .put("instructions", "You are a transcription assistant. Transcribe $sourceLanguage accurately with punctuation.")
-            .put("audio", JSONObject().put("input", JSONObject().put("transcription", JSONObject().put("model", "gpt-realtime-whisper").put("language", sourceLanguage))))
+            .put("instructions", instructions)
+            .put("audio", JSONObject()
+                .put("input", JSONObject()
+                    .put("transcription", JSONObject()
+                        .put("model", "gpt-realtime-whisper")
+                        .put("language", sourceLanguage)
+                    )
+                )
+            )
             .put("output_modalities", JSONArray().apply { put("text") })
+
         socket.send(JSONObject().put("type", "session.update").put("session", session).toString())
     }
-
     fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
         val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)

@@ -137,10 +137,15 @@ class VoiceNotesViewModel(
 
         if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
+                // Open EvenAimodeToActivate the microphone // Hack
+                g1.setMicrophoneHeadLift(true)
                 g1.startEvenAIMode()
+
+                val text = mutableListOf<String>("Start Voice Recorder..")
+                g1.displayTextPage(text)
+
                 micLoopbackManager.glassesMicFlow = g1.micData
                 micLoopbackManager.startRecording()
-
             }
         } else {
             micLoopbackManager.startRecording()

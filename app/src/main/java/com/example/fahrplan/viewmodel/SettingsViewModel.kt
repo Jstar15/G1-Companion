@@ -12,7 +12,7 @@ class SettingsViewModel : ViewModel() {
     private val _targetLanguage = MutableStateFlow("en")
     val targetLanguage = _targetLanguage.asStateFlow()
 
-    private val _streamToGlasses = MutableStateFlow(false)
+    private val _streamToGlasses = MutableStateFlow(true)
     val streamToGlasses = _streamToGlasses.asStateFlow()
 
     private val _isNoiseReductionEnabled = MutableStateFlow(true)

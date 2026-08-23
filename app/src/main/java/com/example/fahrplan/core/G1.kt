@@ -186,30 +186,6 @@ class G1 {
         true
     }
 
-    suspend fun startMicrophone(): Boolean = coroutineScope {
-        val packet = MicRequestPacket(true)
-        awaitAll(
-            async { right.sendRequest(packet) }
-        )
-        true
-    }
-
-    suspend fun stopMicrophone(): Boolean = coroutineScope {
-        val packet = MicRequestPacket(false)
-        awaitAll(
-            async { right.sendRequest(packet) }
-        )
-        true
-    }
-
-    suspend fun setGlassesWear(enabled: Boolean): Boolean = coroutineScope {
-        val packet = GlassesWearRequestPacket(enabled)
-        awaitAll(
-            async { right.sendRequest(packet) }
-        )
-        true
-    }
-
     suspend fun setMicrophoneHeadLift(enabled: Boolean): Boolean = coroutineScope {
         val packet = MicHeadLiftRequestPacket(enabled)
         awaitAll(

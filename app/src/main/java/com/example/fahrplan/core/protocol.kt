@@ -190,13 +190,6 @@ class MicHeadLiftRequestPacket(disableHeadLiftMic: Boolean) : OutgoingPacket(
     )
 )
 
-class GlassesWearRequestPacket(enabled: Boolean) : OutgoingPacket(
-    OutgoingPacketType.GLASSES_WEAR,
-    byteArrayOf(
-        0xF5.toByte(),
-        0x17.toByte()
-    )
-)
 
 class SilentModeRequestPacket(enabled: Boolean) : OutgoingPacket(
     OutgoingPacketType.SILENT_MODE,
