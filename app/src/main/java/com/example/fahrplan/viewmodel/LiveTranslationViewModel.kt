@@ -124,7 +124,10 @@ class LiveTranslationViewModel(
         whisperTranscriber.sourceLanguage = settings.sourceLanguage.value
 
         val g1 = repository.connectedG1
-        if (settings.liveTranslationSource.value == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
+        val source = settings.liveTranslationSource.value
+        liveTranscriptionManager.activeSource = source
+
+        if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch {
                 g1.startEvenAIMode()
@@ -147,10 +150,11 @@ class LiveTranslationViewModel(
     }
 
     fun stopLiveTranscription() {
+        val source = liveTranscriptionManager.activeSource
         liveTranscriptionManager.stopListening()
         liveTranscriptionDisplayJob?.cancel()
         liveTranscriptionDisplayJob = null
-        if (settings.liveTranslationSource.value == MicLoopbackManager.AudioSource.GLASSES) {
+        if (source == MicLoopbackManager.AudioSource.GLASSES) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
             this.clearLiveTranscription()

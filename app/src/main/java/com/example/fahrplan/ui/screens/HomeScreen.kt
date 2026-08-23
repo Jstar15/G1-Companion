@@ -80,7 +80,7 @@ fun HomeScreen(
                 }
                 item {
                     HomeMenuButton(
-                        text = "Mic Test",
+                        text = "Voice Notes",
                         icon = Icons.Default.Mic,
                         onClick = onNavigateToMicLoopback
                     )

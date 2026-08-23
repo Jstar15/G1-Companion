@@ -1,67 +1,188 @@
 package com.example.fahrplan.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.manager.MicLoopbackManager
 import com.example.fahrplan.ui.components.WaveformVisualizer
 import com.example.fahrplan.viewmodel.ConnectionViewModel
-import com.example.fahrplan.viewmodel.MicTestViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
+import com.example.fahrplan.viewmodel.VoiceNote
+import com.example.fahrplan.viewmodel.VoiceNotesViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MicLoopbackScreen(
-    micTestViewModel: MicTestViewModel,
+    voiceNotesViewModel: VoiceNotesViewModel,
     settingsViewModel: SettingsViewModel,
     connectionViewModel: ConnectionViewModel,
     onBack: () -> Unit
 ) {
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
-    val isRecording by micTestViewModel.micLoopbackManager.isRecording.collectAsStateWithLifecycle()
-    val isPlaying by micTestViewModel.micLoopbackManager.isPlaying.collectAsStateWithLifecycle()
-    val amplitude by micTestViewModel.micLoopbackManager.amplitude.collectAsStateWithLifecycle()
+    val isRecording by voiceNotesViewModel.micLoopbackManager.isRecording.collectAsStateWithLifecycle()
+    val amplitude by voiceNotesViewModel.micLoopbackManager.amplitude.collectAsStateWithLifecycle()
     val audioSource by settingsViewModel.audioSource.collectAsStateWithLifecycle()
+    val voiceNotes by voiceNotesViewModel.voiceNotes.collectAsStateWithLifecycle()
+    val currentNote by voiceNotesViewModel.currentPlayingNote.collectAsStateWithLifecycle()
+    val isPlaying by voiceNotesViewModel.isPlaying.collectAsStateWithLifecycle()
+    val playbackPosition by voiceNotesViewModel.playbackPosition.collectAsStateWithLifecycle()
+
+    var showDeleteDialog by remember { mutableStateOf<VoiceNote?>(null) }
+    var showRenameDialog by remember { mutableStateOf<VoiceNote?>(null) }
+    var newName by remember { mutableStateOf("") }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Mic Loopback") },
+                title = { Text("Voice Notes") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                 }
             )
+        },
+        bottomBar = {
+            if (currentNote != null) {
+                PlaybackControls(
+                    note = currentNote!!,
+                    isPlaying = isPlaying,
+                    position = playbackPosition,
+                    onPlayPause = { voiceNotesViewModel.playNote(currentNote!!) },
+                    onSeek = { voiceNotesViewModel.seekTo(it) }
+                )
+            }
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).padding(16.dp).fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(if (isConnected) "G1 Connected" else "G1 Disconnected", style = MaterialTheme.typography.headlineSmall)
+            // Recording Controls
+            RecordingHeader(
+                isConnected = isConnected,
+                isRecording = isRecording,
+                audioSource = audioSource,
+                amplitude = amplitude,
+                onSourceChange = { settingsViewModel.setAudioSource(it) },
+                onToggleRecording = {
+                    if (isRecording) voiceNotesViewModel.stopMicRecording()
+                    else voiceNotesViewModel.startMicRecording()
+                }
+            )
 
-            if (isConnected && audioSource == MicLoopbackManager.AudioSource.GLASSES) {
-                Text(
-                    text = "Press and hold the left TouchBar on your glasses to record.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                "My Recordings",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.fillMaxWidth(),
+                fontWeight = FontWeight.Bold
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Mic Source Selection
+            if (voiceNotes.isEmpty()) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Text("No recordings yet", color = Color.Gray)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(voiceNotes) { note ->
+                        VoiceNoteItem(
+                            note = note,
+                            isSelected = currentNote == note,
+                            onPlay = { voiceNotesViewModel.playNote(note) },
+                            onRename = {
+                                newName = note.name
+                                showRenameDialog = note
+                            },
+                            onDelete = { showDeleteDialog = note }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Dialogs
+    if (showDeleteDialog != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = null },
+            title = { Text("Delete Note") },
+            text = { Text("Are you sure you want to delete this note?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    voiceNotesViewModel.deleteNote(showDeleteDialog!!)
+                    showDeleteDialog = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRenameDialog != null) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = null },
+            title = { Text("Rename Note") },
+            text = {
+                TextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    label = { Text("New Name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    voiceNotesViewModel.renameNote(showRenameDialog!!, newName)
+                    showRenameDialog = null
+                }) { Text("Rename") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+fun RecordingHeader(
+    isConnected: Boolean,
+    isRecording: Boolean,
+    audioSource: MicLoopbackManager.AudioSource,
+    amplitude: Float,
+    onSourceChange: (MicLoopbackManager.AudioSource) -> Unit,
+    onToggleRecording: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -71,14 +192,14 @@ fun MicLoopbackScreen(
                 Row {
                     FilterChip(
                         selected = audioSource == MicLoopbackManager.AudioSource.PHONE,
-                        onClick = { settingsViewModel.setAudioSource(MicLoopbackManager.AudioSource.PHONE) },
+                        onClick = { onSourceChange(MicLoopbackManager.AudioSource.PHONE) },
                         label = { Text("Phone") },
                         enabled = !isRecording
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     FilterChip(
                         selected = audioSource == MicLoopbackManager.AudioSource.GLASSES,
-                        onClick = { settingsViewModel.setAudioSource(MicLoopbackManager.AudioSource.GLASSES) },
+                        onClick = { onSourceChange(MicLoopbackManager.AudioSource.GLASSES) },
                         label = { Text("G1 Glasses") },
                         enabled = !isRecording && isConnected
                     )
@@ -87,43 +208,127 @@ fun MicLoopbackScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Enhanced Waveform Visualization
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(100.dp)
                     .background(Color.Black.copy(alpha = 0.05f), shape = MaterialTheme.shapes.medium)
-                    .padding(16.dp),
+                    .padding(8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (isRecording) {
                     WaveformVisualizer(amplitude)
                 } else {
-                    val prompt = if (audioSource == MicLoopbackManager.AudioSource.GLASSES) "(Hold TouchBar)" else "(Start below)"
-                    Text("Live Monitor Inactive $prompt", color = Color.Gray)
+                    Text("Ready to record", color = Color.Gray)
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
-                onClick = { if (isRecording) micTestViewModel.stopMicRecording() else micTestViewModel.startMicRecording() },
-                enabled = (audioSource == MicLoopbackManager.AudioSource.PHONE || isConnected) && !isPlaying,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
+                onClick = onToggleRecording,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = if (isRecording) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
             ) {
-                val sourceText = if (audioSource == MicLoopbackManager.AudioSource.PHONE) "Phone" else "G1"
-                Text(if (isRecording) "Stop Recording" else "Start Recording from $sourceText")
-            }
-
-            Button(
-                onClick = { if (isPlaying) micTestViewModel.stopMicPlayback() else micTestViewModel.startMicPlayback() },
-                enabled = !isRecording,
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                colors = if (isPlaying) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary) else ButtonDefaults.buttonColors()
-            ) {
-                Text(if (isPlaying) "Stop Playback" else "Playback Recording")
+                Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(if (isRecording) "Stop Recording" else "Start Recording")
             }
         }
     }
 }
+
+@Composable
+fun VoiceNoteItem(
+    note: VoiceNote,
+    isSelected: Boolean,
+    onPlay: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val dateFormat = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
+    
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onPlay() },
+        colors = if (isSelected) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.Gray,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(note.name, fontWeight = FontWeight.Bold)
+                Text(
+                    "${dateFormat.format(Date(note.timestamp))} • ${note.duration}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+            }
+            IconButton(onClick = onRename) {
+                Icon(Icons.Default.Edit, contentDescription = "Rename", tint = Color.Gray)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f))
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaybackControls(
+    note: VoiceNote,
+    isPlaying: Boolean,
+    position: Int,
+    onPlayPause: () -> Unit,
+    onSeek: (Int) -> Unit
+) {
+    Surface(
+        tonalElevation = 8.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(note.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("${formatTime(position)} / ${note.duration}", style = MaterialTheme.typography.bodySmall)
+            }
+            
+            Slider(
+                value = position.toFloat(),
+                onValueChange = { onSeek(it.toInt()) },
+                valueRange = 0f..note.durationMs.toFloat().coerceAtLeast(1f),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.PauseCircleFilled else Icons.Default.PlayCircleFilled,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatTime(ms: Int): String {
+    val minutes = TimeUnit.MILLISECONDS.toMinutes(ms.toLong())
+    val seconds = TimeUnit.MILLISECONDS.toSeconds(ms.toLong()) % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+}
+

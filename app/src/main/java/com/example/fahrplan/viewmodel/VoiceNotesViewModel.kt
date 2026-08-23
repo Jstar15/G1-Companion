@@ -1,0 +1,221 @@
+package com.example.fahrplan.viewmodel
+
+import android.app.Application
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.repository.G1Repository
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
+
+data class VoiceNote(
+    val file: File,
+    val name: String,
+    val duration: String,
+    val durationMs: Int,
+    val timestamp: Long
+)
+
+class VoiceNotesViewModel(
+    application: Application,
+    private val repository: G1Repository,
+    private val settings: SettingsViewModel
+) : AndroidViewModel(application) {
+
+    val micLoopbackManager = MicLoopbackManager(application, viewModelScope)
+    private var testDisplayJob: Job? = null
+
+    private val _voiceNotes = MutableStateFlow<List<VoiceNote>>(emptyList())
+    val voiceNotes = _voiceNotes.asStateFlow()
+
+    // Player state
+    private var mediaPlayer: MediaPlayer? = null
+    private val _currentPlayingNote = MutableStateFlow<VoiceNote?>(null)
+    val currentPlayingNote = _currentPlayingNote.asStateFlow()
+
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying = _isPlaying.asStateFlow()
+
+    private val _playbackPosition = MutableStateFlow(0)
+    val playbackPosition = _playbackPosition.asStateFlow()
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val updateProgressAction = object : Runnable {
+        override fun run() {
+            mediaPlayer?.let {
+                if (it.isPlaying) {
+                    _playbackPosition.value = it.currentPosition
+                    handler.postDelayed(this, 100)
+                }
+            }
+        }
+    }
+
+    init {
+        refreshVoiceNotes()
+    }
+
+    fun refreshVoiceNotes() {
+        viewModelScope.launch {
+            val files = micLoopbackManager.getVoiceNotes()
+            val notes = files.map { file ->
+                val durationMs = getDuration(file)
+                VoiceNote(
+                    file = file,
+                    name = file.nameWithoutExtension,
+                    duration = formatDuration(durationMs),
+                    durationMs = durationMs,
+                    timestamp = file.lastModified()
+                )
+            }
+            _voiceNotes.value = notes
+        }
+    }
+
+    private fun getDuration(file: File): Int {
+        val player = MediaPlayer()
+        return try {
+            player.setDataSource(file.absolutePath)
+            player.prepare()
+            val duration = player.duration
+            player.release()
+            duration
+        } catch (e: Exception) {
+            Log.e("VoiceNotesViewModel", "Error getting duration", e)
+            0
+        }
+    }
+
+    private fun formatDuration(ms: Int): String {
+        val minutes = TimeUnit.MILLISECONDS.toMinutes(ms.toLong())
+        val seconds = TimeUnit.MILLISECONDS.toSeconds(ms.toLong()) % 60
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
+    }
+
+    fun startMicRecording() {
+        val g1 = repository.connectedG1
+        val source = settings.audioSource.value
+        micLoopbackManager.activeSource = source
+
+        if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
+            viewModelScope.launch {
+                g1.startEvenAIMode()
+                micLoopbackManager.glassesMicFlow = g1.micData
+                micLoopbackManager.startRecording()
+            }
+        } else {
+            micLoopbackManager.startRecording()
+        }
+
+        testDisplayJob?.cancel()
+        testDisplayJob = viewModelScope.launch {
+            val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            while (this.isActive) {
+                //val randomText = (1..5).map { chars.random() }.joinToString("")
+                //repository.displayManager.enqueue("REC: $randomText")
+                delay(2000.milliseconds)
+            }
+        }
+    }
+
+    fun stopMicRecording() {
+        viewModelScope.launch {
+            val source = micLoopbackManager.activeSource
+            micLoopbackManager.stopRecording()
+            testDisplayJob?.cancel()
+            testDisplayJob = null
+            if (source == MicLoopbackManager.AudioSource.GLASSES) {
+                repository.connectedG1?.stopEvenAIMode()
+            }
+            // Wait a bit for the file to be saved/converted
+            delay(500)
+            refreshVoiceNotes()
+        }
+    }
+
+    fun playNote(note: VoiceNote) {
+        if (_currentPlayingNote.value == note && mediaPlayer != null) {
+            if (mediaPlayer?.isPlaying == true) {
+                mediaPlayer?.pause()
+                _isPlaying.value = false
+                handler.removeCallbacks(updateProgressAction)
+            } else {
+                mediaPlayer?.start()
+                _isPlaying.value = true
+                handler.post(updateProgressAction)
+            }
+            return
+        }
+
+        stopPlayback()
+
+        mediaPlayer = MediaPlayer().apply {
+            try {
+                setDataSource(note.file.absolutePath)
+                prepare()
+                setOnCompletionListener {
+                    _isPlaying.value = false
+                    _playbackPosition.value = 0
+                    handler.removeCallbacks(updateProgressAction)
+                }
+                start()
+            } catch (e: Exception) {
+                Log.e("VoiceNotesViewModel", "Error playing note", e)
+            }
+        }
+        _currentPlayingNote.value = note
+        _isPlaying.value = true
+        handler.post(updateProgressAction)
+    }
+
+    fun seekTo(position: Int) {
+        mediaPlayer?.seekTo(position)
+        _playbackPosition.value = position
+    }
+
+    fun stopPlayback() {
+        mediaPlayer?.stop()
+        mediaPlayer?.release()
+        mediaPlayer = null
+        _isPlaying.value = false
+        _currentPlayingNote.value = null
+        _playbackPosition.value = 0
+        handler.removeCallbacks(updateProgressAction)
+    }
+
+    fun renameNote(note: VoiceNote, newName: String) {
+        val newFile = micLoopbackManager.renameVoiceNote(note.file, newName)
+        if (newFile != null) {
+            refreshVoiceNotes()
+        }
+    }
+
+    fun deleteNote(note: VoiceNote) {
+        if (micLoopbackManager.deleteVoiceNote(note.file)) {
+            if (_currentPlayingNote.value == note) {
+                stopPlayback()
+            }
+            refreshVoiceNotes()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopPlayback()
+        micLoopbackManager.release()
+    }
+}

@@ -18,13 +18,13 @@ import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
-import com.example.fahrplan.viewmodel.MicTestViewModel
+import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
 
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object LiveTranslation : Screen("live_translation")
-    object MicLoopback : Screen("mic_loopback")
+    object MicLoopback : Screen("voice_notes")
     object Settings : Screen("settings")
 }
 
@@ -81,9 +81,9 @@ fun G1App(
             )
         }
         composable(Screen.MicLoopback.route) {
-            val micTestViewModel: MicTestViewModel = viewModel(factory = factory)
+            val voiceNotesViewModel: VoiceNotesViewModel = viewModel(factory = factory)
             MicLoopbackScreen(
-                micTestViewModel = micTestViewModel,
+                voiceNotesViewModel = voiceNotesViewModel,
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
                 onBack = { navController.popBackStack() }
