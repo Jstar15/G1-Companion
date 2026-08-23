@@ -134,6 +134,7 @@ class LiveTranslationViewModel(
                 }
             }.collect { event ->
                 if (event is G1Event.OpenDashboard) {
+                    delay(500)
                     startLiveTranscription()
                 }else if (event is G1Event.TouchpadDoubleTap){
                     stopLiveTranscription()
