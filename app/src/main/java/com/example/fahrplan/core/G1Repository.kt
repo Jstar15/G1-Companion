@@ -1,7 +1,9 @@
 package com.example.fahrplan.repository
 
 import android.app.Application
+import android.util.Log
 import com.example.fahrplan.core.G1
+import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.manager.G1DisplayManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +41,17 @@ class G1Repository(private val application: Application) {
                     repositoryScope.launch {
                         found.state.collect { state ->
                             _glassesState.value = state
+                        }
+                    }
+
+                    // Force silent mode OFF initially and on Triple Tap
+                    repositoryScope.launch {
+                        found.querySilentMode() // Initial check
+                        found.deviceEvents.collect { event ->
+                            if (event is G1Event.TouchpadTripleTap) {
+                                Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF")
+                                found.setSilentMode(false)
+                            }
                         }
                     }
                 }

@@ -10,7 +10,9 @@ import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.services.TranslateService
 import com.example.fahrplan.services.WhisperTranscriber
 import com.example.fahrplan.utils.TranscriptStabilizer
+import com.example.fahrplan.core.G1Event
 import com.google.mlkit.nl.languageid.LanguageIdentification
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -18,6 +20,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LiveTranslationViewModel(
     application: Application,
     private val repository: G1Repository,
@@ -116,6 +119,24 @@ class LiveTranslationViewModel(
                     }
                 }
             }.launchIn(viewModelScope)
+
+        viewModelScope.launch {
+            repository.isConnected.flatMapLatest { isConnected ->
+                if (isConnected) {
+                    repository.connectedG1?.deviceEvents ?: emptyFlow()
+                } else {
+                    emptyFlow()
+                }
+            }.collect { event ->
+                if (event is G1Event.OpenDashboard) {
+                    startLiveTranscription()
+                }else if (event is G1Event.TouchpadDoubleTap){
+                    stopLiveTranscription()
+                }else if (event is G1Event.TouchpadTripleTap){
+                    stopLiveTranscription()
+                }
+            }
+        }
     }
 
     fun startLiveTranscription() {

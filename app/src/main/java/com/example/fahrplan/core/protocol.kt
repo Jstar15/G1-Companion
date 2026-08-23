@@ -20,6 +20,8 @@ enum class OutgoingPacketType(val label: String) {
 
     MICROPHONE_HEAD_LIFT("MICROPHONE_HEAD_LIFT"),
     GLASSES_WEAR("GLASSES_WEAR"),
+    SILENT_MODE("SILENT_MODE"),
+    GET_SILENT_MODE("GET_SILENT_MODE"),
     ;
     override fun toString() = label
 }
@@ -87,6 +89,7 @@ enum class IncomingPacketType(
     QUICK_NOTE_TRIGGER("QUICK_NOTE_TRIGGER", hasFirst(0x21), { QuickNotePacket(it) }),
 
     DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
+    SILENT_MODE_STATE("SILENT_MODE_STATE", hasFirstTwo(0x2B, 0x69), { SilentModeResponsePacket(it) }),
     ;
     override fun toString() = label
 }
@@ -195,6 +198,19 @@ class GlassesWearRequestPacket(enabled: Boolean) : OutgoingPacket(
     )
 )
 
+class SilentModeRequestPacket(enabled: Boolean) : OutgoingPacket(
+    OutgoingPacketType.SILENT_MODE,
+    byteArrayOf(
+        0x03.toByte(),
+        if (enabled) 0x0C.toByte() else 0x0A.toByte()
+    )
+)
+
+class SilentModeQueryPacket : OutgoingPacket(
+    OutgoingPacketType.GET_SILENT_MODE,
+    byteArrayOf(0x2B.toByte())
+)
+
 // incoming ////////////////////////////////////////////////////////////////////////////////////////
 
 abstract class IncomingPacket(val type: IncomingPacketType, val bytes: ByteArray, val responseTo: OutgoingPacketType? = null) {
@@ -251,6 +267,15 @@ class QuickNotePacket(bytes: ByteArray): IncomingPacket(
     // Byte 0: 0x21
     // Byte 2: State (0x01 = pressed, 0x00 = released)
     val isPressed = bytes.size > 2 && bytes[2] == 0x01.toByte()
+}
+
+class SilentModeResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.SILENT_MODE_STATE,
+    bytes,
+    OutgoingPacketType.GET_SILENT_MODE
+) {
+    // 2B 69 0C XX = ON, 2B 69 0A XX = OFF
+    val isEnabled = bytes.size > 2 && bytes[2] == 0x0C.toByte()
 }
 
 class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(

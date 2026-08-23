@@ -95,6 +95,14 @@ internal class G1Device(
                                 }
                             }
                         }
+                        is SilentModeResponsePacket -> {
+                            if (packet.isEnabled) {
+                                Log.i("G1Device", "Silent mode detected ON, forcing OFF for ${scanResult.device.name}")
+                                scope.launch {
+                                    manager.send(SilentModeRequestPacket(false))
+                                }
+                            }
+                        }
                         else -> {
                             // is this the response we're expecting?
                             val request = currentRequest
@@ -208,6 +216,9 @@ internal class G1Device(
         if(!manager.send(BatteryLevelRequestPacket())) {
             // TODO: log error
         }
+        
+        // Also check silent mode to ensure it's OFF
+        manager.send(SilentModeQueryPacket())
 
         // if current request has expired, return failure and advance queue
         val request = currentRequest

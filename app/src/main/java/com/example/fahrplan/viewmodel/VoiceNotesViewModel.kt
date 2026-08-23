@@ -9,10 +9,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.manager.MicLoopbackManager
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.core.G1Event
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -30,6 +35,7 @@ data class VoiceNote(
     val timestamp: Long
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VoiceNotesViewModel(
     application: Application,
     private val repository: G1Repository,
@@ -67,6 +73,24 @@ class VoiceNotesViewModel(
 
     init {
         refreshVoiceNotes()
+
+        viewModelScope.launch {
+            repository.isConnected.flatMapLatest { isConnected ->
+                if (isConnected) {
+                    repository.connectedG1?.deviceEvents ?: emptyFlow()
+                } else {
+                    emptyFlow()
+                }
+            }.collect { event ->
+                if (event is G1Event.OpenDashboard) {
+                    startMicRecording()
+                }else if (event is G1Event.TouchpadDoubleTap){
+                    stopMicRecording()
+                }else if (event is G1Event.TouchpadTripleTap){
+                    stopMicRecording()
+                }
+            }
+        }
     }
 
     fun refreshVoiceNotes() {
@@ -116,6 +140,7 @@ class VoiceNotesViewModel(
                 g1.startEvenAIMode()
                 micLoopbackManager.glassesMicFlow = g1.micData
                 micLoopbackManager.startRecording()
+
             }
         } else {
             micLoopbackManager.startRecording()

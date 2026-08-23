@@ -219,7 +219,7 @@ class G1 {
     }
 
     suspend fun startEvenAIMode(): Boolean = coroutineScope {
-        val packet = StartAIPacket("Listening...")
+        val packet = StartAIPacket("")
         awaitAll(
             async { left.sendRequestForResponse(packet) },
             async { right.sendRequestForResponse(packet) }
@@ -229,6 +229,24 @@ class G1 {
 
     suspend fun stopEvenAIMode(): Boolean = coroutineScope {
         val packet = ExitRequestPacket()
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun setSilentMode(enabled: Boolean): Boolean = coroutineScope {
+        val packet = SilentModeRequestPacket(enabled)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun querySilentMode(): Boolean = coroutineScope {
+        val packet = SilentModeQueryPacket()
         awaitAll(
             async { left.sendRequest(packet) },
             async { right.sendRequest(packet) }
