@@ -1,12 +1,16 @@
-
 cmake_minimum_required(VERSION 3.22.1)
 
-project("lc3")
+# 1. Trick SentencePiece by naming the root project after it.
+# This prevents their internal scripts from crashing.
+project("sentencepiece")
 
 include_directories(include)
-#add_subdirectory(liblc3)
-add_library(${CMAKE_PROJECT_NAME} SHARED
-        # List C/C++ source files with relative paths to this CMakeLists.txt.
+
+# 2. Build SentencePiece first
+add_subdirectory(sentencepiece)
+
+# 3. Build your LC3 library explicitly (unaffected by the project name)
+add_library(lc3 SHARED
         liblc3.cpp
 
         liblc3/attdet.c
@@ -29,10 +33,11 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
         rnnoise/rnn.c
         rnnoise/rnn_data.c
         rnnoise/rnn_reader.c
+)
 
-        )
-
-target_link_libraries(${CMAKE_PROJECT_NAME}
-        # List libraries link to the target library
+# 4. Link everything explicitly to the "lc3" target
+target_link_libraries(lc3
         android
-        log)
+        log
+        sentencepiece-static
+)
