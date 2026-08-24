@@ -16,12 +16,14 @@ import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
 import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.ui.screens.EventMonitorScreen
+import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
+import com.example.fahrplan.viewmodel.DownloaderViewModel
 
 sealed class Screen(val route: String) {
     object Home : Screen("home")
@@ -29,12 +31,13 @@ sealed class Screen(val route: String) {
     object MicLoopback : Screen("voice_notes")
     object Settings : Screen("settings")
     object EventMonitor : Screen("event_monitor")
+    object Downloader : Screen("downloader")
 }
 
 @Composable
 fun G1App(
     factory: ViewModelProvider.Factory,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
 ) {
     val navController = rememberNavController()
     // Instantiate connection logic bound to the NavHost lifecycle
@@ -72,7 +75,8 @@ fun G1App(
                 onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
                 onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) }
+                onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
+                onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) }
             )
         }
         composable(Screen.LiveTranslation.route) {
@@ -100,6 +104,13 @@ fun G1App(
             val eventMonitorViewModel: EventMonitorViewModel = viewModel(factory = factory)
             EventMonitorScreen(
                 viewModel = eventMonitorViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.Downloader.route) {
+            val downloaderViewModel: DownloaderViewModel = viewModel(factory = factory)
+            DownloaderScreen(
+                viewModel = downloaderViewModel,
                 onBack = { navController.popBackStack() }
             )
         }

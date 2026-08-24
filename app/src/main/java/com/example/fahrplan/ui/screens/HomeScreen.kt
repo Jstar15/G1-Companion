@@ -1,6 +1,5 @@
 package com.example.fahrplan.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -8,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
@@ -32,7 +32,8 @@ fun HomeScreen(
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToEventMonitor: () -> Unit
+    onNavigateToEventMonitor: () -> Unit,
+    onNavigateToDownloader: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -99,6 +100,13 @@ fun HomeScreen(
                         text = "Events",
                         icon = Icons.Default.Monitor,
                         onClick = onNavigateToEventMonitor
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Models",
+                        icon = Icons.Default.Download,
+                        onClick = onNavigateToDownloader
                     )
                 }
             }

@@ -19,6 +19,7 @@ import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
+import com.example.fahrplan.viewmodel.DownloaderViewModel
 
 // --- Custom Factory to inject dependencies into ViewModels ---
 class G1ViewModelFactory(
@@ -43,6 +44,9 @@ class G1ViewModelFactory(
             }
             modelClass.isAssignableFrom(EventMonitorViewModel::class.java) -> {
                 EventMonitorViewModel(application, repository) as T
+            }
+            modelClass.isAssignableFrom(DownloaderViewModel::class.java) -> {
+                DownloaderViewModel(application) as T
             }
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
