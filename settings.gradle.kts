@@ -10,6 +10,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven { url = uri("https://maven.scijava.org/content/groups/public") } // Add this line
+        maven { url = uri("https://jitpack.io") } // (If using JitPack as well)
+
     }
 }
 

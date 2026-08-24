@@ -7,6 +7,10 @@ import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.translator.WhisperModelType
 import com.example.fahrplan.translator.WhisperRecognizer
+import com.konovalov.vad.webrtc.Vad
+import com.konovalov.vad.webrtc.config.FrameSize
+import com.konovalov.vad.webrtc.config.Mode
+import com.konovalov.vad.webrtc.config.SampleRate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,10 +54,18 @@ class WhisperTranscriber(
     private val PREFIX_SIZE = 16000 * 1 // 1 second rolling prefix
     private val MAX_BUFFER_SIZE = 16000 * 10 // 10 seconds max
     private var isHearingVoice = false
-    private var silenceFrames = 0
-    private val SPEECH_THRESHOLD = 0.05f
-    private val SILENCE_THRESHOLD = 0.02f
-    private val SILENCE_DURATION_FRAMES = 16000 / 1024 * 1 // Approx 1 second of silence
+
+    private val vad = Vad.builder()
+        .setSampleRate(SampleRate.SAMPLE_RATE_16K)
+        .setFrameSize(FrameSize.FRAME_SIZE_320)
+        .setMode(Mode.AGGRESSIVE)
+        .build()
+
+    private val VAD_FRAME_BYTES = 320 * 2
+    private var vadPcmBuffer = ByteArray(0)
+
+    private var consecutiveSilenceFrames = 0
+    private val requiredSilenceFramesForTrigger = 25 // ~500ms of consecutive silence to trigger transcription
 
     var sourceLanguage: String = "th"
         set(value) {
@@ -208,42 +220,74 @@ class WhisperTranscriber(
         if (!_isConnected.value || pcm.isEmpty()) return
 
         if (shouldBypassNoiseReduction) {
-            val floats = AudioConverter.pcmToFloat(pcm)
-            val maxAmp = floats.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
+            val combined = ByteArray(vadPcmBuffer.size + pcm.size)
 
-            if (!isHearingVoice) {
-                // Update rolling prefix
-                rollingPrefixBuffer.addAll(floats.toList())
-                if (rollingPrefixBuffer.size > PREFIX_SIZE) {
-                    rollingPrefixBuffer = rollingPrefixBuffer.subList(rollingPrefixBuffer.size - PREFIX_SIZE, rollingPrefixBuffer.size).toMutableList()
+            System.arraycopy(vadPcmBuffer, 0, combined, 0, vadPcmBuffer.size)
+            System.arraycopy(pcm, 0, combined, vadPcmBuffer.size, pcm.size)
+
+            var offset = 0
+
+            while (combined.size - offset >= VAD_FRAME_BYTES) {
+                val frame = combined.copyOfRange(offset, offset + VAD_FRAME_BYTES)
+                offset += VAD_FRAME_BYTES
+
+                val floats = AudioConverter.pcmToFloat(frame)
+
+                val isSpeech = try {
+                    vad.isSpeech(frame)
+                } catch (e: Exception) {
+                    Log.e(TAG, "VAD error", e)
+                    false
                 }
 
-                // Check for speech
-                if (maxAmp > SPEECH_THRESHOLD) {
-                    isHearingVoice = true
-                    localAudioBuffer.clear()
-                    localAudioBuffer.addAll(rollingPrefixBuffer)
-                    silenceFrames = 0
-                }
-            } else {
-                localAudioBuffer.addAll(floats.toList())
+                if (!isSpeech) {
+                    if (!isHearingVoice) {
+                        rollingPrefixBuffer.addAll(floats.toList())
+                        if (rollingPrefixBuffer.size > PREFIX_SIZE) {
+                            rollingPrefixBuffer = rollingPrefixBuffer.subList(rollingPrefixBuffer.size - PREFIX_SIZE, rollingPrefixBuffer.size).toMutableList()
+                        }
+                    }
 
-                if (maxAmp < SILENCE_THRESHOLD) {
-                    silenceFrames++
+                    if (isHearingVoice) {
+                        consecutiveSilenceFrames++
+                        localAudioBuffer.addAll(floats.toList())
+
+                        val shouldTrigger = (consecutiveSilenceFrames >= requiredSilenceFramesForTrigger && localAudioBuffer.size >= 16000 * 0.5) ||
+                                localAudioBuffer.size >= MAX_BUFFER_SIZE
+
+                        if (shouldTrigger) {
+                            val data = localAudioBuffer.toFloatArray()
+                            localAudioBuffer.clear()
+                            isHearingVoice = false
+                            consecutiveSilenceFrames = 0
+                            localRecognizer?.recognize(data, sourceLanguage)
+                        }
+                    }
                 } else {
-                    silenceFrames = 0
-                }
+                    consecutiveSilenceFrames = 0
 
-                val shouldTrigger = (silenceFrames >= SILENCE_DURATION_FRAMES && localAudioBuffer.size >= 16000 * 0.5) ||
-                        localAudioBuffer.size >= MAX_BUFFER_SIZE
+                    if (!isHearingVoice) {
+                        isHearingVoice = true
+                        localAudioBuffer.clear()
+                        localAudioBuffer.addAll(rollingPrefixBuffer)
+                    }
 
-                if (shouldTrigger) {
-                    val data = localAudioBuffer.toFloatArray()
-                    localAudioBuffer.clear()
-                    isHearingVoice = false
-                    silenceFrames = 0
-                    localRecognizer?.recognize(data, sourceLanguage)
+                    localAudioBuffer.addAll(floats.toList())
+
+                    if (localAudioBuffer.size >= MAX_BUFFER_SIZE) {
+                        val data = localAudioBuffer.toFloatArray()
+                        localAudioBuffer.clear()
+                        isHearingVoice = false
+                        consecutiveSilenceFrames = 0
+                        localRecognizer?.recognize(data, sourceLanguage)
+                    }
                 }
+            }
+
+            vadPcmBuffer = if (offset < combined.size) {
+                combined.copyOfRange(offset, combined.size)
+            } else {
+                ByteArray(0)
             }
         } else {
             val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)
@@ -253,9 +297,19 @@ class WhisperTranscriber(
 
     fun commitAudio() {
         if (shouldBypassNoiseReduction) {
+            if (vadPcmBuffer.isNotEmpty()) {
+                val floats = AudioConverter.pcmToFloat(vadPcmBuffer)
+                if (floats.isNotEmpty()) {
+                    localAudioBuffer.addAll(floats.toList())
+                }
+                vadPcmBuffer = ByteArray(0)
+            }
+
             if (localAudioBuffer.isNotEmpty()) {
                 val data = localAudioBuffer.toFloatArray()
                 localAudioBuffer.clear()
+                isHearingVoice = false
+                consecutiveSilenceFrames = 0
                 localRecognizer?.recognize(data, sourceLanguage)
             }
         } else {
@@ -289,10 +343,22 @@ class WhisperTranscriber(
         webSocket = null
         _isConnected.value = false
 
-        // Ensure localRecognizer is cleared so it re-initializes cleanly if the user switches model architecture.
+        vadPcmBuffer = ByteArray(0)
+        localAudioBuffer.clear()
+        rollingPrefixBuffer.clear()
+        isHearingVoice = false
+        consecutiveSilenceFrames = 0
+
         localRecognizer = null
         isLocalRecognizerInitializing = false
     }
 
-    fun release() = stop()
+    fun release() {
+        stop()
+        try {
+            vad.close()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error closing VAD", e)
+        }
+    }
 }

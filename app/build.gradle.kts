@@ -84,8 +84,7 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-extensions-android:0.12.4")
     // Core Module Dependency
-    //implementation(project(":core"))
-
+    implementation("com.github.gkonovalov.android-vad:webrtc:2.0.6")
     // BLE
     implementation(libs.nordic.ble.ktx)
     implementation(libs.nordic.ble.common)
