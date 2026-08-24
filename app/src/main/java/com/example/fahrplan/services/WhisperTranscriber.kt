@@ -5,6 +5,7 @@ import android.util.Base64
 import android.util.Log
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
+import com.example.fahrplan.translator.WhisperModelType
 import com.example.fahrplan.translator.WhisperRecognizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,12 +28,12 @@ class WhisperTranscriber(
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
             if (field != value) {
+                val wasLocal = field.startsWith("Local", ignoreCase = true)
+                val isLocal = value.startsWith("Local", ignoreCase = true)
                 field = value
-                if (field == "Local ONNX") {
-                    stop()
-                    start()
-                } else if (_isConnected.value) {
-                    // Reconnect to apply new model
+
+                // If switching to/from/between local models, or if actively connected to cloud
+                if (wasLocal || isLocal || _isConnected.value) {
                     stop()
                     start()
                 }
@@ -40,7 +41,7 @@ class WhisperTranscriber(
         }
 
     val shouldBypassNoiseReduction: Boolean
-        get() = model == "Local ONNX"
+        get() = model.startsWith("Local", ignoreCase = true)
 
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
@@ -63,7 +64,7 @@ class WhisperTranscriber(
         }
 
     private fun updateSessionIfConnected() {
-        if (_isConnected.value) {
+        if (_isConnected.value && !shouldBypassNoiseReduction) {
             webSocket?.let { sendSessionUpdate(it) }
         }
     }
@@ -92,7 +93,7 @@ class WhisperTranscriber(
     val error = _error.asStateFlow()
 
     fun start() {
-        if (model == "Local ONNX") {
+        if (shouldBypassNoiseReduction) {
             startLocal()
         } else {
             if (_isConnected.value) return
@@ -111,7 +112,15 @@ class WhisperTranscriber(
         if (localRecognizer == null) {
             if (!isLocalRecognizerInitializing) {
                 isLocalRecognizerInitializing = true
-                localRecognizer = WhisperRecognizer(context, object : WhisperRecognizer.InitListener {
+
+                // Route to correct local model based on the string set by the UI
+                val modelType = if (model.contains("Optimum", ignoreCase = true)) {
+                    WhisperModelType.HUGGINGFACE_OPTIMUM
+                } else {
+                    WhisperModelType.RTRANSLATOR_CUSTOM
+                }
+
+                localRecognizer = WhisperRecognizer(context, modelType, object : WhisperRecognizer.InitListener {
                     override fun onInitializationFinished() {
                         isLocalRecognizerInitializing = false
                         _isConnected.value = true
@@ -123,7 +132,7 @@ class WhisperTranscriber(
                 }).apply {
                     addCallback(object : WhisperRecognizer.RecognizerListener {
                         override fun onSpeechRecognizedResult(text: String, languageCode: String, confidenceScore: Double, isFinal: Boolean) {
-                            if (text.isNotEmpty() && text != WhisperRecognizer.UNDEFINED_TEXT) {
+                            if (text.isNotBlank()) {
                                 _partialTranscript.value += "$text "
                             }
                         }
@@ -194,9 +203,11 @@ class WhisperTranscriber(
 
         socket.send(JSONObject().put("type", "session.update").put("session", session).toString())
     }
+
     fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
-        if (model == "Local ONNX") {
+
+        if (shouldBypassNoiseReduction) {
             val floats = AudioConverter.pcmToFloat(pcm)
             val maxAmp = floats.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
 
@@ -216,15 +227,15 @@ class WhisperTranscriber(
                 }
             } else {
                 localAudioBuffer.addAll(floats.toList())
-                
+
                 if (maxAmp < SILENCE_THRESHOLD) {
                     silenceFrames++
                 } else {
                     silenceFrames = 0
                 }
 
-                val shouldTrigger = (silenceFrames >= SILENCE_DURATION_FRAMES && localAudioBuffer.size >= 16000 * 0.5) || 
-                                   localAudioBuffer.size >= MAX_BUFFER_SIZE
+                val shouldTrigger = (silenceFrames >= SILENCE_DURATION_FRAMES && localAudioBuffer.size >= 16000 * 0.5) ||
+                        localAudioBuffer.size >= MAX_BUFFER_SIZE
 
                 if (shouldTrigger) {
                     val data = localAudioBuffer.toFloatArray()
@@ -241,7 +252,7 @@ class WhisperTranscriber(
     }
 
     fun commitAudio() {
-        if (model == "Local ONNX") {
+        if (shouldBypassNoiseReduction) {
             if (localAudioBuffer.isNotEmpty()) {
                 val data = localAudioBuffer.toFloatArray()
                 localAudioBuffer.clear()
@@ -277,6 +288,10 @@ class WhisperTranscriber(
         webSocket?.close(1000, "Stopped")
         webSocket = null
         _isConnected.value = false
+
+        // Ensure localRecognizer is cleared so it re-initializes cleanly if the user switches model architecture.
+        localRecognizer = null
+        isLocalRecognizerInitializing = false
     }
 
     fun release() = stop()

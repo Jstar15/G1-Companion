@@ -20,7 +20,10 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_decoder.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_detokenizer.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_encoder.onnx",
-            "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_initializer.onnx"
+            "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_initializer.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/encoder_model_int8.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_model_int8.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx"
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -33,7 +36,10 @@ public class ModelDownloader {
             "Whisper_decoder.onnx",
             "Whisper_detokenizer.onnx",
             "Whisper_encoder.onnx",
-            "Whisper_initializer.onnx"
+            "Whisper_initializer.onnx",
+            "encoder_model_int8.onnx",
+            "decoder_model_int8.onnx",
+            "decoder_with_past_model_int8.onnx"
     };
 
     private DownloadManager downloadManager;
