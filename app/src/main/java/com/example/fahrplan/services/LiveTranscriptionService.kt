@@ -239,7 +239,8 @@ class LiveTranscriptionService : Service() {
                 if (validBytes <= 0) continue
 
                 val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
-                val processedPcm = if (rnNoiseEnabled) {
+                val isLocal = transcriber?.shouldBypassNoiseReduction ?: false
+                val processedPcm = if (rnNoiseEnabled && !isLocal) {
                     runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
                 } else pcm
 

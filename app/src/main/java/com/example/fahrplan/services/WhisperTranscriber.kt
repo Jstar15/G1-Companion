@@ -39,6 +39,9 @@ class WhisperTranscriber(
             }
         }
 
+    val shouldBypassNoiseReduction: Boolean
+        get() = model == "Local ONNX"
+
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
     private var localAudioBuffer = mutableListOf<Float>()

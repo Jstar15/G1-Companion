@@ -180,6 +180,45 @@ object AudioConverter {
     }
 }
 
+object OnnxKeys {
+    val decoderKeys = (0 until 32).flatMap { i ->
+        listOf(
+            "past_key_values.$i.decoder.key",
+            "past_key_values.$i.decoder.value",
+            "past_key_values.$i.encoder.key",
+            "past_key_values.$i.encoder.value",
+            "present.$i.decoder.key",
+            "present.$i.decoder.value",
+            "present.$i.encoder.key",
+            "present.$i.encoder.value"
+        )
+    }.associateWith { it }
+
+    fun get(layer: Int, type: String, key: String): String {
+        return "$type.$layer.$key" // Fallback, but should ideally be pre-cached
+    }
+    
+    // Explicitly cache common ones used in loops
+    private val cache = mutableMapOf<String, String>()
+    init {
+        for (i in 0 until 32) {
+            cache["past_key_values.$i.decoder.key"] = "past_key_values.$i.decoder.key"
+            cache["past_key_values.$i.decoder.value"] = "past_key_values.$i.decoder.value"
+            cache["past_key_values.$i.encoder.key"] = "past_key_values.$i.encoder.key"
+            cache["past_key_values.$i.encoder.value"] = "past_key_values.$i.encoder.value"
+            cache["present.$i.decoder.key"] = "present.$i.decoder.key"
+            cache["present.$i.decoder.value"] = "present.$i.decoder.value"
+            cache["present.$i.encoder.key"] = "present.$i.encoder.key"
+            cache["present.$i.encoder.value"] = "present.$i.encoder.value"
+        }
+    }
+    
+    fun getKey(layer: Int, prefix: String, suffix: String): String {
+        val k = "$prefix.$layer.$suffix"
+        return cache[k] ?: k
+    }
+}
+
 object Utils {
     fun findMaxIndex(buffer: java.nio.FloatBuffer): Int {
         var max = -Float.MAX_VALUE

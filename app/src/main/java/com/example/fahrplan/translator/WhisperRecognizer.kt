@@ -69,7 +69,13 @@ class WhisperRecognizer(
                     setCPUArenaAllocator(false)
                     setMemoryPatternOptimization(false)
                     setIntraOpNumThreads(4) // Use multi-threading
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                    setInterOpNumThreads(4)
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                    try {
+                        addNnapi() // Hardware Acceleration
+                    } catch (e: Exception) {
+                        Log.w("WhisperRecognizer", "NNAPI not available, falling back to CPU")
+                    }
                 }
 
                 initSession = onnxEnv.createSession(modelInitPath, opt)
@@ -156,17 +162,17 @@ class WhisperRecognizer(
                     val shape = longArrayOf(1, 12, 0, 64)
                     val decoderPastTensor = OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(FloatArray(0)), shape)
                     for (i in 0 until 12) {
-                        decoderInput["past_key_values.$i.decoder.key"] = decoderPastTensor
-                        decoderInput["past_key_values.$i.decoder.value"] = decoderPastTensor
-                        decoderInput["past_key_values.$i.encoder.key"] = cacheInitResult.get("present.$i.encoder.key").get() as OnnxTensor
-                        decoderInput["past_key_values.$i.encoder.value"] = cacheInitResult.get("present.$i.encoder.value").get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = decoderPastTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = decoderPastTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = cacheInitResult.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = cacheInitResult.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
                     }
                 } else {
                     for (i in 0 until 12) {
-                        decoderInput["past_key_values.$i.decoder.key"] = decoderResult?.get("present.$i.decoder.key")?.get() as OnnxTensor
-                        decoderInput["past_key_values.$i.decoder.value"] = decoderResult?.get("present.$i.decoder.value")?.get() as OnnxTensor
-                        decoderInput["past_key_values.$i.encoder.key"] = cacheInitResult.get("present.$i.encoder.key").get() as OnnxTensor
-                        decoderInput["past_key_values.$i.encoder.value"] = cacheInitResult.get("present.$i.encoder.value").get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = decoderResult?.get(OnnxKeys.getKey(i, "present", "decoder.key"))?.get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = decoderResult?.get(OnnxKeys.getKey(i, "present", "decoder.value"))?.get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = cacheInitResult.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
+                        decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = cacheInitResult.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
                     }
                 }
 
