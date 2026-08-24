@@ -80,7 +80,8 @@ class Translator(
                 val opt = OrtSession.SessionOptions().apply {
                     setMemoryPatternOptimization(false)
                     setCPUArenaAllocator(false)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+                    setIntraOpNumThreads(4) // Use multi-threading
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                 }
 
                 Log.d("Translator", "Creating ONNX Sessions")
@@ -269,8 +270,8 @@ class Translator(
             val lmHeadResult = embedAndLmHeadSession?.run(lmHeadInput, setOf("logits"))
             val logits = lmHeadResult?.get("logits")?.get() as OnnxTensor
             
-            val logitsValue = logits.value as Array<Array<FloatArray>>
-            max = Utils.getIndexOfLargest(logitsValue[0][0])
+            val logitsBuffer = logits.floatBuffer
+            max = Utils.findMaxIndex(logitsBuffer)
             completeOutput.add(max)
             lmHeadResult.close()
 

@@ -68,7 +68,8 @@ class WhisperRecognizer(
                     registerCustomOpLibrary(OrtxPackage.getLibraryPath())
                     setCPUArenaAllocator(false)
                     setMemoryPatternOptimization(false)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.NO_OPT)
+                    setIntraOpNumThreads(4) // Use multi-threading
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
                 }
 
                 initSession = onnxEnv.createSession(modelInitPath, opt)
@@ -134,6 +135,7 @@ class WhisperRecognizer(
             val cacheInitResult = cacheInitSession?.run(cacheInitInputs) ?: return
 
             // Decoder loop
+            val startTime = System.currentTimeMillis()
             val eos = 50257
             val completeOutput = mutableListOf<Int>()
             val languageID = WhisperMapping.getLanguageID(request.languageCode)
@@ -143,7 +145,7 @@ class WhisperRecognizer(
             var j = 1
             var decoderResult: OrtSession.Result? = null
 
-            while (currentMax != eos && j < 200) {
+            while (currentMax != eos && j < 100) { // Reduced from 200 for live speed
                 val token = if (j <= 4) initialTokens[j - 1] else currentMax
                 val inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, intArrayOf(token))
 
@@ -171,13 +173,15 @@ class WhisperRecognizer(
                 val oldResult = decoderResult
                 decoderResult = decoderSession?.run(decoderInput)
                 oldResult?.close()
+                inputIDsTensor.close() // Close input tensor immediately
 
                 val logits = decoderResult?.get("logits")?.get() as OnnxTensor
-                val logitsValue = logits.value as Array<Array<FloatArray>>
-                currentMax = Utils.getIndexOfLargest(logitsValue[0][0])
+                val logitsBuffer = logits.floatBuffer
+                currentMax = Utils.findMaxIndex(logitsBuffer)
                 completeOutput.add(currentMax)
                 j++
             }
+            Log.d("WhisperRecognizer", "Decoder loop finished in ${System.currentTimeMillis() - startTime}ms")
 
             // Detokenizer
             if (completeOutput.isNotEmpty()) {

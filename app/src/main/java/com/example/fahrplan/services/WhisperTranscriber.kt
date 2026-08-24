@@ -42,7 +42,14 @@ class WhisperTranscriber(
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
     private var localAudioBuffer = mutableListOf<Float>()
-    private val LOCAL_RECOGNIZE_THRESHOLD = 16000 * 2 // 2 seconds
+    private var rollingPrefixBuffer = mutableListOf<Float>()
+    private val PREFIX_SIZE = 16000 * 1 // 1 second rolling prefix
+    private val MAX_BUFFER_SIZE = 16000 * 10 // 10 seconds max
+    private var isHearingVoice = false
+    private var silenceFrames = 0
+    private val SPEECH_THRESHOLD = 0.05f
+    private val SILENCE_THRESHOLD = 0.02f
+    private val SILENCE_DURATION_FRAMES = 16000 / 1024 * 1 // Approx 1 second of silence
 
     var sourceLanguage: String = "th"
         set(value) {
@@ -188,12 +195,41 @@ class WhisperTranscriber(
         if (!_isConnected.value || pcm.isEmpty()) return
         if (model == "Local ONNX") {
             val floats = AudioConverter.pcmToFloat(pcm)
-            localAudioBuffer.addAll(floats.toList())
-            
-            if (localAudioBuffer.size >= LOCAL_RECOGNIZE_THRESHOLD) {
-                val data = localAudioBuffer.toFloatArray()
-                localAudioBuffer.clear()
-                localRecognizer?.recognize(data, sourceLanguage)
+            val maxAmp = floats.maxOfOrNull { kotlin.math.abs(it) } ?: 0f
+
+            if (!isHearingVoice) {
+                // Update rolling prefix
+                rollingPrefixBuffer.addAll(floats.toList())
+                if (rollingPrefixBuffer.size > PREFIX_SIZE) {
+                    rollingPrefixBuffer = rollingPrefixBuffer.subList(rollingPrefixBuffer.size - PREFIX_SIZE, rollingPrefixBuffer.size).toMutableList()
+                }
+
+                // Check for speech
+                if (maxAmp > SPEECH_THRESHOLD) {
+                    isHearingVoice = true
+                    localAudioBuffer.clear()
+                    localAudioBuffer.addAll(rollingPrefixBuffer)
+                    silenceFrames = 0
+                }
+            } else {
+                localAudioBuffer.addAll(floats.toList())
+                
+                if (maxAmp < SILENCE_THRESHOLD) {
+                    silenceFrames++
+                } else {
+                    silenceFrames = 0
+                }
+
+                val shouldTrigger = (silenceFrames >= SILENCE_DURATION_FRAMES && localAudioBuffer.size >= 16000 * 0.5) || 
+                                   localAudioBuffer.size >= MAX_BUFFER_SIZE
+
+                if (shouldTrigger) {
+                    val data = localAudioBuffer.toFloatArray()
+                    localAudioBuffer.clear()
+                    isHearingVoice = false
+                    silenceFrames = 0
+                    localRecognizer?.recognize(data, sourceLanguage)
+                }
             }
         } else {
             val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)

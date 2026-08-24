@@ -169,9 +169,34 @@ object AudioConverter {
         }
         return floatArray
     }
+
+    fun pcmToFloat(pcm: ByteArray, output: FloatArray, offset: Int) {
+        for (i in 0 until pcm.size / 2) {
+            val low = pcm[i * 2].toInt() and 0xFF
+            val high = pcm[i * 2 + 1].toInt() shl 8
+            val sample = (high or low).toShort()
+            output[offset + i] = sample.toFloat() / 32768.0f
+        }
+    }
 }
 
 object Utils {
+    fun findMaxIndex(buffer: java.nio.FloatBuffer): Int {
+        var max = -Float.MAX_VALUE
+        var index = -1
+        buffer.rewind()
+        var i = 0
+        while (buffer.hasRemaining()) {
+            val v = buffer.get()
+            if (v > max) {
+                max = v
+                index = i
+            }
+            i++
+        }
+        return index
+    }
+
     fun getIndexOfLargest(data: FloatArray, indexesToAvoid: List<Int> = emptyList()): Int {
         var max = -Float.MAX_VALUE
         var index = -1
