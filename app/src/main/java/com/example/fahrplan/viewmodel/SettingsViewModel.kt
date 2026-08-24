@@ -30,7 +30,7 @@ class SettingsViewModel : ViewModel() {
     private val _liveTranslationSource = MutableStateFlow(MicLoopbackManager.AudioSource.PHONE)
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
-    val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime", "gpt-realtime-1.5", "gpt-realtime-mini")
+    val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime", "gpt-realtime-1.5", "gpt-realtime-mini", "Local ONNX")
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", "Local ONNX")
 
     val supportedLanguages = mapOf(

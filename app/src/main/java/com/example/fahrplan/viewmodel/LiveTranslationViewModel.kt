@@ -28,7 +28,7 @@ class LiveTranslationViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val whisperTranscriber = WhisperTranscriber(viewModelScope)
+    private val whisperTranscriber = WhisperTranscriber(viewModelScope, application)
     private val translateService = TranslateService(WhisperTranscriber.OPENAI_API_KEY, viewModelScope, application)
     val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
 

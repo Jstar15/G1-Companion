@@ -37,7 +37,7 @@ class LiveTranscriptionService : Service() {
 
     companion object {
         private const val TAG = "LiveTranscribeService"
-        private const val SAMPLE_RATE = 24_000
+        private const val SAMPLE_RATE = 16_000
         private const val CHANNEL_MASK_IN = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
         private const val NOTIFICATION_ID = 102 // Different ID from AudioRecorderService

@@ -1,8 +1,11 @@
 package com.example.fahrplan.services
 
+import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.fahrplan.BuildConfig
+import com.example.fahrplan.translator.AudioConverter
+import com.example.fahrplan.translator.WhisperRecognizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,19 +21,28 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class WhisperTranscriber(
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val context: Context
 ) {
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
             if (field != value) {
                 field = value
-                if (_isConnected.value) {
+                if (field == "Local ONNX") {
+                    stop()
+                    start()
+                } else if (_isConnected.value) {
                     // Reconnect to apply new model
                     stop()
                     start()
                 }
             }
         }
+
+    private var localRecognizer: WhisperRecognizer? = null
+    private var isLocalRecognizerInitializing = false
+    private var localAudioBuffer = mutableListOf<Float>()
+    private val LOCAL_RECOGNIZE_THRESHOLD = 16000 * 2 // 2 seconds
 
     var sourceLanguage: String = "th"
         set(value) {
@@ -70,14 +82,49 @@ class WhisperTranscriber(
     val error = _error.asStateFlow()
 
     fun start() {
-        if (_isConnected.value) return
-        scope.launch(Dispatchers.IO) {
-            try {
-                _error.value = null
-                connect(OPENAI_API_KEY)
-            } catch (e: Exception) {
-                _error.value = e.message ?: "Start failed"
+        if (model == "Local ONNX") {
+            startLocal()
+        } else {
+            if (_isConnected.value) return
+            scope.launch(Dispatchers.IO) {
+                try {
+                    _error.value = null
+                    connect(OPENAI_API_KEY)
+                } catch (e: Exception) {
+                    _error.value = e.message ?: "Start failed"
+                }
             }
+        }
+    }
+
+    private fun startLocal() {
+        if (localRecognizer == null) {
+            if (!isLocalRecognizerInitializing) {
+                isLocalRecognizerInitializing = true
+                localRecognizer = WhisperRecognizer(context, object : WhisperRecognizer.InitListener {
+                    override fun onInitializationFinished() {
+                        isLocalRecognizerInitializing = false
+                        _isConnected.value = true
+                    }
+                    override fun onError(reasons: IntArray, value: Long) {
+                        isLocalRecognizerInitializing = false
+                        _error.value = "Local Whisper init failed: ${reasons.joinToString()}"
+                    }
+                }).apply {
+                    addCallback(object : WhisperRecognizer.RecognizerListener {
+                        override fun onSpeechRecognizedResult(text: String, languageCode: String, confidenceScore: Double, isFinal: Boolean) {
+                            if (text.isNotEmpty() && text != WhisperRecognizer.UNDEFINED_TEXT) {
+                                _partialTranscript.value += "$text "
+                            }
+                        }
+                        override fun onError(reasons: IntArray, value: Long) {
+                            Log.e(TAG, "Local recognition error: ${reasons.joinToString()}")
+                        }
+                    })
+                }
+            }
+        } else {
+            _isConnected.value = true
         }
     }
 
@@ -139,12 +186,31 @@ class WhisperTranscriber(
     }
     fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
-        val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)
-        webSocket?.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
+        if (model == "Local ONNX") {
+            val floats = AudioConverter.pcmToFloat(pcm)
+            localAudioBuffer.addAll(floats.toList())
+            
+            if (localAudioBuffer.size >= LOCAL_RECOGNIZE_THRESHOLD) {
+                val data = localAudioBuffer.toFloatArray()
+                localAudioBuffer.clear()
+                localRecognizer?.recognize(data, sourceLanguage)
+            }
+        } else {
+            val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)
+            webSocket?.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
+        }
     }
 
     fun commitAudio() {
-        webSocket?.send(JSONObject().put("type", "input_audio_buffer.commit").toString())
+        if (model == "Local ONNX") {
+            if (localAudioBuffer.isNotEmpty()) {
+                val data = localAudioBuffer.toFloatArray()
+                localAudioBuffer.clear()
+                localRecognizer?.recognize(data, sourceLanguage)
+            }
+        } else {
+            webSocket?.send(JSONObject().put("type", "input_audio_buffer.commit").toString())
+        }
     }
 
     private fun handleMessage(text: String) {

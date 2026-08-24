@@ -28,7 +28,7 @@ class LiveTranscriptionViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val whisperTranscriber = WhisperTranscriber(viewModelScope)
+    private val whisperTranscriber = WhisperTranscriber(viewModelScope, application)
     val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
 
     val whisperError = whisperTranscriber.error
