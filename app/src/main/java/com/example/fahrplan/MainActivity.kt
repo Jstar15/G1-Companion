@@ -16,6 +16,7 @@ import com.example.fahrplan.ui.navigation.G1App
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
+import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
@@ -39,6 +40,9 @@ class G1ViewModelFactory(
             }
             modelClass.isAssignableFrom(LiveTranslationViewModel::class.java) -> {
                 LiveTranslationViewModel(application, repository, settingsViewModel) as T
+            }
+            modelClass.isAssignableFrom(LiveTranscriptionViewModel::class.java) -> {
+                LiveTranscriptionViewModel(application, repository, settingsViewModel) as T
             }
             modelClass.isAssignableFrom(VoiceNotesViewModel::class.java) -> {
                 VoiceNotesViewModel(application, repository, settingsViewModel) as T

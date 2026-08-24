@@ -1,0 +1,268 @@
+package com.example.fahrplan.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.ui.components.LanguageDropdown
+import com.example.fahrplan.ui.components.PhraseItem
+import com.example.fahrplan.ui.components.WaveformVisualizer
+import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
+import com.example.fahrplan.viewmodel.SettingsViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveTranscriptionScreen(
+    liveTranscriptionViewModel: LiveTranscriptionViewModel,
+    settingsViewModel: SettingsViewModel,
+    connectionViewModel: ConnectionViewModel,
+    onBack: () -> Unit
+) {
+    val isListening by liveTranscriptionViewModel.liveTranscriptionManager.isListening.collectAsStateWithLifecycle()
+    val transcribedPhrases by liveTranscriptionViewModel.transcribedPhrases.collectAsStateWithLifecycle()
+    val partialTranscript by liveTranscriptionViewModel.partialTranscript.collectAsStateWithLifecycle("")
+    val amplitude by liveTranscriptionViewModel.liveTranscriptionManager.amplitude.collectAsStateWithLifecycle()
+    val whisperError by liveTranscriptionViewModel.whisperError.collectAsStateWithLifecycle()
+
+    val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
+    val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
+    val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
+    val isNoiseReductionEnabled by settingsViewModel.isNoiseReductionEnabled.collectAsStateWithLifecycle()
+    val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
+    val liveTranslationSource by settingsViewModel.liveTranslationSource.collectAsStateWithLifecycle()
+    val supportedLanguages = settingsViewModel.supportedLanguages
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Live Transcription") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .padding(16.dp)
+                .fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Error Display
+            whisperError?.let { error ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                ) {
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            // Language and Model Selection
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LanguageDropdown(
+                    label = "Language",
+                    selectedCode = sourceLanguage,
+                    languages = supportedLanguages,
+                    onLanguageSelected = { settingsViewModel.setSourceLanguage(it) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isListening
+                )
+                LanguageDropdown(
+                    label = "Whisper Model",
+                    selectedCode = whisperModel,
+                    languages = settingsViewModel.whisperModelOptions.associateWith { it },
+                    onLanguageSelected = { settingsViewModel.setWhisperModel(it) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isListening,
+                    textStyle = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Stream to Glasses Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_view),
+                        contentDescription = null,
+                        tint = if (isConnected) MaterialTheme.colorScheme.primary else Color.Gray
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Stream to G1 Glasses",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (isConnected) Color.Unspecified else Color.Gray
+                    )
+                }
+                Switch(
+                    checked = streamToGlasses,
+                    onCheckedChange = { settingsViewModel.setStreamToGlasses(it) },
+                    enabled = isConnected
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Noise Reduction Toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = androidx.compose.ui.res.painterResource(android.R.drawable.stat_notify_chat),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("AI Noise Reduction (RNNoise)", style = MaterialTheme.typography.bodyLarge)
+                }
+                Switch(
+                    checked = isNoiseReductionEnabled,
+                    onCheckedChange = { settingsViewModel.setNoiseReductionEnabled(it) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Mic Source Selection
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Mic Source:", style = MaterialTheme.typography.bodyLarge)
+                Row {
+                    FilterChip(
+                        selected = liveTranslationSource == MicLoopbackManager.AudioSource.PHONE,
+                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackManager.AudioSource.PHONE) },
+                        label = { Text("Phone") },
+                        enabled = !isListening
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilterChip(
+                        selected = liveTranslationSource == MicLoopbackManager.AudioSource.GLASSES,
+                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackManager.AudioSource.GLASSES) },
+                        label = { Text("G1 Glasses") },
+                        enabled = !isListening && isConnected
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Waveform visualizer
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .background(Color.Black.copy(alpha = 0.05f), shape = MaterialTheme.shapes.medium),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isListening) {
+                    WaveformVisualizer(amplitude)
+                } else {
+                    Text("Microphone Off", color = Color.Gray)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val listState = rememberLazyListState()
+
+            LaunchedEffect(transcribedPhrases.size, partialTranscript) {
+                if (transcribedPhrases.isNotEmpty() || partialTranscript.isNotEmpty()) {
+                    listState.animateScrollToItem(
+                        if (partialTranscript.isNotEmpty()) transcribedPhrases.size else transcribedPhrases.size - 1
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(16.dp)
+                ) {
+                    items(transcribedPhrases.size) { index ->
+                        PhraseItem(transcribedPhrases[index])
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
+                        )
+                    }
+                    if (partialTranscript.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = partialTranscript,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                        }
+                    }
+                    if (transcribedPhrases.isEmpty() && partialTranscript.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Transcribed text will appear here...",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.Gray
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (isListening) liveTranscriptionViewModel.stopLiveTranscription()
+                        else liveTranscriptionViewModel.startLiveTranscription()
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    else ButtonDefaults.buttonColors()
+                ) {
+                    val sourceText = if (liveTranslationSource == MicLoopbackManager.AudioSource.PHONE) "Phone" else "G1"
+                    Text(if (isListening) "Stop" else "Start from $sourceText")
+                }
+
+                OutlinedButton(
+                    onClick = { liveTranscriptionViewModel.clearLiveTranscription() },
+                    modifier = Modifier.height(56.dp)
+                ) {
+                    Text("Clear")
+                }
+            }
+        }
+    }
+}

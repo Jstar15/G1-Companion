@@ -14,6 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.fahrplan.ui.components.PlaceholderScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
+import com.example.fahrplan.ui.screens.LiveTranscriptionScreen
 import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.ui.screens.DownloaderScreen
@@ -21,6 +22,7 @@ import com.example.fahrplan.ui.screens.TextTranslationScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
+import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
@@ -35,6 +37,7 @@ sealed class Screen(val route: String) {
     object EventMonitor : Screen("event_monitor")
     object Downloader : Screen("downloader")
     object TextTranslation : Screen("text_translation")
+    object LiveTranscription : Screen("live_transcription")
 }
 
 @Composable
@@ -80,7 +83,8 @@ fun G1App(
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                 onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
-                onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) }
+                onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
+                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) }
             )
         }
         composable(Screen.TextTranslation.route) {
@@ -94,6 +98,15 @@ fun G1App(
             val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
             LiveTranslationScreen(
                 liveTranslationViewModel = liveTranslationViewModel,
+                settingsViewModel = settingsViewModel,
+                connectionViewModel = connectionViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.LiveTranscription.route) {
+            val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
+            LiveTranscriptionScreen(
+                liveTranscriptionViewModel = liveTranscriptionViewModel,
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
                 onBack = { navController.popBackStack() }

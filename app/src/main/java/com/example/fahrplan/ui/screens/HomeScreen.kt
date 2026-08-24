@@ -35,6 +35,7 @@ fun HomeScreen(
     onNavigateToEventMonitor: () -> Unit,
     onNavigateToDownloader: () -> Unit,
     onNavigateToTextTranslation: () -> Unit,
+    onNavigateToLiveTranscription: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -115,6 +116,13 @@ fun HomeScreen(
                         text = "Text Trans",
                         icon = Icons.Default.Translate,
                         onClick = onNavigateToTextTranslation
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Transcription",
+                        icon = Icons.Default.Mic,
+                        onClick = onNavigateToLiveTranscription
                     )
                 }
             }

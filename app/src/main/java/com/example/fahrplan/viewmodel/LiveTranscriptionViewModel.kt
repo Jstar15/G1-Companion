@@ -1,0 +1,235 @@
+package com.example.fahrplan.viewmodel
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.fahrplan.manager.LiveTranscriptionManager
+import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.services.WhisperTranscriber
+import com.example.fahrplan.utils.TranscriptStabilizer
+import com.example.fahrplan.core.G1Event
+import com.example.fahrplan.services.TranslatedPhrase
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveTranscriptionViewModel(
+    application: Application,
+    private val repository: G1Repository,
+    private val settings: SettingsViewModel
+) : AndroidViewModel(application) {
+
+    private val whisperTranscriber = WhisperTranscriber(viewModelScope)
+    val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
+
+    val whisperError = whisperTranscriber.error
+    private val _transcribedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
+    val transcribedPhrases = _transcribedPhrases.asStateFlow()
+    val partialTranscript = whisperTranscriber.partialTranscript
+
+    // Error handling state for UI feedback
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+
+    private var g1AudioJob: Job? = null
+    private var lastSentToGlassesId: Long = 0
+
+    private val languageIdentifier = LanguageIdentification.getClient()
+
+    // NEW: Bulletproof character check for non-Latin languages
+    private fun isExpectedLanguage(text: String, expectedLang: String): Boolean {
+        // Extract the base 2-letter code (e.g., "th" from "th-TH")
+        val code = expectedLang.lowercase().take(2)
+
+        return when (code) {
+            "th" -> text.any { it in '\u0E00'..'\u0E7F' } // Must contain Thai characters
+            "ja" -> text.any { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FAF' }
+            "ko" -> text.any { it in '\uAC00'..'\uD7AF' }
+            "zh" -> text.any { it in '\u4E00'..'\u9FAF' }
+            "ar" -> text.any { it in '\u0600'..'\u06FF' }
+            "ru", "uk" -> text.any { it in '\u0400'..'\u04FF' }
+            "hi" -> text.any { it in '\u0900'..'\u097F' }
+            else -> true // For Latin languages (Spanish, French, English), let ML Kit decide
+        }
+    }
+
+    private val stabilizer = TranscriptStabilizer { chunk, remainder ->
+        val sourceLang = settings.sourceLanguage.value
+
+        // 1. INSTANT CHECK: If it's supposed to be Thai but contains no Thai letters, drop it immediately!
+        if (!isExpectedLanguage(chunk, sourceLang)) {
+            Log.d("LiveTranscriptionVM", "Instant block: '$chunk' contains no characters for $sourceLang")
+            whisperTranscriber.updateLiveText(remainder)
+            return@TranscriptStabilizer
+        }
+
+        // 2. ML KIT CHECK: Only needed if the language shares the English alphabet (like Spanish or French)
+        languageIdentifier.identifyLanguage(chunk)
+            .addOnSuccessListener { languageCode ->
+                val detected = languageCode.lowercase()
+                val expectedBase = sourceLang.lowercase().take(2)
+
+                // If we want Spanish ("es") but ML Kit is highly confident it's English ("en")
+                if (detected != "und" && expectedBase != "en" && detected == "en") {
+                    Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
+                    whisperTranscriber.updateLiveText(remainder)
+                    return@addOnSuccessListener
+                }
+
+                // If it passes both checks, add to phrases!
+                val trimmedChunk = chunk.trim()
+                if (trimmedChunk.isNotEmpty()) {
+                    val phrase = TranslatedPhrase(
+                        originalText = trimmedChunk,
+                        translatedText = trimmedChunk,
+                        confidence = "high"
+                    )
+                    _transcribedPhrases.value = _transcribedPhrases.value + phrase
+                }
+                whisperTranscriber.updateLiveText(remainder)
+            }
+            .addOnFailureListener {
+                // If ML Kit crashes, add it safely anyway
+                val trimmedChunk = chunk.trim()
+                if (trimmedChunk.isNotEmpty()) {
+                    val phrase = TranslatedPhrase(
+                        originalText = trimmedChunk,
+                        translatedText = trimmedChunk,
+                        confidence = "high"
+                    )
+                    _transcribedPhrases.value = _transcribedPhrases.value + phrase
+                }
+                whisperTranscriber.updateLiveText(remainder)
+            }
+    }
+
+    init {
+        settings.whisperModel
+            .onEach { model -> whisperTranscriber.model = model }
+            .launchIn(viewModelScope)
+
+        whisperTranscriber.partialTranscript
+            .onEach { text ->
+                val currentLang = settings.sourceLanguage.value
+                stabilizer.processTranscript(text, currentLang, viewModelScope)
+            }
+            .launchIn(viewModelScope)
+
+        transcribedPhrases
+            .onEach { phrases ->
+                if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
+                    val last = phrases.last()
+                    if (last.id != lastSentToGlassesId) {
+                        repository.displayManager.enqueue(last.translatedText)
+                        lastSentToGlassesId = last.id
+                    }
+                }
+            }.launchIn(viewModelScope)
+
+        viewModelScope.launch {
+            repository.isConnected.flatMapLatest { isConnected ->
+                if (isConnected) {
+                    repository.connectedG1?.deviceEvents ?: emptyFlow()
+                } else {
+                    emptyFlow()
+                }
+            }.collect { event ->
+                if (event is G1Event.OpenDashboard) {
+                    delay(500)
+                    startLiveTranscription()
+                } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
+                    stopLiveTranscription()
+                }
+            }
+        }
+    }
+
+    fun startLiveTranscription() {
+        stabilizer.clear()
+        lastSentToGlassesId = 0
+        whisperTranscriber.sourceLanguage = settings.sourceLanguage.value
+
+        val g1 = repository.connectedG1
+        val source = settings.liveTranslationSource.value
+        liveTranscriptionManager.activeSource = source
+
+        if (source == MicLoopbackManager.AudioSource.GLASSES) {
+            if (g1 == null) {
+                _errorMessage.value = "Failed to start: Glasses not connected."
+                return
+            }
+
+            g1AudioJob?.cancel()
+            g1AudioJob = viewModelScope.launch {
+                try {
+                    g1.setMicrophoneHeadLift(true)
+                    g1.startEvenAIMode()
+
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val text = listOf("Transcribing $sourceLang...")
+                    g1.displayTextPage(text)
+
+                    liveTranscriptionManager.glassesMicFlow = g1.micData
+
+                    // Wait up to 1.5 seconds for the first packet to arrive
+                    val firstPacket = withTimeoutOrNull(1500) {
+                        g1.micData.first()
+                    }
+
+                    if (firstPacket == null) {
+                        Log.e("LiveTranscriptionVM", "Glasses microphone failed to emit initial packets.")
+                        _errorMessage.value = "Transcription failed: No audio received from glasses."
+                        g1.stopEvenAIMode()
+                        return@launch
+                    }
+
+                    liveTranscriptionManager.startListening()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    Log.e("LiveTranscriptionVM", "Error starting transcription", e)
+                    _errorMessage.value = "Error starting transcription: ${e.localizedMessage ?: "Unknown error"}"
+                    g1.stopEvenAIMode()
+                }
+            }
+        } else {
+            liveTranscriptionManager.startListening()
+        }
+    }
+
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
+    fun stopLiveTranscription() {
+        val source = liveTranscriptionManager.activeSource
+        liveTranscriptionManager.stopListening()
+        if (source == MicLoopbackManager.AudioSource.GLASSES) {
+            g1AudioJob?.cancel()
+            g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
+            this.clearLiveTranscription()
+        }
+    }
+
+    fun clearLiveTranscription() {
+        stabilizer.clear()
+        lastSentToGlassesId = 0
+        whisperTranscriber.clearLive()
+        _transcribedPhrases.value = emptyList()
+        repository.displayManager.clear()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        liveTranscriptionManager.release()
+        languageIdentifier.close()
+    }
+}
