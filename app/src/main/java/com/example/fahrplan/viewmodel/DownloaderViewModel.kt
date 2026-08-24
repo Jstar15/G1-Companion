@@ -25,7 +25,6 @@ data class DownloadStatus(
 class DownloaderViewModel(application: Application) : AndroidViewModel(application) {
 
     private val downloader = ModelDownloader(application)
-    private val downloadManager = application.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = application.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE)
 
     private val _downloadStatuses = MutableStateFlow<List<DownloadStatus>>(emptyList())
@@ -43,12 +42,11 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             val url = ModelDownloader.DOWNLOAD_URLS[i]
             val file = File(getApplication<Application>().filesDir, name)
             
-            val isDownloaded = file.exists()
+            val isDownloaded = file.exists() && file.length() > 0L
             val sizeLabel = if (isDownloaded) {
                 formatFileSize(file.length())
             } else null
             
-            // Check if there's an active download for this model (simplistic check based on URL)
             statuses.add(DownloadStatus(name, url, if (isDownloaded) 1f else 0f, isDownloaded = isDownloaded, sizeLabel = sizeLabel))
         }
         _downloadStatuses.value = statuses
@@ -98,7 +96,6 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) {
-                    // Refresh overall status when a download finishes
                     refreshStatuses()
                 }
             }
@@ -108,5 +105,13 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startDownloads() {
         downloader.startInitialDownload()
+        refreshStatuses()
+    }
+
+    fun deleteModel(status: DownloadStatus) {
+        val index = ModelDownloader.DOWNLOAD_NAMES.indexOf(status.name)
+        if (index == -1) return
+        downloader.deleteModel(index)
+        refreshStatuses()
     }
 }

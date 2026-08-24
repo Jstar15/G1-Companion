@@ -7,8 +7,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.util.Log;
 
-import com.example.fahrplan.download.ModelDownloader;
-
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -49,16 +47,14 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
             moveFile(from, to);
             Log.d(TAG, "Successfully moved " + ModelDownloader.DOWNLOAD_NAMES[urlIndex] + " to internal storage.");
 
-            // Start the next download if there are more
-            if (urlIndex < (ModelDownloader.DOWNLOAD_URLS.length - 1)) {
-                int nextIndex = urlIndex + 1;
-                long newDownloadId = downloader.downloadModel(ModelDownloader.DOWNLOAD_URLS[nextIndex], ModelDownloader.DOWNLOAD_NAMES[nextIndex]);
-
-                SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
+            SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
+            int nextMissingIndex = downloader.findNextMissingModelIndex();
+            if (nextMissingIndex != -1) {
+                long newDownloadId = downloader.downloadModel(nextMissingIndex);
                 prefs.edit().putLong("currentDownloadId", newDownloadId).apply();
             } else {
-                Log.d(TAG, "ALL MODELS DOWNLOADED SUCCESSFULLY!");
-                // TODO: Broadcast an intent here to let your Main Activity / G1 Glasses know it's ready!
+                prefs.edit().remove("currentDownloadId").apply();
+                Log.d(TAG, "ALL MISSING MODELS DOWNLOADED SUCCESSFULLY!");
             }
 
         } catch (IOException e) {

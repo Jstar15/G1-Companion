@@ -7,6 +7,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import androidx.annotation.Nullable;
 
+import java.io.File;
+
 public class ModelDownloader {
 
     // Models extracted from RTranslator's DownloadFragment[cite: 4]
@@ -21,9 +23,15 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_detokenizer.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_encoder.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_initializer.onnx",
+
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/encoder_model_int8.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_model_int8.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx"
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx",
+
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/Whisper_initializer_128mel.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_encoder_model_int8.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_model_int8.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_with_past_model_int8.onnx"
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -39,10 +47,14 @@ public class ModelDownloader {
             "Whisper_initializer.onnx",
             "encoder_model_int8.onnx",
             "decoder_model_int8.onnx",
-            "decoder_with_past_model_int8.onnx"
+            "decoder_with_past_model_int8.onnx",
+            "Whisper_initializer_128mel.onnx",
+            "thai_encoder_model_int8.onnx",
+            "thai_decoder_model_int8.onnx",
+            "thai_decoder_with_past_model_int8.onnx"
     };
 
-    private DownloadManager downloadManager;
+    private final DownloadManager downloadManager;
     private final Context context;
 
     public ModelDownloader(Context context) {
@@ -58,6 +70,10 @@ public class ModelDownloader {
         return downloadManager.enqueue(request);
     }
 
+    public long downloadModel(int index) {
+        return downloadModel(DOWNLOAD_URLS[index], DOWNLOAD_NAMES[index]);
+    }
+
     public Cursor query(long downloadId) {
         return downloadManager.query(new DownloadManager.Query().setFilterById(downloadId));
     }
@@ -66,7 +82,7 @@ public class ModelDownloader {
     public String getUrlFromDownload(long downloadId) {
         Cursor result = query(downloadId);
         int index = result.getColumnIndex(DownloadManager.COLUMN_URI);
-        if (index > 0 && result.moveToFirst() && result.getCount() > 0) {
+        if (index >= 0 && result.moveToFirst() && result.getCount() > 0) {
             String url = result.getString(index);
             result.close();
             return url;
@@ -79,7 +95,7 @@ public class ModelDownloader {
         if (downloadId >= 0) {
             Cursor result = query(downloadId);
             int index = result.getColumnIndex(DownloadManager.COLUMN_STATUS);
-            if (index > 0 && result.moveToFirst() && result.getCount() > 0) {
+            if (index >= 0 && result.moveToFirst() && result.getCount() > 0) {
                 int status = result.getInt(index);
                 result.close();
                 return status;
@@ -101,10 +117,35 @@ public class ModelDownloader {
         return -1;
     }
 
-    // Helper to start the very first download
+    public boolean isModelDownloaded(int index) {
+        File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
+        return file.exists() && file.length() > 0;
+    }
+
+    public int findNextMissingModelIndex() {
+        for (int i = 0; i < DOWNLOAD_NAMES.length; i++) {
+            if (!isModelDownloaded(i)) return i;
+        }
+        return -1;
+    }
+
+    public boolean deleteModel(int index) {
+        File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
+        File tempFile = new File(context.getExternalFilesDir(null), DOWNLOAD_NAMES[index]);
+        boolean deletedInternal = !file.exists() || file.delete();
+        boolean deletedTemp = !tempFile.exists() || tempFile.delete();
+        return deletedInternal && deletedTemp;
+    }
+
+    // Starts downloading only missing models.
     public void startInitialDownload() {
         SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
-        long downloadId = downloadModel(DOWNLOAD_URLS[0], DOWNLOAD_NAMES[0]);
+        int nextMissingIndex = findNextMissingModelIndex();
+        if (nextMissingIndex == -1) {
+            prefs.edit().remove("currentDownloadId").apply();
+            return;
+        }
+        long downloadId = downloadModel(nextMissingIndex);
         prefs.edit().putLong("currentDownloadId", downloadId).apply();
     }
 }

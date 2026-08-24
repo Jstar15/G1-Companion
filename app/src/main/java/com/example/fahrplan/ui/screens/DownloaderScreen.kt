@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.*
@@ -29,6 +30,7 @@ fun DownloaderScreen(
 ) {
     val statuses by viewModel.downloadStatuses.collectAsState()
     val allDownloaded = statuses.isNotEmpty() && statuses.all { it.isDownloaded }
+    val missingCount = statuses.count { !it.isDownloaded }
 
     Scaffold(
         topBar = {
@@ -56,7 +58,7 @@ fun DownloaderScreen(
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Download All Models")
+                    Text("Download Missing Models ($missingCount)")
                 }
                 Spacer(Modifier.height(16.dp))
             } else {
@@ -81,7 +83,10 @@ fun DownloaderScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 items(statuses) { status ->
-                    ModelStatusItem(status)
+                    ModelStatusItem(
+                        status = status,
+                        onDelete = { viewModel.deleteModel(status) }
+                    )
                 }
             }
         }
@@ -89,7 +94,10 @@ fun DownloaderScreen(
 }
 
 @Composable
-fun ModelStatusItem(status: DownloadStatus) {
+fun ModelStatusItem(
+    status: DownloadStatus,
+    onDelete: () -> Unit
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -126,7 +134,16 @@ fun ModelStatusItem(status: DownloadStatus) {
                 }
 
                 if (status.isDownloaded) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = "Downloaded", tint = Color(0xFF2E7D32))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Downloaded", tint = Color(0xFF2E7D32))
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Delete ${status.name}",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 } else if (status.status == DownloadManager.STATUS_RUNNING) {
                     CircularProgressIndicator(
                         progress = { status.progress },
