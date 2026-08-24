@@ -34,6 +34,7 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToEventMonitor: () -> Unit,
     onNavigateToDownloader: () -> Unit,
+    onNavigateToTextTranslation: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -107,6 +108,13 @@ fun HomeScreen(
                         text = "Models",
                         icon = Icons.Default.Download,
                         onClick = onNavigateToDownloader
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Text Trans",
+                        icon = Icons.Default.Translate,
+                        onClick = onNavigateToTextTranslation
                     )
                 }
             }

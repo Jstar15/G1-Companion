@@ -1,0 +1,189 @@
+package com.example.fahrplan.ui.screens
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.translator.CustomLocale
+import com.example.fahrplan.viewmodel.TextTranslationViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TextTranslationScreen(
+    viewModel: TextTranslationViewModel,
+    onBack: () -> Unit
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Text Translation") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (!viewModel.isInitialized) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (viewModel.errorMessage == null) {
+                            CircularProgressIndicator()
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Initializing local models...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = viewModel.errorMessage!!,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(onClick = { /* ViewModel could have a retry or we just let user go back and forth */ onBack() }) {
+                                Text("Go Back to Models Page")
+                            }
+                        }
+                    }
+                }
+            } else {
+                OutlinedTextField(
+                    value = viewModel.inputText,
+                    onValueChange = { viewModel.inputText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Input Text") },
+                    placeholder = { Text("Type something to translate...") },
+                    minLines = 3
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LanguageSelector(
+                        label = "From",
+                        selected = viewModel.sourceLanguage,
+                        onSelected = { viewModel.sourceLanguage = it }
+                    )
+                    Icon(Icons.Default.Translate, contentDescription = null)
+                    LanguageSelector(
+                        label = "To",
+                        selected = viewModel.targetLanguage,
+                        onSelected = { viewModel.targetLanguage = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Button(
+                    onClick = { viewModel.translate() },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !viewModel.isTranslating && viewModel.inputText.isNotEmpty()
+                ) {
+                    if (viewModel.isTranslating) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                    } else {
+                        Text("Translate")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = "Result:",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Start)
+                )
+
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Text(
+                        text = viewModel.outputText.ifEmpty { "Translation will appear here" },
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+
+                viewModel.errorMessage?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 16.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LanguageSelector(
+    label: String,
+    selected: CustomLocale,
+    onSelected: (CustomLocale) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val languages = listOf(
+        CustomLocale("eng_Latn"),
+        CustomLocale("spa_Latn"),
+        CustomLocale("fra_Latn"),
+        CustomLocale("deu_Latn"),
+        CustomLocale("ita_Latn"),
+        CustomLocale("jpn_Jpan"),
+        CustomLocale("zho_Hans"),
+        CustomLocale("rus_Cyrl"),
+        CustomLocale("tha_Thai")
+    )
+
+    Column {
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
+        Box {
+            TextButton(onClick = { expanded = true }) {
+                Text(selected.code.split("_")[0].uppercase())
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                languages.forEach { lang ->
+                    DropdownMenuItem(
+                        text = { Text(lang.getDisplayNameWithoutTTS()) },
+                        onClick = {
+                            onSelected(lang)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.22.1)
 project("sentencepiece")
 
 include_directories(include)
+include_directories(sentencepiece/src)
 
 # 2. Build SentencePiece first
 add_subdirectory(sentencepiece)
@@ -33,6 +34,9 @@ add_library(lc3 SHARED
         rnnoise/rnn.c
         rnnoise/rnn_data.c
         rnnoise/rnn_reader.c
+
+        sentencepiece/src/SentencePieceProcessorInterface.cpp
+        sentencepiece/src/CacheContainerNative.cpp
 )
 
 # 4. Link everything explicitly to the "lc3" target
