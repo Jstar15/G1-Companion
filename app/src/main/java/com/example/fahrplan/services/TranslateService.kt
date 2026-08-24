@@ -1,6 +1,10 @@
 package com.example.fahrplan.services
 
+import android.content.Context
 import android.util.Log
+import com.example.fahrplan.translator.CustomLocale
+import com.example.fahrplan.translator.NllbMapping
+import com.example.fahrplan.translator.Translator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -24,9 +28,13 @@ data class TranslatedPhrase(
 
 class TranslateService(
     private val apiKey: String,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val context: Context
 ) {
     var model: String = "gpt-4o-mini"
+
+    private var localTranslator: Translator? = null
+    private var isLocalTranslatorInitializing = false
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -83,6 +91,58 @@ class TranslateService(
     }
 
     private suspend fun processTranslation(request: TranslationRequest) {
+        if (model == "Local ONNX") {
+            processLocalTranslation(request)
+        } else {
+            processCloudTranslation(request)
+        }
+    }
+
+    private fun processLocalTranslation(request: TranslationRequest) {
+        if (localTranslator == null) {
+            if (!isLocalTranslatorInitializing) {
+                isLocalTranslatorInitializing = true
+                localTranslator = Translator(context, Translator.NLLB_CACHE, object : Translator.InitListener {
+                    override fun onInitializationFinished() {
+                        isLocalTranslatorInitializing = false
+                        // Retry the request that triggered this
+                        scope.launch { translationQueue.send(request) }
+                    }
+                    override fun onError(reasons: IntArray, value: Long) {
+                        isLocalTranslatorInitializing = false
+                        Log.e("TranslateService", "Local translator init failed: ${reasons.joinToString()}")
+                    }
+                })
+            }
+            return
+        }
+
+        localTranslator?.translate(
+            request.originalText,
+            CustomLocale(NllbMapping.getCode(request.sourceLang)),
+            CustomLocale(NllbMapping.getCode(request.targetLang)),
+            object : Translator.TranslateListener {
+                override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
+                    if (isFinal) {
+                        translationCache[request.originalText] = translatedText
+                        _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
+                            if (phrase.id == request.phraseId) {
+                                phrase.copy(translatedText = translatedText, confidence = "high")
+                            } else phrase
+                        }
+                        contextBuffer.add("${request.originalText} -> $translatedText")
+                        if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+                    }
+                }
+
+                override fun onFailure(reasons: IntArray, value: Long) {
+                    Log.e("TranslateService", "Local translation failed: ${reasons.joinToString()}")
+                }
+            }
+        )
+    }
+
+    private suspend fun processCloudTranslation(request: TranslationRequest) {
         try {
             val contextText = if (contextBuffer.isEmpty()) "Start of conversation." 
                              else contextBuffer.joinToString("\n")

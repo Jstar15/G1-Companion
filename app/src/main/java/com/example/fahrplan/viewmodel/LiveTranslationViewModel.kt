@@ -29,7 +29,7 @@ class LiveTranslationViewModel(
 ) : AndroidViewModel(application) {
 
     private val whisperTranscriber = WhisperTranscriber(viewModelScope)
-    private val translateService = TranslateService(WhisperTranscriber.OPENAI_API_KEY, viewModelScope)
+    private val translateService = TranslateService(WhisperTranscriber.OPENAI_API_KEY, viewModelScope, application)
     val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
 
     val whisperError = whisperTranscriber.error
@@ -99,6 +99,10 @@ class LiveTranslationViewModel(
     }
 
     init {
+        settings.translateModel
+            .onEach { model -> translateService.model = model }
+            .launchIn(viewModelScope)
+
         whisperTranscriber.partialTranscript
             .onEach { text ->
                 val currentLang = settings.sourceLanguage.value

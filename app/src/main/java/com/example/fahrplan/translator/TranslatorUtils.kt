@@ -118,6 +118,25 @@ object TensorUtils {
     }
 }
 
+object NllbMapping {
+    private val mapping = mapOf(
+        "en" to "eng_Latn",
+        "es" to "spa_Latn",
+        "fr" to "fra_Latn",
+        "de" to "deu_Latn",
+        "it" to "ita_Latn",
+        "zh" to "zho_Hans",
+        "ja" to "jpn_Jpan",
+        "ko" to "kor_Hang",
+        "th" to "tha_Thai",
+        "ru" to "rus_Cyrl"
+    )
+
+    fun getCode(isoCode: String): String {
+        return mapping[isoCode.lowercase().take(2)] ?: "eng_Latn"
+    }
+}
+
 object Utils {
     fun getIndexOfLargest(data: FloatArray, indexesToAvoid: List<Int> = emptyList()): Int {
         var max = -Float.MAX_VALUE

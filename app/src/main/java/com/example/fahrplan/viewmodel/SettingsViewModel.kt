@@ -31,7 +31,7 @@ class SettingsViewModel : ViewModel() {
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
     val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime", "gpt-realtime-1.5", "gpt-realtime-mini")
-    val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o")
+    val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", "Local ONNX")
 
     val supportedLanguages = mapOf(
         "English" to "en", "Spanish" to "es", "German" to "de", "French" to "fr",
