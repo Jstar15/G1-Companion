@@ -4,127 +4,169 @@ import android.util.Log
 import com.example.fahrplan.core.G1
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manages the scrolling display of text on the G1 glasses.
- * Text is added line-by-line, shifting old lines up as new ones arrive.
- * Includes a 2-second heartbeat to keep the hardware audio/display session alive.
+ *
+ * Operates as a teleprompter: lines are queued individually and displayed
+ * sequentially with a reading delay.
+ * When the queue is empty AND the microphone is actively listening, it pulses
+ * a keep-alive ping (., .., ...) every 3 seconds. When the microphone turns off,
+ * it instantly clears the display and goes to sleep.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
-    private var connectedG1: G1? = null
-    private val activeLines = mutableListOf<String>()
-    private val MAX_LINES = 4
+    private val displayMutex = Mutex()
 
     @Volatile
-    private var lastUpdateTimestamp = 0L
+    private var connectedG1: G1? = null
+
+    private val activeLines = mutableListOf<String>()
+
+    // Cache the last sent state to prevent redundant hardware writes
+    private var lastDisplayedSnapshot: List<String> = emptyList()
+
+    // Tracks the keep-alive animation state
+    private var pingDotCount = 0
+
+    @Volatile
+    private var isMicListening = false
 
     init {
-        // 1. Main Display Rendering Loop
         scope.launch(Dispatchers.Default) {
             while (isActive) {
-                try {
-                    val incoming = lineQueue.receive()
-                    val maxChars = 32
+                // Determine the current state of the display
+                val (isScreenEmpty, isScrollingOff) = synchronized(activeLines) {
+                    Pair(
+                        activeLines.isEmpty(),
+                        activeLines.isNotEmpty() && activeLines.last().isBlank()
+                    )
+                }
 
-                    // Smart merging: try to append to the last line if possible
-                    synchronized(activeLines) {
-                        if (activeLines.isNotEmpty()) {
-                            val lastLine = activeLines.last()
-                            if (lastLine.length + 1 + incoming.length <= maxChars) {
-                                activeLines[activeLines.size - 1] = "$lastLine $incoming"
-                            } else {
-                                activeLines.add(incoming)
-                            }
+                // Calculate timeout based on state
+                val timeout = when {
+                    isScreenEmpty && isMicListening -> KEEP_ALIVE_INTERVAL_MS
+                    isScreenEmpty && !isMicListening -> Long.MAX_VALUE // Sleep forever to save battery
+                    isScrollingOff -> SCROLL_SPEED_MS
+                    else -> KEEP_ALIVE_INTERVAL_MS // Queue just emptied! Give 3 extra seconds to read
+                }
+
+                val line = if (timeout == Long.MAX_VALUE) {
+                    lineQueue.receive() // Suspend indefinitely until woken up
+                } else {
+                    withTimeoutOrNull(timeout) { lineQueue.receive() }
+                }
+
+                // Handle the internal state-change interruption signal
+                if (line != null && line == WAKE_UP_SIGNAL) {
+                    if (isScreenEmpty) {
+                        if (isMicListening) {
+                            pingDotCount = 1
+                            displaySnapshot(List(MAX_LINES) { "." }) // Fill all lines with dots
                         } else {
-                            activeLines.add(incoming)
-                        }
-
-                        if (activeLines.size > MAX_LINES) {
-                            activeLines.removeAt(0)
+                            pingDotCount = 0
+                            clearDisplayOnly()
                         }
                     }
+                    continue // Loop back to recalculate timeout
+                }
 
-                    lastUpdateTimestamp = System.currentTimeMillis()
-                    val currentUpdateId = lastUpdateTimestamp
-
-                    connectedG1?.let { g1 ->
-                        val snapshot = synchronized(activeLines) { activeLines.toList() }
-                        Log.d("G1DisplayManager", "Updating glasses with: $snapshot")
-                        g1.displayTextPage(snapshot)
-
-                        val displayTimeMs = (600 + (incoming.length * 25)).coerceIn(1000, 3000).toLong()
-                        delay(displayTimeMs.milliseconds)
-
-                        // Auto-clear logic: If no more lines arrive for 10 seconds, clear the HUD
-                        scope.launch {
-                            delay(10000.milliseconds)
-                            // Safe check if queue is empty
-                            val nextPeek = lineQueue.tryReceive()
-                            if (nextPeek.isFailure && lastUpdateTimestamp == currentUpdateId) {
-                                clearDisplayOnly()
-                            } else if (nextPeek.isSuccess) {
-                                // Put it back immediately
-                                nextPeek.getOrNull()?.let { lineQueue.send(it) }
+                if (line == null) {
+                    // Timeout reached. Check if we need to scroll off or show the listening ping.
+                    val (snapshot, isIdle) = synchronized(activeLines) {
+                        if (activeLines.isEmpty() || activeLines.all { it.isBlank() }) {
+                            activeLines.clear() // All text is gone
+                            Pair(emptyList<String>(), true)
+                        } else {
+                            activeLines.add(" ") // Add blank line to push text up
+                            while (activeLines.size > MAX_LINES) {
+                                activeLines.removeAt(0)
                             }
+                            Pair(activeLines.toList(), false)
                         }
                     }
-                } catch (e: Exception) {
-                    Log.e("G1DisplayManager", "Error in display loop", e)
-                    delay(1000.milliseconds)
-                }
-            }
-        }
 
-        // 2. The Keep-Alive Heartbeat Loop
-        scope.launch(Dispatchers.Default) {
-            while (isActive) {
-                delay(2000.milliseconds)
-                val timeSinceLastUpdate = System.currentTimeMillis() - lastUpdateTimestamp
-
-                // If 2 seconds have passed since the last render, send a heartbeat
-                if (timeSinceLastUpdate >= 2000 && connectedG1 != null) {
-                    val snapshot = synchronized(activeLines) { activeLines.toList() }
-
-                    // Only pulse the heartbeat if we actually have text on the screen
-                    if (snapshot.isNotEmpty()) {
-                        Log.d("G1DisplayManager", "Heartbeat triggered: Resending active lines to keep audio alive.")
-                        connectedG1?.displayTextPage(snapshot)
-
-                        // We do NOT update lastUpdateTimestamp here, so the auto-clear
-                        // logic in the main loop can still trigger after 10 seconds of true inactivity.
+                    if (isIdle) {
+                        if (isMicListening) {
+                            // Display the keep-alive indicator: ., .., ... every 3 seconds
+                            pingDotCount = (pingDotCount % 3) + 1
+                            val pingSnapshot = List(MAX_LINES) { ".".repeat(pingDotCount) } // Fill all lines
+                            displaySnapshot(pingSnapshot)
+                        } else {
+                            // Display is idle and mic is off. Clear it.
+                            pingDotCount = 0
+                            clearDisplayOnly()
+                        }
+                    } else {
+                        // Continue scrolling old text off the screen
+                        displaySnapshot(snapshot)
                     }
+                    continue
                 }
+
+                if (line.isBlank()) continue
+
+                // Normal text arrived - reset the ping state
+                pingDotCount = 0
+                val snapshot = synchronized(activeLines) {
+                    activeLines.add(line)
+
+                    while (activeLines.size > MAX_LINES) {
+                        activeLines.removeAt(0)
+                    }
+
+                    activeLines.toList()
+                }
+
+                displaySnapshot(snapshot)
+
+                // Steady reading pace before pulling the next line
+                delay(SCROLL_SPEED_MS)
             }
         }
     }
 
     fun setG1(g1: G1?) {
-        this.connectedG1 = g1
-        // If we just reconnected, push the current lines immediately
+        connectedG1 = g1
+
         if (g1 != null) {
             val snapshot = synchronized(activeLines) { activeLines.toList() }
             if (snapshot.isNotEmpty()) {
-                scope.launch {
-                    g1.displayTextPage(snapshot)
-                    lastUpdateTimestamp = System.currentTimeMillis()
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock { lastDisplayedSnapshot = emptyList() }
+                    displaySnapshot(snapshot)
                 }
             }
         }
     }
 
+    /**
+     * Updates the microphone state.
+     * When true, shows active dots. When false, instantly clears them.
+     */
+    fun setMicListening(isListening: Boolean) {
+        if (isMicListening == isListening) return
+        isMicListening = isListening
+
+        if (!isListening) {
+            pingDotCount = 0
+        }
+
+        // Send a hidden signal to instantly wake up the display loop and apply the state
+        lineQueue.trySend(WAKE_UP_SIGNAL)
+    }
+
     fun enqueue(text: String) {
         val lines = splitIntoLines(text)
-        scope.launch {
-            for (line in lines) {
-                lineQueue.send(line)
-            }
+        lines.forEach {
+            lineQueue.trySend(it)
         }
     }
 
@@ -132,38 +174,87 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         synchronized(activeLines) {
             activeLines.clear()
         }
-        lastUpdateTimestamp = System.currentTimeMillis()
-        while (lineQueue.tryReceive().isSuccess) { /* Flush */ }
+
+        // Instantly drain any pending lines in the teleprompter queue
+        while (lineQueue.tryReceive().isSuccess) { }
+
         clearDisplayOnly()
     }
 
+    private suspend fun displaySnapshot(snapshot: List<String>) {
+        displayMutex.withLock {
+            if (snapshot == lastDisplayedSnapshot) return
+
+            val g1 = connectedG1 ?: return
+
+            Log.d("G1DisplayManager", "Hardware update triggered: $snapshot")
+            g1.displayTextPage(snapshot)
+            lastDisplayedSnapshot = snapshot
+        }
+    }
+
     private fun clearDisplayOnly() {
-        scope.launch {
-            connectedG1?.stopDisplaying()
+        scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                val hasNewText = synchronized(activeLines) { activeLines.isNotEmpty() }
+                if (hasNewText) {
+                    Log.d("G1DisplayManager", "Clear aborted: New text arrived in the queue.")
+                    return@withLock
+                }
+
+                if (lastDisplayedSnapshot.isEmpty()) return@withLock
+
+                Log.d("G1DisplayManager", "Hardware update triggered: [CLEAR SCREEN]")
+                connectedG1?.stopDisplaying()
+                lastDisplayedSnapshot = emptyList()
+            }
         }
     }
 
     private fun splitIntoLines(text: String): List<String> {
-        val maxCharsPerLine = 32
-        val lines = mutableListOf<String>()
-        val words = text.trim().split(Regex("\\s+"))
+        val words = text.replace(Regex("\\s+"), " ").trim().split(" ")
+        if (words.isEmpty() || words.first().isEmpty()) return emptyList()
 
+        val lines = mutableListOf<String>()
         var currentLine = StringBuilder()
 
         for (word in words) {
-            if (word.isEmpty()) continue
+            var remainingWord = word
+
+            while (remainingWord.length > MAX_CHARS_PER_LINE) {
+                if (currentLine.isNotEmpty()) {
+                    lines.add(currentLine.toString())
+                    currentLine = StringBuilder()
+                }
+
+                lines.add(remainingWord.take(MAX_CHARS_PER_LINE))
+                remainingWord = remainingWord.drop(MAX_CHARS_PER_LINE)
+            }
+
+            if (remainingWord.isEmpty()) continue
 
             if (currentLine.isEmpty()) {
-                currentLine.append(word)
-            } else if (currentLine.length + 1 + word.length <= maxCharsPerLine) {
-                currentLine.append(" ").append(word)
+                currentLine.append(remainingWord)
+            } else if (currentLine.length + 1 + remainingWord.length <= MAX_CHARS_PER_LINE) {
+                currentLine.append(" ").append(remainingWord)
             } else {
                 lines.add(currentLine.toString())
-                currentLine = StringBuilder(word)
+                currentLine = StringBuilder(remainingWord)
             }
         }
 
-        if (currentLine.isNotEmpty()) lines.add(currentLine.toString())
+        if (currentLine.isNotEmpty()) {
+            lines.add(currentLine.toString())
+        }
+
         return lines
+    }
+
+    private companion object {
+        private const val MAX_LINES = 4
+        private const val MAX_CHARS_PER_LINE = 32
+        private const val SCROLL_SPEED_MS = 800L
+        private const val KEEP_ALIVE_INTERVAL_MS = 3000L
+        private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
     }
 }

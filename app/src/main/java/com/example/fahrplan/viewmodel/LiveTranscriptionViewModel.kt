@@ -195,7 +195,7 @@ class LiveTranscriptionViewModel(
                         g1.stopEvenAIMode()
                         return@launch
                     }
-
+                    repository.displayManager.setMicListening(true)
                     liveTranscriptionManager.startListening()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -216,6 +216,7 @@ class LiveTranscriptionViewModel(
     fun stopLiveTranscription() {
         val source = liveTranscriptionManager.activeSource
         liveTranscriptionManager.stopListening()
+        repository.displayManager.setMicListening(false)
         if (source == MicLoopbackManager.AudioSource.GLASSES) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
@@ -229,6 +230,7 @@ class LiveTranscriptionViewModel(
         whisperTranscriber.clearLive()
         _transcribedPhrases.value = emptyList()
         repository.displayManager.clear()
+        repository.displayManager.setMicListening(false)
     }
 
     override fun onCleared() {
