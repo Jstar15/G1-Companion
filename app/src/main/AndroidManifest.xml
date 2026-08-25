@@ -48,7 +48,7 @@
             android:name=".manager.LiveTranscriptionService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|microphone" />
 
         <receiver
             android:name=".download.ModelDownloadReceiver"

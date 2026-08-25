@@ -143,6 +143,10 @@ class LiveTranscriptionViewModel(
                     emptyFlow()
                 }
             }.collect { event ->
+                if (settings.liveTranslationSource.value != MicLoopbackManager.AudioSource.GLASSES) {
+                    return@collect
+                }
+
                 if (event is G1Event.OpenDashboard) {
                     delay(500)
                     startLiveTranscription()

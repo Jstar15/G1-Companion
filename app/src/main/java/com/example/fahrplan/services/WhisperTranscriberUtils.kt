@@ -61,7 +61,7 @@ internal class LocalVoiceSegmenter {
         if (vadPcmBuffer.isNotEmpty()) {
             val floats = AudioConverter.pcmToFloat(vadPcmBuffer)
             if (floats.isNotEmpty()) {
-                localAudioBuffer.append(floats)
+                localAudioBuffer.append(AudioConverter.resample24To16(floats))
             }
             vadPcmBuffer = ByteArray(0)
         }
@@ -156,7 +156,7 @@ internal class LocalVoiceSegmenter {
 
     companion object {
         private const val TAG = "LocalVoiceSegmenter"
-        const val SAMPLE_RATE = 16_000
+        const val SAMPLE_RATE = 24_000
         private const val VAD_FRAME_SAMPLES = 320
         private const val VAD_FRAME_BYTES = VAD_FRAME_SAMPLES * 2
         private const val PREFIX_SIZE = SAMPLE_RATE // 1 second rolling prefix

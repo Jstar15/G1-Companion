@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import com.example.fahrplan.BuildConfig
+import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.translator.WhisperModelType
 import com.example.fahrplan.translator.WhisperRecognizer
 import kotlinx.coroutines.CoroutineScope
@@ -305,7 +306,7 @@ class WhisperTranscriber(
         }
 
         try {
-            recognizer.recognize(data, sourceLanguage)
+            recognizer.recognize(AudioConverter.resample24To16(data), sourceLanguage)
             scheduleLocalRecognitionFallback(generation, data.size)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start local recognition", e)

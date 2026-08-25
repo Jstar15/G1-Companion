@@ -178,6 +178,18 @@ object AudioConverter {
             output[offset + i] = sample.toFloat() / 32768.0f
         }
     }
+
+    @Suppress("unused")
+    fun resample24To16(input: FloatArray): FloatArray {
+        if (input.isEmpty()) return input
+        val outputSize = (input.size * 2 / 3).coerceAtLeast(1)
+        val output = FloatArray(outputSize)
+        for (i in 0 until outputSize) {
+            val sourceIndex = (i * 3) / 2
+            output[i] = input[sourceIndex.coerceAtMost(input.lastIndex)]
+        }
+        return output
+    }
 }
 
 object OnnxKeys {

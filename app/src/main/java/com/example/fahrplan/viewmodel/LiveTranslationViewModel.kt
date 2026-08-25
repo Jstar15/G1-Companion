@@ -141,12 +141,14 @@ class LiveTranslationViewModel(
                     emptyFlow()
                 }
             }.collect { event ->
+                if (settings.liveTranslationSource.value != MicLoopbackManager.AudioSource.GLASSES) {
+                    return@collect
+                }
+
                 if (event is G1Event.OpenDashboard) {
                     delay(500)
                     startLiveTranscription()
-                }else if (event is G1Event.TouchpadDoubleTap){
-                    stopLiveTranscription()
-                }else if (event is G1Event.TouchpadTripleTap){
+                } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
                     stopLiveTranscription()
                 }
             }
