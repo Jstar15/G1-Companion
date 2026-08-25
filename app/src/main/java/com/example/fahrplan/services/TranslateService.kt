@@ -91,7 +91,7 @@ class TranslateService(
     }
 
     private suspend fun processTranslation(request: TranslationRequest) {
-        if (model == "Local ONNX") {
+        if (model.startsWith("Local", ignoreCase = true)) {
             processLocalTranslation(request)
         } else {
             processCloudTranslation(request)

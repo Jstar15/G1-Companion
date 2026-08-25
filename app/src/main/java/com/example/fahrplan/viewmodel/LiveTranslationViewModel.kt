@@ -99,6 +99,10 @@ class LiveTranslationViewModel(
     }
 
     init {
+        settings.whisperModel
+            .onEach { model -> whisperTranscriber.model = model }
+            .launchIn(viewModelScope)
+
         settings.translateModel
             .onEach { model -> translateService.model = model }
             .launchIn(viewModelScope)

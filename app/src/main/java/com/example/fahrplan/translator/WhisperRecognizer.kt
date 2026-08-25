@@ -11,6 +11,7 @@ import android.os.Looper
 import android.util.Log
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.nio.LongBuffer
 import java.util.ArrayDeque
 import java.util.EnumSet // <-- NEEDED FOR TENSOR OPTIMIZATION
 
@@ -22,6 +23,7 @@ enum class WhisperModelType {
 class WhisperRecognizer(
     private val context: Context,
     private val modelType: WhisperModelType,
+    private val modelName: String = "",
     private val initListener: InitListener
 ) {
     interface InitListener {
@@ -131,9 +133,10 @@ class WhisperRecognizer(
     }
 
     private fun initHuggingFaceModel(filesDir: String, opt: OrtSession.SessionOptions) {
-        hfEncoderSession = onnxEnv.createSession("$filesDir/encoder_model_int8.onnx", opt)
-        hfDecoderSession = onnxEnv.createSession("$filesDir/decoder_model_int8.onnx", opt)
-        hfDecoderWithPastSession = onnxEnv.createSession("$filesDir/decoder_with_past_model_int8.onnx", opt)
+        val prefix = if (modelName.contains("Thai", ignoreCase = true)) "thai_" else ""
+        hfEncoderSession = onnxEnv.createSession("$filesDir/${prefix}encoder_model_int8.onnx", opt)
+        hfDecoderSession = onnxEnv.createSession("$filesDir/${prefix}decoder_model_int8.onnx", opt)
+        hfDecoderWithPastSession = onnxEnv.createSession("$filesDir/${prefix}decoder_with_past_model_int8.onnx", opt)
         hfRequiresEncoderHidden = hfDecoderWithPastSession?.inputNames?.contains("encoder_hidden_states") == true
     }
 
@@ -239,6 +242,20 @@ class WhisperRecognizer(
                         val token = if (j <= 4) initialTokens[j - 1] else currentMax
                         val inputIDsTensor = TensorUtils.convertIntArrayToTensor(onnxEnv, intArrayOf(token))
                         val decoderInput = mutableMapOf<String, OnnxTensor>("input_ids" to inputIDsTensor)
+                        val extraTensors = mutableListOf<OnnxTensor>()
+
+                        // Add cache_position and attention_mask if required by the model
+                        if (rTransDecoderSession?.inputNames?.contains("cache_position") == true) {
+                            val cp = TensorUtils.createInt64TensorWithSingleValue(onnxEnv, (j - 1).toLong(), longArrayOf(1))
+                            decoderInput["cache_position"] = cp
+                            extraTensors.add(cp)
+                        }
+                        if (rTransDecoderSession?.inputNames?.contains("attention_mask") == true) {
+                            val amData = LongArray(j) { 1L }
+                            val am = OnnxTensor.createTensor(onnxEnv, LongBuffer.wrap(amData), longArrayOf(1, j.toLong()))
+                            decoderInput["attention_mask"] = am
+                            extraTensors.add(am)
+                        }
 
                         if (j == 1) {
                             emptyPastTensor = OnnxTensor.createTensor(onnxEnv, FloatBuffer.wrap(FloatArray(0)), longArrayOf(1, numLayers.toLong(), 0, 64))
@@ -261,6 +278,7 @@ class WhisperRecognizer(
                         decoderResult = rTransDecoderSession?.run(decoderInput)
                         oldResult?.close()
                         inputIDsTensor.close()
+                        extraTensors.forEach { it.close() }
 
                         val logits = decoderResult?.get("logits")?.get() as OnnxTensor
                         currentMax = Utils.findMaxIndex(logits.floatBuffer)
@@ -297,13 +315,40 @@ class WhisperRecognizer(
                     val token = if (j <= 4) initialTokens[j - 1] else currentMax
                     val inputIDsTensor = TensorUtils.convertIntArrayToTensor(onnxEnv, intArrayOf(token))
                     val decoderInput = mutableMapOf<String, OnnxTensor>("input_ids" to inputIDsTensor)
+                    val extraTensors = mutableListOf<OnnxTensor>()
 
                     if (j == 1) {
                         decoderInput["encoder_hidden_states"] = encoderHiddenStates
+                        
+                        // Add cache_position and attention_mask if required by the model
+                        if (hfDecoderSession?.inputNames?.contains("cache_position") == true) {
+                            val cp = TensorUtils.createInt64TensorWithSingleValue(onnxEnv, 0L, longArrayOf(1))
+                            decoderInput["cache_position"] = cp
+                            extraTensors.add(cp)
+                        }
+                        if (hfDecoderSession?.inputNames?.contains("attention_mask") == true) {
+                            val am = TensorUtils.createInt64TensorWithSingleValue(onnxEnv, 1L, longArrayOf(1, 1))
+                            decoderInput["attention_mask"] = am
+                            extraTensors.add(am)
+                        }
+                        
                         decoderResult = hfDecoderSession?.run(decoderInput)
                         initialStepResult = decoderResult
                     } else {
                         if (hfRequiresEncoderHidden) decoderInput["encoder_hidden_states"] = encoderHiddenStates
+
+                        // Add cache_position and attention_mask for KV cache steps
+                        if (hfDecoderWithPastSession?.inputNames?.contains("cache_position") == true) {
+                            val cp = TensorUtils.createInt64TensorWithSingleValue(onnxEnv, (j - 1).toLong(), longArrayOf(1))
+                            decoderInput["cache_position"] = cp
+                            extraTensors.add(cp)
+                        }
+                        if (hfDecoderWithPastSession?.inputNames?.contains("attention_mask") == true) {
+                            val amData = LongArray(j) { 1L }
+                            val am = OnnxTensor.createTensor(onnxEnv, LongBuffer.wrap(amData), longArrayOf(1, j.toLong()))
+                            decoderInput["attention_mask"] = am
+                            extraTensors.add(am)
+                        }
 
                         for (i in 0 until numLayers) {
                             decoderInput["past_key_values.$i.decoder.key"] = decoderResult?.get("present.$i.decoder.key")?.get() as OnnxTensor
@@ -318,6 +363,7 @@ class WhisperRecognizer(
                     }
 
                     inputIDsTensor.close()
+                    extraTensors.forEach { it.close() }
                     val logits = decoderResult?.get("logits")?.get() as OnnxTensor
                     currentMax = Utils.findMaxIndex(logits.floatBuffer)
                     completeOutput.add(currentMax)

@@ -28,7 +28,6 @@ public class ModelDownloader {
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_model_int8.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx",
 
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/Whisper_initializer_128mel.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_encoder_model_int8.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_model_int8.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_with_past_model_int8.onnx"
@@ -48,7 +47,6 @@ public class ModelDownloader {
             "encoder_model_int8.onnx",
             "decoder_model_int8.onnx",
             "decoder_with_past_model_int8.onnx",
-            "Whisper_initializer_128mel.onnx",
             "thai_encoder_model_int8.onnx",
             "thai_decoder_model_int8.onnx",
             "thai_decoder_with_past_model_int8.onnx"
