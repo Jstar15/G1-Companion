@@ -108,8 +108,12 @@ public class ModelDownloader {
     }
 
     public boolean isModelDownloaded(int index) {
-        File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
-        return file.exists() && file.length() > 0;
+        File internalFile = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
+        if (internalFile.exists() && internalFile.length() > 0) {
+            return true;
+        }
+        File externalFile = new File(context.getExternalFilesDir(null), DOWNLOAD_NAMES[index]);
+        return externalFile.exists() && externalFile.length() > 0;
     }
 
     public int findNextMissingModelIndex() {

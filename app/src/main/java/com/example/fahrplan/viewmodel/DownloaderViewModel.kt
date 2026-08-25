@@ -36,18 +36,29 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun refreshStatuses() {
+        val currentStatuses = _downloadStatuses.value
         val statuses = mutableListOf<DownloadStatus>()
         for (i in ModelDownloader.DOWNLOAD_NAMES.indices) {
             val name = ModelDownloader.DOWNLOAD_NAMES[i]
             val url = ModelDownloader.DOWNLOAD_URLS[i]
-            val file = File(getApplication<Application>().filesDir, name)
             
-            val isDownloaded = file.exists() && file.length() > 0L
+            val isDownloaded = downloader.isModelDownloaded(i)
             val sizeLabel = if (isDownloaded) {
-                formatFileSize(file.length())
+                // Try internal first for size, then external
+                val internalFile = File(getApplication<Application>().filesDir, name)
+                if (internalFile.exists()) {
+                    formatFileSize(internalFile.length())
+                } else {
+                    val externalFile = File(getApplication<Application>().getExternalFilesDir(null), name)
+                    if (externalFile.exists()) formatFileSize(externalFile.length()) else null
+                }
             } else null
             
-            statuses.add(DownloadStatus(name, url, if (isDownloaded) 1f else 0f, isDownloaded = isDownloaded, sizeLabel = sizeLabel))
+            val existing = currentStatuses.find { it.url == url }
+            val progress = if (isDownloaded) 1f else (existing?.progress ?: 0f)
+            val status = if (isDownloaded) DownloadManager.STATUS_SUCCESSFUL else (existing?.status ?: -1)
+
+            statuses.add(DownloadStatus(name, url, progress, status, isDownloaded = isDownloaded, sizeLabel = sizeLabel))
         }
         _downloadStatuses.value = statuses
     }
@@ -63,14 +74,19 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             while (true) {
                 updateActiveDownloads()
-                delay(1000) // Poll every second
+                delay(500) // Poll more frequently (twice a second)
             }
         }
     }
 
     private fun updateActiveDownloads() {
         val currentDownloadId = prefs.getLong("currentDownloadId", -1)
-        if (currentDownloadId == -1L) return
+        if (currentDownloadId == -1L) {
+            // Always refresh once in a while to ensure filesystem sync, 
+            // especially when transitioning to no active downloads.
+            refreshStatuses()
+            return
+        }
 
         val cursor = downloader.query(currentDownloadId)
         if (cursor != null && cursor.moveToFirst()) {
@@ -85,7 +101,10 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 val totalBytes = cursor.getLong(totalBytesIndex)
                 val url = cursor.getString(urlIndex)
 
-                val progress = if (totalBytes > 0) bytesDownloaded.toFloat() / totalBytes else 0f
+                var progress = if (totalBytes > 0) bytesDownloaded.toFloat() / totalBytes else 0f
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    progress = 1f
+                }
                 
                 _downloadStatuses.value = _downloadStatuses.value.map {
                     if (it.url == url) {
@@ -100,6 +119,9 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
             cursor.close()
+        } else {
+            // If currentDownloadId is set but query fails, it might have finished and cleared from DownloadManager.
+            refreshStatuses()
         }
     }
 

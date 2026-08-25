@@ -144,7 +144,7 @@ fun ModelStatusItem(
                             )
                         }
                     }
-                } else if (status.status == DownloadManager.STATUS_RUNNING) {
+                } else if (status.status == DownloadManager.STATUS_RUNNING || status.status == DownloadManager.STATUS_SUCCESSFUL) {
                     CircularProgressIndicator(
                         progress = { status.progress },
                         modifier = Modifier.size(24.dp),
@@ -155,14 +155,14 @@ fun ModelStatusItem(
                 }
             }
 
-            if (status.status == DownloadManager.STATUS_RUNNING) {
+            if (status.status == DownloadManager.STATUS_RUNNING || (status.status == DownloadManager.STATUS_SUCCESSFUL && !status.isDownloaded)) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { status.progress },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "${(status.progress * 100).toInt()}%",
+                    text = if (status.status == DownloadManager.STATUS_SUCCESSFUL) "100% (Finalizing...)" else "${(status.progress * 100).toInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.align(Alignment.End)
                 )
