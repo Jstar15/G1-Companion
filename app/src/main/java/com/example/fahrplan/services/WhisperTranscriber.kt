@@ -122,11 +122,7 @@ class WhisperTranscriber(
                 val generation = synchronized(stateLock) { ++lifecycleGeneration }
                 isLocalRecognizerInitializing = true
 
-                val modelType = if (model.contains("Optimum", ignoreCase = true) || model.contains("Thai", ignoreCase = true)) {
-                    WhisperModelType.HUGGINGFACE_OPTIMUM
-                } else {
-                    WhisperModelType.RTRANSLATOR_CUSTOM
-                }
+                val modelType = WhisperModelType.HUGGINGFACE_OPTIMUM
 
                 localRecognizer = WhisperRecognizer(context, modelType, model, object : WhisperRecognizer.InitListener {
                     override fun onInitializationFinished() {

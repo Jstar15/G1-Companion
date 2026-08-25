@@ -16,7 +16,6 @@ import java.util.ArrayDeque
 import java.util.EnumSet // <-- NEEDED FOR TENSOR OPTIMIZATION
 
 enum class WhisperModelType {
-    RTRANSLATOR_CUSTOM, // 12-layer split with cache initializer
     HUGGINGFACE_OPTIMUM // 4-layer standard Optimum export
 }
 
@@ -41,11 +40,6 @@ class WhisperRecognizer(
     // Shared Sessions
     private var initSession: OrtSession? = null
     private var detokenizerSession: OrtSession? = null
-
-    // RTranslator Model Sessions
-    private var rTransEncoderSession: OrtSession? = null
-    private var rTransCacheInitSession: OrtSession? = null
-    private var rTransDecoderSession: OrtSession? = null
 
     // HuggingFace Model Sessions
     private var hfEncoderSession: OrtSession? = null
@@ -77,11 +71,8 @@ class WhisperRecognizer(
                 initSession = onnxEnv.createSession("$filesDir/Whisper_initializer.onnx", optBase)
                 detokenizerSession = onnxEnv.createSession("$filesDir/Whisper_detokenizer.onnx", optBase)
 
-                // 2. Route to Specific Model Initializer
-                when (modelType) {
-                    WhisperModelType.RTRANSLATOR_CUSTOM -> initRTranslatorModel(filesDir, optModel)
-                    WhisperModelType.HUGGINGFACE_OPTIMUM -> initHuggingFaceModel(filesDir, optModel)
-                }
+                // 2. Initialize HuggingFace Model
+                initHuggingFaceModel(filesDir, optModel)
 
                 mainHandler.post { initListener.onInitializationFinished() }
             } catch (e: Exception) {
@@ -125,12 +116,6 @@ class WhisperRecognizer(
     // =================================================================================
     // INITIALIZATION ROUTING
     // =================================================================================
-
-    private fun initRTranslatorModel(filesDir: String, opt: OrtSession.SessionOptions) {
-        rTransEncoderSession = onnxEnv.createSession("$filesDir/Whisper_encoder.onnx", opt)
-        rTransCacheInitSession = onnxEnv.createSession("$filesDir/Whisper_cache_initializer.onnx", opt)
-        rTransDecoderSession = onnxEnv.createSession("$filesDir/Whisper_decoder.onnx", opt)
-    }
 
     private fun initHuggingFaceModel(filesDir: String, opt: OrtSession.SessionOptions) {
         val prefix = if (modelName.contains("Thai", ignoreCase = true)) "thai_" else ""
@@ -182,10 +167,7 @@ class WhisperRecognizer(
                     val languageID = WhisperMapping.getLanguageID(request.languageCode)
                     val initialTokens = intArrayOf(START_TOKEN_ID, languageID, TRANSCRIBE_TOKEN_ID, NO_TIMESTAMPS_TOKEN_ID)
 
-                    val completeOutput = when (modelType) {
-                        WhisperModelType.RTRANSLATOR_CUSTOM -> decodeRTranslator(inputFeatures, initialTokens)
-                        WhisperModelType.HUGGINGFACE_OPTIMUM -> decodeHuggingFace(inputFeatures, initialTokens)
-                    }
+                    val completeOutput = decodeHuggingFace(inputFeatures, initialTokens)
 
                     if (completeOutput.isNotEmpty()) {
                         val sequences = completeOutput.toIntArray()
@@ -219,83 +201,7 @@ class WhisperRecognizer(
     }
 
     // =================================================================================
-    // DECODER ROUTE 1: RTranslator Custom Model (12 Layers)
-    // =================================================================================
-
-    private fun decodeRTranslator(inputFeatures: OnnxTensor, initialTokens: IntArray): List<Int> {
-        val encoderOutputs = rTransEncoderSession?.run(mapOf("input_features" to inputFeatures)) ?: return emptyList()
-
-        return encoderOutputs.use { encOutputs ->
-            val encoderHiddenStates = encOutputs.get(0) as OnnxTensor
-            val cacheInitResult = rTransCacheInitSession?.run(mapOf("encoder_hidden_states" to encoderHiddenStates)) ?: return emptyList()
-
-            cacheInitResult.use { cacheRes ->
-                val completeOutput = mutableListOf<Int>()
-                var currentMax = -1
-                var j = 1
-                var decoderResult: OrtSession.Result? = null
-                var emptyPastTensor: OnnxTensor? = null
-                val numLayers = 12
-
-                try {
-                    while ((j <= 4 || currentMax != 50257) && j < 100) {
-                        val token = if (j <= 4) initialTokens[j - 1] else currentMax
-                        val inputIDsTensor = TensorUtils.convertIntArrayToTensor(onnxEnv, intArrayOf(token))
-                        val decoderInput = mutableMapOf<String, OnnxTensor>("input_ids" to inputIDsTensor)
-                        val extraTensors = mutableListOf<OnnxTensor>()
-
-                        // Add cache_position and attention_mask if required by the model
-                        if (rTransDecoderSession?.inputNames?.contains("cache_position") == true) {
-                            val cp = TensorUtils.createInt64TensorWithSingleValue(onnxEnv, (j - 1).toLong(), longArrayOf(1))
-                            decoderInput["cache_position"] = cp
-                            extraTensors.add(cp)
-                        }
-                        if (rTransDecoderSession?.inputNames?.contains("attention_mask") == true) {
-                            val amData = LongArray(j) { 1L }
-                            val am = OnnxTensor.createTensor(onnxEnv, LongBuffer.wrap(amData), longArrayOf(1, j.toLong()))
-                            decoderInput["attention_mask"] = am
-                            extraTensors.add(am)
-                        }
-
-                        if (j == 1) {
-                            emptyPastTensor = OnnxTensor.createTensor(onnxEnv, FloatBuffer.wrap(FloatArray(0)), longArrayOf(1, numLayers.toLong(), 0, 64))
-                            for (i in 0 until numLayers) {
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = emptyPastTensor!!
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = emptyPastTensor!!
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = cacheRes.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = cacheRes.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
-                            }
-                        } else {
-                            for (i in 0 until numLayers) {
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = decoderResult?.get(OnnxKeys.getKey(i, "present", "decoder.key"))?.get() as OnnxTensor
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = decoderResult?.get(OnnxKeys.getKey(i, "present", "decoder.value"))?.get() as OnnxTensor
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = cacheRes.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
-                                decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = cacheRes.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
-                            }
-                        }
-
-                        val oldResult = decoderResult
-                        decoderResult = rTransDecoderSession?.run(decoderInput)
-                        oldResult?.close()
-                        inputIDsTensor.close()
-                        extraTensors.forEach { it.close() }
-
-                        val logits = decoderResult?.get("logits")?.get() as OnnxTensor
-                        currentMax = Utils.findMaxIndex(logits.floatBuffer)
-                        completeOutput.add(currentMax)
-                        j++
-                    }
-                } finally {
-                    decoderResult?.close()
-                    emptyPastTensor?.close()
-                }
-                completeOutput
-            }
-        }
-    }
-
-    // =================================================================================
-    // DECODER ROUTE 2: Hugging Face Optimum Model (4 Layers)
+    // DECODER ROUTE: Hugging Face Optimum Model (4 Layers)
     // =================================================================================
 
     private fun decodeHuggingFace(inputFeatures: OnnxTensor, initialTokens: IntArray): List<Int> {
