@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -92,9 +94,16 @@ fun HomeScreen(
                 }
                 item {
                     HomeMenuButton(
-                        text = "Settings",
-                        icon = Icons.Default.Settings,
-                        onClick = onNavigateToSettings
+                        text = "Text Trans",
+                        icon = Icons.Default.TextFields,
+                        onClick = onNavigateToTextTranslation
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Transcription",
+                        icon = Icons.Default.Subtitles,
+                        onClick = onNavigateToLiveTranscription
                     )
                 }
                 item {
@@ -113,16 +122,9 @@ fun HomeScreen(
                 }
                 item {
                     HomeMenuButton(
-                        text = "Text Trans",
-                        icon = Icons.Default.Translate,
-                        onClick = onNavigateToTextTranslation
-                    )
-                }
-                item {
-                    HomeMenuButton(
-                        text = "Transcription",
-                        icon = Icons.Default.Mic,
-                        onClick = onNavigateToLiveTranscription
+                        text = "Settings",
+                        icon = Icons.Default.Settings,
+                        onClick = onNavigateToSettings
                     )
                 }
             }
