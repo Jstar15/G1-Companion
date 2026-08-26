@@ -1,4 +1,4 @@
-package com.example.fahrplan.services
+package com.example.fahrplan.utils
 
 import android.util.Log
 import com.example.fahrplan.translator.AudioConverter

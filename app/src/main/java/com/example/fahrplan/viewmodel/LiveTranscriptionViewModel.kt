@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.manager.LiveTranscriptionManager
 import com.example.fahrplan.manager.MicLoopbackManager
 import com.example.fahrplan.repository.G1Repository
-import com.example.fahrplan.services.WhisperTranscriber
+import com.example.fahrplan.services.LocalWhisperTranscriber
 import com.example.fahrplan.utils.TranscriptStabilizer
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.services.TranslatedPhrase
@@ -16,10 +16,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveTranscriptionViewModel(
@@ -28,13 +26,13 @@ class LiveTranscriptionViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val whisperTranscriber = WhisperTranscriber(viewModelScope, application, settings.apiKey.value)
-    val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
+    private val localWhisperTranscriber = LocalWhisperTranscriber(viewModelScope, application, settings.apiKey.value)
+    val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, localWhisperTranscriber)
 
-    val whisperError = whisperTranscriber.error
+    val whisperError = localWhisperTranscriber.error
     private val _transcribedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
     val transcribedPhrases = _transcribedPhrases.asStateFlow()
-    val partialTranscript = whisperTranscriber.partialTranscript
+    val partialTranscript = localWhisperTranscriber.partialTranscript
 
     // Error handling state for UI feedback
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -96,14 +94,14 @@ class LiveTranscriptionViewModel(
         // 1. INSTANT CHECK: If it's supposed to be Thai but contains no Thai letters, drop it immediately!
         if (!isExpectedLanguage(chunk, sourceLang)) {
             Log.d("LiveTranscriptionVM", "Instant block: '$chunk' contains no characters for $sourceLang")
-            whisperTranscriber.updateLiveText(remainder)
+            localWhisperTranscriber.updateLiveText(remainder)
             return@TranscriptStabilizer
         }
 
         // 2. GIBBERISH CHECK: Drop hallucinated repetitions or annotations
         if (isGibberish(chunk)) {
             Log.d("LiveTranscriptionVM", "Gibberish block: '$chunk'")
-            whisperTranscriber.updateLiveText(remainder)
+            localWhisperTranscriber.updateLiveText(remainder)
             return@TranscriptStabilizer
         }
 
@@ -116,7 +114,7 @@ class LiveTranscriptionViewModel(
                 // If we want Spanish ("es") but ML Kit is highly confident it's English ("en")
                 if (detected != "und" && expectedBase != "en" && detected == "en") {
                     Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
-                    whisperTranscriber.updateLiveText(remainder)
+                    localWhisperTranscriber.updateLiveText(remainder)
                     return@addOnSuccessListener
                 }
 
@@ -130,7 +128,7 @@ class LiveTranscriptionViewModel(
                     )
                     _transcribedPhrases.value = _transcribedPhrases.value + phrase
                 }
-                whisperTranscriber.updateLiveText(remainder)
+                localWhisperTranscriber.updateLiveText(remainder)
             }
             .addOnFailureListener {
                 // If ML Kit crashes, add it safely anyway
@@ -143,7 +141,7 @@ class LiveTranscriptionViewModel(
                     )
                     _transcribedPhrases.value = _transcribedPhrases.value + phrase
                 }
-                whisperTranscriber.updateLiveText(remainder)
+                localWhisperTranscriber.updateLiveText(remainder)
             }
     }
 
@@ -152,7 +150,7 @@ class LiveTranscriptionViewModel(
         settings.setLiveTranslationSource(MicLoopbackManager.AudioSource.PHONE)
 
         settings.apiKey
-            .onEach { key -> whisperTranscriber.apiKey = key }
+            .onEach { key -> localWhisperTranscriber.apiKey = key }
             .launchIn(viewModelScope)
 
         settings.audioGain
@@ -160,10 +158,10 @@ class LiveTranscriptionViewModel(
             .launchIn(viewModelScope)
 
         settings.whisperModel
-            .onEach { model -> whisperTranscriber.model = model }
+            .onEach { model -> localWhisperTranscriber.model = model }
             .launchIn(viewModelScope)
 
-        whisperTranscriber.partialTranscript
+        localWhisperTranscriber.partialTranscript
             .onEach { text ->
                 val currentLang = settings.sourceLanguage.value
                 stabilizer.processTranscript(text, currentLang, viewModelScope)
@@ -206,7 +204,7 @@ class LiveTranscriptionViewModel(
     fun startLiveTranscription() {
         stabilizer.clear()
         lastSentToGlassesId = 0
-        whisperTranscriber.sourceLanguage = settings.sourceLanguage.value
+        localWhisperTranscriber.sourceLanguage = settings.sourceLanguage.value
 
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
@@ -276,7 +274,7 @@ class LiveTranscriptionViewModel(
     fun clearLiveTranscription() {
         stabilizer.clear()
         lastSentToGlassesId = 0
-        whisperTranscriber.clearLive()
+        localWhisperTranscriber.clearLive()
         _transcribedPhrases.value = emptyList()
         repository.displayManager.clear()
         repository.displayManager.setMicListening(false)

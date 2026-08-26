@@ -7,6 +7,8 @@ import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.translator.WhisperModelType
 import com.example.fahrplan.translator.WhisperRecognizer
+import com.example.fahrplan.utils.LocalVoiceSegmenter
+import com.example.fahrplan.utils.WhisperTranscriptFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,7 +24,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-class WhisperTranscriber(
+class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
     var apiKey: String = BuildConfig.OPENAI_API_KEY
@@ -189,7 +191,7 @@ class WhisperTranscriber(
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (generation != lifecycleGeneration) return
-                if (this@WhisperTranscriber.webSocket === webSocket) this@WhisperTranscriber.webSocket = null
+                if (this@LocalWhisperTranscriber.webSocket === webSocket) this@LocalWhisperTranscriber.webSocket = null
                 _isConnected.value = false
                 _error.value = t.message
                 scheduleReconnect(generation, attempt + 1)
@@ -197,7 +199,7 @@ class WhisperTranscriber(
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (generation != lifecycleGeneration) return
-                if (this@WhisperTranscriber.webSocket === webSocket) this@WhisperTranscriber.webSocket = null
+                if (this@LocalWhisperTranscriber.webSocket === webSocket) this@LocalWhisperTranscriber.webSocket = null
                 _isConnected.value = false
                 if (code != 1000) scheduleReconnect(generation, attempt + 1)
             }

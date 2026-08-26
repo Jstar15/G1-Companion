@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.example.fahrplan.services.WhisperTranscriber
+import com.example.fahrplan.services.LocalWhisperTranscriber
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 class LiveTranscriptionManager(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val transcriber: WhisperTranscriber // Passed into the manager
+    private val transcriber: LocalWhisperTranscriber // Passed into the manager
 ) {
     companion object {
         private const val TAG = "LiveTranscriptionMgr"
