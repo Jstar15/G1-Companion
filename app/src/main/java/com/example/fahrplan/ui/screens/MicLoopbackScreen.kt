@@ -228,11 +228,23 @@ fun RecordingHeader(
             Button(
                 onClick = onToggleRecording,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
+                enabled = audioSource != MicLoopbackManager.AudioSource.GLASSES || isRecording,
                 colors = if (isRecording) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
             ) {
                 Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(if (isRecording) "Stop Recording" else "Start Recording")
+            }
+
+            if (audioSource == MicLoopbackManager.AudioSource.GLASSES && !isRecording) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Lift head to activate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                )
             }
         }
     }

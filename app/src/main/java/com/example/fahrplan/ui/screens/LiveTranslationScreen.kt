@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.manager.MicLoopbackManager
@@ -268,12 +269,15 @@ fun LiveTranslationScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val buttonEnabled = liveTranslationSource != MicLoopbackManager.AudioSource.GLASSES || isListening
+
                 Button(
                     onClick = {
                         if (isListening) liveTranslationViewModel.stopLiveTranscription()
                         else liveTranslationViewModel.startLiveTranscription()
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
+                    enabled = buttonEnabled,
                     colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors()
                 ) {
@@ -287,6 +291,16 @@ fun LiveTranslationScreen(
                 ) {
                     Text("Clear")
                 }
+            }
+
+            if (liveTranslationSource == MicLoopbackManager.AudioSource.GLASSES && !isListening) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Lift head to activate",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

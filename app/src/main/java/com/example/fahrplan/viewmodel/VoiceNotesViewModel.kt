@@ -87,7 +87,7 @@ class VoiceNotesViewModel(
                     emptyFlow()
                 }
             }.collect { event ->
-                if (event is G1Event.OpenDashboard) {
+                if (event is G1Event.OpenDashboard || event is G1Event.HeadUp) {
                     delay(500)
                     startMicRecording()
                 }else if (event is G1Event.TouchpadDoubleTap){
