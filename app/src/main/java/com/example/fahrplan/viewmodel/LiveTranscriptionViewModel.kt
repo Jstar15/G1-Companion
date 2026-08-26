@@ -178,10 +178,6 @@ class LiveTranscriptionViewModel(
                     g1.setMicrophoneHeadLift(true)
                     g1.startEvenAIMode()
 
-                    val sourceLang = settings.sourceLanguage.value.uppercase()
-                    val text = listOf("Transcribing $sourceLang...")
-                    g1.displayTextPage(text)
-
                     liveTranscriptionManager.glassesMicFlow = g1.micData
 
                     // Wait up to 1.5 seconds for the first packet to arrive
@@ -195,6 +191,11 @@ class LiveTranscriptionViewModel(
                         g1.stopEvenAIMode()
                         return@launch
                     }
+
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val text = listOf("Transcribing $sourceLang...")
+                    g1.displayTextPage(text)
+
                     repository.displayManager.setMicListening(true)
                     liveTranscriptionManager.startListening()
                 } catch (e: Exception) {

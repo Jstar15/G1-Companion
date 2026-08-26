@@ -176,11 +176,6 @@ class LiveTranslationViewModel(
                     g1.setMicrophoneHeadLift(true)
                     g1.startEvenAIMode()
 
-                    val sourceLang = settings.sourceLanguage.value.uppercase()
-                    val targetLang = settings.targetLanguage.value.uppercase()
-                    val text = listOf("Translating $sourceLang to $targetLang...")
-                    g1.displayTextPage(text)
-
                     liveTranscriptionManager.glassesMicFlow = g1.micData
 
                     // Wait up to 3 seconds for the first packet to arrive
@@ -195,8 +190,14 @@ class LiveTranslationViewModel(
                         return@launch
                     }
 
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val targetLang = settings.targetLanguage.value.uppercase()
+                    val text = listOf("Translating $sourceLang to $targetLang...")
+                    g1.displayTextPage(text)
+
                     // Packets confirmed, safe to start listening/transcribing
                     liveTranscriptionManager.startListening()
+                    repository.displayManager.setMicListening(true)
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e("LiveTranslationVM", "Error starting transcription", e)
@@ -226,6 +227,7 @@ class LiveTranslationViewModel(
     fun stopLiveTranscription() {
         val source = liveTranscriptionManager.activeSource
         liveTranscriptionManager.stopListening()
+        repository.displayManager.setMicListening(false)
         liveTranscriptionDisplayJob?.cancel()
         liveTranscriptionDisplayJob = null
         if (source == MicLoopbackManager.AudioSource.GLASSES) {
