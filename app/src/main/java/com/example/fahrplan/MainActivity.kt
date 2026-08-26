@@ -27,11 +27,14 @@ import com.example.fahrplan.viewmodel.TextTranslationViewModel
 class G1ViewModelFactory(
     private val application: Application,
     private val repository: G1Repository,
-    private val settingsViewModel: SettingsViewModel
+    private var settingsViewModel: SettingsViewModel? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
+            modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
+                SettingsViewModel(application, repository) as T
+            }
             modelClass.isAssignableFrom(HomeViewModel::class.java) -> {
                 HomeViewModel(application, repository) as T
             }
@@ -39,13 +42,13 @@ class G1ViewModelFactory(
                 ConnectionViewModel(application, repository) as T
             }
             modelClass.isAssignableFrom(LiveTranslationViewModel::class.java) -> {
-                LiveTranslationViewModel(application, repository, settingsViewModel) as T
+                LiveTranslationViewModel(application, repository, settingsViewModel!!) as T
             }
             modelClass.isAssignableFrom(LiveTranscriptionViewModel::class.java) -> {
-                LiveTranscriptionViewModel(application, repository, settingsViewModel) as T
+                LiveTranscriptionViewModel(application, repository, settingsViewModel!!) as T
             }
             modelClass.isAssignableFrom(VoiceNotesViewModel::class.java) -> {
-                VoiceNotesViewModel(application, repository, settingsViewModel) as T
+                VoiceNotesViewModel(application, repository, settingsViewModel!!) as T
             }
             modelClass.isAssignableFrom(EventMonitorViewModel::class.java) -> {
                 EventMonitorViewModel(application, repository) as T
@@ -59,18 +62,23 @@ class G1ViewModelFactory(
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }
+
+    fun setSettingsViewModel(vm: SettingsViewModel) {
+        this.settingsViewModel = vm
+    }
 }
 
 class MainActivity : ComponentActivity() {
 
     // Shared instances scoped to the Activity lifecycle so they survive navigation
     private val repository by lazy { G1Repository(application) }
-    private val settingsViewModel: SettingsViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val factory = G1ViewModelFactory(application, repository, settingsViewModel)
+        val factory = G1ViewModelFactory(application, repository)
+        val settingsViewModel = ViewModelProvider(this, factory)[SettingsViewModel::class.java]
+        factory.setSettingsViewModel(settingsViewModel)
 
         setContent {
             MaterialTheme {

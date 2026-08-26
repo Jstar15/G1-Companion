@@ -73,6 +73,9 @@ class VoiceNotesViewModel(
     }
 
     init {
+        // Always default to PHONE when this page is loaded
+        settings.setAudioSource(MicLoopbackManager.AudioSource.PHONE)
+
         refreshVoiceNotes()
 
         settings.audioGain

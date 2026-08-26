@@ -3,12 +3,19 @@ package com.example.fahrplan.viewmodel
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
-class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+class SettingsViewModel(
+    application: Application,
+    private val repository: G1Repository
+) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
 
     private val _sourceLanguage = MutableStateFlow(prefs.getString("source_lang", "th") ?: "th")
@@ -29,17 +36,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "gpt-4o-mini") ?: "gpt-4o-mini")
     val translateModel = _translateModel.asStateFlow()
 
-    private val _audioSource = MutableStateFlow(
-        MicLoopbackManager.AudioSource.valueOf(prefs.getString("audio_source", "PHONE") ?: "PHONE")
-    )
+    private val _audioSource = MutableStateFlow(MicLoopbackManager.AudioSource.PHONE)
     val audioSource = _audioSource.asStateFlow()
 
-    private val _liveTranslationSource = MutableStateFlow(
-        MicLoopbackManager.AudioSource.valueOf(prefs.getString("live_translation_source", "PHONE") ?: "PHONE")
-    )
+    private val _liveTranslationSource = MutableStateFlow(MicLoopbackManager.AudioSource.PHONE)
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
-    private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 2.0f))
+    private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 1.0f))
     val audioGain = _audioGain.asStateFlow()
 
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
@@ -52,6 +55,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         "English" to "en", "Spanish" to "es", "German" to "de", "French" to "fr",
         "Italian" to "it", "Chinese" to "zh", "Japanese" to "ja", "Korean" to "ko", "Thai" to "th"
     )
+
+    init {
+        // Force fallback to PHONE if glasses disconnect
+        repository.isConnected.onEach { connected ->
+            if (!connected) {
+                if (_audioSource.value == MicLoopbackManager.AudioSource.GLASSES) {
+                    _audioSource.value = MicLoopbackManager.AudioSource.PHONE
+                }
+                if (_liveTranslationSource.value == MicLoopbackManager.AudioSource.GLASSES) {
+                    _liveTranslationSource.value = MicLoopbackManager.AudioSource.PHONE
+                }
+            }
+        }.launchIn(viewModelScope)
+    }
 
     fun setSourceLanguage(code: String) { 
         _sourceLanguage.value = code 
@@ -79,11 +96,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
     fun setAudioSource(source: MicLoopbackManager.AudioSource) { 
         _audioSource.value = source 
-        prefs.edit().putString("audio_source", source.name).apply()
     }
     fun setLiveTranslationSource(source: MicLoopbackManager.AudioSource) { 
         _liveTranslationSource.value = source 
-        prefs.edit().putString("live_translation_source", source.name).apply()
     }
     fun setAudioGain(gain: Float) { 
         _audioGain.value = gain 

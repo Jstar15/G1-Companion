@@ -63,6 +63,34 @@ class LiveTranslationViewModel(
         }
     }
 
+    private fun isGibberish(text: String): Boolean {
+        val trimmed = text.trim().lowercase()
+
+        // 1. Filter out text in brackets or parentheses (common for AI annotations/hallucinations)
+        // e.g. "[inaudible]", "(silence)", "[music]"
+        if ((trimmed.startsWith("[") && trimmed.endsWith("]")) ||
+            (trimmed.startsWith("(") && trimmed.endsWith(")"))) {
+            return true
+        }
+
+        // 2. Filter out heavy repetitions like "oh oh oh oh"
+        val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.size >= 3) {
+            val firstWord = words[0]
+            if (words.all { it == firstWord }) {
+                return true
+            }
+        }
+
+        // 3. Known "rubbish" markers if they appear in typical hallucination formats
+        val rubbishMarkers = listOf("inaudible", "silence", "noise", "music", "background", "laughter")
+        if (rubbishMarkers.any { trimmed.contains(it) && (trimmed.contains("[") || trimmed.contains("(")) }) {
+            return true
+        }
+
+        return false
+    }
+
     private val stabilizer = TranscriptStabilizer { chunk, remainder ->
         val sourceLang = settings.sourceLanguage.value
         val targetLang = settings.targetLanguage.value
@@ -74,7 +102,14 @@ class LiveTranslationViewModel(
             return@TranscriptStabilizer
         }
 
-        // 2. ML KIT CHECK: Only needed if the language shares the English alphabet (like Spanish or French)
+        // 2. GIBBERISH CHECK: Drop hallucinated repetitions or annotations
+        if (isGibberish(chunk)) {
+            Log.d("LiveTranslationVM", "Gibberish block: '$chunk'")
+            whisperTranscriber.updateLiveText(remainder)
+            return@TranscriptStabilizer
+        }
+
+        // 3. ML KIT CHECK: Only needed if the language shares the English alphabet (like Spanish or French)
         languageIdentifier.identifyLanguage(chunk)
             .addOnSuccessListener { languageCode ->
                 val detected = languageCode.lowercase()
@@ -99,6 +134,9 @@ class LiveTranslationViewModel(
     }
 
     init {
+        // Always default to PHONE when this page is loaded
+        settings.setLiveTranslationSource(MicLoopbackManager.AudioSource.PHONE)
+
         settings.apiKey
             .onEach { key -> 
                 whisperTranscriber.apiKey = key
@@ -187,6 +225,11 @@ class LiveTranslationViewModel(
                     g1.setMicrophoneHeadLift(true)
                     g1.startEvenAIMode()
 
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val targetLang = settings.targetLanguage.value.uppercase()
+                    val text = listOf("Translating $sourceLang to $targetLang...")
+                    g1.displayTextPage(text)
+
                     liveTranscriptionManager.glassesMicFlow = g1.micData
 
                     // Wait up to 3 seconds for the first packet to arrive
@@ -201,10 +244,6 @@ class LiveTranslationViewModel(
                         return@launch
                     }
 
-                    val sourceLang = settings.sourceLanguage.value.uppercase()
-                    val targetLang = settings.targetLanguage.value.uppercase()
-                    val text = listOf("Translating $sourceLang to $targetLang...")
-                    g1.displayTextPage(text)
 
                     // Packets confirmed, safe to start listening/transcribing
                     liveTranscriptionManager.startListening()
