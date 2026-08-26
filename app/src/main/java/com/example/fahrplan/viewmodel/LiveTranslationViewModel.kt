@@ -194,7 +194,7 @@ class LiveTranslationViewModel(
                     return@collect
                 }
 
-                if (event is G1Event.OpenDashboard || event is G1Event.HeadUp) {
+                if (event is G1Event.OpenDashboard) {
                     delay(500)
                     startLiveTranscription()
                 } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
