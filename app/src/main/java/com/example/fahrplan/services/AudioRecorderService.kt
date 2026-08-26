@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.RNNoiseHelper
@@ -42,7 +43,7 @@ class AudioRecorderService : Service() {
 
     companion object {
         private const val TAG = "AudioRecorderService"
-        private const val SAMPLE_RATE = 24_000
+        private const val SAMPLE_RATE = 48_000
         private const val CHANNEL_MASK_IN = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
         private const val NOTIFICATION_ID = 101
@@ -260,6 +261,12 @@ class AudioRecorderService : Service() {
                     Log.i(TAG, "Hardware AGC enabled")
                 }
             }
+            if (NoiseSuppressor.isAvailable()) {
+                NoiseSuppressor.create(record.audioSessionId)?.apply {
+                    enabled = true
+                    Log.i(TAG, "Hardware Noise Suppressor enabled")
+                }
+            }
 
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
@@ -277,6 +284,7 @@ class AudioRecorderService : Service() {
                     if (validBytes <= 0) continue
 
                     val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
+                    
                     val noiseFreePcm = if (rnNoiseEnabled) {
                         runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
                     } else pcm

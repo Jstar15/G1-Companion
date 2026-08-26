@@ -13,7 +13,7 @@ class RNNoiseHelper {
     private val frameBytes = frameSamples * 2
 
     // Buffer to hold incoming audio that might not align perfectly with 960 bytes
-    private val buffer = ByteBuffer.allocate(frameBytes * 10).order(ByteOrder.LITTLE_ENDIAN)
+    private val buffer = ByteBuffer.allocate(frameBytes * 20).order(ByteOrder.LITTLE_ENDIAN)
 
     // Pointer to the C++ memory state
     private var rnnoiseState: Long = 0L

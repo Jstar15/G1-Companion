@@ -9,12 +9,12 @@ import com.konovalov.vad.webrtc.config.SampleRate
 
 internal class LocalVoiceSegmenter {
     private val vad = Vad.builder()
-        .setSampleRate(SampleRate.SAMPLE_RATE_16K)
-        .setFrameSize(FrameSize.FRAME_SIZE_320)
+        .setSampleRate(SampleRate.SAMPLE_RATE_48K)
+        .setFrameSize(FrameSize.FRAME_SIZE_480)
         .setMode(Mode.AGGRESSIVE)
         .build()
 
-    private val localAudioBuffer = FloatAccumulator(SAMPLE_RATE)
+    private val localAudioBuffer = FloatAccumulator(16_000)
     private val rollingPrefixBuffer = RollingFloatBuffer(PREFIX_SIZE)
     private val vadFrameBuffer = ByteArray(VAD_FRAME_BYTES)
     private val vadFloatFrameBuffer = FloatArray(VAD_FRAME_SAMPLES)
@@ -61,7 +61,7 @@ internal class LocalVoiceSegmenter {
         if (vadPcmBuffer.isNotEmpty()) {
             val floats = AudioConverter.pcmToFloat(vadPcmBuffer)
             if (floats.isNotEmpty()) {
-                localAudioBuffer.append(AudioConverter.resample24To16(floats))
+                localAudioBuffer.append(AudioConverter.resample48To16(floats))
             }
             vadPcmBuffer = ByteArray(0)
         }
@@ -99,14 +99,16 @@ internal class LocalVoiceSegmenter {
             false
         }
 
+        val resampledFrame = AudioConverter.resample48To16(vadFloatFrameBuffer)
+
         if (!isSpeech) {
             if (!isHearingVoice) {
-                rollingPrefixBuffer.append(vadFloatFrameBuffer)
+                rollingPrefixBuffer.append(resampledFrame)
             }
 
             if (isHearingVoice) {
                 consecutiveSilenceFrames++
-                localAudioBuffer.append(vadFloatFrameBuffer)
+                localAudioBuffer.append(resampledFrame)
 
                 val shouldTrigger =
                     (consecutiveSilenceFrames >= REQUIRED_SILENCE_FRAMES_FOR_TRIGGER &&
@@ -125,8 +127,8 @@ internal class LocalVoiceSegmenter {
                 localAudioBuffer.append(rollingPrefixBuffer)
             }
 
-            currentSpeechSamples += VAD_FRAME_SAMPLES
-            localAudioBuffer.append(vadFloatFrameBuffer)
+            currentSpeechSamples += resampledFrame.size
+            localAudioBuffer.append(resampledFrame)
 
             if (localAudioBuffer.size >= MAX_BUFFER_SIZE) {
                 triggerSegment(onSegmentReady)
@@ -156,14 +158,14 @@ internal class LocalVoiceSegmenter {
 
     companion object {
         private const val TAG = "LocalVoiceSegmenter"
-        const val SAMPLE_RATE = 24_000
-        private const val VAD_FRAME_SAMPLES = 320
+        const val SAMPLE_RATE = 48_000
+        private const val VAD_FRAME_SAMPLES = 480
         private const val VAD_FRAME_BYTES = VAD_FRAME_SAMPLES * 2
-        private const val PREFIX_SIZE = SAMPLE_RATE // 1 second rolling prefix
-        private const val MAX_BUFFER_SIZE = SAMPLE_RATE * 10 // 10 seconds max
-        private const val MIN_LOCAL_AUDIO_SAMPLES = SAMPLE_RATE / 10 // ~100ms
-        private const val MIN_LOCAL_SPEECH_SAMPLES = SAMPLE_RATE / 4 // ~250ms of VAD-confirmed speech
-        private const val REQUIRED_SILENCE_FRAMES_FOR_TRIGGER = 6 // ~120ms
+        private const val PREFIX_SIZE = 16_000 // 1 second rolling prefix (16kHz)
+        private const val MAX_BUFFER_SIZE = 16_000 * 10 // 10 seconds max (16kHz)
+        private const val MIN_LOCAL_AUDIO_SAMPLES = 16_000 / 10 // ~100ms
+        private const val MIN_LOCAL_SPEECH_SAMPLES = 16_000 / 4 // ~250ms of VAD-confirmed speech
+        private const val REQUIRED_SILENCE_FRAMES_FOR_TRIGGER = 6 // ~60ms at 10ms frames
     }
 }
 

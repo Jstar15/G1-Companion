@@ -16,7 +16,7 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_com_example_fahrplan_cpp_Cpp_createLC3Decoder(JNIEnv *env, jclass clazz, jint sampleRate) {
     int dtUs = 10000;
     int srHz = 16000; // Source is always 16kHz from G1
-    int srPcmHz = sampleRate; // Target PCM sample rate (e.g. 16000 or 24000)
+    int srPcmHz = sampleRate; // Target PCM sample rate (e.g. 16000, 24000 or 48000)
 
     unsigned decodeSize = lc3_decoder_size(dtUs, srPcmHz);
 

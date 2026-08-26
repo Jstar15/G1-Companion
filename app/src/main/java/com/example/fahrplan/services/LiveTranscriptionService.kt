@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.services.LocalWhisperTranscriber
 import com.example.fahrplan.utils.AudioUtils
@@ -39,7 +40,7 @@ class LiveTranscriptionService : Service() {
 
     companion object {
         private const val TAG = "LiveTranscribeService"
-        private const val SAMPLE_RATE = 24_000
+        private const val SAMPLE_RATE = 48_000
         private const val CHANNEL_MASK_IN = AudioFormat.CHANNEL_IN_MONO
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
         private const val NOTIFICATION_ID = 102 // Different ID from AudioRecorderService
@@ -247,6 +248,12 @@ class LiveTranscriptionService : Service() {
                     Log.i(TAG, "Hardware AGC enabled")
                 }
             }
+            if (NoiseSuppressor.isAvailable()) {
+                NoiseSuppressor.create(record.audioSessionId)?.apply {
+                    enabled = true
+                    Log.i(TAG, "Hardware Noise Suppressor enabled")
+                }
+            }
 
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
@@ -296,7 +303,7 @@ class LiveTranscriptionService : Service() {
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
 
         try {
-            Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 24kHz PCM)")
+            Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 48kHz PCM)")
             localDecoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
 
             flow.takeWhile { isListening.value && coroutineScope.isActive }

@@ -179,14 +179,23 @@ object AudioConverter {
         }
     }
 
-    @Suppress("unused")
-    fun resample24To16(input: FloatArray): FloatArray {
+    fun resample48To24(input: ByteArray): ByteArray {
+        if (input.size < 4) return input
+        val output = ByteArray(input.size / 2)
+        for (i in 0 until output.size - 1 step 2) {
+            output[i] = input[i * 2]
+            output[i + 1] = input[i * 2 + 1]
+        }
+        return output
+    }
+
+    fun resample48To16(input: FloatArray): FloatArray {
         if (input.isEmpty()) return input
-        val outputSize = (input.size * 2 / 3).coerceAtLeast(1)
+        val outputSize = input.size / 3
+        if (outputSize <= 0) return FloatArray(0)
         val output = FloatArray(outputSize)
         for (i in 0 until outputSize) {
-            val sourceIndex = (i * 3) / 2
-            output[i] = input[sourceIndex.coerceAtMost(input.lastIndex)]
+            output[i] = input[i * 3]
         }
         return output
     }

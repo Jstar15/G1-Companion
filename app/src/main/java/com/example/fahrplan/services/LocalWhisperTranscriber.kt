@@ -75,7 +75,7 @@ class LocalWhisperTranscriber(
     companion object {
         private const val TAG = "WhisperTranscriber"
         private const val BASE_WS_URL = "wss://api.openai.com/v1/realtime?model="
-        private const val SAMPLE_RATE = LocalVoiceSegmenter.SAMPLE_RATE
+        private const val WHISPER_SAMPLE_RATE = 16_000
         private const val MAX_PARTIAL_TRANSCRIPT_CHARS = 4_000
         private const val MAX_RECONNECT_ATTEMPTS = 5
         private const val INITIAL_RECONNECT_DELAY_MS = 500L
@@ -277,7 +277,8 @@ class LocalWhisperTranscriber(
             localVoiceSegmenter.appendAudio(pcm, ::enqueueLocalRecognition)
         } else {
             val socket = webSocket ?: return
-            val audio = Base64.encodeToString(pcm, Base64.NO_WRAP)
+            val resampled = AudioConverter.resample48To24(pcm)
+            val audio = Base64.encodeToString(resampled, Base64.NO_WRAP)
             val sent = socket.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
             if (!sent) handleRealtimeSendFailure(socket)
         }
@@ -309,7 +310,7 @@ class LocalWhisperTranscriber(
         }
 
         try {
-            recognizer.recognize(AudioConverter.resample24To16(data), sourceLanguage)
+            recognizer.recognize(data, sourceLanguage)
             scheduleLocalRecognitionFallback(generation, data.size)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start local recognition", e)
@@ -319,7 +320,7 @@ class LocalWhisperTranscriber(
     }
 
     private fun scheduleLocalRecognitionFallback(generation: Int, sampleCount: Int) {
-        val audioDurationMs = (sampleCount * 1_000L) / SAMPLE_RATE
+        val audioDurationMs = (sampleCount * 1_000L) / WHISPER_SAMPLE_RATE
         val timeoutMs = (audioDurationMs * 2L + 8_000L)
             .coerceAtLeast(10_000L)
             .coerceAtMost(45_000L)
