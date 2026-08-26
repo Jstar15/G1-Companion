@@ -28,8 +28,8 @@ class LiveTranslationViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val whisperTranscriber = WhisperTranscriber(viewModelScope, application)
-    private val translateService = TranslateService(WhisperTranscriber.OPENAI_API_KEY, viewModelScope, application)
+    private val whisperTranscriber = WhisperTranscriber(viewModelScope, application, settings.apiKey.value)
+    private val translateService = TranslateService(settings.apiKey.value, viewModelScope, application)
     val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, whisperTranscriber)
 
     val whisperError = whisperTranscriber.error
@@ -99,6 +99,17 @@ class LiveTranslationViewModel(
     }
 
     init {
+        settings.apiKey
+            .onEach { key -> 
+                whisperTranscriber.apiKey = key
+                translateService.apiKey = key
+            }
+            .launchIn(viewModelScope)
+
+        settings.audioGain
+            .onEach { gain -> liveTranscriptionManager.audioGain = gain }
+            .launchIn(viewModelScope)
+
         settings.whisperModel
             .onEach { model -> whisperTranscriber.model = model }
             .launchIn(viewModelScope)

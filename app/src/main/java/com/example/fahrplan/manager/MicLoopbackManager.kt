@@ -44,6 +44,12 @@ class MicLoopbackManager(
             audioService?.rnNoiseEnabled = value
         }
 
+    var audioGain = 2.0f
+        set(value) {
+            field = value
+            audioService?.audioGain = value
+        }
+
     private val _isRecording = MutableStateFlow(false)
     val isRecording = _isRecording.asStateFlow()
 
@@ -67,6 +73,7 @@ class MicLoopbackManager(
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled
+            audioService?.audioGain = audioGain
 
             // Observe service states
             scope.launch {

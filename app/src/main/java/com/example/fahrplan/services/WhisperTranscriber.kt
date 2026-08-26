@@ -24,7 +24,8 @@ import java.util.concurrent.TimeUnit
 
 class WhisperTranscriber(
     private val scope: CoroutineScope,
-    private val context: Context
+    private val context: Context,
+    var apiKey: String = BuildConfig.OPENAI_API_KEY
 ) {
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
@@ -168,7 +169,7 @@ class WhisperTranscriber(
 
         val request = Request.Builder()
             .url(BASE_WS_URL + model)
-            .addHeader("Authorization", "Bearer $OPENAI_API_KEY")
+            .addHeader("Authorization", "Bearer $apiKey")
             .build()
 
         val socket = client.newWebSocket(request, object : WebSocketListener() {

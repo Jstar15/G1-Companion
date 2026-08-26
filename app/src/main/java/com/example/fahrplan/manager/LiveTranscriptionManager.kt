@@ -46,6 +46,12 @@ class LiveTranscriptionManager(
             audioService?.rnNoiseEnabled = value
         }
 
+    var audioGain = 2.0f
+        set(value) {
+            field = value
+            audioService?.audioGain = value
+        }
+
     private val _isListening = MutableStateFlow(false)
     val isListening = _isListening.asStateFlow()
 
@@ -63,6 +69,7 @@ class LiveTranscriptionManager(
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled
+            audioService?.audioGain = audioGain
 
             scope.launch {
                 audioService?.isListening?.collect { _isListening.value = it }

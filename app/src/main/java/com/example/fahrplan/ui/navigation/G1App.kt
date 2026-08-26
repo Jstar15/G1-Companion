@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.fahrplan.ui.components.PlaceholderScreen
+import com.example.fahrplan.ui.screens.SettingsScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
 import com.example.fahrplan.ui.screens.LiveTranscriptionScreen
@@ -122,7 +123,10 @@ fun G1App(
             )
         }
         composable(Screen.Settings.route) {
-            PlaceholderScreen("Settings", onBack = { navController.popBackStack() })
+            SettingsScreen(
+                settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
         }
         composable(Screen.EventMonitor.route) {
             val eventMonitorViewModel: EventMonitorViewModel = viewModel(factory = factory)

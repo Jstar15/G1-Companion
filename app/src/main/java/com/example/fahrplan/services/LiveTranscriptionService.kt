@@ -17,8 +17,10 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import android.media.audiofx.AutomaticGainControl
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.services.WhisperTranscriber
+import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.RNNoiseHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,7 @@ class LiveTranscriptionService : Service() {
     var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
+    var audioGain = 2.0f
 
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -237,6 +240,14 @@ class LiveTranscriptionService : Service() {
             }
 
             audioRecord = record
+
+            if (AutomaticGainControl.isAvailable()) {
+                AutomaticGainControl.create(record.audioSessionId)?.apply {
+                    enabled = true
+                    Log.i(TAG, "Hardware AGC enabled")
+                }
+            }
+
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
 
@@ -252,9 +263,11 @@ class LiveTranscriptionService : Service() {
 
                 val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
                 val isLocal = transcriber?.shouldBypassNoiseReduction ?: false
-                val processedPcm = if (rnNoiseEnabled && !isLocal) {
+                val noiseFreePcm = if (rnNoiseEnabled && !isLocal) {
                     runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
                 } else pcm
+
+                val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
                 transcriber?.sendAudio(processedPcm)
                 calculateAmplitude(processedPcm)
@@ -291,9 +304,11 @@ class LiveTranscriptionService : Service() {
                     val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
                     if (pcm == null || pcm.isEmpty()) return@collect
 
-                    val processedPcm = if (rnNoiseEnabled) {
+                    val noiseFreePcm = if (rnNoiseEnabled) {
                         runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
                     } else pcm
+
+                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
                     transcriber?.sendAudio(processedPcm)
                     calculateAmplitude(processedPcm)

@@ -13,12 +13,7 @@ import com.example.fahrplan.core.G1Event
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -79,6 +74,10 @@ class VoiceNotesViewModel(
 
     init {
         refreshVoiceNotes()
+
+        settings.audioGain
+            .onEach { gain -> micLoopbackManager.audioGain = gain }
+            .launchIn(viewModelScope)
 
         viewModelScope.launch {
             repository.isConnected.flatMapLatest { isConnected ->

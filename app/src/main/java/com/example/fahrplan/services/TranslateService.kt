@@ -27,7 +27,7 @@ data class TranslatedPhrase(
 )
 
 class TranslateService(
-    private val apiKey: String,
+    var apiKey: String,
     private val scope: CoroutineScope,
     private val context: Context
 ) {

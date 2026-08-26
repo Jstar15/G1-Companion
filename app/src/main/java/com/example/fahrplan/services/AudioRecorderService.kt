@@ -18,7 +18,9 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import android.media.audiofx.AutomaticGainControl
 import com.example.fahrplan.cpp.Cpp
+import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.RNNoiseHelper
 import com.example.fahrplan.utils.WavUtils
 import kotlinx.coroutines.*
@@ -50,6 +52,7 @@ class AudioRecorderService : Service() {
     var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
+    var audioGain = 2.0f
 
     val isRecording = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -250,6 +253,14 @@ class AudioRecorderService : Service() {
             }
 
             audioRecord = record
+
+            if (AutomaticGainControl.isAvailable()) {
+                AutomaticGainControl.create(record.audioSessionId)?.apply {
+                    enabled = true
+                    Log.i(TAG, "Hardware AGC enabled")
+                }
+            }
+
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
 
@@ -266,9 +277,11 @@ class AudioRecorderService : Service() {
                     if (validBytes <= 0) continue
 
                     val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
-                    val processedPcm = if (rnNoiseEnabled) {
+                    val noiseFreePcm = if (rnNoiseEnabled) {
                         runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
                     } else pcm
+
+                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
                     fos.write(processedPcm)
                     totalPcmBytes += processedPcm.size.toLong()
@@ -304,9 +317,11 @@ class AudioRecorderService : Service() {
                         val pcm = Cpp.decodeLC3(lc3DecoderState, encodedData, SAMPLE_RATE)
                         if (pcm == null || pcm.isEmpty()) return@collect
 
-                        val processedPcm = if (rnNoiseEnabled) {
+                        val noiseFreePcm = if (rnNoiseEnabled) {
                             runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
                         } else pcm
+
+                        val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
                         fos.write(processedPcm)
                         totalPcmBytes += processedPcm.size.toLong()
