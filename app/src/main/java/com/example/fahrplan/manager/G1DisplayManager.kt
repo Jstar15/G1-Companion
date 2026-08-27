@@ -66,14 +66,21 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                 // Handle the internal state-change interruption signal
                 if (line != null && line == WAKE_UP_SIGNAL) {
-                    if (isScreenEmpty) {
+                    val currentSnapshot = synchronized(activeLines) { activeLines.toList() }
+                    if (currentSnapshot.isEmpty() || currentSnapshot.all { it.isBlank() }) {
                         if (isMicListening) {
                             pingDotCount = 1
-                            displaySnapshot(List(MAX_LINES) { "." }) // Fill all lines with dots
+                            // Subtle ping: only on the first line
+                            val pingSnapshot = mutableListOf(".")
+                            repeat(MAX_LINES - 1) { pingSnapshot.add("") }
+                            displaySnapshot(pingSnapshot)
                         } else {
                             pingDotCount = 0
                             clearDisplayOnly()
                         }
+                    } else if (isMicListening) {
+                        // Resend current text immediately as keep-alive when mic state changes
+                        displaySnapshot(currentSnapshot, force = true)
                     }
                     continue // Loop back to recalculate timeout
                 }
@@ -84,8 +91,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         if (activeLines.isEmpty() || activeLines.all { it.isBlank() }) {
                             activeLines.clear() // All text is gone
                             Pair(emptyList<String>(), true)
+                        } else if (isMicListening) {
+                            // If still listening, keep current text on screen as keep-alive
+                            Pair(activeLines.toList(), false)
                         } else {
-                            activeLines.add(" ") // Add blank line to push text up
+                            // Mic is off, scroll old text off
+                            activeLines.add(" ")
                             while (activeLines.size > MAX_LINES) {
                                 activeLines.removeAt(0)
                             }
@@ -97,7 +108,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         if (isMicListening) {
                             // Display the keep-alive indicator: ., .., ... every 3 seconds
                             pingDotCount = (pingDotCount % 3) + 1
-                            val pingSnapshot = List(MAX_LINES) { ".".repeat(pingDotCount) } // Fill all lines
+                            // Subtle ping: only on the first line
+                            val pingSnapshot = mutableListOf(".".repeat(pingDotCount))
+                            repeat(MAX_LINES - 1) { pingSnapshot.add("") }
                             displaySnapshot(pingSnapshot)
                         } else {
                             // Display is idle and mic is off. Clear it.
@@ -105,8 +118,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                             clearDisplayOnly()
                         }
                     } else {
-                        // Continue scrolling old text off the screen
-                        displaySnapshot(snapshot)
+                        // Resend if listening (keep-alive), or show scrolled snapshot if not
+                        displaySnapshot(snapshot, force = isMicListening)
                     }
                     continue
                 }
@@ -181,15 +194,17 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         clearDisplayOnly()
     }
 
-    private suspend fun displaySnapshot(snapshot: List<String>) {
+    private suspend fun displaySnapshot(snapshot: List<String>, force: Boolean = false) {
         displayMutex.withLock {
-            if (snapshot == lastDisplayedSnapshot) return
+            if (!force && snapshot == lastDisplayedSnapshot) return
 
             val g1 = connectedG1 ?: return
 
             Log.d("G1DisplayManager", "Hardware update triggered: $snapshot")
-            g1.displayTextPage(snapshot)
-            lastDisplayedSnapshot = snapshot
+            val success = g1.displayTextPage(snapshot)
+            if (success) {
+                lastDisplayedSnapshot = snapshot
+            }
         }
     }
 
@@ -252,9 +267,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     private companion object {
         private const val MAX_LINES = 4
-        private const val MAX_CHARS_PER_LINE = 32
+        private const val MAX_CHARS_PER_LINE = 33
         private const val SCROLL_SPEED_MS = 800L
-        private const val KEEP_ALIVE_INTERVAL_MS = 3000L
+        private const val KEEP_ALIVE_INTERVAL_MS = 6000L
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
     }
 }

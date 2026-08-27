@@ -153,28 +153,12 @@ class G1 {
             1
         )
 
-        var success = false
-        var attempts = 3
-        while (!success && attempts > 0) {
-            attempts--
-            val results = awaitAll(
-                async { left.sendRequestForResponse(packet) },
-                async { right.sendRequestForResponse(packet) }
-            )
+        awaitAll(
+            async { left.sendRequestForResponse(packet) },
+            async { right.sendRequestForResponse(packet) }
+        )
 
-            if (results[0] != null && results[1] != null) {
-                success = true
-            } else {
-                if (results[0] == null) Log.e("G1", "displayTextPage: LEFT timeout, retrying pair...")
-                if (results[1] == null) Log.e("G1", "displayTextPage: RIGHT timeout, retrying pair...")
-                if (attempts > 0) delay(100.milliseconds)
-            }
-        }
-
-        if (success) {
-            Log.i("G1", "displayTextPage: success")
-        }
-        success
+        true
     }
 
     suspend fun stopDisplaying(): Boolean = coroutineScope {
