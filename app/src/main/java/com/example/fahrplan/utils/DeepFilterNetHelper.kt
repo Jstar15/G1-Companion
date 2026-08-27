@@ -5,7 +5,6 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.util.Log
-import com.example.fahrplan.translator.AudioConverter
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -26,7 +25,7 @@ class DeepFilterNetHelper(private val context: Context) {
     private val states = mutableMapOf<String, OnnxTensor>()
     
     // We expect 4 state tensors in DFv3: states_0, states_1, states_2, states_3
-    private val stateNames = listOf("states_0", "states_1", "states_2", "states_3")
+    // Note: Model may use 'output_states_X' or 'out_states_X' depending on export.
 
     init {
         try {
@@ -64,15 +63,17 @@ class DeepFilterNetHelper(private val context: Context) {
         }
     }
 
-    fun process(pcmData: ByteArray): ByteArray {
+    fun process(pcmData: ByteArray, strength: Float = 1.0f): ByteArray {
         val currentSession = session ?: return pcmData
+        if (strength <= 0.0f) return pcmData
 
         buffer.put(pcmData)
         buffer.flip()
 
         val outputStream = ByteArrayOutputStream()
         val chunkBytes = ByteArray(frameBytes)
-        val chunkFloats = FloatArray(frameSamples)
+        val originalChunkFloats = FloatArray(frameSamples)
+        val processedChunkFloats = FloatArray(frameSamples)
 
         // Process audio exactly 960 bytes at a time
         while (buffer.remaining() >= frameBytes) {
@@ -82,14 +83,16 @@ class DeepFilterNetHelper(private val context: Context) {
             for (i in 0 until frameSamples) {
                 val low = chunkBytes[i * 2].toInt() and 0xFF
                 val high = chunkBytes[i * 2 + 1].toInt() shl 8
-                chunkFloats[i] = (high or low).toShort().toFloat() / 32768.0f
+                val sample = (high or low).toShort().toFloat() / 32768.0f
+                originalChunkFloats[i] = sample
+                processedChunkFloats[i] = sample
             }
 
             try {
                 // 1. Prepare inputs
                 val inputs = mutableMapOf<String, OnnxTensor>()
                 val inputShape = longArrayOf(1, frameSamples.toLong())
-                val inputTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunkFloats), inputShape)
+                val inputTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(processedChunkFloats), inputShape)
                 inputs["input"] = inputTensor
                 
                 // 2. Add recurrent states
@@ -102,11 +105,18 @@ class DeepFilterNetHelper(private val context: Context) {
                 val outputValue = result.get("output").get()
                 val outputTensor = outputValue as OnnxTensor
                 val floatBuffer = outputTensor.floatBuffer
-                floatBuffer.get(chunkFloats)
+                floatBuffer.get(processedChunkFloats)
                 
-                // NEW: Monitor signal changes
+                // NEW: Mix dry and wet signals based on strength
+                if (strength < 1.0f) {
+                    for (i in 0 until frameSamples) {
+                        processedChunkFloats[i] = (processedChunkFloats[i] * strength) + (originalChunkFloats[i] * (1.0f - strength))
+                    }
+                }
+                
+                // Monitor signal changes
                 var sumSq = 0f
-                chunkFloats.forEach { sumSq += it * it }
+                processedChunkFloats.forEach { sumSq += it * it }
                 val rms = Math.sqrt((sumSq / frameSamples).toDouble())
                 Log.d(TAG, "Processed 10ms frame | Output RMS: ${String.format("%.4f", rms)}")
 
@@ -126,7 +136,7 @@ class DeepFilterNetHelper(private val context: Context) {
 
                 // Convert back to PCM
                 for (i in 0 until frameSamples) {
-                    val sample = (chunkFloats[i] * 32767.0f).toInt().coerceIn(-32768, 32767).toShort()
+                    val sample = (processedChunkFloats[i] * 32767.0f).toInt().coerceIn(-32768, 32767).toShort()
                     chunkBytes[i * 2] = (sample.toInt() and 0xFF).toByte()
                     chunkBytes[i * 2 + 1] = (sample.toInt() ushr 8).toByte()
                 }

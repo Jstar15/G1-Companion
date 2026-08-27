@@ -164,6 +164,16 @@ class LiveTranslationViewModel(
             .onEach { model -> translateService.model = model }
             .launchIn(viewModelScope)
 
+        settings.vadSensitivity
+            .onEach { sensitivity -> 
+                localWhisperTranscriber.vadSensitivity = sensitivity 
+                if (liveTranscriptionManager.isListening.value) {
+                    stopLiveTranscription()
+                    startLiveTranscription()
+                }
+            }
+            .launchIn(viewModelScope)
+
         localWhisperTranscriber.partialTranscript
             .onEach { text ->
                 val currentLang = settings.sourceLanguage.value

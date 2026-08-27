@@ -2,14 +2,13 @@ package com.example.fahrplan.utils
 
 import android.content.Context
 import android.util.Log
-import org.tensorflow.lite.support.audio.TensorAudio
 import org.tensorflow.lite.task.audio.classifier.AudioClassifier
 import org.tensorflow.lite.task.core.BaseOptions
 
 class AudioClassifierHelper(
     val context: Context,
     val modelName: String = "yamnet.tflite",
-    val classificationThreshold: Float = 0.1f, // Lowered for easier testing
+    var classificationThreshold: Float = 0.1f, // Can be updated dynamically
     val maxResults: Int = 3
 ) {
     private var classifier: AudioClassifier? = null

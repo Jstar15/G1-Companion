@@ -33,6 +33,21 @@ class SettingsViewModel(
     private val _isDeepFilterEnabled = MutableStateFlow(prefs.getBoolean("deep_filter", false))
     val isDeepFilterEnabled = _isDeepFilterEnabled.asStateFlow()
 
+    private val _deepFilterStrength = MutableStateFlow(prefs.getFloat("deep_filter_strength", 1.0f))
+    val deepFilterStrength = _deepFilterStrength.asStateFlow()
+
+    private val _isHardwareNSEnabled = MutableStateFlow(prefs.getBoolean("hw_ns", true))
+    val isHardwareNSEnabled = _isHardwareNSEnabled.asStateFlow()
+
+    private val _isHardwareAGCEnabled = MutableStateFlow(prefs.getBoolean("hw_agc", true))
+    val isHardwareAGCEnabled = _isHardwareAGCEnabled.asStateFlow()
+
+    private val _yamnetThreshold = MutableStateFlow(prefs.getFloat("yamnet_threshold", 0.1f))
+    val yamnetThreshold = _yamnetThreshold.asStateFlow()
+
+    private val _vadSensitivity = MutableStateFlow(prefs.getString("vad_sensitivity", "AGGRESSIVE") ?: "AGGRESSIVE")
+    val vadSensitivity = _vadSensitivity.asStateFlow()
+
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
     val whisperModel = _whisperModel.asStateFlow()
 
@@ -92,6 +107,26 @@ class SettingsViewModel(
     fun setDeepFilterEnabled(enabled: Boolean) { 
         _isDeepFilterEnabled.value = enabled 
         prefs.edit().putBoolean("deep_filter", enabled).apply()
+    }
+    fun setDeepFilterStrength(strength: Float) {
+        _deepFilterStrength.value = strength
+        prefs.edit().putFloat("deep_filter_strength", strength).apply()
+    }
+    fun setHardwareNSEnabled(enabled: Boolean) {
+        _isHardwareNSEnabled.value = enabled
+        prefs.edit().putBoolean("hw_ns", enabled).apply()
+    }
+    fun setHardwareAGCEnabled(enabled: Boolean) {
+        _isHardwareAGCEnabled.value = enabled
+        prefs.edit().putBoolean("hw_agc", enabled).apply()
+    }
+    fun setYamnetThreshold(threshold: Float) {
+        _yamnetThreshold.value = threshold
+        prefs.edit().putFloat("yamnet_threshold", threshold).apply()
+    }
+    fun setVadSensitivity(mode: String) {
+        _vadSensitivity.value = mode
+        prefs.edit().putString("vad_sensitivity", mode).apply()
     }
     fun setWhisperModel(model: String) { 
         _whisperModel.value = model 

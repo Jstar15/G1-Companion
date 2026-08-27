@@ -95,6 +95,22 @@ class VoiceNotesViewModel(
             .onEach { enabled -> micLoopbackManager.deepFilterEnabled = enabled }
             .launchIn(viewModelScope)
 
+        settings.deepFilterStrength
+            .onEach { strength -> micLoopbackManager.deepFilterStrength = strength }
+            .launchIn(viewModelScope)
+
+        settings.isHardwareNSEnabled
+            .onEach { enabled -> micLoopbackManager.hardwareNSEnabled = enabled }
+            .launchIn(viewModelScope)
+
+        settings.isHardwareAGCEnabled
+            .onEach { enabled -> micLoopbackManager.hardwareAGCEnabled = enabled }
+            .launchIn(viewModelScope)
+
+        settings.yamnetThreshold
+            .onEach { threshold -> micLoopbackManager.yamnetThreshold = threshold }
+            .launchIn(viewModelScope)
+
         viewModelScope.launch {
             repository.isConnected.flatMapLatest { isConnected ->
                 if (isConnected) {

@@ -58,6 +58,10 @@ class AudioRecorderService : Service() {
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
+    var deepFilterStrength = 1.0f
+    var hardwareNSEnabled = true
+    var hardwareAGCEnabled = true
+    var yamnetThreshold = 0.1f
     var audioGain = 2.0f
 
     val isRecording = MutableStateFlow(false)
@@ -217,7 +221,9 @@ class AudioRecorderService : Service() {
         rnNoiseHelper.reset()
 
         audioClassifierHelper?.release()
-        audioClassifierHelper = AudioClassifierHelper(this)
+        audioClassifierHelper = AudioClassifierHelper(this).apply {
+            classificationThreshold = yamnetThreshold
+        }
         
         deepFilterNetHelper?.release()
         deepFilterNetHelper = DeepFilterNetHelper(this)
@@ -249,7 +255,7 @@ class AudioRecorderService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun recordFromPhone(coroutineScope: CoroutineScope) {
+    private fun recordFromPhone(coroutineScope: CoroutineScope) {
         var totalPcmBytes = 0L
         var readIterations = 0
         var record: AudioRecord? = null
@@ -279,13 +285,13 @@ class AudioRecorderService : Service() {
 
             audioRecord = record
 
-            if (AutomaticGainControl.isAvailable()) {
+            if (hardwareAGCEnabled && AutomaticGainControl.isAvailable()) {
                 AutomaticGainControl.create(record.audioSessionId)?.apply {
                     enabled = true
                     Log.i(TAG, "Hardware AGC enabled")
                 }
             }
-            if (NoiseSuppressor.isAvailable()) {
+            if (hardwareNSEnabled && NoiseSuppressor.isAvailable()) {
                 NoiseSuppressor.create(record.audioSessionId)?.apply {
                     enabled = true
                     Log.i(TAG, "Hardware Noise Suppressor enabled")
@@ -312,7 +318,7 @@ class AudioRecorderService : Service() {
                     // 1. DeepFilterNet Processing
                     val dfProcessed = if (deepFilterEnabled) {
                         Log.v(TAG, "DF-IN: ${pcm.size} bytes")
-                        val result = runCatching { deepFilterNetHelper?.process(pcm) ?: pcm }.getOrElse { pcm }
+                        val result = runCatching { deepFilterNetHelper?.process(pcm, deepFilterStrength) ?: pcm }.getOrElse { pcm }
                         Log.v(TAG, "DF-OUT: ${result.size} bytes")
                         result
                     } else pcm
@@ -383,7 +389,7 @@ class AudioRecorderService : Service() {
 
                         // 1. DeepFilterNet Processing
                         val dfProcessed = if (deepFilterEnabled) {
-                            runCatching { deepFilterNetHelper?.process(pcm) ?: pcm }.getOrElse { pcm }
+                            runCatching { deepFilterNetHelper?.process(pcm, deepFilterStrength) ?: pcm }.getOrElse { pcm }
                         } else pcm
 
                         // 2. RNNoise Processing

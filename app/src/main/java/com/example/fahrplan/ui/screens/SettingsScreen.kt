@@ -32,6 +32,11 @@ fun SettingsScreen(
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
+    val deepFilterStrength by settingsViewModel.deepFilterStrength.collectAsStateWithLifecycle()
+    val isHardwareNSEnabled by settingsViewModel.isHardwareNSEnabled.collectAsStateWithLifecycle()
+    val isHardwareAGCEnabled by settingsViewModel.isHardwareAGCEnabled.collectAsStateWithLifecycle()
+    val yamnetThreshold by settingsViewModel.yamnetThreshold.collectAsStateWithLifecycle()
+    val vadSensitivity by settingsViewModel.vadSensitivity.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -64,7 +69,19 @@ fun SettingsScreen(
                     valueRange = 1.0f..5.0f,
                     steps = 8
                 )
-                
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Text("Deep Enhancement Strength: ${(deepFilterStrength * 100).toInt()}%")
+                Slider(
+                    value = deepFilterStrength,
+                    onValueChange = { settingsViewModel.setDeepFilterStrength(it) },
+                    valueRange = 0.0f..1.0f,
+                    steps = 10
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -88,6 +105,52 @@ fun SettingsScreen(
                         onCheckedChange = { settingsViewModel.setDeepFilterEnabled(it) }
                     )
                 }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Hardware Noise Suppressor")
+                    Switch(
+                        checked = isHardwareNSEnabled,
+                        onCheckedChange = { settingsViewModel.setHardwareNSEnabled(it) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Hardware Gain Control (AGC)")
+                    Switch(
+                        checked = isHardwareAGCEnabled,
+                        onCheckedChange = { settingsViewModel.setHardwareAGCEnabled(it) }
+                    )
+                }
+            }
+
+            // Intelligence Section
+            SettingsSection(title = "Detection & VAD") {
+                Text("Environment Detection Sensitivity: ${(yamnetThreshold * 100).toInt()}%")
+                Slider(
+                    value = yamnetThreshold,
+                    onValueChange = { settingsViewModel.setYamnetThreshold(it) },
+                    valueRange = 0.0f..1.0f,
+                    steps = 10
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                DropdownSetting(
+                    label = "Transcription Sensitivity (VAD)",
+                    selected = vadSensitivity,
+                    options = listOf("NORMAL", "LOW_BITRATE", "AGGRESSIVE", "VERY_AGGRESSIVE"),
+                    onSelect = { settingsViewModel.setVadSensitivity(it) }
+                )
             }
 
             // AI Models Section

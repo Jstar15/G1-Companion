@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
 class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
-    var apiKey: String = BuildConfig.OPENAI_API_KEY
+    var apiKey: String = BuildConfig.OPENAI_API_KEY,
+    var vadSensitivity: String = "AGGRESSIVE"
 ) {
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
@@ -51,7 +52,7 @@ class LocalWhisperTranscriber(
 
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
-    private val localVoiceSegmenter = LocalVoiceSegmenter()
+    private var localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity)
     private var localRecognitionInFlight = false
     private var pendingLocalRecognition: FloatArray? = null
 
@@ -418,6 +419,10 @@ class LocalWhisperTranscriber(
             webSocket = null
             localRecognitionInFlight = false
             pendingLocalRecognition = null
+            
+            // Re-initialize segmenter with new sensitivity if needed
+            localVoiceSegmenter.close()
+            localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity)
         }
 
         socketToClose?.close(1000, "Stopped")

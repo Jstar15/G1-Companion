@@ -50,6 +50,30 @@ class MicLoopbackManager(
             audioService?.deepFilterEnabled = value
         }
 
+    var deepFilterStrength = 1.0f
+        set(value) {
+            field = value
+            audioService?.deepFilterStrength = value
+        }
+
+    var hardwareNSEnabled = true
+        set(value) {
+            field = value
+            audioService?.hardwareNSEnabled = value
+        }
+
+    var hardwareAGCEnabled = true
+        set(value) {
+            field = value
+            audioService?.hardwareAGCEnabled = value
+        }
+
+    var yamnetThreshold = 0.1f
+        set(value) {
+            field = value
+            audioService?.yamnetThreshold = value
+        }
+
     var audioGain = 2.0f
         set(value) {
             field = value
@@ -83,6 +107,10 @@ class MicLoopbackManager(
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled
             audioService?.deepFilterEnabled = deepFilterEnabled
+            audioService?.deepFilterStrength = deepFilterStrength
+            audioService?.hardwareNSEnabled = hardwareNSEnabled
+            audioService?.hardwareAGCEnabled = hardwareAGCEnabled
+            audioService?.yamnetThreshold = yamnetThreshold
             audioService?.audioGain = audioGain
 
             // Observe service states
