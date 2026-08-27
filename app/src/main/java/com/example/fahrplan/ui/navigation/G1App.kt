@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.fahrplan.ui.components.PlaceholderScreen
+import com.example.fahrplan.core.G1
 import com.example.fahrplan.ui.screens.SettingsScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
@@ -20,6 +21,7 @@ import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
+import com.example.fahrplan.ui.screens.BitmapDisplayTestScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
@@ -39,6 +41,7 @@ sealed class Screen(val route: String) {
     object Downloader : Screen("downloader")
     object TextTranslation : Screen("text_translation")
     object LiveTranscription : Screen("live_transcription")
+    object BitmapDisplayTest : Screen("bitmap_display_test")
 }
 
 @Composable
@@ -85,7 +88,8 @@ fun G1App(
                 onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
-                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) }
+                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
+                onNavigateToBitmapDisplayTest = { navController.navigate(Screen.BitmapDisplayTest.route) }
             )
         }
         composable(Screen.TextTranslation.route) {
@@ -139,6 +143,13 @@ fun G1App(
             val downloaderViewModel: DownloaderViewModel = viewModel(factory = factory)
             DownloaderScreen(
                 viewModel = downloaderViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.BitmapDisplayTest.route) {
+            val connectedG1: G1? = connectionViewModel.currentG1
+            BitmapDisplayTestScreen(
+                g1 = connectedG1,
                 onBack = { navController.popBackStack() }
             )
         }

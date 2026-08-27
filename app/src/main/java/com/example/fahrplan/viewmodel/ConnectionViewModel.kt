@@ -11,6 +11,7 @@ class ConnectionViewModel(
 
     val isConnected = repository.isConnected
     val isConnecting = repository.isConnecting
+    val currentG1 get() = repository.connectedG1
 
     fun connectToGlasses() = repository.connectToGlasses()
 

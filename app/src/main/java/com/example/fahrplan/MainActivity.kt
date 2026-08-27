@@ -22,6 +22,7 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
+import com.example.fahrplan.core.G1
 
 // --- Custom Factory to inject dependencies into ViewModels ---
 class G1ViewModelFactory(

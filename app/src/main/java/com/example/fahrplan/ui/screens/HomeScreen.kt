@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,6 +39,7 @@ fun HomeScreen(
     onNavigateToDownloader: () -> Unit,
     onNavigateToTextTranslation: () -> Unit,
     onNavigateToLiveTranscription: () -> Unit,
+    onNavigateToBitmapDisplayTest: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -118,6 +120,13 @@ fun HomeScreen(
                         text = "Models",
                         icon = Icons.Default.Download,
                         onClick = onNavigateToDownloader
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Bitmap Test",
+                        icon = Icons.Default.Bluetooth,
+                        onClick = onNavigateToBitmapDisplayTest
                     )
                 }
                 item {

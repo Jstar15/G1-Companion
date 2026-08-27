@@ -25,6 +25,7 @@ import no.nordicsemi.android.support.v18.scanner.BluetoothLeScannerCompat
 import no.nordicsemi.android.support.v18.scanner.ScanCallback
 import no.nordicsemi.android.support.v18.scanner.ScanResult
 import no.nordicsemi.android.support.v18.scanner.ScanSettings
+import java.util.zip.CRC32
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -210,6 +211,44 @@ class G1 {
         awaitAll(
             async { left.sendRequest(packet) },
             async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun displayBitmap(bmp: ByteArray): Boolean = coroutineScope {
+        suspend fun sendToDevice(device: G1Device) {
+            var offset = 0
+            var seq = 0
+
+            // 1. Chunk and stream the bytes
+            while (offset < bmp.size) {
+                val length = minOf(BMP_PACKET_DATA_SIZE, bmp.size - offset)
+                val chunk = bmp.copyOfRange(offset, offset + length)
+
+                device.sendRequest(SendBitmapPacket(seq % 256, chunk, seq == 0))
+
+                offset += length
+                seq++
+
+                // Extremely important: Give BLE time to transmit so we don't overflow the local TX queue
+                delay(10)
+            }
+
+            // 2. Transmit the EOF marker and wait for the response packet
+            device.sendRequestForResponse(BitmapEndPacket())
+
+            // 3. Compute and send the CRC payload
+            val crc32 = CRC32()
+            crc32.update(BMP_STORAGE_ADDRESS)
+            crc32.update(bmp)
+
+            device.sendRequest(BitmapCrcPacket(crc32.value))
+        }
+
+        // Send to both left and right screens simultaneously
+        awaitAll(
+            async { sendToDevice(left) },
+            async { sendToDevice(right) }
         )
         true
     }

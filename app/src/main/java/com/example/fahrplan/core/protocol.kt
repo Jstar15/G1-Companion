@@ -10,6 +10,14 @@ const val UART_SERVICE_UUID = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 const val UART_WRITE_CHARACTERISTIC_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
 const val UART_READ_CHARACTERISTIC_UUID = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
 
+// bmp protocol constants --------------------------------------------------------------------------
+
+const val BMP_COMMAND: Byte = 0x15
+const val BMP_CRC_COMMAND: Byte = 0x16
+const val BMP_END_COMMAND: Byte = 0x20
+const val BMP_PACKET_DATA_SIZE = 194
+val BMP_STORAGE_ADDRESS = byteArrayOf(0x00, 0x1C, 0x00, 0x00)
+
 // request protocol --------------------------------------------------------------------------------
 
 enum class OutgoingPacketType(val label: String) {
@@ -22,56 +30,23 @@ enum class OutgoingPacketType(val label: String) {
     GLASSES_WEAR("GLASSES_WEAR"),
     SILENT_MODE("SILENT_MODE"),
     GET_SILENT_MODE("GET_SILENT_MODE"),
+
+    // Bitmap protocol
+    SEND_BMP("SEND_BMP"),
+    SEND_BMP_END("SEND_BMP_END"),
+    SEND_BMP_CRC("SEND_BMP_CRC"),
+
     ;
     override fun toString() = label
 }
 
-// still unmapped ------------------------------------------
-
-//    BRIGHTNESS(0x01),
-// x02 -- antishake?
-//    SILENT_MODE(0x03),
-//    SETUP(0x04),
-// x05 -- turn on and off logging?
-//    SHOW_DASHBOARD(0x06),
-// x07 -- start countdown?
-// x08
-//    TELEPROMPTER(0x09),
-//    NAVIGATION(0x0A),
-//    HEADUP_ANGLE(0x0B),
-// x0C
-// x0D -- translation related?
-//    MICROPHONE(0x0E),
-// x0F -- translation related?
-// x10-0x14
-//    BMP(0x15),
-//    CRC(0x16),
-// x17-0x1D
-//    ADD_QUICK_NOTE(0x1E),
-// x1F-0x20
-//    QUICK_NOTE(0x21),
-//    DASHBOARD(0x22),
-//    FIRMWARE(0x23),
-// x24
-//    HEARTBEAT(0x25),
-//    DASHBOARD_POSITION(0x26),
-//    GLASS_WEARING(0x27),
-// x28-0x2B
-//    NOTIFICATION(0x4B),
-// x4C
-//    INITIALIZE(0x4D),
-// x4F-0xF0
-//    RECEIVE_MIC_DATA(0xF1.toByte()),
-// xF2-0xF4
-//    START_AI(0xF5.toByte()),
-
 // response protocol -------------------------------------------------------------------------------
 
-internal fun hasFirst(byte: Byte): (ByteArray) -> Boolean = { bytes ->
+private fun hasFirst(byte: Byte): (ByteArray) -> Boolean = { bytes ->
     bytes.isNotEmpty() && bytes[0] == byte
 }
 
-internal fun hasFirstTwo(first: Byte, second: Byte): (ByteArray) -> Boolean = { bytes ->
+private fun hasFirstTwo(first: Byte, second: Byte): (ByteArray) -> Boolean = { bytes ->
     bytes.size > 1 && bytes[0] == first && bytes[1] == second
 }
 
@@ -84,12 +59,12 @@ enum class IncomingPacketType(
     GLASSES_BATTERY_LEVEL("GLASSES_BATTERY_LEVEL", hasFirstTwo(0x2C, 0x66), { BatteryLevelResponsePacket(it) }),
     AI_RESULT_RECEIVED("AI_RESULT_RECEIVED", hasFirst(0x4E), { SendTextResponsePacket(it) }),
     MIC_DATA("MIC_DATA", hasFirst(0xF1.toByte()), { MicDataPacket(it) }),
-
-    // NEW: Listen for the 0x21 TouchBar packet
     QUICK_NOTE_TRIGGER("QUICK_NOTE_TRIGGER", hasFirst(0x21), { QuickNotePacket(it) }),
-
     DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
     SILENT_MODE_STATE("SILENT_MODE_STATE", hasFirstTwo(0x2B, 0x69), { SilentModeResponsePacket(it) }),
+
+    // NEW: Listen for the 0x20 BMP End packet
+    BMP_END_RESPONSE("BMP_END_RESPONSE", hasFirst(0x20), { BitmapEndResponsePacket(it) }),
     ;
     override fun toString() = label
 }
@@ -161,6 +136,97 @@ class SendTextPacket(
     )
 )
 
+// -----------------------------------------------------------------------------------------------
+// BITMAP
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x15 bitmap data packet.
+ *
+ * First packet:
+ *
+ *   15 seq 00 1C 00 00 <194 bytes>
+ *
+ * Subsequent packets:
+ *
+ *   15 seq <194 bytes>
+ *
+ * The storage address is NOT included in subsequent packets.
+ */
+class SendBitmapPacket(
+    val sequence: Int,
+    data: ByteArray,
+    firstPacket: Boolean
+) : OutgoingPacket(
+    OutgoingPacketType.SEND_BMP,
+
+    byteArrayOf(
+        BMP_COMMAND,
+        (sequence and 0xFF).toByte()
+    ).plus(
+        if (firstPacket) BMP_STORAGE_ADDRESS else byteArrayOf()
+    ).plus(
+        data
+    )
+) {
+    init {
+        require(sequence in 0..255) {
+            "Bitmap sequence must be 0..255"
+        }
+
+        require(data.size <= BMP_PACKET_DATA_SIZE) {
+            "Bitmap packet contains ${data.size} bytes; maximum is $BMP_PACKET_DATA_SIZE"
+        }
+
+        require(!firstPacket || sequence == 0) {
+            "The first bitmap packet must have sequence 0"
+        }
+    }
+}
+
+/**
+ * 0x20 0x0D 0x0E
+ *
+ * Sent after the final 0x15 packet.
+ */
+class BitmapEndPacket : OutgoingPacket(
+    OutgoingPacketType.SEND_BMP_END,
+    byteArrayOf(
+        BMP_END_COMMAND,
+        0x0D,
+        0x0E
+    )
+)
+
+/**
+ * 0x16 + CRC32/XZ in big-endian order.
+ *
+ * CRC is calculated over:
+ *
+ *     00 1C 00 00 + complete BMP data
+ *
+ * NOT over the 0x15 packet headers.
+ */
+class BitmapCrcPacket(
+    crc: Long
+) : OutgoingPacket(
+    OutgoingPacketType.SEND_BMP_CRC,
+    byteArrayOf(
+        BMP_CRC_COMMAND,
+
+        ((crc ushr 24) and 0xFF).toByte(),
+        ((crc ushr 16) and 0xFF).toByte(),
+        ((crc ushr 8) and 0xFF).toByte(),
+        (crc and 0xFF).toByte()
+    )
+) {
+    init {
+        require(crc in 0..0xFFFFFFFFL) {
+            "CRC must be an unsigned 32-bit value"
+        }
+    }
+}
+
 // microphone
 
 class MicRequestPacket(enabled: Boolean): OutgoingPacket(
@@ -205,6 +271,16 @@ class SilentModeQueryPacket : OutgoingPacket(
 )
 
 // incoming ////////////////////////////////////////////////////////////////////////////////////////
+
+// Bitmap end response
+
+class BitmapEndResponsePacket(
+    bytes: ByteArray
+) : IncomingPacket(
+    IncomingPacketType.BMP_END_RESPONSE,
+    bytes,
+    OutgoingPacketType.SEND_BMP_END
+)
 
 abstract class IncomingPacket(val type: IncomingPacketType, val bytes: ByteArray, val responseTo: OutgoingPacketType? = null) {
     companion object {
@@ -252,7 +328,7 @@ class MicDataPacket(bytes: ByteArray): IncomingPacket(
     val data = bytes.copyOfRange(2, bytes.size)
 }
 
-// NEW: Quick Note (TouchBar) Packet
+// Quick Note (TouchBar) Packet
 class QuickNotePacket(bytes: ByteArray): IncomingPacket(
     IncomingPacketType.QUICK_NOTE_TRIGGER,
     bytes
