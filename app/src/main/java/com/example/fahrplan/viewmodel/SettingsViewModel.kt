@@ -27,8 +27,11 @@ class SettingsViewModel(
     private val _streamToGlasses = MutableStateFlow(prefs.getBoolean("stream_to_glasses", true))
     val streamToGlasses = _streamToGlasses.asStateFlow()
 
-    private val _isNoiseReductionEnabled = MutableStateFlow(prefs.getBoolean("noise_reduction", true))
-    val isNoiseReductionEnabled = _isNoiseReductionEnabled.asStateFlow()
+    private val _isRNNoiseEnabled = MutableStateFlow(prefs.getBoolean("rn_noise", true))
+    val isRNNoiseEnabled = _isRNNoiseEnabled.asStateFlow()
+
+    private val _isDeepFilterEnabled = MutableStateFlow(prefs.getBoolean("deep_filter", false))
+    val isDeepFilterEnabled = _isDeepFilterEnabled.asStateFlow()
 
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
     val whisperModel = _whisperModel.asStateFlow()
@@ -82,9 +85,13 @@ class SettingsViewModel(
         _streamToGlasses.value = enabled 
         prefs.edit().putBoolean("stream_to_glasses", enabled).apply()
     }
-    fun setNoiseReductionEnabled(enabled: Boolean) { 
-        _isNoiseReductionEnabled.value = enabled 
-        prefs.edit().putBoolean("noise_reduction", enabled).apply()
+    fun setRNNoiseEnabled(enabled: Boolean) { 
+        _isRNNoiseEnabled.value = enabled 
+        prefs.edit().putBoolean("rn_noise", enabled).apply()
+    }
+    fun setDeepFilterEnabled(enabled: Boolean) { 
+        _isDeepFilterEnabled.value = enabled 
+        prefs.edit().putBoolean("deep_filter", enabled).apply()
     }
     fun setWhisperModel(model: String) { 
         _whisperModel.value = model 

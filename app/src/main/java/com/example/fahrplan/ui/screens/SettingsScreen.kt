@@ -30,7 +30,8 @@ fun SettingsScreen(
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
-    val noiseReduction by settingsViewModel.isNoiseReductionEnabled.collectAsStateWithLifecycle()
+    val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
+    val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -69,10 +70,22 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("RNNoise Reduction")
+                    Text("Basic Noise Reduction (RNNoise)")
                     Switch(
-                        checked = noiseReduction,
-                        onCheckedChange = { settingsViewModel.setNoiseReductionEnabled(it) }
+                        checked = isRNNoiseEnabled,
+                        onCheckedChange = { settingsViewModel.setRNNoiseEnabled(it) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Deep Enhancement (DeepFilterNet)")
+                    Switch(
+                        checked = isDeepFilterEnabled,
+                        onCheckedChange = { settingsViewModel.setDeepFilterEnabled(it) }
                     )
                 }
             }

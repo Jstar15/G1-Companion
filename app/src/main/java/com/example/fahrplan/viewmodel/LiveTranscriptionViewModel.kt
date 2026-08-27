@@ -157,6 +157,14 @@ class LiveTranscriptionViewModel(
             .onEach { gain -> liveTranscriptionManager.audioGain = gain }
             .launchIn(viewModelScope)
 
+        settings.isRNNoiseEnabled
+            .onEach { enabled -> liveTranscriptionManager.rnNoiseEnabled = enabled }
+            .launchIn(viewModelScope)
+
+        settings.isDeepFilterEnabled
+            .onEach { enabled -> liveTranscriptionManager.deepFilterEnabled = enabled }
+            .launchIn(viewModelScope)
+
         settings.whisperModel
             .onEach { model -> localWhisperTranscriber.model = model }
             .launchIn(viewModelScope)

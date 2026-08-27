@@ -26,6 +26,7 @@ import com.example.fahrplan.utils.RNNoiseHelper
 import com.example.fahrplan.utils.WavUtils
 import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.utils.AudioClassifierHelper
+import com.example.fahrplan.utils.DeepFilterNetHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ class AudioRecorderService : Service() {
     var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
+    var deepFilterEnabled = false
     var audioGain = 2.0f
 
     val isRecording = MutableStateFlow(false)
@@ -71,6 +73,7 @@ class AudioRecorderService : Service() {
     @Volatile private var audioTrack: AudioTrack? = null
 
     private var audioClassifierHelper: AudioClassifierHelper? = null
+    private var deepFilterNetHelper: DeepFilterNetHelper? = null
     private val rnNoiseHelper = RNNoiseHelper()
 
     // --- Audio Focus Properties ---
@@ -215,6 +218,10 @@ class AudioRecorderService : Service() {
 
         audioClassifierHelper?.release()
         audioClassifierHelper = AudioClassifierHelper(this)
+        
+        deepFilterNetHelper?.release()
+        deepFilterNetHelper = DeepFilterNetHelper(this)
+        
         _detectedEvents.value = emptyList()
 
         amplitude.value = 0f
@@ -302,9 +309,21 @@ class AudioRecorderService : Service() {
 
                     val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
                     
-                    val noiseFreePcm = if (rnNoiseEnabled) {
-                        runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                    // 1. DeepFilterNet Processing
+                    val dfProcessed = if (deepFilterEnabled) {
+                        Log.v(TAG, "DF-IN: ${pcm.size} bytes")
+                        val result = runCatching { deepFilterNetHelper?.process(pcm) ?: pcm }.getOrElse { pcm }
+                        Log.v(TAG, "DF-OUT: ${result.size} bytes")
+                        result
                     } else pcm
+
+                    // 2. RNNoise Processing
+                    val noiseFreePcm = if (rnNoiseEnabled) {
+                        Log.v(TAG, "RN-IN: ${dfProcessed.size} bytes")
+                        val result = runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+                        Log.v(TAG, "RN-OUT: ${result.size} bytes")
+                        result
+                    } else dfProcessed
 
                     val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
@@ -362,9 +381,15 @@ class AudioRecorderService : Service() {
                         val pcm = Cpp.decodeLC3(lc3DecoderState, encodedData, SAMPLE_RATE)
                         if (pcm == null || pcm.isEmpty()) return@collect
 
-                        val noiseFreePcm = if (rnNoiseEnabled) {
-                            runCatching { rnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                        // 1. DeepFilterNet Processing
+                        val dfProcessed = if (deepFilterEnabled) {
+                            runCatching { deepFilterNetHelper?.process(pcm) ?: pcm }.getOrElse { pcm }
                         } else pcm
+
+                        // 2. RNNoise Processing
+                        val noiseFreePcm = if (rnNoiseEnabled) {
+                            runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+                        } else dfProcessed
 
                         val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
@@ -431,6 +456,7 @@ class AudioRecorderService : Service() {
         serviceScope.cancel()
         runCatching { rnNoiseHelper.release() }
         runCatching { audioClassifierHelper?.release() }
+        runCatching { deepFilterNetHelper?.release() }
         runCatching {
             audioTrack?.stop()
             audioTrack?.release()

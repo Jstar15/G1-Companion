@@ -45,6 +45,7 @@ fun MicLoopbackScreen(
     val isPlaying by voiceNotesViewModel.isPlaying.collectAsStateWithLifecycle()
     val playbackPosition by voiceNotesViewModel.playbackPosition.collectAsStateWithLifecycle()
     val rnNoiseEnabled by voiceNotesViewModel.rnNoiseEnabled.collectAsStateWithLifecycle()
+    val deepFilterEnabled by voiceNotesViewModel.deepFilterEnabled.collectAsStateWithLifecycle()
     val detectedEvents by voiceNotesViewModel.detectedEvents.collectAsStateWithLifecycle()
 
     var showDeleteDialog by remember { mutableStateOf<VoiceNote?>(null) }
@@ -86,9 +87,11 @@ fun MicLoopbackScreen(
                 audioSource = audioSource,
                 amplitude = amplitude,
                 rnNoiseEnabled = rnNoiseEnabled,
+                deepFilterEnabled = deepFilterEnabled,
                 detectedEvents = detectedEvents,
                 onSourceChange = { settingsViewModel.setAudioSource(it) },
                 onToggleRnNoise = { voiceNotesViewModel.toggleRnNoise() },
+                onToggleDeepFilter = { voiceNotesViewModel.toggleDeepFilter() },
                 onToggleRecording = {
                     if (isRecording) voiceNotesViewModel.stopMicRecording()
                     else voiceNotesViewModel.startMicRecording()
@@ -182,9 +185,11 @@ fun RecordingHeader(
     audioSource: MicLoopbackManager.AudioSource,
     amplitude: Float,
     rnNoiseEnabled: Boolean,
+    deepFilterEnabled: Boolean,
     detectedEvents: List<Pair<String, Float>>,
     onSourceChange: (MicLoopbackManager.AudioSource) -> Unit,
     onToggleRnNoise: () -> Unit,
+    onToggleDeepFilter: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
     Card(
@@ -217,30 +222,61 @@ fun RecordingHeader(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (rnNoiseEnabled) Icons.Default.GppGood else Icons.Default.GppBad,
-                        contentDescription = null,
-                        tint = if (rnNoiseEnabled) MaterialTheme.colorScheme.primary else Color.Gray,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Noise Suppression", style = MaterialTheme.typography.bodyMedium)
-                }
-                Switch(
-                    checked = rnNoiseEnabled,
-                    onCheckedChange = { onToggleRnNoise() },
-                    thumbContent = {
-                        if (rnNoiseEnabled) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize))
-                        }
+            // Noise Suppression Controls
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // RNNoise Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (rnNoiseEnabled) Icons.Default.GppGood else Icons.Default.GppBad,
+                            contentDescription = null,
+                            tint = if (rnNoiseEnabled) MaterialTheme.colorScheme.primary else Color.Gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Basic Noise Suppression (RNNoise)", style = MaterialTheme.typography.bodyMedium)
                     }
-                )
+                    Switch(
+                        checked = rnNoiseEnabled,
+                        onCheckedChange = { onToggleRnNoise() },
+                        thumbContent = {
+                            if (rnNoiseEnabled) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize))
+                            }
+                        }
+                    )
+                }
+
+                // DeepFilterNet Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (deepFilterEnabled) Icons.Default.AutoFixHigh else Icons.Default.AutoFixOff,
+                            contentDescription = null,
+                            tint = if (deepFilterEnabled) MaterialTheme.colorScheme.secondary else Color.Gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Deep Enhancement (Music Removal)", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Switch(
+                        checked = deepFilterEnabled,
+                        onCheckedChange = { onToggleDeepFilter() },
+                        thumbContent = {
+                            if (deepFilterEnabled) {
+                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize))
+                            }
+                        }
+                    )
+                }
             }
 
             if (isRecording) {

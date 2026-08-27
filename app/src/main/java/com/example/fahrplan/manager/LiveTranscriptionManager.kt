@@ -46,6 +46,12 @@ class LiveTranscriptionManager(
             audioService?.rnNoiseEnabled = value
         }
 
+    var deepFilterEnabled = false
+        set(value) {
+            field = value
+            audioService?.deepFilterEnabled = value
+        }
+
     var audioGain = 2.0f
         set(value) {
             field = value
@@ -69,6 +75,7 @@ class LiveTranscriptionManager(
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled
+            audioService?.deepFilterEnabled = deepFilterEnabled
             audioService?.audioGain = audioGain
 
             scope.launch {

@@ -22,6 +22,7 @@ import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.services.LocalWhisperTranscriber
 import com.example.fahrplan.utils.AudioUtils
+import com.example.fahrplan.utils.DeepFilterNetHelper
 import com.example.fahrplan.utils.RNNoiseHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,7 @@ class LiveTranscriptionService : Service() {
     var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
+    var deepFilterEnabled = false
     var audioGain = 2.0f
 
     val isListening = MutableStateFlow(false)
@@ -223,6 +225,7 @@ class LiveTranscriptionService : Service() {
     private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int) {
         var record: AudioRecord? = null
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
+        val localDeepFilterHelper = DeepFilterNetHelper(this)
 
         try {
             record = AudioRecord(
@@ -269,10 +272,17 @@ class LiveTranscriptionService : Service() {
                 if (validBytes <= 0) continue
 
                 val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
+                
+                // 1. DeepFilterNet Processing
+                val dfProcessed = if (deepFilterEnabled) {
+                    runCatching { localDeepFilterHelper.process(pcm) }.getOrElse { pcm }
+                } else pcm
+
+                // 2. RNNoise Processing
                 val isLocal = transcriber?.shouldBypassNoiseReduction ?: false
                 val noiseFreePcm = if (rnNoiseEnabled && !isLocal) {
-                    runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
-                } else pcm
+                    runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+                } else dfProcessed
 
                 val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
@@ -285,6 +295,7 @@ class LiveTranscriptionService : Service() {
             runCatching { record?.stop() }
             runCatching { record?.release() }
             localRnNoiseHelper.release()
+            localDeepFilterHelper.release()
             if (audioRecord === record) audioRecord = null
             if (currentJobId == jobId) {
                 transcriber?.commitAudio()
@@ -301,6 +312,7 @@ class LiveTranscriptionService : Service() {
 
         var localDecoderState = 0L
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
+        val localDeepFilterHelper = DeepFilterNetHelper(this)
 
         try {
             Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 48kHz PCM)")
@@ -311,9 +323,15 @@ class LiveTranscriptionService : Service() {
                     val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
                     if (pcm == null || pcm.isEmpty()) return@collect
 
-                    val noiseFreePcm = if (rnNoiseEnabled) {
-                        runCatching { localRnNoiseHelper.process(pcm) }.getOrElse { pcm }
+                    // 1. DeepFilterNet Processing
+                    val dfProcessed = if (deepFilterEnabled) {
+                        runCatching { localDeepFilterHelper.process(pcm) }.getOrElse { pcm }
                     } else pcm
+
+                    // 2. RNNoise Processing
+                    val noiseFreePcm = if (rnNoiseEnabled) {
+                        runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+                    } else dfProcessed
 
                     val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
 
@@ -327,6 +345,7 @@ class LiveTranscriptionService : Service() {
                 Cpp.destroyLC3Decoder(localDecoderState)
             }
             localRnNoiseHelper.release()
+            localDeepFilterHelper.release()
             if (currentJobId == jobId) {
                 transcriber?.commitAudio()
                 isListening.value = false

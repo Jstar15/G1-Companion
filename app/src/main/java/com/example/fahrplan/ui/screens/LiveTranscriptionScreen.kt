@@ -39,7 +39,8 @@ fun LiveTranscriptionScreen(
     val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
-    val isNoiseReductionEnabled by settingsViewModel.isNoiseReductionEnabled.collectAsStateWithLifecycle()
+    val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
+    val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
     val liveTranslationSource by settingsViewModel.liveTranslationSource.collectAsStateWithLifecycle()
     val supportedLanguages = settingsViewModel.supportedLanguages
@@ -127,25 +128,49 @@ fun LiveTranscriptionScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Noise Reduction Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(android.R.drawable.stat_notify_chat),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+            // Noise Reduction Toggles
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // RNNoise Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(android.R.drawable.stat_notify_chat),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Basic Noise Reduction (RNNoise)", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Switch(
+                        checked = isRNNoiseEnabled,
+                        onCheckedChange = { settingsViewModel.setRNNoiseEnabled(it) }
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("AI Noise Reduction (RNNoise)", style = MaterialTheme.typography.bodyLarge)
                 }
-                Switch(
-                    checked = isNoiseReductionEnabled,
-                    onCheckedChange = { settingsViewModel.setNoiseReductionEnabled(it) }
-                )
+
+                // DeepFilterNet Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_manage),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Deep Enhancement (Music Removal)", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Switch(
+                        checked = isDeepFilterEnabled,
+                        onCheckedChange = { settingsViewModel.setDeepFilterEnabled(it) }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

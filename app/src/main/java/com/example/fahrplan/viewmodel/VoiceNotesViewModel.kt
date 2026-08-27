@@ -43,8 +43,9 @@ class VoiceNotesViewModel(
     private var testDisplayJob: Job? = null
 
     val detectedEvents = micLoopbackManager.detectedEvents
-    private val _rnNoiseEnabled = MutableStateFlow(micLoopbackManager.rnNoiseEnabled)
-    val rnNoiseEnabled = _rnNoiseEnabled.asStateFlow()
+    
+    val rnNoiseEnabled = settings.isRNNoiseEnabled
+    val deepFilterEnabled = settings.isDeepFilterEnabled
 
     private val _voiceNotes = MutableStateFlow<List<VoiceNote>>(emptyList())
     val voiceNotes = _voiceNotes.asStateFlow()
@@ -84,6 +85,14 @@ class VoiceNotesViewModel(
 
         settings.audioGain
             .onEach { gain -> micLoopbackManager.audioGain = gain }
+            .launchIn(viewModelScope)
+
+        settings.isRNNoiseEnabled
+            .onEach { enabled -> micLoopbackManager.rnNoiseEnabled = enabled }
+            .launchIn(viewModelScope)
+
+        settings.isDeepFilterEnabled
+            .onEach { enabled -> micLoopbackManager.deepFilterEnabled = enabled }
             .launchIn(viewModelScope)
 
         viewModelScope.launch {
@@ -274,9 +283,11 @@ class VoiceNotesViewModel(
     }
 
     fun toggleRnNoise() {
-        val newValue = !micLoopbackManager.rnNoiseEnabled
-        micLoopbackManager.rnNoiseEnabled = newValue
-        _rnNoiseEnabled.value = newValue
+        settings.setRNNoiseEnabled(!settings.isRNNoiseEnabled.value)
+    }
+
+    fun toggleDeepFilter() {
+        settings.setDeepFilterEnabled(!settings.isDeepFilterEnabled.value)
     }
 
     override fun onCleared() {
