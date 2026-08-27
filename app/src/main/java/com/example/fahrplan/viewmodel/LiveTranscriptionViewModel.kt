@@ -8,7 +8,7 @@ import com.example.fahrplan.manager.LiveTranscriptionManager
 import com.example.fahrplan.manager.MicLoopbackManager
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.services.LocalWhisperTranscriber
-import com.example.fahrplan.utils.TranscriptStabilizer
+import com.example.fahrplan.utils.textstabilizer.TranscriptStabilizer
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.services.TranslatedPhrase
 import com.google.mlkit.nl.languageid.LanguageIdentification
