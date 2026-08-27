@@ -59,6 +59,9 @@ class MicLoopbackManager(
     private val _amplitude = MutableStateFlow(0f)
     val amplitude = _amplitude.asStateFlow()
 
+    private val _detectedEvents = MutableStateFlow<List<Pair<String, Float>>>(emptyList())
+    val detectedEvents = _detectedEvents.asStateFlow()
+
     private val voiceNotesDir by lazy {
         File(context.filesDir, "voice_notes").apply { if (!exists()) mkdirs() }
     }
@@ -81,6 +84,9 @@ class MicLoopbackManager(
             }
             scope.launch {
                 audioService?.amplitude?.collect { _amplitude.value = it }
+            }
+            scope.launch {
+                audioService?.detectedEvents?.collect { _detectedEvents.value = it }
             }
         }
 

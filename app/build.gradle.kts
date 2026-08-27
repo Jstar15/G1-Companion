@@ -85,6 +85,7 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-extensions-android:0.12.4")
     // Core Module Dependency
     implementation("com.github.gkonovalov.android-vad:webrtc:2.0.6")
+    implementation("org.tensorflow:tensorflow-lite-task-audio:0.4.4")
     // BLE
     implementation(libs.nordic.ble.ktx)
     implementation(libs.nordic.ble.common)

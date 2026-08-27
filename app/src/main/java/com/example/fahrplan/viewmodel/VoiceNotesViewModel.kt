@@ -42,6 +42,10 @@ class VoiceNotesViewModel(
     val micLoopbackManager = MicLoopbackManager(application, viewModelScope)
     private var testDisplayJob: Job? = null
 
+    val detectedEvents = micLoopbackManager.detectedEvents
+    private val _rnNoiseEnabled = MutableStateFlow(micLoopbackManager.rnNoiseEnabled)
+    val rnNoiseEnabled = _rnNoiseEnabled.asStateFlow()
+
     private val _voiceNotes = MutableStateFlow<List<VoiceNote>>(emptyList())
     val voiceNotes = _voiceNotes.asStateFlow()
 
@@ -267,6 +271,12 @@ class VoiceNotesViewModel(
             }
             refreshVoiceNotes()
         }
+    }
+
+    fun toggleRnNoise() {
+        val newValue = !micLoopbackManager.rnNoiseEnabled
+        micLoopbackManager.rnNoiseEnabled = newValue
+        _rnNoiseEnabled.value = newValue
     }
 
     override fun onCleared() {

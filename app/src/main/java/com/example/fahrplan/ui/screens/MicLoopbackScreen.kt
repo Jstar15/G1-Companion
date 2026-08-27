@@ -2,6 +2,7 @@ package com.example.fahrplan.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,6 +44,8 @@ fun MicLoopbackScreen(
     val currentNote by voiceNotesViewModel.currentPlayingNote.collectAsStateWithLifecycle()
     val isPlaying by voiceNotesViewModel.isPlaying.collectAsStateWithLifecycle()
     val playbackPosition by voiceNotesViewModel.playbackPosition.collectAsStateWithLifecycle()
+    val rnNoiseEnabled by voiceNotesViewModel.rnNoiseEnabled.collectAsStateWithLifecycle()
+    val detectedEvents by voiceNotesViewModel.detectedEvents.collectAsStateWithLifecycle()
 
     var showDeleteDialog by remember { mutableStateOf<VoiceNote?>(null) }
     var showRenameDialog by remember { mutableStateOf<VoiceNote?>(null) }
@@ -82,7 +85,10 @@ fun MicLoopbackScreen(
                 isRecording = isRecording,
                 audioSource = audioSource,
                 amplitude = amplitude,
+                rnNoiseEnabled = rnNoiseEnabled,
+                detectedEvents = detectedEvents,
                 onSourceChange = { settingsViewModel.setAudioSource(it) },
+                onToggleRnNoise = { voiceNotesViewModel.toggleRnNoise() },
                 onToggleRecording = {
                     if (isRecording) voiceNotesViewModel.stopMicRecording()
                     else voiceNotesViewModel.startMicRecording()
@@ -175,7 +181,10 @@ fun RecordingHeader(
     isRecording: Boolean,
     audioSource: MicLoopbackManager.AudioSource,
     amplitude: Float,
+    rnNoiseEnabled: Boolean,
+    detectedEvents: List<Pair<String, Float>>,
     onSourceChange: (MicLoopbackManager.AudioSource) -> Unit,
+    onToggleRnNoise: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
     Card(
@@ -203,6 +212,70 @@ fun RecordingHeader(
                         label = { Text("G1 Glasses") },
                         enabled = !isRecording && isConnected
                     )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (rnNoiseEnabled) Icons.Default.GppGood else Icons.Default.GppBad,
+                        contentDescription = null,
+                        tint = if (rnNoiseEnabled) MaterialTheme.colorScheme.primary else Color.Gray,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Noise Suppression", style = MaterialTheme.typography.bodyMedium)
+                }
+                Switch(
+                    checked = rnNoiseEnabled,
+                    onCheckedChange = { onToggleRnNoise() },
+                    thumbContent = {
+                        if (rnNoiseEnabled) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize))
+                        }
+                    }
+                )
+            }
+
+            if (isRecording) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (detectedEvents.isNotEmpty()) {
+                        detectedEvents.forEach { event ->
+                            val isMusic = event.first.contains("Music", ignoreCase = true)
+                            Surface(
+                                color = if (isMusic)
+                                    MaterialTheme.colorScheme.errorContainer
+                                else MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text(
+                                    text = "${event.first} (${(event.second * 100).toInt()}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                                    color = if (isMusic)
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    else MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Analyzing environment...",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.Gray
+                        )
+                    }
                 }
             }
 

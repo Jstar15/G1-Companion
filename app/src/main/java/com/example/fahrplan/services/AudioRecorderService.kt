@@ -24,9 +24,12 @@ import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.RNNoiseHelper
 import com.example.fahrplan.utils.WavUtils
+import com.example.fahrplan.translator.AudioConverter
+import com.example.fahrplan.utils.AudioClassifierHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
 import java.io.File
 import java.io.FileOutputStream
@@ -58,12 +61,16 @@ class AudioRecorderService : Service() {
     val isRecording = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
 
+    private val _detectedEvents = MutableStateFlow<List<Pair<String, Float>>>(emptyList())
+    val detectedEvents = _detectedEvents.asStateFlow()
+
     private var recordingJob: Job? = null
     private var lc3DecoderState: Long = 0L
 
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var audioTrack: AudioTrack? = null
 
+    private var audioClassifierHelper: AudioClassifierHelper? = null
     private val rnNoiseHelper = RNNoiseHelper()
 
     // --- Audio Focus Properties ---
@@ -205,6 +212,11 @@ class AudioRecorderService : Service() {
         recordingJob?.cancel()
         recordingJob = null
         rnNoiseHelper.reset()
+
+        audioClassifierHelper?.release()
+        audioClassifierHelper = AudioClassifierHelper(this)
+        _detectedEvents.value = emptyList()
+
         amplitude.value = 0f
         isRecording.value = true
 
@@ -234,6 +246,11 @@ class AudioRecorderService : Service() {
         var totalPcmBytes = 0L
         var readIterations = 0
         var record: AudioRecord? = null
+
+        // Buffer for classification (1 second at 48kHz = 48000 samples = 96000 bytes)
+        val classificationBufferSamples = SAMPLE_RATE 
+        val classificationPcmBuffer = FloatArray(classificationBufferSamples)
+        var classificationSampleIndex = 0
 
         try {
             Log.i(TAG, "START PHONE MICROPHONE: sampleRate=$SAMPLE_RATE buffer=$recordingBufferSize")
@@ -294,6 +311,21 @@ class AudioRecorderService : Service() {
                     fos.write(processedPcm)
                     totalPcmBytes += processedPcm.size.toLong()
                     calculateAmplitude(processedPcm)
+
+                    // Audio Classification Logic - Optimized
+                    val pcmFloats = AudioConverter.pcmToFloat(pcm)
+                    val remaining = classificationBufferSamples - classificationSampleIndex
+                    val toCopy = minOf(pcmFloats.size, remaining)
+                    
+                    System.arraycopy(pcmFloats, 0, classificationPcmBuffer, classificationSampleIndex, toCopy)
+                    classificationSampleIndex += toCopy
+
+                    if (classificationSampleIndex >= classificationBufferSamples) {
+                        val inputForClassifier = AudioConverter.resample48To16(classificationPcmBuffer)
+                        val results = audioClassifierHelper?.classify(inputForClassifier) ?: emptyList()
+                        _detectedEvents.value = results
+                        classificationSampleIndex = 0
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -315,6 +347,11 @@ class AudioRecorderService : Service() {
 
         var totalPcmBytes = 0L
 
+        // Buffer for classification
+        val classificationBufferSamples = SAMPLE_RATE
+        val classificationPcmBuffer = FloatArray(classificationBufferSamples)
+        var classificationSampleIndex = 0
+
         try {
             Log.i(TAG, "START GLASSES MICROPHONE (LC3 DECODE)")
             lc3DecoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
@@ -334,6 +371,21 @@ class AudioRecorderService : Service() {
                         fos.write(processedPcm)
                         totalPcmBytes += processedPcm.size.toLong()
                         calculateAmplitude(processedPcm)
+
+                        // Audio Classification Logic - Optimized
+                        val pcmFloats = AudioConverter.pcmToFloat(pcm)
+                        val remaining = classificationBufferSamples - classificationSampleIndex
+                        val toCopy = minOf(pcmFloats.size, remaining)
+
+                        System.arraycopy(pcmFloats, 0, classificationPcmBuffer, classificationSampleIndex, toCopy)
+                        classificationSampleIndex += toCopy
+
+                        if (classificationSampleIndex >= classificationBufferSamples) {
+                            val inputForClassifier = AudioConverter.resample48To16(classificationPcmBuffer)
+                            val results = audioClassifierHelper?.classify(inputForClassifier) ?: emptyList()
+                            _detectedEvents.value = results
+                            classificationSampleIndex = 0
+                        }
                     }
             }
         } catch (e: Exception) {
@@ -378,6 +430,7 @@ class AudioRecorderService : Service() {
 
         serviceScope.cancel()
         runCatching { rnNoiseHelper.release() }
+        runCatching { audioClassifierHelper?.release() }
         runCatching {
             audioTrack?.stop()
             audioTrack?.release()
