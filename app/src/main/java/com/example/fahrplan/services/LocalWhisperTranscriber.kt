@@ -119,6 +119,9 @@ class LocalWhisperTranscriber(
     private val _isConnected = MutableStateFlow(false)
     val isConnected = _isConnected.asStateFlow()
 
+    private val _isLocalInitializing = MutableStateFlow(false)
+    val isLocalInitializing = _isLocalInitializing.asStateFlow()
+
     private val _partialTranscript = MutableStateFlow("")
     val partialTranscript = _partialTranscript.asStateFlow()
 
@@ -150,6 +153,7 @@ class LocalWhisperTranscriber(
             if (!isLocalRecognizerInitializing) {
                 val generation = synchronized(stateLock) { ++lifecycleGeneration }
                 isLocalRecognizerInitializing = true
+                _isLocalInitializing.value = true
 
                 val modelType = WhisperModelType.HUGGINGFACE_OPTIMUM
 
@@ -157,12 +161,14 @@ class LocalWhisperTranscriber(
                     override fun onInitializationFinished() {
                         if (generation != lifecycleGeneration) return
                         isLocalRecognizerInitializing = false
+                        _isLocalInitializing.value = false
                         _isConnected.value = true
                     }
 
                     override fun onError(reasons: IntArray, value: Long) {
                         if (generation != lifecycleGeneration) return
                         isLocalRecognizerInitializing = false
+                        _isLocalInitializing.value = false
                         _error.value = "Local Whisper init failed: ${reasons.joinToString()}"
                     }
                 }).apply {
@@ -462,6 +468,7 @@ class LocalWhisperTranscriber(
         closeLocalRecognizer()
         localRecognizer = null
         isLocalRecognizerInitializing = false
+        _isLocalInitializing.value = false
     }
 
     fun release() {

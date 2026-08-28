@@ -40,6 +40,6 @@ class StandardChunkingStrategy(
 
     companion object {
         // Hard sentence boundaries: . ? ! \n (excluding decimal numbers like 3.14)
-        private val HARD_PUNCT_REGEX = Regex("(?<!\\d)[.?!\\n](?!\\d)")
+        private val HARD_PUNCT_REGEX = Regex("(?<!\\d)[,.?!\\n](?!\\d)")
     }
 }

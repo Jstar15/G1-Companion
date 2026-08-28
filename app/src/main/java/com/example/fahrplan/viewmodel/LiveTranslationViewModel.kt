@@ -36,6 +36,13 @@ class LiveTranslationViewModel(
     val translatedPhrases = translateService.translatedPhrases
     val partialTranscript = localWhisperTranscriber.partialTranscript
 
+    val isLocalModelInitializing = combine(
+        localWhisperTranscriber.isLocalInitializing,
+        translateService.isLocalInitializing
+    ) { whisperInit, translateInit ->
+        whisperInit || translateInit
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     // Error handling state for UI feedback
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()

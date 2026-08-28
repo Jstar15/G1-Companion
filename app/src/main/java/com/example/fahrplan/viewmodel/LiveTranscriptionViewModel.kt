@@ -34,6 +34,9 @@ class LiveTranscriptionViewModel(
     val transcribedPhrases = _transcribedPhrases.asStateFlow()
     val partialTranscript = localWhisperTranscriber.partialTranscript
 
+    val isLocalModelInitializing = localWhisperTranscriber.isLocalInitializing
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     // Error handling state for UI feedback
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()

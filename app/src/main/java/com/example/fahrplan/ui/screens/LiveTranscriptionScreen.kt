@@ -35,6 +35,7 @@ fun LiveTranscriptionScreen(
     val partialTranscript by liveTranscriptionViewModel.partialTranscript.collectAsStateWithLifecycle("")
     val amplitude by liveTranscriptionViewModel.liveTranscriptionManager.amplitude.collectAsStateWithLifecycle()
     val whisperError by liveTranscriptionViewModel.whisperError.collectAsStateWithLifecycle()
+    val isLocalModelInitializing by liveTranscriptionViewModel.isLocalModelInitializing.collectAsStateWithLifecycle()
 
     val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
@@ -62,6 +63,31 @@ fun LiveTranscriptionScreen(
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Local Model Initialization Status Display
+            if (isLocalModelInitializing) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Initializing local ONNX model...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+
             // Error Display
             whisperError?.let { error ->
                 Card(

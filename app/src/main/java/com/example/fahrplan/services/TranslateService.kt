@@ -31,7 +31,18 @@ class TranslateService(
     private val scope: CoroutineScope,
     private val context: Context
 ) {
+    private val _isLocalInitializing = MutableStateFlow(false)
+    val isLocalInitializing = _isLocalInitializing.asStateFlow()
+
     var model: String = "gpt-4o-mini"
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value.startsWith("Local", ignoreCase = true)) {
+                    ensureLocalTranslatorInitialized()
+                }
+            }
+        }
 
     private var localTranslator: Translator? = null
     private var isLocalTranslatorInitializing = false
@@ -60,11 +71,42 @@ class TranslateService(
     )
 
     init {
+        if (model.startsWith("Local", ignoreCase = true)) {
+            ensureLocalTranslatorInitialized()
+        }
+
         scope.launch(Dispatchers.IO) {
             for (request in translationQueue) {
                 processTranslation(request)
             }
         }
+    }
+
+    fun ensureLocalTranslatorInitialized(onRequestFinished: (() -> Unit)? = null) {
+        if (!model.startsWith("Local", ignoreCase = true)) return
+        if (localTranslator != null) {
+            onRequestFinished?.invoke()
+            return
+        }
+        if (isLocalTranslatorInitializing) return
+
+        isLocalTranslatorInitializing = true
+        _isLocalInitializing.value = true
+
+        localTranslator = Translator(context, Translator.NLLB_CACHE, object : Translator.InitListener {
+            override fun onInitializationFinished() {
+                isLocalTranslatorInitializing = false
+                _isLocalInitializing.value = false
+                Log.d("TranslateService", "Local translator initialized successfully")
+                onRequestFinished?.invoke()
+            }
+
+            override fun onError(reasons: IntArray, value: Long) {
+                isLocalTranslatorInitializing = false
+                _isLocalInitializing.value = false
+                Log.e("TranslateService", "Local translator init failed: ${reasons.joinToString()}")
+            }
+        })
     }
 
     fun queueTranslation(text: String, sourceLang: String, targetLang: String) {
@@ -100,19 +142,8 @@ class TranslateService(
 
     private fun processLocalTranslation(request: TranslationRequest) {
         if (localTranslator == null) {
-            if (!isLocalTranslatorInitializing) {
-                isLocalTranslatorInitializing = true
-                localTranslator = Translator(context, Translator.NLLB_CACHE, object : Translator.InitListener {
-                    override fun onInitializationFinished() {
-                        isLocalTranslatorInitializing = false
-                        // Retry the request that triggered this
-                        scope.launch { translationQueue.send(request) }
-                    }
-                    override fun onError(reasons: IntArray, value: Long) {
-                        isLocalTranslatorInitializing = false
-                        Log.e("TranslateService", "Local translator init failed: ${reasons.joinToString()}")
-                    }
-                })
+            ensureLocalTranslatorInitialized {
+                scope.launch { translationQueue.send(request) }
             }
             return
         }
