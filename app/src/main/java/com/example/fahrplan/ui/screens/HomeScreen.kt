@@ -39,7 +39,6 @@ fun HomeScreen(
     onNavigateToDownloader: () -> Unit,
     onNavigateToTextTranslation: () -> Unit,
     onNavigateToLiveTranscription: () -> Unit,
-    onNavigateToBitmapDisplayTest: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -122,13 +121,7 @@ fun HomeScreen(
                         onClick = onNavigateToDownloader
                     )
                 }
-                item {
-                    HomeMenuButton(
-                        text = "Bitmap Test",
-                        icon = Icons.Default.Bluetooth,
-                        onClick = onNavigateToBitmapDisplayTest
-                    )
-                }
+
                 item {
                     HomeMenuButton(
                         text = "Settings",

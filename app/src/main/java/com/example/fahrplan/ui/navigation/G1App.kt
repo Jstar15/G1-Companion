@@ -21,7 +21,6 @@ import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
-import com.example.fahrplan.ui.screens.BitmapDisplayTestScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
@@ -41,7 +40,6 @@ sealed class Screen(val route: String) {
     object Downloader : Screen("downloader")
     object TextTranslation : Screen("text_translation")
     object LiveTranscription : Screen("live_transcription")
-    object BitmapDisplayTest : Screen("bitmap_display_test")
 }
 
 @Composable
@@ -88,8 +86,7 @@ fun G1App(
                 onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
-                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
-                onNavigateToBitmapDisplayTest = { navController.navigate(Screen.BitmapDisplayTest.route) }
+                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) }
             )
         }
         composable(Screen.TextTranslation.route) {
@@ -146,12 +143,6 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
-        composable(Screen.BitmapDisplayTest.route) {
-            val connectedG1: G1? = connectionViewModel.currentG1
-            BitmapDisplayTestScreen(
-                g1 = connectedG1,
-                onBack = { navController.popBackStack() }
-            )
-        }
+
     }
 }
