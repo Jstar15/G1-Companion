@@ -155,23 +155,23 @@ fun LanguageSelector(
     onSelected: (CustomLocale) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val languages = listOf(
-        CustomLocale("eng_Latn"),
-        CustomLocale("spa_Latn"),
-        CustomLocale("fra_Latn"),
-        CustomLocale("deu_Latn"),
-        CustomLocale("ita_Latn"),
-        CustomLocale("jpn_Jpan"),
-        CustomLocale("zho_Hans"),
-        CustomLocale("rus_Cyrl"),
-        CustomLocale("tha_Thai")
-    )
+    val languages = remember {
+        listOf(
+            "arb_Arab", "ben_Beng", "mya_Mymr", "zho_Hans", "ces_Latn", "dan_Latn",
+            "nld_Latn", "eng_Latn", "fin_Latn", "fra_Latn", "deu_Latn", "ell_Grek",
+            "guj_Gujr", "heb_Hebr", "hin_Deva", "hun_Latn", "ind_Latn", "ita_Latn",
+            "jpn_Jpan", "kan_Knda", "khm_Khmr", "kor_Hang", "lao_Laoo", "zsm_Latn",
+            "mal_Mlym", "mar_Deva", "npi_Deva", "nob_Latn", "pan_Guru", "pol_Latn",
+            "por_Latn", "ron_Latn", "rus_Cyrl", "spa_Latn", "swe_Latn", "tam_Taml",
+            "tel_Telu", "tha_Thai", "tgl_Latn", "tur_Latn", "ukr_Cyrl", "urd_Arab", "vie_Latn"
+        ).map { CustomLocale(it) }.sortedBy { it.getDisplayNameWithoutTTS() }
+    }
 
     Column {
         Text(text = label, style = MaterialTheme.typography.labelSmall)
         Box {
             TextButton(onClick = { expanded = true }) {
-                Text(selected.code.split("_")[0].uppercase())
+                Text(selected.getDisplayNameWithoutTTS())
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 languages.forEach { lang ->
