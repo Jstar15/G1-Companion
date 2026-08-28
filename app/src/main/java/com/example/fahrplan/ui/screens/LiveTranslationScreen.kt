@@ -1,12 +1,12 @@
 package com.example.fahrplan.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +37,7 @@ fun LiveTranslationScreen(
     val amplitude by liveTranslationViewModel.liveTranscriptionController.amplitude.collectAsStateWithLifecycle()
     val whisperError by liveTranslationViewModel.whisperError.collectAsStateWithLifecycle()
     val isLocalModelInitializing by liveTranslationViewModel.isLocalModelInitializing.collectAsStateWithLifecycle()
+    val isSpeakingTts by liveTranslationViewModel.isSpeaking.collectAsStateWithLifecycle()
 
     val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
     val targetLanguage by settingsViewModel.targetLanguage.collectAsStateWithLifecycle()
@@ -112,22 +113,33 @@ fun LiveTranslationScreen(
             }
 
             // Language Selection
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 LanguageDropdown(
                     label = "Source",
                     selectedCode = sourceLanguage,
                     languages = supportedLanguages,
                     onLanguageSelected = { settingsViewModel.setSourceLanguage(it) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !isListening
+                    modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = { settingsViewModel.swapLanguages() }
+                ) {
+                    Icon(
+                        Icons.Default.SwapHoriz,
+                        contentDescription = "Swap Languages",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
                 LanguageDropdown(
                     label = "Target",
                     selectedCode = targetLanguage,
                     languages = supportedLanguages,
                     onLanguageSelected = { settingsViewModel.setTargetLanguage(it) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !isListening
+                    modifier = Modifier.weight(1f)
                 )
             }
 
@@ -305,7 +317,12 @@ fun LiveTranslationScreen(
                     modifier = Modifier.fillMaxSize().padding(16.dp)
                 ) {
                     items(translatedPhrases.size) { index ->
-                        PhraseItem(translatedPhrases[index])
+                        val phrase = translatedPhrases[index]
+                        PhraseItem(
+                            phrase = phrase,
+                            onSpeak = { liveTranslationViewModel.speakPhrase(phrase, targetLanguage) },
+                            isSpeaking = isSpeakingTts
+                        )
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)

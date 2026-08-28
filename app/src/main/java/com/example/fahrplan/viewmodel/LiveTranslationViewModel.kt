@@ -10,9 +10,11 @@ import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.translator.TranslationEngine
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.utils.TranscriptProcessor
+import com.example.fahrplan.utils.TtsManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -62,6 +64,9 @@ class LiveTranslationViewModel(
         whisperInit || translateInit
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val ttsManager = TtsManager(application)
+    val isSpeaking = ttsManager.isSpeaking
+
     // Error handling state for UI feedback
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()
@@ -110,8 +115,29 @@ class LiveTranslationViewModel(
             .onEach { lang ->
                 cloudWhisperTranscriber.sourceLanguage = lang
                 nativeSpeechTranscriber.sourceLanguage = lang
+                if (liveTranscriptionController.isListening.value) {
+                    stabilizer.clear()
+                    activeTranscriber.clearLive()
+                }
             }
             .launchIn(viewModelScope)
+
+        settings.targetLanguage
+            .onEach {
+                if (liveTranscriptionController.isListening.value) {
+                    stabilizer.clear()
+                    activeTranscriber.clearLive()
+                }
+            }
+            .launchIn(viewModelScope)
+
+        combine(settings.sourceLanguage, settings.targetLanguage) { src, tgt ->
+            src to tgt
+        }.onEach { (src, tgt) ->
+            if (liveTranscriptionController.isListening.value && settings.streamToGlasses.value) {
+                repository.displayManager.enqueue("--> ${src.uppercase()} -> ${tgt.uppercase()}")
+            }
+        }.launchIn(viewModelScope)
 
         settings.apiKey
             .onEach { key -> 
@@ -336,8 +362,21 @@ class LiveTranslationViewModel(
         repository.displayManager.clear()
     }
 
+    fun speakPhrase(phrase: TranslatedPhrase, targetLang: String) {
+        val textToSpeak = phrase.translatedText.trim()
+        if (textToSpeak.isEmpty() || textToSpeak == "Translating...") return
+
+        if (ttsManager.isSpeaking.value) {
+            ttsManager.stop()
+        } else {
+            ttsManager.setOutputTarget(TtsManager.AudioOutputTarget.SPEAKER)
+            ttsManager.speak(textToSpeak, targetLang)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
+        ttsManager.release()
         liveTranscriptionController.release()
         cloudWhisperTranscriber.release()
         nativeSpeechTranscriber.release()

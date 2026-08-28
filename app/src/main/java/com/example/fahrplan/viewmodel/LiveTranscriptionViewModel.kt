@@ -117,6 +117,10 @@ class LiveTranscriptionViewModel(
             .onEach { lang ->
                 cloudWhisperTranscriber.sourceLanguage = lang
                 nativeSpeechTranscriber.sourceLanguage = lang
+                if (liveTranscriptionController.isListening.value) {
+                    stabilizer.clear()
+                    activeTranscriber.clearLive()
+                }
             }
             .launchIn(viewModelScope)
 

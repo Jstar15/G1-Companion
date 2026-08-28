@@ -237,7 +237,7 @@ class NativeSpeechTranscriber(
 
             override fun onError(error: Int) {
                 Log.w(TAG, "SpeechRecognizer error code: $error")
-                if (isListening) {
+                if (isListening && error != SpeechRecognizer.ERROR_CLIENT) {
                     mainHandler.postDelayed({
                         if (isListening) {
                             try {
@@ -363,8 +363,12 @@ class NativeSpeechTranscriber(
     private fun restartListening() {
         mainHandler.post {
             if (isListening) {
-                speechRecognizer?.let { runCatching { it.cancel() } }
-                startListeningIntent()
+                try {
+                    initSpeechRecognizer()
+                    startListeningIntent()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error restarting SpeechRecognizer on language change", e)
+                }
             }
         }
     }

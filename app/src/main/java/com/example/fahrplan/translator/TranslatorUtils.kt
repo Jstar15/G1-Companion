@@ -105,8 +105,16 @@ object NllbMapping {
         "zh" to "zho_Hans"
     )
 
+    private val reverseMapping: Map<String, String> by lazy {
+        mapping.entries.associate { (iso2, nllb) -> nllb to iso2 }
+    }
+
     fun getCode(isoCode: String): String {
         return mapping[isoCode.lowercase().take(2)] ?: "eng_Latn"
+    }
+
+    fun getIso2Code(nllbCode: String): String? {
+        return reverseMapping[nllbCode] ?: nllbCode.split("_").firstOrNull()
     }
 }
 

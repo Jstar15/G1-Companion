@@ -23,6 +23,7 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
+import com.example.fahrplan.utils.SafeProxySelector
 
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        SafeProxySelector.install()
 
         val factory = G1ViewModelFactory(application, repository)
         val settingsViewModel = ViewModelProvider(this, factory)[SettingsViewModel::class.java]

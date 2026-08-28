@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import com.example.fahrplan.translator.CustomLocale
 import com.example.fahrplan.translator.Translator
+import com.example.fahrplan.utils.TtsManager
 
 class TextTranslationViewModel(application: Application) : AndroidViewModel(application) {
     var inputText by mutableStateOf("")
@@ -19,6 +20,8 @@ class TextTranslationViewModel(application: Application) : AndroidViewModel(appl
     var targetLanguage by mutableStateOf(CustomLocale("spa_Latn"))
 
     private var translator: Translator? = null
+    val ttsManager = TtsManager(application)
+    val isSpeaking = ttsManager.isSpeaking
 
     init {
         translator = Translator(application, Translator.NLLB_CACHE, object : Translator.InitListener {
@@ -52,5 +55,32 @@ class TextTranslationViewModel(application: Application) : AndroidViewModel(appl
                 isTranslating = false
             }
         })
+    }
+
+    fun speakOutputText() {
+        val textToSpeak = outputText.trim()
+        if (textToSpeak.isEmpty()) return
+
+        if (ttsManager.isSpeaking.value) {
+            ttsManager.stop()
+        } else {
+            ttsManager.setOutputTarget(TtsManager.AudioOutputTarget.SPEAKER)
+            ttsManager.speak(textToSpeak, targetLanguage.code)
+        }
+    }
+
+    fun swapLanguages() {
+        val temp = sourceLanguage
+        sourceLanguage = targetLanguage
+        targetLanguage = temp
+        if (outputText.isNotEmpty()) {
+            inputText = outputText
+            outputText = ""
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        ttsManager.release()
     }
 }

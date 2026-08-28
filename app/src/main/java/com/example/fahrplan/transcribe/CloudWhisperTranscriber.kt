@@ -18,6 +18,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import com.example.fahrplan.utils.SafeProxySelector
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -73,6 +74,7 @@ class CloudWhisperTranscriber(
         set(value) {
             if (field != value) {
                 field = value
+                _partialTranscript.value = ""
                 updateSessionIfConnected()
             }
         }
@@ -93,6 +95,7 @@ class CloudWhisperTranscriber(
     }
 
     private val client = OkHttpClient.Builder()
+        .proxySelector(SafeProxySelector())
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
         .build()

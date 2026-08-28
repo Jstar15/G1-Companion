@@ -12,6 +12,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.example.fahrplan.utils.SafeProxySelector
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -45,6 +46,7 @@ class TranslationEngine(
     private var isLocalTranslatorInitializing = false
 
     private val client = OkHttpClient.Builder()
+        .proxySelector(SafeProxySelector())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

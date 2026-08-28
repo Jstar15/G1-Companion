@@ -4,16 +4,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.translator.CustomLocale
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
 
@@ -93,7 +95,13 @@ fun TextTranslationScreen(
                         selected = viewModel.sourceLanguage,
                         onSelected = { viewModel.sourceLanguage = it }
                     )
-                    Icon(Icons.Default.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { viewModel.swapLanguages() }) {
+                        Icon(
+                            Icons.Default.SwapHoriz,
+                            contentDescription = "Swap Languages",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     LanguageSelector(
                         label = "To",
                         selected = viewModel.targetLanguage,
@@ -136,12 +144,30 @@ fun TextTranslationScreen(
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
                     )
                 ) {
-                    Text(
-                        text = viewModel.outputText.ifEmpty { "Translation will appear here" },
-                        modifier = Modifier.padding(18.dp),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (viewModel.outputText.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = viewModel.outputText.ifEmpty { "Translation will appear here" },
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (viewModel.outputText.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                        )
+                        if (viewModel.outputText.isNotEmpty()) {
+                            val isSpeaking by viewModel.isSpeaking.collectAsStateWithLifecycle()
+                            IconButton(onClick = { viewModel.speakOutputText() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = if (isSpeaking) "Stop speaking" else "Speak translation",
+                                    tint = if (isSpeaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
 
                 viewModel.errorMessage?.let {

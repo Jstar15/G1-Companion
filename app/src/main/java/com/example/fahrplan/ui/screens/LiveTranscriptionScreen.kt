@@ -116,8 +116,7 @@ fun LiveTranscriptionScreen(
                     selectedCode = sourceLanguage,
                     languages = supportedLanguages,
                     onLanguageSelected = { settingsViewModel.setSourceLanguage(it) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !isListening
+                    modifier = Modifier.weight(1f)
                 )
                 LanguageDropdown(
                     label = "Whisper Model",

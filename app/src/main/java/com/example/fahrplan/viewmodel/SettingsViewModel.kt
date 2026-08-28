@@ -164,6 +164,16 @@ class SettingsViewModel(
         _targetLanguage.value = code 
         prefs.edit().putString("target_lang", code).apply()
     }
+    fun swapLanguages() {
+        val currentSource = _sourceLanguage.value
+        val currentTarget = _targetLanguage.value
+        _sourceLanguage.value = currentTarget
+        _targetLanguage.value = currentSource
+        prefs.edit()
+            .putString("source_lang", currentTarget)
+            .putString("target_lang", currentSource)
+            .apply()
+    }
     fun setStreamToGlasses(enabled: Boolean) { 
         _streamToGlasses.value = enabled 
         prefs.edit().putBoolean("stream_to_glasses", enabled).apply()

@@ -1,8 +1,11 @@
 package com.example.fahrplan.ui.components
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -10,21 +13,41 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.translator.TranslatedPhrase
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun WaveformVisualizer(amplitude: Float) {
+    val animatedAmplitude by animateFloatAsState(
+        targetValue = amplitude.coerceIn(0.05f, 1f),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessHigh
+        ),
+        label = "waveformAmplitude"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "waveformPhase")
+    val phase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "phaseAnimation"
+    )
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val displayAmplitude = amplitude.coerceIn(0.05f, 1f)
-
         repeat(15) { index ->
-            val distance = Math.abs(index - 7)
-            val heightFactor = 1.0f - (distance * 0.1f)
-            val jitter = remember(amplitude) { (Math.random() * 0.1).toFloat() }
-            val barHeight = ((displayAmplitude + jitter) * 120 * heightFactor).coerceIn(8f, 120f).dp
+            val distance = abs(index - 7)
+            val heightFactor = (1.0f - (distance * 0.08f)).coerceAtLeast(0.3f)
+            val waveJitter = (sin(phase + index * 0.5f) * 0.06f)
+            val barHeight = ((animatedAmplitude + waveJitter) * 100 * heightFactor).coerceIn(8f, 100f).dp
 
             Box(
                 modifier = Modifier
@@ -84,7 +107,11 @@ fun LanguageDropdown(
 }
 
 @Composable
-fun PhraseItem(phrase: TranslatedPhrase) {
+fun PhraseItem(
+    phrase: TranslatedPhrase,
+    onSpeak: (() -> Unit)? = null,
+    isSpeaking: Boolean = false
+) {
     val confidenceColor = when (phrase.confidence.lowercase()) {
         "high" -> Color(0xFF4CAF50)
         "medium" -> Color(0xFFFFC107)
@@ -92,42 +119,59 @@ fun PhraseItem(phrase: TranslatedPhrase) {
         else -> Color.Gray
     }
 
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(confidenceColor, shape = CircleShape)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-
-            if (phrase.translatedText == "Translating...") {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(confidenceColor, shape = CircleShape)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
+
+                if (phrase.translatedText == "Translating...") {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Translating...",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = phrase.translatedText,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            if (phrase.originalText != phrase.translatedText) {
                 Text(
-                    text = "Translating...",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    text = phrase.translatedText,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    text = phrase.originalText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp)
                 )
             }
         }
-        if (phrase.originalText != phrase.translatedText) {
-            Text(
-                text = phrase.originalText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp)
-            )
+        if (onSpeak != null && phrase.translatedText != "Translating..." && phrase.translatedText.isNotEmpty()) {
+            IconButton(onClick = onSpeak) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                    contentDescription = "Speak translation",
+                    tint = if (isSpeaking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
