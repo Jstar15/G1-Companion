@@ -110,6 +110,18 @@ class LiveTranscriptionViewModel(
             .onEach { enabled -> liveTranscriptionController.deepFilterEnabled = enabled }
             .launchIn(viewModelScope)
 
+        settings.deepFilterStrength
+            .onEach { strength -> liveTranscriptionController.deepFilterStrength = strength }
+            .launchIn(viewModelScope)
+
+        settings.isHardwareNSEnabled
+            .onEach { enabled -> liveTranscriptionController.hardwareNSEnabled = enabled }
+            .launchIn(viewModelScope)
+
+        settings.isHardwareAGCEnabled
+            .onEach { enabled -> liveTranscriptionController.hardwareAGCEnabled = enabled }
+            .launchIn(viewModelScope)
+
         settings.whisperModel
             .onEach { model -> localWhisperTranscriber.model = model }
             .launchIn(viewModelScope)

@@ -53,6 +53,24 @@ class LiveTranscriptionController(
             audioService?.deepFilterEnabled = value
         }
 
+    var deepFilterStrength = 0.4f
+        set(value) {
+            field = value
+            audioService?.deepFilterStrength = value
+        }
+
+    var hardwareNSEnabled = true
+        set(value) {
+            field = value
+            audioService?.hardwareNSEnabled = value
+        }
+
+    var hardwareAGCEnabled = true
+        set(value) {
+            field = value
+            audioService?.hardwareAGCEnabled = value
+        }
+
     var audioGain = 3.0f
         set(value) {
             field = value
@@ -77,6 +95,9 @@ class LiveTranscriptionController(
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled
             audioService?.deepFilterEnabled = deepFilterEnabled
+            audioService?.deepFilterStrength = deepFilterStrength
+            audioService?.hardwareNSEnabled = hardwareNSEnabled
+            audioService?.hardwareAGCEnabled = hardwareAGCEnabled
             audioService?.audioGain = audioGain
 
             scope.launch {

@@ -70,7 +70,7 @@ fun SettingsScreen(
                 Slider(
                     value = audioGain,
                     onValueChange = { settingsViewModel.setAudioGain(it) },
-                    valueRange = 1.0f..5.0f,
+                    valueRange = 1.0f..10.0f,
                     steps = 8
                 )
 

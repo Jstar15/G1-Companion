@@ -56,6 +56,9 @@ class LiveTranscriptionService : Service() {
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
+    var deepFilterStrength = 0.4f
+    var hardwareNSEnabled = true
+    var hardwareAGCEnabled = true
     var audioGain = 3.0f
 
     val isListening = MutableStateFlow(false)
@@ -214,15 +217,9 @@ class LiveTranscriptionService : Service() {
         val localDeepFilterHelper = DeepFilterNetHelper(this)
 
         try {
-            record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE,
-                CHANNEL_MASK_IN,
-                ENCODING,
-                recordingBufferSize
-            )
+            record = audioPipeline.createAudioRecord(hardwareNSEnabled, hardwareAGCEnabled)
 
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
+            if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "AudioRecord failed to initialize")
                 if (currentJobId == jobId) isListening.value = false
                 abandonAudioFocus()
@@ -230,19 +227,6 @@ class LiveTranscriptionService : Service() {
             }
 
             audioRecord = record
-
-            if (AutomaticGainControl.isAvailable()) {
-                AutomaticGainControl.create(record.audioSessionId)?.apply {
-                    enabled = true
-                    Log.i(TAG, "Hardware AGC enabled")
-                }
-            }
-            if (NoiseSuppressor.isAvailable()) {
-                NoiseSuppressor.create(record.audioSessionId)?.apply {
-                    enabled = true
-                    Log.i(TAG, "Hardware Noise Suppressor enabled")
-                }
-            }
 
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
@@ -261,7 +245,7 @@ class LiveTranscriptionService : Service() {
                 
                 // 1. DeepFilterNet Processing
                 val dfProcessed = if (deepFilterEnabled) {
-                    runCatching { localDeepFilterHelper.process(pcm) }.getOrElse { pcm }
+                    runCatching { localDeepFilterHelper.process(pcm, deepFilterStrength) }.getOrElse { pcm }
                 } else pcm
 
                 // 2. RNNoise Processing
@@ -311,7 +295,7 @@ class LiveTranscriptionService : Service() {
 
                     // 1. DeepFilterNet Processing
                     val dfProcessed = if (deepFilterEnabled) {
-                        runCatching { localDeepFilterHelper.process(pcm) }.getOrElse { pcm }
+                        runCatching { localDeepFilterHelper.process(pcm, deepFilterStrength) }.getOrElse { pcm }
                     } else pcm
 
                     // 2. RNNoise Processing
