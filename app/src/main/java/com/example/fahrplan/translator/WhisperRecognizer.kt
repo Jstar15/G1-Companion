@@ -118,10 +118,14 @@ class WhisperRecognizer(
     // =================================================================================
 
     private fun initHuggingFaceModel(filesDir: String, opt: OrtSession.SessionOptions) {
-        val prefix = if (modelName.contains("Thai", ignoreCase = true)) "thai_" else ""
-        hfEncoderSession = onnxEnv.createSession("$filesDir/${prefix}encoder_model_int8.onnx", opt)
-        hfDecoderSession = onnxEnv.createSession("$filesDir/${prefix}decoder_model_int8.onnx", opt)
-        hfDecoderWithPastSession = onnxEnv.createSession("$filesDir/${prefix}decoder_with_past_model_int8.onnx", opt)
+        val isThai = modelName.contains("Thai", ignoreCase = true)
+        val encoderFile = if (isThai) "thai_encoder_model.onnx" else "encoder_model_int8.onnx"
+        val decoderFile = if (isThai) "thai_decoder_model.onnx" else "decoder_model_int8.onnx"
+        val decoderWithPastFile = if (isThai) "thai_decoder_with_past_model.onnx" else "decoder_with_past_model_int8.onnx"
+
+        hfEncoderSession = onnxEnv.createSession("$filesDir/$encoderFile", opt)
+        hfDecoderSession = onnxEnv.createSession("$filesDir/$decoderFile", opt)
+        hfDecoderWithPastSession = onnxEnv.createSession("$filesDir/$decoderWithPastFile", opt)
         hfRequiresEncoderHidden = hfDecoderWithPastSession?.inputNames?.contains("encoder_hidden_states") == true
     }
 

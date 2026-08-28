@@ -24,9 +24,9 @@ public class ModelDownloader {
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_model_int8.onnx",
             "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx",
 
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_encoder_model_int8.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_model_int8.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_with_past_model_int8.onnx"
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_encoder_model.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_model.onnx",
+            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_with_past_model.onnx"
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -39,9 +39,9 @@ public class ModelDownloader {
             "encoder_model_int8.onnx",
             "decoder_model_int8.onnx",
             "decoder_with_past_model_int8.onnx",
-            "thai_encoder_model_int8.onnx",
-            "thai_decoder_model_int8.onnx",
-            "thai_decoder_with_past_model_int8.onnx"
+            "thai_encoder_model.onnx",
+            "thai_decoder_model.onnx",
+            "thai_decoder_with_past_model.onnx"
     };
 
     private final DownloadManager downloadManager;
