@@ -53,7 +53,7 @@ class LiveTranscriptionController(
             audioService?.deepFilterEnabled = value
         }
 
-    var audioGain = 2.0f
+    var audioGain = 3.0f
         set(value) {
             field = value
             audioService?.audioGain = value

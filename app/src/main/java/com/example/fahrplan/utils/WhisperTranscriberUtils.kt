@@ -8,8 +8,8 @@ import com.konovalov.vad.webrtc.config.Mode
 import com.konovalov.vad.webrtc.config.SampleRate
 
 internal class LocalVoiceSegmenter(
-    vadSensitivity: String = "AGGRESSIVE",
-    var requiredSilenceFrames: Int = 15
+    vadSensitivity: String = "NORMAL",
+    var requiredSilenceFrames: Int = 45
 ) {
     private val vad = Vad.builder()
         .setSampleRate(SampleRate.SAMPLE_RATE_48K)
@@ -18,7 +18,7 @@ internal class LocalVoiceSegmenter(
             "NORMAL" -> Mode.NORMAL
             "LOW_BITRATE" -> Mode.LOW_BITRATE
             "VERY_AGGRESSIVE" -> Mode.VERY_AGGRESSIVE
-            else -> Mode.AGGRESSIVE
+            else -> Mode.NORMAL
         })
         .build()
 

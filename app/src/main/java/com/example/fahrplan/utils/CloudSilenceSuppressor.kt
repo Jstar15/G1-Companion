@@ -9,7 +9,7 @@ import com.konovalov.vad.webrtc.config.SampleRate
 import java.util.ArrayDeque
 
 class CloudSilenceSuppressor(
-    vadSensitivity: String = "AGGRESSIVE",
+    vadSensitivity: String = "NORMAL",
     private val preRollFrames: Int = 30,  // 30 frames * 10ms = ~300ms pre-speech buffer
     private val postRollFrames: Int = 40  // 40 frames * 10ms = ~400ms post-speech hangover
 ) {
@@ -48,7 +48,7 @@ class CloudSilenceSuppressor(
                 "NORMAL" -> Mode.NORMAL
                 "LOW_BITRATE" -> Mode.LOW_BITRATE
                 "VERY_AGGRESSIVE" -> Mode.VERY_AGGRESSIVE
-                else -> Mode.AGGRESSIVE
+                else -> Mode.NORMAL
             })
             .build()
     }

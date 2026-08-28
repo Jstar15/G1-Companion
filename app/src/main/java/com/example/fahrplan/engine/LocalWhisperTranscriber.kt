@@ -29,8 +29,8 @@ class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
     var apiKey: String = BuildConfig.OPENAI_API_KEY,
-    initialVadSensitivity: String = "AGGRESSIVE",
-    initialVadSilenceFrames: Int = 15
+    initialVadSensitivity: String = "NORMAL",
+    initialVadSilenceFrames: Int = 45
 ) {
     var vadSensitivity: String = initialVadSensitivity
         set(value) {

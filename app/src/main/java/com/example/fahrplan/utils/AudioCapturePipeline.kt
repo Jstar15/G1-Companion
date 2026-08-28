@@ -106,7 +106,7 @@ class AudioCapturePipeline(private val context: Context) {
         rawPcm: ByteArray,
         rnNoiseEnabled: Boolean,
         deepFilterEnabled: Boolean,
-        deepFilterStrength: Float = 1.0f,
+        deepFilterStrength: Float = 0.4f,
         rnNoiseHelper: RNNoiseHelper,
         deepFilterNetHelper: DeepFilterNetHelper?,
         audioGain: Float

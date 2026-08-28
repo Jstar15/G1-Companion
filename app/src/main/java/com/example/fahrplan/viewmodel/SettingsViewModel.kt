@@ -36,7 +36,7 @@ class SettingsViewModel(
     private val _isDeepFilterEnabled = MutableStateFlow(prefs.getBoolean("deep_filter", false))
     val isDeepFilterEnabled = _isDeepFilterEnabled.asStateFlow()
 
-    private val _deepFilterStrength = MutableStateFlow(prefs.getFloat("deep_filter_strength", 1.0f))
+    private val _deepFilterStrength = MutableStateFlow(prefs.getFloat("deep_filter_strength", 0.4f))
     val deepFilterStrength = _deepFilterStrength.asStateFlow()
 
     private val _isHardwareNSEnabled = MutableStateFlow(prefs.getBoolean("hw_ns", true))
@@ -57,7 +57,7 @@ class SettingsViewModel(
     private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 1200L))
     val debounceDelayMs = _debounceDelayMs.asStateFlow()
 
-    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 35))
+    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 45))
     val vadSilenceFrames = _vadSilenceFrames.asStateFlow()
 
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
@@ -72,7 +72,7 @@ class SettingsViewModel(
     private val _liveTranslationSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
-    private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 1.0f))
+    private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 3.0f))
     val audioGain = _audioGain.asStateFlow()
 
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)

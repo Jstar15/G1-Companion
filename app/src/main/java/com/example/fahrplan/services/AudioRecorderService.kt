@@ -61,11 +61,11 @@ class AudioRecorderService : Service() {
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
-    var deepFilterStrength = 1.0f
+    var deepFilterStrength = 0.4f
     var hardwareNSEnabled = true
     var hardwareAGCEnabled = true
     var yamnetThreshold = 0.1f
-    var audioGain = 2.0f
+    var audioGain = 3.0f
 
     val isRecording = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)

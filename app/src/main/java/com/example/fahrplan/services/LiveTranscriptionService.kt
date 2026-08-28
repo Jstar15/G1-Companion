@@ -56,7 +56,7 @@ class LiveTranscriptionService : Service() {
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
-    var audioGain = 2.0f
+    var audioGain = 3.0f
 
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)

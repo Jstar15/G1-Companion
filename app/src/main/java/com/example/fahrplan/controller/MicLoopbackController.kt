@@ -50,7 +50,7 @@ class MicLoopbackController(
             audioService?.deepFilterEnabled = value
         }
 
-    var deepFilterStrength = 1.0f
+    var deepFilterStrength = 0.4f
         set(value) {
             field = value
             audioService?.deepFilterStrength = value
@@ -74,7 +74,7 @@ class MicLoopbackController(
             audioService?.yamnetThreshold = value
         }
 
-    var audioGain = 2.0f
+    var audioGain = 3.0f
         set(value) {
             field = value
             audioService?.audioGain = value
