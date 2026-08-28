@@ -64,6 +64,7 @@ android {
 
 dependencies {
     // AndroidX & Compose Base
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.coroutines.android)
     implementation(libs.androidx.activity.compose)

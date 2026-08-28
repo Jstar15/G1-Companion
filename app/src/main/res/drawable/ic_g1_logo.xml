@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+
+    <!-- Outer Glow / Halo Circle -->
+    <path
+        android:pathData="M64,64m-56,0a56,56 0 1,1 112,0a56,56 0 1,1 -112,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="64"
+                android:centerY="64"
+                android:gradientRadius="56"
+                android:startX="64"
+                android:startY="64"
+                android:endX="64"
+                android:endY="120">
+                <item android:offset="0.0" android:color="#3300E5FF" />
+                <item android:offset="0.7" android:color="#1A00E5FF" />
+                <item android:offset="1.0" android:color="#000F172A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glass Frame Bridge -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M56,52 L72,52 L70,48 L58,48 Z" />
+
+    <!-- Left Lens Rim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M24,46 H54 C57,46 59,48 58,52 L54,74 C53,78 48,82 43,82 H31 C26,82 22,78 22,73 L20,52 C19,48 21,46 24,46 Z" />
+
+    <!-- Right Lens Rim -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M74,46 H104 C107,46 109,48 108,52 L106,73 C106,78 102,82 97,82 H85 C80,82 75,78 74,74 L70,52 C69,48 71,46 74,46 Z" />
+
+    <!-- Left Temple Hinge Accent -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M14,48 L22,48 L22,52 L16,52 Z" />
+
+    <!-- Right Temple Hinge Accent -->
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M106,48 L114,48 L112,52 L106,52 Z" />
+
+    <!-- Left Lens HUD Display Ring Glow -->
+    <path
+        android:fillColor="#1F00E5FF"
+        android:pathData="M26,50 H52 L49,72 H30 Z" />
+
+    <!-- Right Lens HUD Display Ring Glow -->
+    <path
+        android:fillColor="#1F00E5FF"
+        android:pathData="M76,50 H102 L98,72 H79 Z" />
+
+    <!-- Left Lens HUD Crosshair / Optic Wave -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M30,62 H48 M39,55 V69" />
+
+    <!-- Right Lens HUD Audio Wave / AI Indicator -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M80,62 V62 M84,57 V67 M88,54 V70 M92,57 V67 M96,62 V62" />
+
+    <!-- Tech Beam / Signal Wave below glasses -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M44,92 C54,97 74,97 84,92" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M52,98 C58,101 70,101 76,98" />
+
+</vector>

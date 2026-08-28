@@ -19,6 +19,7 @@ import com.example.fahrplan.ui.screens.MicLoopbackScreen
 import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
+import com.example.fahrplan.ui.screens.WelcomeSplashScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
@@ -30,6 +31,7 @@ import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
 
 sealed class Screen(val route: String) {
+    object Splash : Screen("splash")
     object Home : Screen("home")
     object LiveTranslation : Screen("live_translation")
     object MicLoopback : Screen("voice_notes")
@@ -73,7 +75,16 @@ fun G1App(
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
-    NavHost(navController = navController, startDestination = Screen.Home.route) {
+    NavHost(navController = navController, startDestination = Screen.Splash.route) {
+        composable(Screen.Splash.route) {
+            WelcomeSplashScreen(
+                onSplashFinished = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Splash.route) { inclusive = true }
+                    }
+                }
+            )
+        }
         composable(Screen.Home.route) {
             val homeViewModel: HomeViewModel = viewModel(factory = factory)
             HomeScreen(
