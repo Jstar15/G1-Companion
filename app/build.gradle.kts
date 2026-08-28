@@ -90,4 +90,7 @@ dependencies {
     implementation(libs.nordic.ble.ktx)
     implementation(libs.nordic.ble.common)
     implementation(libs.nordic.scanner)
+
+    // Unit Testing
+    testImplementation("junit:junit:4.13.2")
 }
