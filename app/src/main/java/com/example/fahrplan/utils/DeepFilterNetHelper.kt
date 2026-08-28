@@ -21,11 +21,9 @@ class DeepFilterNetHelper(private val context: Context) {
     // Buffer to hold incoming audio that might not align perfectly with 960 bytes
     private val buffer = ByteBuffer.allocate(frameBytes * 20).order(ByteOrder.LITTLE_ENDIAN)
 
-    // State tensors for recurrent processing
-    private val states = mutableMapOf<String, OnnxTensor>()
-    
-    // We expect 4 state tensors in DFv3: states_0, states_1, states_2, states_3
-    // Note: Model may use 'output_states_X' or 'out_states_X' depending on export.
+    // DeepFilterNet v3 recurrent state array (45,304 floats)
+    private val stateSize = 45304
+    private var stateArray = FloatArray(stateSize)
 
     init {
         try {
@@ -36,33 +34,18 @@ class DeepFilterNetHelper(private val context: Context) {
                 addConfigEntry("session.intra_op.allow_spinning", "1")
             }
             session = env.createSession(modelBytes, options)
-            Log.i(TAG, "DeepFilterNet v3 initialized successfully")
-            initializeStates()
+            Log.i(TAG, "DeepFilterNet v3 initialized successfully. Inputs: ${session?.inputNames}, Outputs: ${session?.outputNames}")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize DeepFilterNet", e)
         }
     }
 
-    private fun initializeStates() {
-        val currentSession = session ?: return
-        val inputNames = currentSession.inputNames
-        
-        // If the model requires states but they aren't initialized, ORT will crash.
-        // We'll create zero-filled tensors for any input starting with "states_"
-        inputNames.forEach { name ->
-            if (name.startsWith("states_")) {
-                val info = currentSession.inputInfo[name]?.info as? ai.onnxruntime.TensorInfo
-                info?.let {
-                    val shape = it.shape
-                    val size = shape.reduce { acc, l -> acc * l.coerceAtLeast(1) }.toInt()
-                    val zeroData = FloatArray(size)
-                    val tensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(zeroData), shape)
-                    states[name] = tensor
-                }
-            }
-        }
+    fun reset() {
+        stateArray = FloatArray(stateSize)
+        buffer.clear()
     }
 
+    @Synchronized
     fun process(pcmData: ByteArray, strength: Float = 1.0f): ByteArray {
         val currentSession = session ?: return pcmData
         if (strength <= 0.0f) return pcmData
@@ -75,11 +58,11 @@ class DeepFilterNetHelper(private val context: Context) {
         val originalChunkFloats = FloatArray(frameSamples)
         val processedChunkFloats = FloatArray(frameSamples)
 
-        // Process audio exactly 960 bytes at a time
+        // Process audio exactly 960 bytes (480 samples) at a time
         while (buffer.remaining() >= frameBytes) {
             buffer.get(chunkBytes)
 
-            // Convert to Floats
+            // Convert 16-bit PCM (little-endian) to Float [-1.0f, 1.0f]
             for (i in 0 until frameSamples) {
                 val low = chunkBytes[i * 2].toInt() and 0xFF
                 val high = chunkBytes[i * 2 + 1].toInt() shl 8
@@ -89,62 +72,64 @@ class DeepFilterNetHelper(private val context: Context) {
             }
 
             try {
-                // 1. Prepare inputs
-                val inputs = mutableMapOf<String, OnnxTensor>()
-                val inputShape = longArrayOf(1, frameSamples.toLong())
-                val inputTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(processedChunkFloats), inputShape)
-                inputs["input"] = inputTensor
-                
-                // 2. Add recurrent states
-                states.forEach { (name, tensor) -> inputs[name] = tensor }
+                // 1. Prepare ONNX input tensors
+                val inputTensor = OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(processedChunkFloats),
+                    longArrayOf(frameSamples.toLong())
+                )
+                val statesTensor = OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(stateArray),
+                    longArrayOf(stateSize.toLong())
+                )
+                val attenTensor = OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(floatArrayOf(0.0f)),
+                    longArrayOf(1)
+                )
 
-                // 3. Run Inference
+                val inputs = mapOf(
+                    "input_frame" to inputTensor,
+                    "states" to statesTensor,
+                    "atten_lim_db" to attenTensor
+                )
+
+                // 2. Run Inference
                 val result = currentSession.run(inputs)
-                
-                // 4. Extract Output Audio
-                val outputValue = result.get("output").get()
-                val outputTensor = outputValue as OnnxTensor
-                val floatBuffer = outputTensor.floatBuffer
-                floatBuffer.get(processedChunkFloats)
-                
-                // NEW: Mix dry and wet signals based on strength
+
+                // 3. Extract Output Audio
+                val outputValue = result.get("enhanced_audio_frame").orElseThrow {
+                    IllegalStateException("Output enhanced_audio_frame missing")
+                } as OnnxTensor
+                outputValue.floatBuffer.get(processedChunkFloats)
+
+                // 4. Update recurrent states for next frame
+                val newStatesValue = result.get("new_states").orElseThrow {
+                    IllegalStateException("Output new_states missing")
+                } as OnnxTensor
+                newStatesValue.floatBuffer.get(stateArray)
+
+                // 5. Clean up ONNX tensors and result container
+                inputTensor.close()
+                statesTensor.close()
+                attenTensor.close()
+                result.close()
+
+                // Mix dry and wet signals based on strength
                 if (strength < 1.0f) {
                     for (i in 0 until frameSamples) {
                         processedChunkFloats[i] = (processedChunkFloats[i] * strength) + (originalChunkFloats[i] * (1.0f - strength))
                     }
                 }
-                
-                // Monitor signal changes
-                var sumSq = 0f
-                processedChunkFloats.forEach { sumSq += it * it }
-                val rms = Math.sqrt((sumSq / frameSamples).toDouble())
-                Log.d(TAG, "Processed 10ms frame | Output RMS: ${String.format("%.4f", rms)}")
 
-                // 5. Update States for next frame
-                states.keys.forEach { name ->
-                    val outName = if (currentSession.outputNames.contains("out_$name")) "out_$name" else "output_$name"
-                    result.get(outName).ifPresent { newValue ->
-                        val newState = newValue as OnnxTensor
-                        val clonedState = OnnxTensor.createTensor(env, newState.floatBuffer, newState.info.shape)
-                        states[name]?.close()
-                        states[name] = clonedState
-                    }
-                }
-
-                inputTensor.close()
-                result.close()
-
-                // Convert back to PCM
+                // Convert Float [-1.0f, 1.0f] back to 16-bit PCM (little-endian)
                 for (i in 0 until frameSamples) {
                     val sample = (processedChunkFloats[i] * 32767.0f).toInt().coerceIn(-32768, 32767).toShort()
                     chunkBytes[i * 2] = (sample.toInt() and 0xFF).toByte()
                     chunkBytes[i * 2 + 1] = (sample.toInt() ushr 8).toByte()
                 }
-                
-                // CRITICAL: We overwrite the original audio if DeepFilter is on. 
-                // Adding a log to verify we are actually writing processed data.
-                if (outputStream.size() == 0) Log.v(TAG, "First frame processed and written")
-                
+
                 outputStream.write(chunkBytes)
 
             } catch (e: Exception) {
@@ -158,9 +143,8 @@ class DeepFilterNetHelper(private val context: Context) {
     }
 
     fun release() {
-        states.values.forEach { it.close() }
-        states.clear()
         session?.close()
+        session = null
     }
 
     companion object {
