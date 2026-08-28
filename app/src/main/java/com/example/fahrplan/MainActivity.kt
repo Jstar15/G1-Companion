@@ -4,7 +4,6 @@ import android.app.Application
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,7 +21,6 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
-import com.example.fahrplan.core.G1
 
 // --- Custom Factory to inject dependencies into ViewModels ---
 class G1ViewModelFactory(

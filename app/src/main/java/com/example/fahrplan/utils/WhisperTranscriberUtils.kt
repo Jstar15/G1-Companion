@@ -165,7 +165,6 @@ internal class LocalVoiceSegmenter(
 
     companion object {
         private const val TAG = "LocalVoiceSegmenter"
-        const val SAMPLE_RATE = 48_000
         private const val VAD_FRAME_SAMPLES = 480
         private const val VAD_FRAME_BYTES = VAD_FRAME_SAMPLES * 2
         private const val PREFIX_SIZE = 16_000 // 1 second rolling prefix (16kHz)

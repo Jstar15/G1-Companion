@@ -55,7 +55,7 @@ internal class G1Device(
     @SuppressLint("MissingPermission")
     suspend fun connect(context: Context, scope: CoroutineScope): Boolean {
         if(this::manager.isInitialized.not()) {
-            manager = G1BLEManager(scanResult.device.name, context, scope)
+            manager = G1BLEManager(context, scope)
             scope.launch {
                 manager.connectionState.collect {
                     Log.d("G1Device", "CONNECTION_STATUS ${scanResult.device.name} = ${it}")

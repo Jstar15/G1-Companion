@@ -1,7 +1,5 @@
 package com.example.fahrplan.core
 
-import kotlinx.coroutines.flow.Flow
-
 sealed class G1Event {
     data object TouchpadDoubleTap : G1Event()
     data object TouchpadSingleTap : G1Event()
@@ -27,11 +25,4 @@ sealed class G1Event {
     data object OpenDashboard : G1Event()
     data object CloseDashboard : G1Event()
     data object TranslateTranscribeDoubleTap : G1Event()
-
-    // Added to route the 0x21 QuickNotePacket we implemented in the protocol file
-    data class QuickNote(val isPressed: Boolean) : G1Event()
-}
-
-class G1EventListener(private val g1: G1) {
-    val events: Flow<G1Event> = g1.deviceEvents
 }

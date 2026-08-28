@@ -30,7 +30,7 @@ private fun Data.toByteArray(): ByteArray {
 }
 
 @SuppressLint("MissingPermission")
-internal class G1BLEManager(private val deviceName: String, context: Context, private val coroutineScope: CoroutineScope): BleManager(context) {
+internal class G1BLEManager(context: Context, private val coroutineScope: CoroutineScope): BleManager(context) {
 
     private val writableConnectionState = MutableStateFlow<G1.ConnectionState>(G1.ConnectionState.CONNECTING)
     val connectionState = writableConnectionState.asStateFlow()

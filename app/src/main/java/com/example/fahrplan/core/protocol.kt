@@ -24,10 +24,8 @@ enum class OutgoingPacketType(val label: String) {
     EXIT("EXIT"),                                                                             // x18
     GET_BATTERY_LEVEL("GET_BATTERY_LEVEL"),                                                   // x2C
     SEND_AI_RESULT("SEND_AI_RESULT"),                                                         // x4E
-    MICROPHONE("MICROPHONE"),                                                                 // x0E
 
     MICROPHONE_HEAD_LIFT("MICROPHONE_HEAD_LIFT"),
-    GLASSES_WEAR("GLASSES_WEAR"),
     SILENT_MODE("SILENT_MODE"),
     GET_SILENT_MODE("GET_SILENT_MODE"),
 
@@ -227,22 +225,7 @@ class BitmapCrcPacket(
     }
 }
 
-// microphone
 
-class MicRequestPacket(enabled: Boolean): OutgoingPacket(
-    OutgoingPacketType.MICROPHONE,
-    byteArrayOf(
-        0x0E.toByte(),
-        0x00.toByte(),
-        0x01.toByte(),
-        0x00.toByte(),
-        0x00.toByte(),
-        0x00.toByte(),
-        0x00.toByte(),
-        0x00.toByte(),
-        if(enabled) 0x01.toByte() else 0x00.toByte()
-    )
-)
 
 class MicHeadLiftRequestPacket(disableHeadLiftMic: Boolean) : OutgoingPacket(
     OutgoingPacketType.MICROPHONE_HEAD_LIFT,

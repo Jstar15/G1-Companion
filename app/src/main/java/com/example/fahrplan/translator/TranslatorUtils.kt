@@ -3,24 +3,13 @@ package com.example.fahrplan.translator
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtException
-import ai.onnxruntime.OrtSession
-import android.content.Context
 import java.nio.FloatBuffer
-import java.nio.IntBuffer
 import java.nio.LongBuffer
 import java.util.Locale
 
 object ErrorCodes {
     const val ERROR_LOADING_MODEL = 100
     const val ERROR_EXECUTING_MODEL = 101
-    const val BOTH_RESULTS_FAIL = 102
-    const val FIRST_RESULT_FAIL = 103
-    const val SECOND_RESULT_FAIL = 104
-    const val BOTH_RESULTS_SUCCESS = 105
-    const val LANGUAGE_UNKNOWN = 106
-    const val MISSED_ARGUMENT = 107
-    const val SAFETY_NET_EXCEPTION = 108
-    const val MISSED_CONNECTION = 109
 }
 
 data class CustomLocale(val code: String) {
@@ -37,14 +26,6 @@ data class CustomLocale(val code: String) {
     }
 
     override fun hashCode(): Int = code.hashCode()
-
-    companion object {
-        fun getInstance(code: String) = CustomLocale(code)
-        
-        fun containsLanguage(languages: List<CustomLocale>, language: CustomLocale): Boolean {
-            return languages.any { it.code == language.code }
-        }
-    }
 }
 
 data class TokenizerResult(val inputIDs: IntArray, val attentionMask: IntArray)
@@ -74,47 +55,6 @@ object TensorUtils {
     @Throws(OrtException::class)
     fun convertBooleanToTensor(env: OrtEnvironment, value: Boolean): OnnxTensor {
         return OnnxTensor.createTensor(env, booleanArrayOf(value))
-    }
-
-    fun extractValue(result: OrtSession.Result, name: String): Any {
-        return result.get(name).get().value
-    }
-
-    fun createFloatTensor(env: OrtEnvironment, data: FloatArray, shape: LongArray): OnnxTensor {
-        return OnnxTensor.createTensor(env, FloatBuffer.wrap(data), shape)
-    }
-
-    fun createIntTensor(env: OrtEnvironment, data: IntArray, shape: LongArray): OnnxTensor {
-        val longData = LongArray(data.size) { data[it].toLong() }
-        return OnnxTensor.createTensor(env, LongBuffer.wrap(longData), shape)
-    }
-
-    fun createFloatTensorOptimized(env: OrtEnvironment, data: Array<Array<Array<FloatArray>>>, shape: LongArray): OnnxTensor {
-        return OnnxTensor.createTensor(env, data)
-    }
-
-    fun flattenFloatArrayBatched(data: Array<FloatArray>, batchSize: Int): FloatArray {
-        val rows = data.size
-        val cols = data[0].size
-        val flat = FloatArray(batchSize * rows * cols)
-        for (b in 0 until batchSize) {
-            for (i in 0 until rows) {
-                System.arraycopy(data[i], 0, flat, (b * rows * cols) + (i * cols), cols)
-            }
-        }
-        return flat
-    }
-
-    fun flattenIntArrayBatched(data: IntArray, batchSize: Int): IntArray {
-        val flat = IntArray(batchSize * data.size)
-        for (b in 0 until batchSize) {
-            System.arraycopy(data, 0, flat, b * data.size, data.size)
-        }
-        return flat
-    }
-
-    fun batchTensor(data: Array<Array<FloatArray>>, batchSize: Int): Array<Array<Array<FloatArray>>> {
-        return Array(batchSize) { data }
     }
 }
 
@@ -202,19 +142,6 @@ object AudioConverter {
 }
 
 object OnnxKeys {
-    val decoderKeys = (0 until 32).flatMap { i ->
-        listOf(
-            "past_key_values.$i.decoder.key",
-            "past_key_values.$i.decoder.value",
-            "past_key_values.$i.encoder.key",
-            "past_key_values.$i.encoder.value",
-            "present.$i.decoder.key",
-            "present.$i.decoder.value",
-            "present.$i.encoder.key",
-            "present.$i.encoder.value"
-        )
-    }.associateWith { it }
-
     fun get(layer: Int, type: String, key: String): String {
         return "$type.$layer.$key" // Fallback, but should ideally be pre-cached
     }
@@ -255,37 +182,5 @@ object Utils {
             i++
         }
         return index
-    }
-
-    fun getIndexOfLargest(data: FloatArray, indexesToAvoid: List<Int> = emptyList()): Int {
-        var max = -Float.MAX_VALUE
-        var index = -1
-        for (i in data.indices) {
-            if (data[i] > max && !indexesToAvoid.contains(i)) {
-                max = data[i]
-                index = i
-            }
-        }
-        return index
-    }
-
-    fun getIndexOfLargest(data: DoubleArray, indexesToAvoid: List<Int> = emptyList()): Int {
-        var max = -Double.MAX_VALUE
-        var index = -1
-        for (i in data.indices) {
-            if (data[i] > max && !indexesToAvoid.contains(i)) {
-                max = data[i]
-                index = i
-            }
-        }
-        return index
-    }
-
-    fun logSumExpFast(data: FloatArray): Double {
-        var max = -Float.MAX_VALUE
-        for (v in data) if (v > max) max = v
-        var sum = 0.0
-        for (v in data) sum += Math.exp((v - max).toDouble())
-        return max + Math.log(sum)
     }
 }

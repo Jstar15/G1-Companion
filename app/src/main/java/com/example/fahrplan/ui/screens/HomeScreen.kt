@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState

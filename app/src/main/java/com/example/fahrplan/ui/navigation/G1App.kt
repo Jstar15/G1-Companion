@@ -11,8 +11,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.fahrplan.ui.components.PlaceholderScreen
-import com.example.fahrplan.core.G1
 import com.example.fahrplan.ui.screens.SettingsScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen

@@ -81,7 +81,6 @@ class LocalWhisperTranscriber(
         private const val MAX_RECONNECT_ATTEMPTS = 5
         private const val INITIAL_RECONNECT_DELAY_MS = 500L
         private const val MAX_RECONNECT_DELAY_MS = 5_000L
-        const val OPENAI_API_KEY = BuildConfig.OPENAI_API_KEY
     }
 
     private val client = OkHttpClient.Builder()
