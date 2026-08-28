@@ -27,6 +27,9 @@ class SettingsViewModel(
     private val _streamToGlasses = MutableStateFlow(prefs.getBoolean("stream_to_glasses", true))
     val streamToGlasses = _streamToGlasses.asStateFlow()
 
+    private val _forceBitmapHud = MutableStateFlow(prefs.getBoolean("force_bitmap_hud", false))
+    val forceBitmapHud = _forceBitmapHud.asStateFlow()
+
     private val _isRNNoiseEnabled = MutableStateFlow(prefs.getBoolean("rn_noise", true))
     val isRNNoiseEnabled = _isRNNoiseEnabled.asStateFlow()
 
@@ -75,6 +78,8 @@ class SettingsViewModel(
     )
 
     init {
+        repository.displayManager.forceBitmapMode = _forceBitmapHud.value
+
         // Force fallback to PHONE if glasses disconnect
         repository.isConnected.onEach { connected ->
             if (!connected) {
@@ -99,6 +104,11 @@ class SettingsViewModel(
     fun setStreamToGlasses(enabled: Boolean) { 
         _streamToGlasses.value = enabled 
         prefs.edit().putBoolean("stream_to_glasses", enabled).apply()
+    }
+    fun setForceBitmapHud(enabled: Boolean) {
+        _forceBitmapHud.value = enabled
+        prefs.edit().putBoolean("force_bitmap_hud", enabled).apply()
+        repository.displayManager.forceBitmapMode = enabled
     }
     fun setRNNoiseEnabled(enabled: Boolean) { 
         _isRNNoiseEnabled.value = enabled 

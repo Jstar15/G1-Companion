@@ -43,7 +43,7 @@ object G1BitmapRenderer {
      */
     fun createTextBmp(
         text: String,
-        textSize: Float = 32f
+        textSize: Float = 26f
     ): ByteArray {
 
         val bitmap = Bitmap.createBitmap(

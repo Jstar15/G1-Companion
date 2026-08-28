@@ -245,10 +245,13 @@ class G1 {
             device.sendRequest(BitmapCrcPacket(crc32.value))
         }
 
-        // Send to both left and right screens simultaneously
+        // Send to left and right screens with a 10ms stagger
         awaitAll(
             async { sendToDevice(left) },
-            async { sendToDevice(right) }
+            async {
+                delay(25)
+                sendToDevice(right)
+            }
         )
         true
     }

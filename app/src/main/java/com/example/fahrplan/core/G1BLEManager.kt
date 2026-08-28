@@ -111,7 +111,9 @@ internal class G1BLEManager(private val deviceName: String, context: Context, pr
     suspend fun send(packet: OutgoingPacket): Boolean {
         val char = writeCharacteristic ?: return false
         val bytes = packet.bytes
-        val writeType = if ((char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+        val writeType = if (packet.type == OutgoingPacketType.SEND_BMP || 
+            packet.type == OutgoingPacketType.SEND_BMP_CRC || 
+            (char.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         } else {
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT

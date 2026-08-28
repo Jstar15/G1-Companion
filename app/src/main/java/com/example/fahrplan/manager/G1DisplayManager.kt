@@ -1,7 +1,10 @@
 package com.example.fahrplan.manager
 
+import android.graphics.Paint
+import android.text.TextPaint
 import android.util.Log
 import com.example.fahrplan.core.G1
+import com.example.fahrplan.core.G1BitmapRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -13,13 +16,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Manages the scrolling display of text on the G1 glasses.
+ * Manages the display of text on the G1 glasses.
  *
- * Operates as a teleprompter: lines are queued individually and displayed
- * sequentially with a reading delay.
- * When the queue is empty AND the microphone is actively listening, it pulses
- * a keep-alive ping (., .., ...) every 3 seconds. When the microphone turns off,
- * it instantly clears the display and goes to sleep.
+ * Supports two distinct display modes:
+ * 1. Standard Latin Languages (English, German, French, Spanish, etc.):
+ *    Uses the native HUD text page (0x4E) with teleprompter line-by-line scrolling history.
+ *
+ * 2. Unsupported / Complex Script Languages (Thai, Arabic, Chinese, Japanese, Korean, etc.) or Force Bitmap:
+ *    Renders the current phrase directly into a 1-bit BMP image without teleprompter history
+ *    for maximum readability and low latency.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
@@ -38,6 +43,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     @Volatile
     private var isMicListening = false
+
+    @Volatile
+    var forceBitmapMode: Boolean = false
 
     init {
         scope.launch(Dispatchers.Default) {
@@ -70,7 +78,6 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     if (currentSnapshot.isEmpty() || currentSnapshot.all { it.isBlank() }) {
                         if (isMicListening) {
                             pingDotCount = 1
-                            // Subtle ping: only on the first line
                             val pingSnapshot = mutableListOf(".")
                             repeat(MAX_LINES - 1) { pingSnapshot.add("") }
                             displaySnapshot(pingSnapshot)
@@ -79,23 +86,20 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                             clearDisplayOnly()
                         }
                     } else if (isMicListening) {
-                        // Resend current text immediately as keep-alive when mic state changes
                         displaySnapshot(currentSnapshot, force = true)
                     }
-                    continue // Loop back to recalculate timeout
+                    continue
                 }
 
                 if (line == null) {
                     // Timeout reached. Check if we need to scroll off or show the listening ping.
                     val (snapshot, isIdle) = synchronized(activeLines) {
                         if (activeLines.isEmpty() || activeLines.all { it.isBlank() }) {
-                            activeLines.clear() // All text is gone
+                            activeLines.clear()
                             Pair(emptyList<String>(), true)
                         } else if (isMicListening) {
-                            // If still listening, keep current text on screen as keep-alive
                             Pair(activeLines.toList(), false)
                         } else {
-                            // Mic is off, scroll old text off
                             activeLines.add(" ")
                             while (activeLines.size > MAX_LINES) {
                                 activeLines.removeAt(0)
@@ -106,19 +110,15 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                     if (isIdle) {
                         if (isMicListening) {
-                            // Display the keep-alive indicator: ., .., ... every 3 seconds
                             pingDotCount = (pingDotCount % 3) + 1
-                            // Subtle ping: only on the first line
                             val pingSnapshot = mutableListOf(".".repeat(pingDotCount))
                             repeat(MAX_LINES - 1) { pingSnapshot.add("") }
                             displaySnapshot(pingSnapshot)
                         } else {
-                            // Display is idle and mic is off. Clear it.
                             pingDotCount = 0
                             clearDisplayOnly()
                         }
                     } else {
-                        // Resend if listening (keep-alive), or show scrolled snapshot if not
                         displaySnapshot(snapshot, force = isMicListening)
                     }
                     continue
@@ -126,22 +126,48 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                 if (line.isBlank()) continue
 
-                // Normal text arrived - reset the ping state
+                // Normal text arrived - reset ping state
                 pingDotCount = 0
-                val snapshot = synchronized(activeLines) {
-                    activeLines.add(line)
 
-                    while (activeLines.size > MAX_LINES) {
-                        activeLines.removeAt(0)
+                val isBitmap = forceBitmapMode || isUnsupportedScript(line)
+
+                if (isBitmap) {
+                    // --- BITMAP MODE (Asian / Unsupported Scripts) ---
+                    // Drain any pending queue items to jump straight to the newest phrase
+                    var latestPhrase: String = line
+                    while (true) {
+                        val pending = lineQueue.tryReceive().getOrNull() ?: break
+                        if (pending == WAKE_UP_SIGNAL) break
+                        if (pending.isNotBlank()) {
+                            latestPhrase = pending
+                        }
                     }
 
-                    activeLines.toList()
+                    // Show ONLY the current phrase formatted into at most 3 lines (no scrolling history)
+                    synchronized(activeLines) {
+                        activeLines.clear()
+                    }
+
+                    val formattedText = formatPhraseForBitmap(latestPhrase)
+                    val bmp = G1BitmapRenderer.createTextBmp(formattedText)
+                    g1DisplayBitmap(bmp, snapshotKey = listOf(formattedText))
+
+                } else {
+                    // --- NATIVE TEXT MODE (Latin Languages) ---
+                    // Original teleprompter line-by-line scrolling history
+                    val snapshot = synchronized(activeLines) {
+                        activeLines.add(line)
+                        while (activeLines.size > MAX_LINES) {
+                            activeLines.removeAt(0)
+                        }
+                        activeLines.toList()
+                    }
+
+                    g1DisplayTextPage(snapshot)
+
+                    // Steady teleprompter reading pace
+                    delay(SCROLL_SPEED_MS)
                 }
-
-                displaySnapshot(snapshot)
-
-                // Steady reading pace before pulling the next line
-                delay(SCROLL_SPEED_MS)
             }
         }
     }
@@ -172,14 +198,20 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             pingDotCount = 0
         }
 
-        // Send a hidden signal to instantly wake up the display loop and apply the state
         lineQueue.trySend(WAKE_UP_SIGNAL)
     }
 
     fun enqueue(text: String) {
-        val lines = splitIntoLines(text)
-        lines.forEach {
-            lineQueue.trySend(it)
+        val isBitmap = forceBitmapMode || isUnsupportedScript(text)
+        if (isBitmap) {
+            // For bitmap mode (Asian/unsupported scripts), send the phrase directly without splitting into teleprompter lines
+            lineQueue.trySend(text)
+        } else {
+            // For Latin languages, use teleprompter line splitting
+            val lines = splitIntoLines(text)
+            lines.forEach {
+                lineQueue.trySend(it)
+            }
         }
     }
 
@@ -188,7 +220,6 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             activeLines.clear()
         }
 
-        // Instantly drain any pending lines in the teleprompter queue
         while (lineQueue.tryReceive().isSuccess) { }
 
         clearDisplayOnly()
@@ -201,11 +232,94 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             val g1 = connectedG1 ?: return
 
             Log.d("G1DisplayManager", "Hardware update triggered: $snapshot")
+
+            val combinedText = snapshot.joinToString("\n")
+            val useBitmap = forceBitmapMode || isUnsupportedScript(combinedText)
+
+            val success = if (useBitmap) {
+                val bmp = G1BitmapRenderer.createTextBmp(combinedText)
+                g1.displayBitmap(bmp)
+            } else {
+                g1.displayTextPage(snapshot)
+            }
+
+            if (success) {
+                lastDisplayedSnapshot = snapshot
+            }
+        }
+    }
+
+    private suspend fun g1DisplayTextPage(snapshot: List<String>, force: Boolean = false) {
+        displayMutex.withLock {
+            if (!force && snapshot == lastDisplayedSnapshot) return
+            val g1 = connectedG1 ?: return
+            Log.d("G1DisplayManager", "Native text page update: $snapshot")
             val success = g1.displayTextPage(snapshot)
             if (success) {
                 lastDisplayedSnapshot = snapshot
             }
         }
+    }
+
+    private suspend fun g1DisplayBitmap(bmp: ByteArray, snapshotKey: List<String>, force: Boolean = false) {
+        displayMutex.withLock {
+            if (!force && snapshotKey == lastDisplayedSnapshot) return
+            val g1 = connectedG1 ?: return
+            Log.d("G1DisplayManager", "Bitmap update: $snapshotKey")
+            val success = g1.displayBitmap(bmp)
+            if (success) {
+                lastDisplayedSnapshot = snapshotKey
+            }
+        }
+    }
+
+    private fun isUnsupportedScript(text: String): Boolean {
+        for (i in 0 until text.length) {
+            val codePoint = text.codePointAt(i)
+            // Code points beyond Latin Extended-B (0x024F) are non-Latin complex scripts
+            // (e.g. Thai, Arabic, Chinese, Japanese, Korean, Devanagari/Hindi, Hebrew, etc.)
+            if (codePoint > 0x024F) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun formatPhraseForBitmap(text: String): String {
+        val words = text.replace(Regex("\\s+"), " ").trim().split(" ")
+        if (words.isEmpty() || words.first().isEmpty()) return ""
+
+        val lines = mutableListOf<String>()
+        var currentLine = StringBuilder()
+
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 26f
+        }
+        val maxWidth = G1BitmapRenderer.G1_WIDTH.toFloat() - 32f
+
+        for (word in words) {
+            if (currentLine.isEmpty()) {
+                currentLine.append(word)
+            } else {
+                val testLine = "$currentLine $word"
+                val width = paint.measureText(testLine)
+
+                if (width <= maxWidth) {
+                    currentLine.append(" ").append(word)
+                } else {
+                    lines.add(currentLine.toString())
+                    currentLine = StringBuilder(word)
+                }
+            }
+        }
+
+        if (currentLine.isNotEmpty()) {
+            lines.add(currentLine.toString())
+        }
+
+        // Keep at most 3 lines for the phrase
+        val phraseLines = if (lines.size > 3) lines.takeLast(3) else lines
+        return phraseLines.joinToString("\n")
     }
 
     private fun clearDisplayOnly() {

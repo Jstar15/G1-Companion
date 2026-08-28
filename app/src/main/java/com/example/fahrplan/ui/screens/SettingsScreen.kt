@@ -30,6 +30,7 @@ fun SettingsScreen(
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
+    val forceBitmapHud by settingsViewModel.forceBitmapHud.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
     val deepFilterStrength by settingsViewModel.deepFilterStrength.collectAsStateWithLifecycle()
@@ -200,6 +201,27 @@ fun SettingsScreen(
                     Switch(
                         checked = streamToGlasses,
                         onCheckedChange = { settingsViewModel.setStreamToGlasses(it) }
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Force Bitmap HUD Rendering")
+                        Text(
+                            "Force bitmap mode for all text instead of native HUD font (automatically used for complex scripts like Thai or Arabic).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = forceBitmapHud,
+                        onCheckedChange = { settingsViewModel.setForceBitmapHud(it) }
                     )
                 }
             }
