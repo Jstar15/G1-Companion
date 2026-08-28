@@ -1,4 +1,4 @@
-package com.example.fahrplan.manager
+package com.example.fahrplan.controller
 
 import android.Manifest
 import android.content.ComponentName
@@ -9,26 +9,27 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.example.fahrplan.services.LocalWhisperTranscriber
+import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.service.LiveTranscriptionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class LiveTranscriptionManager(
+class LiveTranscriptionController(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val transcriber: LocalWhisperTranscriber // Passed into the manager
+    private val transcriber: LocalWhisperTranscriber
 ) {
     companion object {
-        private const val TAG = "LiveTranscriptionMgr"
+        private const val TAG = "LiveTranscriptionController"
     }
 
     private var audioService: LiveTranscriptionService? = null
     private var isBound = false
 
-    var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
+    var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
         set(value) {
             field = value
             audioService?.activeSource = value
@@ -71,7 +72,7 @@ class LiveTranscriptionManager(
             isBound = true
 
             // Sync all configurations to the service
-            audioService?.transcriber = transcriber // Pass transcriber to service
+            audioService?.transcriber = transcriber
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.rnNoiseEnabled = rnNoiseEnabled

@@ -4,13 +4,13 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.manager.LiveTranscriptionManager
-import com.example.fahrplan.manager.MicLoopbackManager
-import com.example.fahrplan.repository.G1Repository
-import com.example.fahrplan.services.LocalWhisperTranscriber
-import com.example.fahrplan.utils.textstabilizer.TranscriptStabilizer
+import com.example.fahrplan.controller.LiveTranscriptionController
+import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
-import com.example.fahrplan.services.TranslatedPhrase
+import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.engine.TranslatedPhrase
+import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.utils.TranscriptProcessor
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,7 +27,7 @@ class LiveTranscriptionViewModel(
 ) : AndroidViewModel(application) {
 
     private val localWhisperTranscriber = LocalWhisperTranscriber(viewModelScope, application, settings.apiKey.value)
-    val liveTranscriptionManager = LiveTranscriptionManager(application, viewModelScope, localWhisperTranscriber)
+    val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, localWhisperTranscriber)
 
     val whisperError = localWhisperTranscriber.error
     private val _transcribedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
@@ -46,126 +46,68 @@ class LiveTranscriptionViewModel(
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
-    // NEW: Bulletproof character check for non-Latin languages
-    private fun isExpectedLanguage(text: String, expectedLang: String): Boolean {
-        // Extract the base 2-letter code (e.g., "th" from "th-TH")
-        val code = expectedLang.lowercase().take(2)
+    private val stabilizer = TranscriptProcessor.createStabilizer(
+        sourceLangSupplier = { settings.sourceLanguage.value },
+        onValidChunk = { chunk, remainder ->
+            val sourceLang = settings.sourceLanguage.value
+            languageIdentifier.identifyLanguage(chunk)
+                .addOnSuccessListener { languageCode ->
+                    val detected = languageCode.lowercase()
+                    val expectedBase = sourceLang.lowercase().take(2)
 
-        return when (code) {
-            "th" -> text.any { it in '\u0E00'..'\u0E7F' } // Must contain Thai characters
-            "ja" -> text.any { it in '\u3040'..'\u30FF' || it in '\u4E00'..'\u9FAF' }
-            "ko" -> text.any { it in '\uAC00'..'\uD7AF' }
-            "zh" -> text.any { it in '\u4E00'..'\u9FAF' }
-            "ar" -> text.any { it in '\u0600'..'\u06FF' }
-            "ru", "uk" -> text.any { it in '\u0400'..'\u04FF' }
-            "hi" -> text.any { it in '\u0900'..'\u097F' }
-            else -> true // For Latin languages (Spanish, French, English), let ML Kit decide
-        }
-    }
+                    if (detected != "und" && expectedBase != "en" && detected == "en") {
+                        Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
+                        localWhisperTranscriber.updateLiveText(remainder)
+                        return@addOnSuccessListener
+                    }
 
-    private fun isGibberish(text: String): Boolean {
-        val trimmed = text.trim().lowercase()
-
-        // 1. Filter out text in brackets or parentheses (common for AI annotations/hallucinations)
-        // e.g. "[inaudible]", "(silence)", "[music]"
-        if ((trimmed.startsWith("[") && trimmed.endsWith("]")) ||
-            (trimmed.startsWith("(") && trimmed.endsWith(")"))) {
-            return true
-        }
-
-        // 2. Filter out heavy repetitions like "oh oh oh oh"
-        val words = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.size >= 3) {
-            val firstWord = words[0]
-            if (words.all { it == firstWord }) {
-                return true
-            }
-        }
-
-        // 3. Known "rubbish" markers if they appear in typical hallucination formats
-        val rubbishMarkers = listOf("inaudible", "silence", "noise", "music", "background", "laughter")
-        if (rubbishMarkers.any { trimmed.contains(it) && (trimmed.contains("[") || trimmed.contains("(")) }) {
-            return true
-        }
-
-        return false
-    }
-
-    private val stabilizer = TranscriptStabilizer { chunk, remainder ->
-        val sourceLang = settings.sourceLanguage.value
-
-        // 1. INSTANT CHECK: If it's supposed to be Thai but contains no Thai letters, drop it immediately!
-        if (!isExpectedLanguage(chunk, sourceLang)) {
-            Log.d("LiveTranscriptionVM", "Instant block: '$chunk' contains no characters for $sourceLang")
-            localWhisperTranscriber.updateLiveText(remainder)
-            return@TranscriptStabilizer
-        }
-
-        // 2. GIBBERISH CHECK: Drop hallucinated repetitions or annotations
-        if (isGibberish(chunk)) {
-            Log.d("LiveTranscriptionVM", "Gibberish block: '$chunk'")
-            localWhisperTranscriber.updateLiveText(remainder)
-            return@TranscriptStabilizer
-        }
-
-        // 3. ML KIT CHECK: Only needed if the language shares the English alphabet (like Spanish or French)
-        languageIdentifier.identifyLanguage(chunk)
-            .addOnSuccessListener { languageCode ->
-                val detected = languageCode.lowercase()
-                val expectedBase = sourceLang.lowercase().take(2)
-
-                // If we want Spanish ("es") but ML Kit is highly confident it's English ("en")
-                if (detected != "und" && expectedBase != "en" && detected == "en") {
-                    Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
+                    val trimmedChunk = chunk.trim()
+                    if (trimmedChunk.isNotEmpty()) {
+                        val phrase = TranslatedPhrase(
+                            originalText = trimmedChunk,
+                            translatedText = trimmedChunk,
+                            confidence = "high"
+                        )
+                        _transcribedPhrases.value = _transcribedPhrases.value + phrase
+                    }
                     localWhisperTranscriber.updateLiveText(remainder)
-                    return@addOnSuccessListener
                 }
-
-                // If it passes both checks, add to phrases!
-                val trimmedChunk = chunk.trim()
-                if (trimmedChunk.isNotEmpty()) {
-                    val phrase = TranslatedPhrase(
-                        originalText = trimmedChunk,
-                        translatedText = trimmedChunk,
-                        confidence = "high"
-                    )
-                    _transcribedPhrases.value = _transcribedPhrases.value + phrase
+                .addOnFailureListener {
+                    val trimmedChunk = chunk.trim()
+                    if (trimmedChunk.isNotEmpty()) {
+                        val phrase = TranslatedPhrase(
+                            originalText = trimmedChunk,
+                            translatedText = trimmedChunk,
+                            confidence = "high"
+                        )
+                        _transcribedPhrases.value = _transcribedPhrases.value + phrase
+                    }
+                    localWhisperTranscriber.updateLiveText(remainder)
                 }
-                localWhisperTranscriber.updateLiveText(remainder)
-            }
-            .addOnFailureListener {
-                // If ML Kit crashes, add it safely anyway
-                val trimmedChunk = chunk.trim()
-                if (trimmedChunk.isNotEmpty()) {
-                    val phrase = TranslatedPhrase(
-                        originalText = trimmedChunk,
-                        translatedText = trimmedChunk,
-                        confidence = "high"
-                    )
-                    _transcribedPhrases.value = _transcribedPhrases.value + phrase
-                }
-                localWhisperTranscriber.updateLiveText(remainder)
-            }
-    }
+        },
+        onDropChunk = { remainder ->
+            localWhisperTranscriber.updateLiveText(remainder)
+        }
+    )
 
     init {
         // Always default to PHONE when this page is loaded
-        settings.setLiveTranslationSource(MicLoopbackManager.AudioSource.PHONE)
+        settings.setLiveTranslationSource(MicLoopbackController.AudioSource.PHONE)
 
         settings.apiKey
             .onEach { key -> localWhisperTranscriber.apiKey = key }
             .launchIn(viewModelScope)
 
         settings.audioGain
-            .onEach { gain -> liveTranscriptionManager.audioGain = gain }
+            .onEach { gain -> liveTranscriptionController.audioGain = gain }
             .launchIn(viewModelScope)
 
         settings.isRNNoiseEnabled
-            .onEach { enabled -> liveTranscriptionManager.rnNoiseEnabled = enabled }
+            .onEach { enabled -> liveTranscriptionController.rnNoiseEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.isDeepFilterEnabled
-            .onEach { enabled -> liveTranscriptionManager.deepFilterEnabled = enabled }
+            .onEach { enabled -> liveTranscriptionController.deepFilterEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.whisperModel
@@ -175,8 +117,7 @@ class LiveTranscriptionViewModel(
         settings.vadSensitivity
             .onEach { sensitivity -> 
                 localWhisperTranscriber.vadSensitivity = sensitivity 
-                // Stop/Start to apply VAD change
-                if (liveTranscriptionManager.isListening.value) {
+                if (liveTranscriptionController.isListening.value) {
                     stopLiveTranscription()
                     startLiveTranscription()
                 }
@@ -221,7 +162,7 @@ class LiveTranscriptionViewModel(
                     emptyFlow()
                 }
             }.collect { event ->
-                if (settings.liveTranslationSource.value != MicLoopbackManager.AudioSource.GLASSES) {
+                if (settings.liveTranslationSource.value != MicLoopbackController.AudioSource.GLASSES) {
                     return@collect
                 }
 
@@ -242,9 +183,9 @@ class LiveTranscriptionViewModel(
 
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
-        liveTranscriptionManager.activeSource = source
+        liveTranscriptionController.activeSource = source
 
-        if (source == MicLoopbackManager.AudioSource.GLASSES) {
+        if (source == MicLoopbackController.AudioSource.GLASSES) {
             if (g1 == null) {
                 _errorMessage.value = "Failed to start: Glasses not connected."
                 return
@@ -260,9 +201,8 @@ class LiveTranscriptionViewModel(
                     val text = listOf("Transcribing $sourceLang...")
                     g1.displayTextPage(text)
 
-                    liveTranscriptionManager.glassesMicFlow = g1.micData
+                    liveTranscriptionController.glassesMicFlow = g1.micData
 
-                    // Wait up to 1.5 seconds for the first packet to arrive
                     val firstPacket = withTimeoutOrNull(1500) {
                         g1.micData.first()
                     }
@@ -274,10 +214,8 @@ class LiveTranscriptionViewModel(
                         return@launch
                     }
 
-
-
                     repository.displayManager.setMicListening(true)
-                    liveTranscriptionManager.startListening()
+                    liveTranscriptionController.startListening()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e("LiveTranscriptionVM", "Error starting transcription", e)
@@ -286,7 +224,7 @@ class LiveTranscriptionViewModel(
                 }
             }
         } else {
-            liveTranscriptionManager.startListening()
+            liveTranscriptionController.startListening()
         }
     }
 
@@ -295,10 +233,10 @@ class LiveTranscriptionViewModel(
     }
 
     fun stopLiveTranscription() {
-        val source = liveTranscriptionManager.activeSource
-        liveTranscriptionManager.stopListening()
+        val source = liveTranscriptionController.activeSource
+        liveTranscriptionController.stopListening()
         repository.displayManager.setMicListening(false)
-        if (source == MicLoopbackManager.AudioSource.GLASSES) {
+        if (source == MicLoopbackController.AudioSource.GLASSES) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
             this.clearLiveTranscription()
@@ -316,7 +254,7 @@ class LiveTranscriptionViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        liveTranscriptionManager.release()
+        liveTranscriptionController.release()
         languageIdentifier.close()
     }
 }

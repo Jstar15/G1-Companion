@@ -4,7 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.example.fahrplan.core.G1
 import com.example.fahrplan.core.G1Event
-import com.example.fahrplan.manager.G1DisplayManager
+import com.example.fahrplan.core.G1DisplayManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow

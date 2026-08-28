@@ -37,15 +37,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Added AudioRecorderService -->
+        <!-- Foreground Services -->
         <service
-            android:name=".manager.AudioRecorderService"
+            android:name=".service.AudioRecorderService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
         <service
-            android:name=".manager.LiveTranscriptionService"
+            android:name=".service.LiveTranscriptionService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|microphone" />

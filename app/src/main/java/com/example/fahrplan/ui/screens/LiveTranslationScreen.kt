@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.ui.components.LanguageDropdown
 import com.example.fahrplan.ui.components.PhraseItem
 import com.example.fahrplan.ui.components.WaveformVisualizer
@@ -30,10 +30,10 @@ fun LiveTranslationScreen(
     connectionViewModel: ConnectionViewModel,
     onBack: () -> Unit
 ) {
-    val isListening by liveTranslationViewModel.liveTranscriptionManager.isListening.collectAsStateWithLifecycle()
+    val isListening by liveTranslationViewModel.liveTranscriptionController.isListening.collectAsStateWithLifecycle()
     val translatedPhrases by liveTranslationViewModel.translatedPhrases.collectAsStateWithLifecycle()
     val partialTranscript by liveTranslationViewModel.partialTranscript.collectAsStateWithLifecycle("")
-    val amplitude by liveTranslationViewModel.liveTranscriptionManager.amplitude.collectAsStateWithLifecycle()
+    val amplitude by liveTranslationViewModel.liveTranscriptionController.amplitude.collectAsStateWithLifecycle()
     val whisperError by liveTranslationViewModel.whisperError.collectAsStateWithLifecycle()
     val isLocalModelInitializing by liveTranslationViewModel.isLocalModelInitializing.collectAsStateWithLifecycle()
 
@@ -235,15 +235,15 @@ fun LiveTranslationScreen(
                 Text("Mic Source:", style = MaterialTheme.typography.bodyLarge)
                 Row {
                     FilterChip(
-                        selected = liveTranslationSource == MicLoopbackManager.AudioSource.PHONE,
-                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackManager.AudioSource.PHONE) },
+                        selected = liveTranslationSource == MicLoopbackController.AudioSource.PHONE,
+                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackController.AudioSource.PHONE) },
                         label = { Text("Phone") },
                         enabled = !isListening
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     FilterChip(
-                        selected = liveTranslationSource == MicLoopbackManager.AudioSource.GLASSES,
-                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackManager.AudioSource.GLASSES) },
+                        selected = liveTranslationSource == MicLoopbackController.AudioSource.GLASSES,
+                        onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackController.AudioSource.GLASSES) },
                         label = { Text("G1 Glasses") },
                         enabled = !isListening && isConnected
                     )
@@ -320,7 +320,7 @@ fun LiveTranslationScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val buttonEnabled = liveTranslationSource != MicLoopbackManager.AudioSource.GLASSES || isListening
+                val buttonEnabled = liveTranslationSource != MicLoopbackController.AudioSource.GLASSES || isListening
 
                 Button(
                     onClick = {
@@ -332,7 +332,7 @@ fun LiveTranslationScreen(
                     colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors()
                 ) {
-                    val sourceText = if (liveTranslationSource == MicLoopbackManager.AudioSource.PHONE) "Phone" else "G1"
+                    val sourceText = if (liveTranslationSource == MicLoopbackController.AudioSource.PHONE) "Phone" else "G1"
                     Text(if (isListening) "Stop" else "Start from $sourceText")
                 }
 
@@ -344,7 +344,7 @@ fun LiveTranslationScreen(
                 }
             }
 
-            if (liveTranslationSource == MicLoopbackManager.AudioSource.GLASSES && !isListening) {
+            if (liveTranslationSource == MicLoopbackController.AudioSource.GLASSES && !isListening) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Lift head to activate",

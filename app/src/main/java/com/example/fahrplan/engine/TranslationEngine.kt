@@ -1,4 +1,4 @@
-package com.example.fahrplan.services
+package com.example.fahrplan.engine
 
 import android.content.Context
 import android.util.Log
@@ -26,7 +26,7 @@ data class TranslatedPhrase(
     val id: Long = System.nanoTime()
 )
 
-class TranslateService(
+class TranslationEngine(
     var apiKey: String,
     private val scope: CoroutineScope,
     private val context: Context
@@ -97,14 +97,14 @@ class TranslateService(
             override fun onInitializationFinished() {
                 isLocalTranslatorInitializing = false
                 _isLocalInitializing.value = false
-                Log.d("TranslateService", "Local translator initialized successfully")
+                Log.d("TranslationEngine", "Local translator initialized successfully")
                 onRequestFinished?.invoke()
             }
 
             override fun onError(reasons: IntArray, value: Long) {
                 isLocalTranslatorInitializing = false
                 _isLocalInitializing.value = false
-                Log.e("TranslateService", "Local translator init failed: ${reasons.joinToString()}")
+                Log.e("TranslationEngine", "Local translator init failed: ${reasons.joinToString()}")
             }
         })
     }
@@ -167,7 +167,7 @@ class TranslateService(
                 }
 
                 override fun onFailure(reasons: IntArray, value: Long) {
-                    Log.e("TranslateService", "Local translation failed: ${reasons.joinToString()}")
+                    Log.e("TranslationEngine", "Local translation failed: ${reasons.joinToString()}")
                 }
             }
         )
@@ -237,7 +237,7 @@ class TranslateService(
                 contextBuffer.add("${request.originalText} -> $translatedText")
                 if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
             }
-        } catch (e: Exception) { Log.e("TranslateService", "Translation Error", e) }
+        } catch (e: Exception) { Log.e("TranslationEngine", "Translation Error", e) }
     }
 
     fun clear() {

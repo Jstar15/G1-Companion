@@ -1,4 +1,4 @@
-package com.example.fahrplan.manager
+package com.example.fahrplan.service
 
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -20,7 +20,9 @@ import androidx.core.app.NotificationCompat
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
-import com.example.fahrplan.services.LocalWhisperTranscriber
+import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.DeepFilterNetHelper
 import com.example.fahrplan.utils.RNNoiseHelper
@@ -50,7 +52,7 @@ class LiveTranscriptionService : Service() {
 
     // Passed in via binding
     var transcriber: LocalWhisperTranscriber? = null
-    var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
+    var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
@@ -160,30 +162,14 @@ class LiveTranscriptionService : Service() {
         isForegroundPromoted = false
     }
 
+    private val audioPipeline by lazy { AudioCapturePipeline(this) }
+
     private fun requestAudioFocus(): Boolean {
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setOnAudioFocusChangeListener(audioFocusChangeListener)
-                .build()
-            audioManager?.requestAudioFocus(audioFocusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(
-                audioFocusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN
-            ) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        }
+        return audioPipeline.requestAudioFocus(audioFocusChangeListener, transientExclusive = false)
     }
 
     private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus(audioFocusChangeListener)
-        }
+        audioPipeline.abandonAudioFocus(audioFocusChangeListener)
     }
 
     fun startListening() {
@@ -213,7 +199,7 @@ class LiveTranscriptionService : Service() {
         transcriber?.start()
 
         listeningJob = serviceScope.launch {
-            if (activeSource == MicLoopbackManager.AudioSource.GLASSES) {
+            if (activeSource == MicLoopbackController.AudioSource.GLASSES) {
                 listenFromGlasses(this, jobId)
             } else {
                 listenFromPhone(this, jobId)

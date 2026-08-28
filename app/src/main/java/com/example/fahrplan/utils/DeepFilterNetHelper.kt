@@ -29,14 +29,60 @@ class DeepFilterNetHelper(private val context: Context) {
         try {
             val modelBytes = context.assets.open("deepfilter_v3.onnx").readBytes()
             val options = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(4)
+                setIntraOpNumThreads(2)
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                addConfigEntry("session.intra_op.allow_spinning", "1")
+                addConfigEntry("session.intra_op.allow_spinning", "0")
             }
             session = env.createSession(modelBytes, options)
             Log.i(TAG, "DeepFilterNet v3 initialized successfully. Inputs: ${session?.inputNames}, Outputs: ${session?.outputNames}")
+
+            // Pre-warm the ONNX session up front so toggling mid-recording is instantaneous
+            warmupSession()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize DeepFilterNet", e)
+        }
+    }
+
+    private fun warmupSession() {
+        val currentSession = session ?: return
+        try {
+            val dummyInput = FloatArray(frameSamples)
+            val dummyState = FloatArray(stateSize)
+
+            val inputTensor = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(dummyInput),
+                longArrayOf(frameSamples.toLong())
+            )
+            val statesTensor = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(dummyState),
+                longArrayOf(stateSize.toLong())
+            )
+            val attenTensor = OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(floatArrayOf(0.0f)),
+                longArrayOf(1)
+            )
+
+            val inputs = mapOf(
+                "input_frame" to inputTensor,
+                "states" to statesTensor,
+                "atten_lim_db" to attenTensor
+            )
+
+            val result = currentSession.run(inputs)
+            result.close()
+            inputTensor.close()
+            statesTensor.close()
+            attenTensor.close()
+
+            // Reset recurrent state back to zero
+            stateArray = FloatArray(stateSize)
+            buffer.clear()
+            Log.i(TAG, "DeepFilterNet v3 ONNX session pre-warmed successfully.")
+        } catch (e: Exception) {
+            Log.w(TAG, "DeepFilterNet session warmup failed", e)
         }
     }
 
@@ -49,6 +95,11 @@ class DeepFilterNetHelper(private val context: Context) {
     fun process(pcmData: ByteArray, strength: Float = 1.0f): ByteArray {
         val currentSession = session ?: return pcmData
         if (strength <= 0.0f) return pcmData
+
+        // Failsafe: Prevent stale buffer accumulation if deepFilter was toggled on mid-stream
+        if (buffer.position() > frameBytes * 10) {
+            buffer.clear()
+        }
 
         buffer.put(pcmData)
         buffer.flip()

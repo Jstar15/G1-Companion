@@ -1,4 +1,4 @@
-package com.example.fahrplan.manager
+package com.example.fahrplan.controller
 
 import android.Manifest
 import android.content.ComponentName
@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.fahrplan.service.AudioRecorderService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
-class MicLoopbackManager(
+class MicLoopbackController(
     private val context: Context,
     private val scope: CoroutineScope
 ) {
@@ -25,7 +26,6 @@ class MicLoopbackManager(
     private var audioService: AudioRecorderService? = null
     private var isBound = false
 
-    // Backing properties synced to the service when bound
     var activeSource: AudioSource = AudioSource.PHONE
         set(value) {
             field = value
@@ -130,14 +130,13 @@ class MicLoopbackManager(
 
     init {
         val intent = Intent(context, AudioRecorderService::class.java)
-        // We use startService so it stays alive if needed later, and bind for interaction
         context.startService(intent)
         context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }
 
     fun startRecording() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Log.e("MicLoopbackManager", "RECORD_AUDIO permission not granted")
+            Log.e("MicLoopbackController", "RECORD_AUDIO permission not granted")
             return
         }
         audioService?.startRecording()

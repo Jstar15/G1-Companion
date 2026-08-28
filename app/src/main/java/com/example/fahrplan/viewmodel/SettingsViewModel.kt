@@ -5,7 +5,7 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.BuildConfig
-import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,10 +66,10 @@ class SettingsViewModel(
     private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "gpt-4o-mini") ?: "gpt-4o-mini")
     val translateModel = _translateModel.asStateFlow()
 
-    private val _audioSource = MutableStateFlow(MicLoopbackManager.AudioSource.PHONE)
+    private val _audioSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
     val audioSource = _audioSource.asStateFlow()
 
-    private val _liveTranslationSource = MutableStateFlow(MicLoopbackManager.AudioSource.PHONE)
+    private val _liveTranslationSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
     private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 1.0f))
@@ -133,11 +133,11 @@ class SettingsViewModel(
         // Force fallback to PHONE if glasses disconnect
         repository.isConnected.onEach { connected ->
             if (!connected) {
-                if (_audioSource.value == MicLoopbackManager.AudioSource.GLASSES) {
-                    _audioSource.value = MicLoopbackManager.AudioSource.PHONE
+                if (_audioSource.value == MicLoopbackController.AudioSource.GLASSES) {
+                    _audioSource.value = MicLoopbackController.AudioSource.PHONE
                 }
-                if (_liveTranslationSource.value == MicLoopbackManager.AudioSource.GLASSES) {
-                    _liveTranslationSource.value = MicLoopbackManager.AudioSource.PHONE
+                if (_liveTranslationSource.value == MicLoopbackController.AudioSource.GLASSES) {
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.PHONE
                 }
             }
         }.launchIn(viewModelScope)
@@ -208,10 +208,10 @@ class SettingsViewModel(
         _translateModel.value = model 
         prefs.edit().putString("translate_model", model).apply()
     }
-    fun setAudioSource(source: MicLoopbackManager.AudioSource) { 
+    fun setAudioSource(source: MicLoopbackController.AudioSource) { 
         _audioSource.value = source 
     }
-    fun setLiveTranslationSource(source: MicLoopbackManager.AudioSource) { 
+    fun setLiveTranslationSource(source: MicLoopbackController.AudioSource) { 
         _liveTranslationSource.value = source 
     }
     fun setAudioGain(gain: Float) { 

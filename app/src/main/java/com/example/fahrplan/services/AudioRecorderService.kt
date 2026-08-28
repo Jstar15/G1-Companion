@@ -1,4 +1,6 @@
-package com.example.fahrplan.manager
+package com.example.fahrplan.service
+
+import com.example.fahrplan.controller.MicLoopbackController
 
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -21,12 +23,13 @@ import androidx.core.app.NotificationCompat
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
+import com.example.fahrplan.translator.AudioConverter
+import com.example.fahrplan.utils.AudioCapturePipeline
+import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.AudioUtils
+import com.example.fahrplan.utils.DeepFilterNetHelper
 import com.example.fahrplan.utils.RNNoiseHelper
 import com.example.fahrplan.utils.WavUtils
-import com.example.fahrplan.translator.AudioConverter
-import com.example.fahrplan.utils.AudioClassifierHelper
-import com.example.fahrplan.utils.DeepFilterNetHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +57,7 @@ class AudioRecorderService : Service() {
         private const val CHANNEL_ID = "AudioRecordChannel"
     }
 
-    var activeSource: MicLoopbackManager.AudioSource = MicLoopbackManager.AudioSource.PHONE
+    var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
@@ -176,32 +179,14 @@ class AudioRecorderService : Service() {
         isForegroundPromoted = false
     }
 
+    private val audioPipeline by lazy { AudioCapturePipeline(this) }
+
     private fun requestAudioFocus(): Boolean {
-        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
-                .setOnAudioFocusChangeListener(audioFocusChangeListener)
-                .build()
-            val result = audioManager?.requestAudioFocus(audioFocusRequest!!)
-            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else {
-            @Suppress("DEPRECATION")
-            val result = audioManager?.requestAudioFocus(
-                audioFocusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
-            )
-            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        }
+        return audioPipeline.requestAudioFocus(audioFocusChangeListener, transientExclusive = true)
     }
 
     private fun abandonAudioFocus() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus(audioFocusChangeListener)
-        }
+        audioPipeline.abandonAudioFocus(audioFocusChangeListener)
     }
 
     fun startRecording() {
@@ -238,7 +223,7 @@ class AudioRecorderService : Service() {
         }.onFailure { Log.e(TAG, "Unable to delete old recording", it) }
 
         recordingJob = serviceScope.launch {
-            if (activeSource == MicLoopbackManager.AudioSource.GLASSES) {
+            if (activeSource == MicLoopbackController.AudioSource.GLASSES) {
                 recordFromGlasses(this)
             } else {
                 recordFromPhone(this)
@@ -258,7 +243,6 @@ class AudioRecorderService : Service() {
     private fun recordFromPhone(coroutineScope: CoroutineScope) {
         var totalPcmBytes = 0L
         var readIterations = 0
-        var record: AudioRecord? = null
 
         // Buffer for classification (1 second at 48kHz = 48000 samples = 96000 bytes)
         val classificationBufferSamples = SAMPLE_RATE 
@@ -268,15 +252,8 @@ class AudioRecorderService : Service() {
         try {
             Log.i(TAG, "START PHONE MICROPHONE: sampleRate=$SAMPLE_RATE buffer=$recordingBufferSize")
 
-            record = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                SAMPLE_RATE,
-                CHANNEL_MASK_IN,
-                ENCODING,
-                recordingBufferSize
-            )
-
-            if (record.state != AudioRecord.STATE_INITIALIZED) {
+            val record = audioPipeline.createAudioRecord(hardwareNSEnabled, hardwareAGCEnabled)
+            if (record == null) {
                 Log.e(TAG, "AudioRecord failed to initialize")
                 isRecording.value = false
                 abandonAudioFocus()
@@ -284,19 +261,6 @@ class AudioRecorderService : Service() {
             }
 
             audioRecord = record
-
-            if (hardwareAGCEnabled && AutomaticGainControl.isAvailable()) {
-                AutomaticGainControl.create(record.audioSessionId)?.apply {
-                    enabled = true
-                    Log.i(TAG, "Hardware AGC enabled")
-                }
-            }
-            if (hardwareNSEnabled && NoiseSuppressor.isAvailable()) {
-                NoiseSuppressor.create(record.audioSessionId)?.apply {
-                    enabled = true
-                    Log.i(TAG, "Hardware Noise Suppressor enabled")
-                }
-            }
 
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
@@ -356,9 +320,9 @@ class AudioRecorderService : Service() {
         } catch (e: Exception) {
             Log.e(TAG, "Phone microphone recording error", e)
         } finally {
-            runCatching { record?.stop() }
-            runCatching { record?.release() }
-            if (audioRecord === record) audioRecord = null
+            runCatching { audioRecord?.stop() }
+            runCatching { audioRecord?.release() }
+            audioRecord = null
             isRecording.value = false
         }
     }

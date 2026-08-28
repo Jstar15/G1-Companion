@@ -6,7 +6,7 @@ import java.io.FileOutputStream
 object WavUtils {
     /**
      * Appends a WAV header to a raw PCM file.
-     * PCM format: 16-bit, Mono, 16000Hz (matching MicLoopbackManager constants)
+     * PCM format: 16-bit, Mono, 16000Hz (matching MicLoopbackController constants)
      */
     fun writeWavHeader(pcmFile: File, wavFile: File, sampleRate: Int = 16000, channels: Int = 1) {
         val pcmData = pcmFile.readBytes()

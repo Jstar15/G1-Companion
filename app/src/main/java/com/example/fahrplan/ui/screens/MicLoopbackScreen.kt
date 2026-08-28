@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.fahrplan.manager.MicLoopbackManager
+import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.ui.components.WaveformVisualizer
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.SettingsViewModel
@@ -37,8 +37,8 @@ fun MicLoopbackScreen(
     onBack: () -> Unit
 ) {
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
-    val isRecording by voiceNotesViewModel.micLoopbackManager.isRecording.collectAsStateWithLifecycle()
-    val amplitude by voiceNotesViewModel.micLoopbackManager.amplitude.collectAsStateWithLifecycle()
+    val isRecording by voiceNotesViewModel.micLoopbackController.isRecording.collectAsStateWithLifecycle()
+    val amplitude by voiceNotesViewModel.micLoopbackController.amplitude.collectAsStateWithLifecycle()
     val audioSource by settingsViewModel.audioSource.collectAsStateWithLifecycle()
     val voiceNotes by voiceNotesViewModel.voiceNotes.collectAsStateWithLifecycle()
     val currentNote by voiceNotesViewModel.currentPlayingNote.collectAsStateWithLifecycle()
@@ -182,12 +182,12 @@ fun MicLoopbackScreen(
 fun RecordingHeader(
     isConnected: Boolean,
     isRecording: Boolean,
-    audioSource: MicLoopbackManager.AudioSource,
+    audioSource: MicLoopbackController.AudioSource,
     amplitude: Float,
     rnNoiseEnabled: Boolean,
     deepFilterEnabled: Boolean,
     detectedEvents: List<Pair<String, Float>>,
-    onSourceChange: (MicLoopbackManager.AudioSource) -> Unit,
+    onSourceChange: (MicLoopbackController.AudioSource) -> Unit,
     onToggleRnNoise: () -> Unit,
     onToggleDeepFilter: () -> Unit,
     onToggleRecording: () -> Unit
@@ -205,15 +205,15 @@ fun RecordingHeader(
                 Text("Source:", style = MaterialTheme.typography.bodyLarge)
                 Row {
                     FilterChip(
-                        selected = audioSource == MicLoopbackManager.AudioSource.PHONE,
-                        onClick = { onSourceChange(MicLoopbackManager.AudioSource.PHONE) },
+                        selected = audioSource == MicLoopbackController.AudioSource.PHONE,
+                        onClick = { onSourceChange(MicLoopbackController.AudioSource.PHONE) },
                         label = { Text("Phone") },
                         enabled = !isRecording
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     FilterChip(
-                        selected = audioSource == MicLoopbackManager.AudioSource.GLASSES,
-                        onClick = { onSourceChange(MicLoopbackManager.AudioSource.GLASSES) },
+                        selected = audioSource == MicLoopbackController.AudioSource.GLASSES,
+                        onClick = { onSourceChange(MicLoopbackController.AudioSource.GLASSES) },
                         label = { Text("G1 Glasses") },
                         enabled = !isRecording && isConnected
                     )
@@ -337,7 +337,7 @@ fun RecordingHeader(
             Button(
                 onClick = onToggleRecording,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                enabled = audioSource != MicLoopbackManager.AudioSource.GLASSES || isRecording,
+                enabled = audioSource != MicLoopbackController.AudioSource.GLASSES || isRecording,
                 colors = if (isRecording) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
             ) {
                 Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
@@ -345,7 +345,7 @@ fun RecordingHeader(
                 Text(if (isRecording) "Stop Recording" else "Start Recording")
             }
 
-            if (audioSource == MicLoopbackManager.AudioSource.GLASSES && !isRecording) {
+            if (audioSource == MicLoopbackController.AudioSource.GLASSES && !isRecording) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Lift head to activate",

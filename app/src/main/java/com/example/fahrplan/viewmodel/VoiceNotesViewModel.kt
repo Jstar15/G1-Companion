@@ -7,9 +7,9 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.manager.MicLoopbackManager
-import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
+import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -38,10 +38,10 @@ class VoiceNotesViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    val micLoopbackManager = MicLoopbackManager(application, viewModelScope)
+    val micLoopbackController = MicLoopbackController(application, viewModelScope)
     private var testDisplayJob: Job? = null
 
-    val detectedEvents = micLoopbackManager.detectedEvents
+    val detectedEvents = micLoopbackController.detectedEvents
     
     val rnNoiseEnabled = settings.isRNNoiseEnabled
     val deepFilterEnabled = settings.isDeepFilterEnabled
@@ -78,85 +78,83 @@ class VoiceNotesViewModel(
 
     init {
         // Always default to PHONE when this page is loaded
-        settings.setAudioSource(MicLoopbackManager.AudioSource.PHONE)
+        settings.setAudioSource(MicLoopbackController.AudioSource.PHONE)
 
         refreshVoiceNotes()
 
         settings.audioGain
-            .onEach { gain -> micLoopbackManager.audioGain = gain }
+            .onEach { gain -> micLoopbackController.audioGain = gain }
             .launchIn(viewModelScope)
 
         settings.isRNNoiseEnabled
-            .onEach { enabled -> micLoopbackManager.rnNoiseEnabled = enabled }
+            .onEach { enabled -> micLoopbackController.rnNoiseEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.isDeepFilterEnabled
-            .onEach { enabled -> micLoopbackManager.deepFilterEnabled = enabled }
+            .onEach { enabled -> micLoopbackController.deepFilterEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.deepFilterStrength
-            .onEach { strength -> micLoopbackManager.deepFilterStrength = strength }
+            .onEach { strength -> micLoopbackController.deepFilterStrength = strength }
             .launchIn(viewModelScope)
 
         settings.isHardwareNSEnabled
-            .onEach { enabled -> micLoopbackManager.hardwareNSEnabled = enabled }
+            .onEach { enabled -> micLoopbackController.hardwareNSEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.isHardwareAGCEnabled
-            .onEach { enabled -> micLoopbackManager.hardwareAGCEnabled = enabled }
+            .onEach { enabled -> micLoopbackController.hardwareAGCEnabled = enabled }
             .launchIn(viewModelScope)
 
         settings.yamnetThreshold
-            .onEach { threshold -> micLoopbackManager.yamnetThreshold = threshold }
+            .onEach { threshold -> micLoopbackController.yamnetThreshold = threshold }
             .launchIn(viewModelScope)
 
         viewModelScope.launch {
             repository.isConnected.flatMapLatest { isConnected ->
                 if (isConnected) {
-                    repository.connectedG1?.deviceEvents ?: emptyFlow()
+                    repository.connectedG1?.quickNoteEvents ?: emptyFlow()
                 } else {
                     emptyFlow()
                 }
-            }.collect { event ->
-                if (event is G1Event.OpenDashboard) {
-                    delay(500)
-                    startMicRecording()
-                }else if (event is G1Event.TouchpadDoubleTap){
-                    stopMicRecording()
-                }else if (event is G1Event.TouchpadTripleTap){
-                    stopMicRecording()
+            }.collect { isPressed ->
+                if (isPressed) {
+                    if (micLoopbackController.isRecording.value) {
+                        stopMicRecording()
+                    } else {
+                        startMicRecording()
+                    }
                 }
             }
         }
     }
 
     fun refreshVoiceNotes() {
-        viewModelScope.launch {
-            val files = micLoopbackManager.getVoiceNotes()
-            val notes = files.map { file ->
-                val durationMs = getDuration(file)
-                VoiceNote(
-                    file = file,
-                    name = file.nameWithoutExtension,
-                    duration = formatDuration(durationMs),
-                    durationMs = durationMs,
-                    timestamp = file.lastModified()
-                )
-            }
-            _voiceNotes.value = notes
+        val files = micLoopbackController.getVoiceNotes()
+        val notes = files.map { file ->
+            val durationMs = getWavDuration(file)
+            val durationStr = formatDuration(durationMs)
+            VoiceNote(
+                file = file,
+                name = file.nameWithoutExtension,
+                duration = durationStr,
+                durationMs = durationMs,
+                timestamp = file.lastModified()
+            )
         }
+        _voiceNotes.value = notes
     }
 
-    private fun getDuration(file: File): Int {
-        val player = MediaPlayer()
+    private fun getWavDuration(file: File): Int {
         return try {
-            player.setDataSource(file.absolutePath)
-            player.prepare()
-            val duration = player.duration
-            player.release()
+            val mp = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                prepare()
+            }
+            val duration = mp.duration
+            mp.release()
             duration
         } catch (e: Exception) {
-            Log.e("VoiceNotesViewModel", "Error getting duration", e)
             0
         }
     }
@@ -170,21 +168,19 @@ class VoiceNotesViewModel(
     fun startMicRecording() {
         val g1 = repository.connectedG1
         val source = settings.audioSource.value
-        micLoopbackManager.activeSource = source
+        micLoopbackController.activeSource = source
 
-        if (source == MicLoopbackManager.AudioSource.GLASSES && g1 != null) {
+        if (source == MicLoopbackController.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
                 try {
-                    // Open EvenAimodeToActivate the microphone // Hack
                     g1.setMicrophoneHeadLift(true)
                     g1.startEvenAIMode()
 
                     val text = mutableListOf<String>("Start Voice Recorder..")
                     g1.displayTextPage(text)
 
-                    micLoopbackManager.glassesMicFlow = g1.micData
+                    micLoopbackController.glassesMicFlow = g1.micData
 
-                    // Wait up to 3 seconds for the first packet to arrive
                     val firstPacket = withTimeoutOrNull(1500) {
                         g1.micData.first()
                     }
@@ -196,8 +192,7 @@ class VoiceNotesViewModel(
                         return@launch
                     }
 
-                    // Packets confirmed, safe to start recording
-                    micLoopbackManager.startRecording()
+                    micLoopbackController.startRecording()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e("VoiceNotesViewModel", "Error starting recording", e)
@@ -206,7 +201,7 @@ class VoiceNotesViewModel(
                 }
             }
         } else {
-            micLoopbackManager.startRecording()
+            micLoopbackController.startRecording()
         }
 
         testDisplayJob?.cancel()
@@ -218,14 +213,13 @@ class VoiceNotesViewModel(
 
     fun stopMicRecording() {
         viewModelScope.launch {
-            val source = micLoopbackManager.activeSource
-            micLoopbackManager.stopRecording()
+            val source = micLoopbackController.activeSource
+            micLoopbackController.stopRecording()
             testDisplayJob?.cancel()
             testDisplayJob = null
-            if (source == MicLoopbackManager.AudioSource.GLASSES) {
+            if (source == MicLoopbackController.AudioSource.GLASSES) {
                 repository.connectedG1?.stopEvenAIMode()
             }
-            // Wait a bit for the file to be saved/converted
             delay(500)
             refreshVoiceNotes()
         }
@@ -247,8 +241,8 @@ class VoiceNotesViewModel(
 
         stopPlayback()
 
-        mediaPlayer = MediaPlayer().apply {
-            try {
+        try {
+            mediaPlayer = MediaPlayer().apply {
                 setDataSource(note.file.absolutePath)
                 prepare()
                 setOnCompletionListener {
@@ -257,39 +251,45 @@ class VoiceNotesViewModel(
                     handler.removeCallbacks(updateProgressAction)
                 }
                 start()
-            } catch (e: Exception) {
-                Log.e("VoiceNotesViewModel", "Error playing note", e)
             }
+            _currentPlayingNote.value = note
+            _isPlaying.value = true
+            handler.post(updateProgressAction)
+        } catch (e: Exception) {
+            Log.e("VoiceNotesViewModel", "Error playing audio", e)
         }
-        _currentPlayingNote.value = note
-        _isPlaying.value = true
-        handler.post(updateProgressAction)
     }
 
     fun seekTo(position: Int) {
-        mediaPlayer?.seekTo(position)
-        _playbackPosition.value = position
+        mediaPlayer?.let {
+            it.seekTo(position)
+            _playbackPosition.value = position
+        }
     }
 
     fun stopPlayback() {
-        mediaPlayer?.stop()
-        mediaPlayer?.release()
+        mediaPlayer?.let {
+            if (it.isPlaying) {
+                it.stop()
+            }
+            it.release()
+        }
         mediaPlayer = null
-        _isPlaying.value = false
         _currentPlayingNote.value = null
+        _isPlaying.value = false
         _playbackPosition.value = 0
         handler.removeCallbacks(updateProgressAction)
     }
 
     fun renameNote(note: VoiceNote, newName: String) {
-        val newFile = micLoopbackManager.renameVoiceNote(note.file, newName)
+        val newFile = micLoopbackController.renameVoiceNote(note.file, newName)
         if (newFile != null) {
             refreshVoiceNotes()
         }
     }
 
     fun deleteNote(note: VoiceNote) {
-        if (micLoopbackManager.deleteVoiceNote(note.file)) {
+        if (micLoopbackController.deleteVoiceNote(note.file)) {
             if (_currentPlayingNote.value == note) {
                 stopPlayback()
             }
@@ -308,6 +308,6 @@ class VoiceNotesViewModel(
     override fun onCleared() {
         super.onCleared()
         stopPlayback()
-        micLoopbackManager.release()
+        micLoopbackController.release()
     }
 }

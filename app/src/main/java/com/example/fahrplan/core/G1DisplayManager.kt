@@ -1,10 +1,8 @@
-package com.example.fahrplan.manager
+package com.example.fahrplan.core
 
 import android.graphics.Paint
 import android.text.TextPaint
 import android.util.Log
-import com.example.fahrplan.core.G1
-import com.example.fahrplan.core.G1BitmapRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
