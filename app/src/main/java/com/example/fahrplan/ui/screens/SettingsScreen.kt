@@ -38,6 +38,7 @@ fun SettingsScreen(
     val isHardwareAGCEnabled by settingsViewModel.isHardwareAGCEnabled.collectAsStateWithLifecycle()
     val yamnetThreshold by settingsViewModel.yamnetThreshold.collectAsStateWithLifecycle()
     val vadSensitivity by settingsViewModel.vadSensitivity.collectAsStateWithLifecycle()
+    val isCloudVadEnabled by settingsViewModel.isCloudVadEnabled.collectAsStateWithLifecycle()
     val debounceDelayMs by settingsViewModel.debounceDelayMs.collectAsStateWithLifecycle()
     val vadSilenceFrames by settingsViewModel.vadSilenceFrames.collectAsStateWithLifecycle()
 
@@ -154,6 +155,27 @@ fun SettingsScreen(
                     options = listOf("NORMAL", "LOW_BITRATE", "AGGRESSIVE", "VERY_AGGRESSIVE"),
                     onSelect = { settingsViewModel.setVadSensitivity(it) }
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Cloud Silence Suppression (VAD)")
+                        Text(
+                            "Pause sending audio to OpenAI during silence to reduce API costs.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isCloudVadEnabled,
+                        onCheckedChange = { settingsViewModel.setCloudVadEnabled(it) }
+                    )
+                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 

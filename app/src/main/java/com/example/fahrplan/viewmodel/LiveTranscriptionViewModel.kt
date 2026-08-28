@@ -180,6 +180,10 @@ class LiveTranscriptionViewModel(
             }
             .launchIn(viewModelScope)
 
+        settings.isCloudVadEnabled
+            .onEach { enabled -> localWhisperTranscriber.isCloudVadEnabled = enabled }
+            .launchIn(viewModelScope)
+
         settings.vadSilenceFrames
             .onEach { frames -> localWhisperTranscriber.vadSilenceFrames = frames }
             .launchIn(viewModelScope)

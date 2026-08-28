@@ -51,6 +51,9 @@ class SettingsViewModel(
     private val _vadSensitivity = MutableStateFlow(prefs.getString("vad_sensitivity", "NORMAL") ?: "NORMAL")
     val vadSensitivity = _vadSensitivity.asStateFlow()
 
+    private val _isCloudVadEnabled = MutableStateFlow(prefs.getBoolean("cloud_vad_enabled", true))
+    val isCloudVadEnabled = _isCloudVadEnabled.asStateFlow()
+
     private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 1200L))
     val debounceDelayMs = _debounceDelayMs.asStateFlow()
 
@@ -143,6 +146,10 @@ class SettingsViewModel(
     fun setVadSensitivity(mode: String) {
         _vadSensitivity.value = mode
         prefs.edit().putString("vad_sensitivity", mode).apply()
+    }
+    fun setCloudVadEnabled(enabled: Boolean) {
+        _isCloudVadEnabled.value = enabled
+        prefs.edit().putBoolean("cloud_vad_enabled", enabled).apply()
     }
     fun setDebounceDelayMs(delayMs: Long) {
         _debounceDelayMs.value = delayMs

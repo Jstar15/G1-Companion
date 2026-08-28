@@ -7,6 +7,7 @@ import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.translator.WhisperModelType
 import com.example.fahrplan.translator.WhisperRecognizer
+import com.example.fahrplan.utils.CloudSilenceSuppressor
 import com.example.fahrplan.utils.LocalVoiceSegmenter
 import com.example.fahrplan.utils.WhisperTranscriptFilter
 import kotlinx.coroutines.CoroutineScope
@@ -28,9 +29,23 @@ class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
     var apiKey: String = BuildConfig.OPENAI_API_KEY,
-    var vadSensitivity: String = "AGGRESSIVE",
+    initialVadSensitivity: String = "AGGRESSIVE",
     initialVadSilenceFrames: Int = 15
 ) {
+    var vadSensitivity: String = initialVadSensitivity
+        set(value) {
+            if (field != value) {
+                field = value
+                cloudSilenceSuppressor.vadSensitivityMode = value
+            }
+        }
+
+    var isCloudVadEnabled: Boolean = true
+        set(value) {
+            field = value
+            cloudSilenceSuppressor.isEnabled = value
+        }
+
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
             if (field != value) {
@@ -62,6 +77,7 @@ class LocalWhisperTranscriber(
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
     private var localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity, vadSilenceFrames)
+    private val cloudSilenceSuppressor = CloudSilenceSuppressor(vadSensitivity).apply { isEnabled = isCloudVadEnabled }
     private var localRecognitionInFlight = false
     private var pendingLocalRecognition: FloatArray? = null
 
@@ -285,12 +301,16 @@ class LocalWhisperTranscriber(
         if (shouldBypassNoiseReduction) {
             localVoiceSegmenter.appendAudio(pcm, ::enqueueLocalRecognition)
         } else {
-            val socket = webSocket ?: return
-            val resampled = AudioConverter.resample48To24(pcm)
-            val audio = Base64.encodeToString(resampled, Base64.NO_WRAP)
-            val sent = socket.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
-            if (!sent) handleRealtimeSendFailure(socket)
+            cloudSilenceSuppressor.processAudio(pcm, ::sendRealtimeAudioFrame)
         }
+    }
+
+    private fun sendRealtimeAudioFrame(pcm: ByteArray) {
+        val socket = webSocket ?: return
+        val resampled = AudioConverter.resample48To24(pcm)
+        val audio = Base64.encodeToString(resampled, Base64.NO_WRAP)
+        val sent = socket.send(JSONObject().put("type", "input_audio_buffer.append").put("audio", audio).toString())
+        if (!sent) handleRealtimeSendFailure(socket)
     }
 
     private fun enqueueLocalRecognition(data: FloatArray) {
@@ -437,6 +457,7 @@ class LocalWhisperTranscriber(
         _isConnected.value = false
 
         localVoiceSegmenter.reset()
+        cloudSilenceSuppressor.reset()
 
         closeLocalRecognizer()
         localRecognizer = null
@@ -446,6 +467,7 @@ class LocalWhisperTranscriber(
     fun release() {
         stop()
         localVoiceSegmenter.close()
+        cloudSilenceSuppressor.close()
     }
 
     private fun closeLocalRecognizer() {
