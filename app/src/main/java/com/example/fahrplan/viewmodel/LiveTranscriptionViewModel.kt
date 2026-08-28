@@ -180,6 +180,14 @@ class LiveTranscriptionViewModel(
             }
             .launchIn(viewModelScope)
 
+        settings.vadSilenceFrames
+            .onEach { frames -> localWhisperTranscriber.vadSilenceFrames = frames }
+            .launchIn(viewModelScope)
+
+        settings.debounceDelayMs
+            .onEach { delayMs -> stabilizer.debounceDelayMs = delayMs }
+            .launchIn(viewModelScope)
+
         localWhisperTranscriber.partialTranscript
             .onEach { text ->
                 val currentLang = settings.sourceLanguage.value

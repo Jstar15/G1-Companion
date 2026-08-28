@@ -8,7 +8,8 @@ import com.konovalov.vad.webrtc.config.Mode
 import com.konovalov.vad.webrtc.config.SampleRate
 
 internal class LocalVoiceSegmenter(
-    vadSensitivity: String = "AGGRESSIVE"
+    vadSensitivity: String = "AGGRESSIVE",
+    var requiredSilenceFrames: Int = 15
 ) {
     private val vad = Vad.builder()
         .setSampleRate(SampleRate.SAMPLE_RATE_48K)
@@ -118,7 +119,7 @@ internal class LocalVoiceSegmenter(
                 localAudioBuffer.append(resampledFrame)
 
                 val shouldTrigger =
-                    (consecutiveSilenceFrames >= REQUIRED_SILENCE_FRAMES_FOR_TRIGGER &&
+                    (consecutiveSilenceFrames >= requiredSilenceFrames &&
                             localAudioBuffer.size >= MIN_LOCAL_AUDIO_SAMPLES) ||
                             localAudioBuffer.size >= MAX_BUFFER_SIZE
 
@@ -171,7 +172,6 @@ internal class LocalVoiceSegmenter(
         private const val MAX_BUFFER_SIZE = 16_000 * 10 // 10 seconds max (16kHz)
         private const val MIN_LOCAL_AUDIO_SAMPLES = 16_000 / 10 // ~100ms
         private const val MIN_LOCAL_SPEECH_SAMPLES = 16_000 / 4 // ~250ms of VAD-confirmed speech
-        private const val REQUIRED_SILENCE_FRAMES_FOR_TRIGGER = 6 // ~60ms at 10ms frames
     }
 }
 

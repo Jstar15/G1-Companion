@@ -38,6 +38,8 @@ fun SettingsScreen(
     val isHardwareAGCEnabled by settingsViewModel.isHardwareAGCEnabled.collectAsStateWithLifecycle()
     val yamnetThreshold by settingsViewModel.yamnetThreshold.collectAsStateWithLifecycle()
     val vadSensitivity by settingsViewModel.vadSensitivity.collectAsStateWithLifecycle()
+    val debounceDelayMs by settingsViewModel.debounceDelayMs.collectAsStateWithLifecycle()
+    val vadSilenceFrames by settingsViewModel.vadSilenceFrames.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -151,6 +153,26 @@ fun SettingsScreen(
                     selected = vadSensitivity,
                     options = listOf("NORMAL", "LOW_BITRATE", "AGGRESSIVE", "VERY_AGGRESSIVE"),
                     onSelect = { settingsViewModel.setVadSensitivity(it) }
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Text("Transcript Flush Delay: ${debounceDelayMs}ms")
+                Slider(
+                    value = debounceDelayMs.toFloat(),
+                    onValueChange = { settingsViewModel.setDebounceDelayMs(it.toLong()) },
+                    valueRange = 300f..1200f,
+                    steps = 8
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Text("Local Silence Trigger Threshold: $vadSilenceFrames frames (~${vadSilenceFrames * 10}ms)")
+                Slider(
+                    value = vadSilenceFrames.toFloat(),
+                    onValueChange = { settingsViewModel.setVadSilenceFrames(it.toInt()) },
+                    valueRange = 5f..30f,
+                    steps = 4
                 )
             }
 

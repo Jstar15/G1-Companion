@@ -28,7 +28,8 @@ class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
     var apiKey: String = BuildConfig.OPENAI_API_KEY,
-    var vadSensitivity: String = "AGGRESSIVE"
+    var vadSensitivity: String = "AGGRESSIVE",
+    initialVadSilenceFrames: Int = 15
 ) {
     var model: String = "gpt-realtime-2.1-mini"
         set(value) {
@@ -44,6 +45,14 @@ class LocalWhisperTranscriber(
             }
         }
 
+    var vadSilenceFrames: Int = initialVadSilenceFrames
+        set(value) {
+            if (field != value) {
+                field = value
+                localVoiceSegmenter.requiredSilenceFrames = value
+            }
+        }
+
     val shouldBypassNoiseReduction: Boolean
         get() = model.startsWith("Local", ignoreCase = true)
 
@@ -52,7 +61,7 @@ class LocalWhisperTranscriber(
 
     private var localRecognizer: WhisperRecognizer? = null
     private var isLocalRecognizerInitializing = false
-    private var localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity)
+    private var localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity, vadSilenceFrames)
     private var localRecognitionInFlight = false
     private var pendingLocalRecognition: FloatArray? = null
 
@@ -421,7 +430,7 @@ class LocalWhisperTranscriber(
             
             // Re-initialize segmenter with new sensitivity if needed
             localVoiceSegmenter.close()
-            localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity)
+            localVoiceSegmenter = LocalVoiceSegmenter(vadSensitivity, vadSilenceFrames)
         }
 
         socketToClose?.close(1000, "Stopped")

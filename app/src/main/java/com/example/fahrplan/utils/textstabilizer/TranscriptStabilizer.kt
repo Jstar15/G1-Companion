@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class TranscriptStabilizer(
+    var debounceDelayMs: Long = 500L,
     private val onCommit: (chunk: String, remainder: String) -> Unit
 ) {
     private var lastCommittedText = ""
@@ -32,7 +33,7 @@ class TranscriptStabilizer(
         }
 
         debounceJob = scope.launch {
-            delay(1000)
+            delay(debounceDelayMs)
             flush(trimmedText)
         }
     }

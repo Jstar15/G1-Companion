@@ -51,6 +51,12 @@ class SettingsViewModel(
     private val _vadSensitivity = MutableStateFlow(prefs.getString("vad_sensitivity", "AGGRESSIVE") ?: "AGGRESSIVE")
     val vadSensitivity = _vadSensitivity.asStateFlow()
 
+    private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 500L))
+    val debounceDelayMs = _debounceDelayMs.asStateFlow()
+
+    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 15))
+    val vadSilenceFrames = _vadSilenceFrames.asStateFlow()
+
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
     val whisperModel = _whisperModel.asStateFlow()
 
@@ -137,6 +143,14 @@ class SettingsViewModel(
     fun setVadSensitivity(mode: String) {
         _vadSensitivity.value = mode
         prefs.edit().putString("vad_sensitivity", mode).apply()
+    }
+    fun setDebounceDelayMs(delayMs: Long) {
+        _debounceDelayMs.value = delayMs
+        prefs.edit().putLong("debounce_delay_ms", delayMs).apply()
+    }
+    fun setVadSilenceFrames(frames: Int) {
+        _vadSilenceFrames.value = frames
+        prefs.edit().putInt("vad_silence_frames", frames).apply()
     }
     fun setWhisperModel(model: String) { 
         _whisperModel.value = model 
