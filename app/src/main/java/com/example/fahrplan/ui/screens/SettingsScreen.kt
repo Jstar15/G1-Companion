@@ -161,8 +161,8 @@ fun SettingsScreen(
                 Slider(
                     value = debounceDelayMs.toFloat(),
                     onValueChange = { settingsViewModel.setDebounceDelayMs(it.toLong()) },
-                    valueRange = 300f..1200f,
-                    steps = 8
+                    valueRange = 300f..2500f,
+                    steps = 21
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
@@ -171,8 +171,8 @@ fun SettingsScreen(
                 Slider(
                     value = vadSilenceFrames.toFloat(),
                     onValueChange = { settingsViewModel.setVadSilenceFrames(it.toInt()) },
-                    valueRange = 5f..30f,
-                    steps = 4
+                    valueRange = 10f..60f,
+                    steps = 9
                 )
             }
 

@@ -35,28 +35,23 @@ class StandardChunkingStrategyTest {
     }
 
     @Test
-    fun testCommaSoftPunctuationSplitting() {
+    fun testCommasDoNotCausePrematureSplitting() {
+        // Commas should NOT split mid-sentence
         val result = strategy.evaluate("Hello everyone, welcome to the live demonstration")
-        assertNotNull(result)
-        assertEquals("Hello everyone,", result?.toCommit)
-        assertEquals("welcome to the live demonstration", result?.remainder)
+        assertNull(result)
     }
 
     @Test
-    fun testSemicolonSoftPunctuationSplitting() {
+    fun testSemicolonsDoNotCausePrematureSplitting() {
+        // Semicolons should NOT split mid-sentence unless reaching max chunk length
         val result = strategy.evaluate("This is line one; this is line two")
-        assertNotNull(result)
-        assertEquals("This is line one;", result?.toCommit)
-        assertEquals("this is line two", result?.remainder)
+        assertNull(result)
     }
 
     @Test
     fun testNumberPreservation() {
-        // "1,000" contains a comma surrounded by numbers -> should not split at "1,"
-        // "3.14" contains a period surrounded by numbers -> should not split at "3."
         val text = "The item costs 1,000 dollars and pi is 3.14"
         val result = strategy.evaluate(text)
-        // Length of text is 43 (< 60), no hard/soft boundary outside numbers -> returns null
         assertNull(result)
     }
 
@@ -75,6 +70,16 @@ class StandardChunkingStrategyTest {
     fun testShortTextWithoutPunctuationReturnsNull() {
         val result = strategy.evaluate("Hello how are you")
         assertNull(result)
+    }
+
+    @Test
+    fun testThaiChunkingStrategySpaceSplitting() {
+        val thStrategy = ThaiChunkingStrategy()
+        val text = "สวัสดีครับ วันนี้"
+        val result = thStrategy.evaluate(text)
+        assertNotNull(result)
+        assertEquals("สวัสดีครับ", result?.toCommit)
+        assertEquals("วันนี้", result?.remainder)
     }
 
     @Test

@@ -48,13 +48,13 @@ class SettingsViewModel(
     private val _yamnetThreshold = MutableStateFlow(prefs.getFloat("yamnet_threshold", 0.1f))
     val yamnetThreshold = _yamnetThreshold.asStateFlow()
 
-    private val _vadSensitivity = MutableStateFlow(prefs.getString("vad_sensitivity", "AGGRESSIVE") ?: "AGGRESSIVE")
+    private val _vadSensitivity = MutableStateFlow(prefs.getString("vad_sensitivity", "NORMAL") ?: "NORMAL")
     val vadSensitivity = _vadSensitivity.asStateFlow()
 
-    private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 500L))
+    private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 1200L))
     val debounceDelayMs = _debounceDelayMs.asStateFlow()
 
-    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 15))
+    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 35))
     val vadSilenceFrames = _vadSilenceFrames.asStateFlow()
 
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
