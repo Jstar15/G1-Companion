@@ -231,6 +231,25 @@ class G1 {
         right.sendRequest(packet)
     }
 
+    // head up activation & calibration protocol (0x32 / 0x0B / 0x10) ------------------------------
+
+    suspend fun getHeadUpAngle(): HeadUpAngleResponsePacket? = coroutineScope {
+        val packet = GetHeadUpAngleRequestPacket()
+        val response = right.sendRequestForResponse(packet)
+        response as? HeadUpAngleResponsePacket
+    }
+
+    suspend fun setHeadUpAngle(angle: Int): Boolean = coroutineScope {
+        val packet = SetHeadUpAngleRequestPacket(angle)
+        right.sendRequest(packet)
+    }
+
+    suspend fun calibrateHeadUp(set: Boolean): Boolean = coroutineScope {
+        val subcommand = if (set) 2 else 1
+        val packet = CalibrateHeadUpRequestPacket(subcommand)
+        right.sendRequest(packet)
+    }
+
     // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
 
     suspend fun sendNotification(

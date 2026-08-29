@@ -34,6 +34,10 @@ class DeviceSettingsViewModel(
     private val _lastTestMsgId = MutableStateFlow<Int?>(null)
     val lastTestMsgId = _lastTestMsgId.asStateFlow()
 
+    // Head Up Activation states
+    private val _headUpAngle = MutableStateFlow(30) // range 0..60 deg
+    val headUpAngle = _headUpAngle.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
 
@@ -41,9 +45,11 @@ class DeviceSettingsViewModel(
     val statusMessage = _statusMessage.asStateFlow()
 
     private var setBrightnessJob: Job? = null
+    private var setHeadUpAngleJob: Job? = null
 
     init {
         fetchBrightness()
+        fetchHeadUpAngle()
     }
 
     fun fetchBrightness() {
@@ -62,6 +68,16 @@ class DeviceSettingsViewModel(
                 _statusMessage.value = "Could not fetch brightness"
             }
             _isLoading.value = false
+        }
+    }
+
+    fun fetchHeadUpAngle() {
+        viewModelScope.launch {
+            if (!repository.isConnected.value) return@launch
+            val angle = repository.getHeadUpAngle()
+            if (angle != null) {
+                _headUpAngle.value = angle
+            }
         }
     }
 
@@ -124,6 +140,27 @@ class DeviceSettingsViewModel(
                 _lastTestMsgId.value = null
             }
             _statusMessage.value = if (success) "Notification cleared" else "Failed to clear notification"
+            _isLoading.value = false
+        }
+    }
+
+    fun setHeadUpAngle(angle: Int) {
+        val target = angle.coerceIn(0, 60)
+        _headUpAngle.value = target
+        setHeadUpAngleJob?.cancel()
+        setHeadUpAngleJob = viewModelScope.launch {
+            delay(150)
+            repository.setHeadUpAngle(target)
+        }
+    }
+
+    fun calibrateHeadUp(set: Boolean) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val success = repository.calibrateHeadUp(set)
+            _statusMessage.value = if (success) {
+                if (set) "Calibrated natural posture" else "Calibration reset"
+            } else "Calibration failed"
             _isLoading.value = false
         }
     }

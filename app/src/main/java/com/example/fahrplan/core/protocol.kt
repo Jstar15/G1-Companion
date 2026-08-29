@@ -33,6 +33,11 @@ enum class OutgoingPacketType(val label: String) {
     GET_BRIGHTNESS("GET_BRIGHTNESS"),                                                         // x29
     SET_BRIGHTNESS("SET_BRIGHTNESS"),                                                         // x01
 
+    // Head up angle & calibration protocol
+    GET_HEAD_UP_ANGLE("GET_HEAD_UP_ANGLE"),                                                   // x32
+    SET_HEAD_UP_ANGLE("SET_HEAD_UP_ANGLE"),                                                   // x0B
+    CALIBRATE_HEAD_UP("CALIBRATE_HEAD_UP"),                                                   // x10
+
     // Notification protocol
     SEND_NOTIFICATION("SEND_NOTIFICATION"),                                                   // x4B
     CLEAR_NOTIFICATION("CLEAR_NOTIFICATION"),                                                 // x4C
@@ -77,6 +82,9 @@ enum class IncomingPacketType(
     DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
     SILENT_MODE_STATE("SILENT_MODE_STATE", hasFirstTwo(0x2B, 0x69), { SilentModeResponsePacket(it) }),
     BRIGHTNESS_SETTINGS("BRIGHTNESS_SETTINGS", hasFirstTwo(0x29, 0x65), { BrightnessResponsePacket(it) }),
+    HEAD_UP_ANGLE_SETTINGS("HEAD_UP_ANGLE_SETTINGS", hasFirstTwo(0x32.toByte(), 0xC9.toByte()), { HeadUpAngleResponsePacket(it) }),
+    SET_HEAD_UP_ANGLE_RESPONSE("SET_HEAD_UP_ANGLE_RESPONSE", hasFirst(0x0B.toByte()), { SetHeadUpAngleResponsePacket(it) }),
+    CALIBRATE_HEAD_UP_RESPONSE("CALIBRATE_HEAD_UP_RESPONSE", hasFirst(0x10.toByte()), { CalibrateHeadUpResponsePacket(it) }),
     NOTIFICATION_RESPONSE("NOTIFICATION_RESPONSE", hasFirst(0x4B.toByte()), { NotificationResponsePacket(it) }),
     CLEAR_NOTIFICATION_RESPONSE("CLEAR_NOTIFICATION_RESPONSE", hasFirst(0x4C.toByte()), { ClearNotificationResponsePacket(it) }),
     SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE("SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE", hasFirst(0x4F.toByte()), { SetNotificationAutoDisplayResponsePacket(it) }),
@@ -300,6 +308,48 @@ class SetBrightnessRequestPacket(
         0x01.toByte(),
         brightness.coerceIn(0, 42).toByte(),
         if (autoBrightness) 0x01.toByte() else 0x00.toByte()
+    )
+)
+
+// -----------------------------------------------------------------------------------------------
+// HEAD UP ANGLE & CALIBRATION (0x32 / 0x0B / 0x10)
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x32: Get Headup Activation Angle Settings
+ * Sent to Right side. Response is 0x32 0xC9 <angle_0..66>
+ */
+class GetHeadUpAngleRequestPacket : OutgoingPacket(
+    OutgoingPacketType.GET_HEAD_UP_ANGLE,
+    byteArrayOf(0x32.toByte())
+)
+
+/**
+ * 0x0B: Set Head Up Angle Settings
+ * Sent to Right side. Payload: 0x0B <angle_0..3C> 0x01
+ */
+class SetHeadUpAngleRequestPacket(
+    angle: Int
+) : OutgoingPacket(
+    OutgoingPacketType.SET_HEAD_UP_ANGLE,
+    byteArrayOf(
+        0x0B.toByte(),
+        angle.coerceIn(0, 60).toByte(),
+        0x01.toByte()
+    )
+)
+
+/**
+ * 0x10: Set Head Up Calibration Settings
+ * Subcommands: 0x01 = Clear, 0x02 = Set. Sent to Right side.
+ */
+class CalibrateHeadUpRequestPacket(
+    subcommand: Int // 1 = Clear, 2 = Set
+) : OutgoingPacket(
+    OutgoingPacketType.CALIBRATE_HEAD_UP,
+    byteArrayOf(
+        0x10.toByte(),
+        subcommand.toByte()
     )
 )
 
@@ -552,6 +602,27 @@ class BrightnessResponsePacket(bytes: ByteArray) : IncomingPacket(
     val brightness: Int = if (bytes.size > 2) (bytes[2].toInt() and 0xFF).coerceIn(0, 42) else 0
     val isAutoBrightnessEnabled: Boolean = if (bytes.size > 3) bytes[3] == 0x01.toByte() else false
 }
+
+class HeadUpAngleResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.HEAD_UP_ANGLE_SETTINGS,
+    bytes,
+    OutgoingPacketType.GET_HEAD_UP_ANGLE
+) {
+    // Header 0x32 | Success 0xC9 | Angle (00..42 hex = 0..66 deg)
+    val angle: Int = if (bytes.size > 2) (bytes[2].toInt() and 0xFF).coerceIn(0, 66) else 0
+}
+
+class SetHeadUpAngleResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.SET_HEAD_UP_ANGLE_RESPONSE,
+    bytes,
+    OutgoingPacketType.SET_HEAD_UP_ANGLE
+)
+
+class CalibrateHeadUpResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.CALIBRATE_HEAD_UP_RESPONSE,
+    bytes,
+    OutgoingPacketType.CALIBRATE_HEAD_UP
+)
 
 class NotificationResponsePacket(bytes: ByteArray) : IncomingPacket(
     IncomingPacketType.NOTIFICATION_RESPONSE,

@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CompassCalibration
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
@@ -40,6 +42,7 @@ fun DeviceSettingsScreen(
     val isNotificationAutoDisplay by viewModel.isNotificationAutoDisplay.collectAsStateWithLifecycle()
     val notificationTimeoutSeconds by viewModel.notificationTimeoutSeconds.collectAsStateWithLifecycle()
     val lastTestMsgId by viewModel.lastTestMsgId.collectAsStateWithLifecycle()
+    val headUpAngle by viewModel.headUpAngle.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -54,6 +57,7 @@ fun DeviceSettingsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.fetchBrightness()
+        viewModel.fetchHeadUpAngle()
     }
 
     Scaffold(
@@ -378,6 +382,149 @@ fun DeviceSettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Clear")
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Head Up Display Activation & Posture Card (0x32 / 0x0B / 0x10)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Navigation,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Head Up Activation",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                    // Angle Slider (0x0B)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Turn-On Look Up Angle",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "HUD screen turns on when looking up beyond this threshold angle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "$headUpAngle°",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Slider(
+                            value = headUpAngle.toFloat(),
+                            onValueChange = { viewModel.setHeadUpAngle(it.roundToInt()) },
+                            valueRange = 0f..60f,
+                            steps = 59,
+                            enabled = isConnected
+                        )
+
+                        // Angle Quick Presets
+                        Text(
+                            text = "Quick Presets",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val anglePresets = listOf("10°" to 10, "20°" to 20, "30°" to 30, "45°" to 45, "60°" to 60)
+                            anglePresets.forEach { (label, value) ->
+                                OutlinedButton(
+                                    onClick = { viewModel.setHeadUpAngle(value) },
+                                    enabled = isConnected,
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                    // Posture Calibration Section (0x10)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Head Posture Calibration",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Stand or sit in your natural forward-looking posture, then calibrate to set baseline horizontal angle.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Button(
+                                onClick = { viewModel.calibrateHeadUp(set = true) },
+                                enabled = isConnected && !isLoading,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CompassCalibration,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Calibrate")
+                            }
+
+                            OutlinedButton(
+                                onClick = { viewModel.calibrateHeadUp(set = false) },
+                                enabled = isConnected && !isLoading,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reset")
                             }
                         }
                     }

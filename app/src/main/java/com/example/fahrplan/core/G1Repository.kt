@@ -97,4 +97,20 @@ class G1Repository(private val application: Application) {
         val g1 = connectedG1 ?: return false
         return g1.setNotificationAutoDisplay(enabled, timeoutSeconds)
     }
+
+    suspend fun getHeadUpAngle(): Int? {
+        val g1 = connectedG1 ?: return null
+        val response = g1.getHeadUpAngle() ?: return null
+        return response.angle
+    }
+
+    suspend fun setHeadUpAngle(angle: Int): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.setHeadUpAngle(angle)
+    }
+
+    suspend fun calibrateHeadUp(set: Boolean): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.calibrateHeadUp(set)
+    }
 }
