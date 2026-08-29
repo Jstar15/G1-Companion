@@ -176,8 +176,10 @@ class VoiceNotesViewModel(
                     g1.setMicrophoneHeadLift(true)
                     g1.startEvenAIMode()
 
-                    val text = mutableListOf<String>("Start Voice Recorder..")
-                    g1.displayTextPage(text)
+                    if (settings.streamToGlasses.value) {
+                        repository.displayManager.clear()
+                        repository.displayManager.enqueue("Start Voice Recorder..")
+                    }
 
                     micLoopbackController.glassesMicFlow = g1.micData
 

@@ -214,6 +214,53 @@ class G1 {
         true
     }
 
+    // teleprompter protocol (0x09) ----------------------------------------------------------------
+
+    suspend fun initTeleprompter(text: String): Boolean = coroutineScope {
+        val packet = TeleprompterInitPacket(text)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun setTeleprompterPosition(position: Int): Boolean = coroutineScope {
+        val packet = TeleprompterSetPositionPacket(position)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun updateTeleprompterText(text: String): Boolean = coroutineScope {
+        val packet = TeleprompterUpdateTextPacket(text)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun sendTeleprompterNone(): Boolean = coroutineScope {
+        val packet = TeleprompterNonePacket()
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun exitTeleprompter(): Boolean = coroutineScope {
+        val packet = TeleprompterExitPacket()
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
     suspend fun displayBitmap(bmp: ByteArray): Boolean = coroutineScope {
         suspend fun sendToDevice(device: G1Device) {
             var offset = 0

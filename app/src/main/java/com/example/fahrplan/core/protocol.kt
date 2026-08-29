@@ -34,6 +34,13 @@ enum class OutgoingPacketType(val label: String) {
     SEND_BMP_END("SEND_BMP_END"),
     SEND_BMP_CRC("SEND_BMP_CRC"),
 
+    // Teleprompter protocol (0x09)
+    TELEPROMPTER_INIT("TELEPROMPTER_INIT"),
+    TELEPROMPTER_SET_POS("TELEPROMPTER_SET_POS"),
+    TELEPROMPTER_UPDATE_TEXT("TELEPROMPTER_UPDATE_TEXT"),
+    TELEPROMPTER_NONE("TELEPROMPTER_NONE"),
+    TELEPROMPTER_EXIT("TELEPROMPTER_EXIT"),
+
     ;
     override fun toString() = label
 }
@@ -251,6 +258,114 @@ class SilentModeRequestPacket(enabled: Boolean) : OutgoingPacket(
 class SilentModeQueryPacket : OutgoingPacket(
     OutgoingPacketType.GET_SILENT_MODE,
     byteArrayOf(0x2B.toByte())
+)
+
+// -----------------------------------------------------------------------------------------------
+// TELEPROMPTER (0x09)
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x09 0x01: Init / Set Text
+ */
+class TeleprompterInitPacket(
+    text: String,
+    pageNumber: Int = 1,
+    maxPages: Int = 1
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_INIT,
+    byteArrayOf(
+        0x09.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x00.toByte(),
+        0x01.toByte(), // Subcommand 01: Init / Set Text
+        0x00.toByte(),
+        0x00.toByte(),
+        pageNumber.toByte(),
+        maxPages.toByte()
+    ).plus(
+        text.encodeToByteArray()
+    )
+)
+
+/**
+ * 0x09 0x02: Set Position
+ */
+class TeleprompterSetPositionPacket(
+    position: Int
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_SET_POS,
+    byteArrayOf(
+        0x09.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x00.toByte(),
+        0x02.toByte(), // Subcommand 02: Set Position
+        0x00.toByte(),
+        0x00.toByte(),
+        ((position ushr 8) and 0xFF).toByte(),
+        (position and 0xFF).toByte()
+    )
+)
+
+/**
+ * 0x09 0x03: Update Text
+ */
+class TeleprompterUpdateTextPacket(
+    text: String,
+    pageNumber: Int = 1,
+    maxPages: Int = 1
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_UPDATE_TEXT,
+    byteArrayOf(
+        0x09.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x00.toByte(),
+        0x03.toByte(), // Subcommand 03: Update Text
+        0x00.toByte(),
+        0x00.toByte(),
+        pageNumber.toByte(),
+        maxPages.toByte()
+    ).plus(
+        text.encodeToByteArray()
+    )
+)
+
+/**
+ * 0x09 0x04: None
+ */
+class TeleprompterNonePacket : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_NONE,
+    byteArrayOf(
+        0x09.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x00.toByte(),
+        0x04.toByte(), // Subcommand 04: None
+        0x00.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x01.toByte()
+    )
+)
+
+/**
+ * 0x09 0x05: Exit
+ */
+class TeleprompterExitPacket : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_EXIT,
+    byteArrayOf(
+        0x09.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x00.toByte(),
+        0x05.toByte(), // Subcommand 05: Exit
+        0x00.toByte(),
+        0x00.toByte(),
+        0x01.toByte(),
+        0x01.toByte()
+    )
 )
 
 // incoming ////////////////////////////////////////////////////////////////////////////////////////

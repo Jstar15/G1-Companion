@@ -219,8 +219,10 @@ class LiveTranslationViewModel(
 
                     val sourceLang = settings.sourceLanguage.value.uppercase()
                     val targetLang = settings.targetLanguage.value.uppercase()
-                    val text = listOf("Translating $sourceLang to $targetLang...")
-                    g1.displayTextPage(text)
+                    if (settings.streamToGlasses.value) {
+                        repository.displayManager.clear()
+                        repository.displayManager.enqueue("Translating $sourceLang to $targetLang...")
+                    }
 
                     liveTranscriptionController.glassesMicFlow = g1.micData
 
@@ -245,6 +247,16 @@ class LiveTranslationViewModel(
                 }
             }
         } else {
+            if (settings.streamToGlasses.value) {
+                g1AudioJob?.cancel()
+                g1AudioJob = viewModelScope.launch {
+                    g1?.startEvenAIMode()
+                    val sourceLang = settings.sourceLanguage.value.uppercase()
+                    val targetLang = settings.targetLanguage.value.uppercase()
+                    repository.displayManager.clear()
+                    repository.displayManager.enqueue("Translating $sourceLang to $targetLang...")
+                }
+            }
             liveTranscriptionController.startListening()
         }
 
@@ -264,6 +276,7 @@ class LiveTranslationViewModel(
         val source = liveTranscriptionController.activeSource
         liveTranscriptionController.stopListening()
         repository.displayManager.setMicListening(false)
+        repository.displayManager.clear()
         liveTranscriptionDisplayJob?.cancel()
         liveTranscriptionDisplayJob = null
         if (source == MicLoopbackController.AudioSource.GLASSES) {
