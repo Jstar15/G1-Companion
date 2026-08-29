@@ -106,7 +106,7 @@ internal class G1Device(
                         else -> {
                             // is this the response we're expecting?
                             val request = currentRequest
-                            if(request != null && packet.responseTo == request.outgoing.type) {
+                            if(request != null && (packet.responseTo == request.outgoing.type || packet is GenericSuccessResponsePacket)) {
                                 // service the request, and advance the queue until a command is successfully sent
                                 request.callback.invoke(packet)
                                 advanceQueue()

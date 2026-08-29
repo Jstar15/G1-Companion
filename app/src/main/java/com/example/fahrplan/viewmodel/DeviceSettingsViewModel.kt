@@ -24,6 +24,16 @@ class DeviceSettingsViewModel(
     private val _isAutoBrightness = MutableStateFlow(false)
     val isAutoBrightness = _isAutoBrightness.asStateFlow()
 
+    // Notification states
+    private val _isNotificationAutoDisplay = MutableStateFlow(true)
+    val isNotificationAutoDisplay = _isNotificationAutoDisplay.asStateFlow()
+
+    private val _notificationTimeoutSeconds = MutableStateFlow(10)
+    val notificationTimeoutSeconds = _notificationTimeoutSeconds.asStateFlow()
+
+    private val _lastTestMsgId = MutableStateFlow<Int?>(null)
+    val lastTestMsgId = _lastTestMsgId.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
 
@@ -69,6 +79,52 @@ class DeviceSettingsViewModel(
         _isAutoBrightness.value = enabled
         viewModelScope.launch {
             repository.setBrightness(_brightnessLevel.value, enabled)
+        }
+    }
+
+    fun setNotificationAutoDisplay(enabled: Boolean) {
+        _isNotificationAutoDisplay.value = enabled
+        viewModelScope.launch {
+            repository.setNotificationAutoDisplay(enabled, _notificationTimeoutSeconds.value)
+        }
+    }
+
+    fun setNotificationTimeoutSeconds(seconds: Int) {
+        val target = seconds.coerceIn(1, 255)
+        _notificationTimeoutSeconds.value = target
+        viewModelScope.launch {
+            repository.setNotificationAutoDisplay(_isNotificationAutoDisplay.value, target)
+        }
+    }
+
+    fun sendTestNotification(
+        title: String = "Test Notification",
+        message: String = "This is a test notification from G1 Glasses App"
+    ) {
+        val msgId = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        _lastTestMsgId.value = msgId
+        viewModelScope.launch {
+            _isLoading.value = true
+            val success = repository.sendNotification(
+                msgId = msgId,
+                title = title,
+                message = message
+            )
+            _statusMessage.value = if (success) "Test notification sent!" else "Failed to send notification"
+            _isLoading.value = false
+        }
+    }
+
+    fun clearTestNotification() {
+        val msgId = _lastTestMsgId.value ?: return
+        viewModelScope.launch {
+            _isLoading.value = true
+            val success = repository.clearNotification(msgId)
+            if (success) {
+                _lastTestMsgId.value = null
+            }
+            _statusMessage.value = if (success) "Notification cleared" else "Failed to clear notification"
+            _isLoading.value = false
         }
     }
 

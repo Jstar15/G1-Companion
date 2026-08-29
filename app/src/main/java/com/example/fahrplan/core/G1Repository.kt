@@ -76,4 +76,25 @@ class G1Repository(private val application: Application) {
         val g1 = connectedG1 ?: return false
         return g1.setBrightness(level, autoBrightness)
     }
+
+    suspend fun sendNotification(
+        msgId: Int,
+        title: String,
+        message: String,
+        appIdentifier: String = "com.example.fahrplan",
+        displayName: String = "G1 App"
+    ): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.sendNotification(msgId, title, message, appIdentifier, displayName)
+    }
+
+    suspend fun clearNotification(msgId: Int): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.clearNotification(msgId)
+    }
+
+    suspend fun setNotificationAutoDisplay(enabled: Boolean, timeoutSeconds: Int): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.setNotificationAutoDisplay(enabled, timeoutSeconds)
+    }
 }

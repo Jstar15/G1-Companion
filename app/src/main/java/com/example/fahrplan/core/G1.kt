@@ -25,6 +25,10 @@ import no.nordicsemi.android.support.v18.scanner.BluetoothLeScannerCompat
 import no.nordicsemi.android.support.v18.scanner.ScanCallback
 import no.nordicsemi.android.support.v18.scanner.ScanResult
 import no.nordicsemi.android.support.v18.scanner.ScanSettings
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.CRC32
 import kotlin.time.Duration
 
@@ -225,6 +229,74 @@ class G1 {
     suspend fun setBrightness(brightness: Int, autoBrightness: Boolean): Boolean = coroutineScope {
         val packet = SetBrightnessRequestPacket(brightness, autoBrightness)
         right.sendRequest(packet)
+    }
+
+    // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
+
+    suspend fun sendNotification(
+        msgId: Int,
+        title: String,
+        message: String,
+        appIdentifier: String = "com.example.fahrplan",
+        displayName: String = "G1 App"
+    ): Boolean = coroutineScope {
+        val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val timeS = System.currentTimeMillis() / 1000
+
+        val ncsObj = JSONObject().apply {
+            put("msg_id", msgId)
+            put("action", 0)
+            put("app_identifier", appIdentifier)
+            put("title", title)
+            put("subtitle", "")
+            put("message", message)
+            put("time_s", timeS)
+            put("date", dateStr)
+            put("display_name", displayName)
+        }
+        val rootObj = JSONObject().apply {
+            put("ncs_notification", ncsObj)
+        }
+
+        val jsonStr = rootObj.toString()
+        val jsonBytes = jsonStr.toByteArray(Charsets.UTF_8)
+        val maxChunkSize = 180
+        val chunkCount = (jsonBytes.size + maxChunkSize - 1) / maxChunkSize
+
+        Log.i("G1", "sendNotification: msg_id=$msgId, bytes=${jsonBytes.size}, chunks=$chunkCount. Payload: $jsonStr")
+
+        for (chunkIndex in 0 until chunkCount) {
+            val start = chunkIndex * maxChunkSize
+            val end = minOf(start + maxChunkSize, jsonBytes.size)
+            val chunkData = jsonBytes.copyOfRange(start, end)
+
+            val packet = SendNotificationChunkPacket(
+                chunkCount = chunkCount,
+                chunkIndex = chunkIndex,
+                payload = chunkData
+            )
+            val response = left.sendRequestForResponse(packet)
+            if (response == null) {
+                Log.e("G1", "Failed to send notification chunk ${chunkIndex + 1} of $chunkCount")
+                return@coroutineScope false
+            }
+            delay(20)
+        }
+        true
+    }
+
+    suspend fun clearNotification(msgId: Int): Boolean = coroutineScope {
+        val packet = ClearNotificationPacket(msgId)
+        left.sendRequest(packet)
+    }
+
+    suspend fun setNotificationAutoDisplay(enabled: Boolean, timeoutSeconds: Int): Boolean = coroutineScope {
+        val packet = SetNotificationAutoDisplayPacket(enabled, timeoutSeconds)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
     }
 
     // teleprompter protocol (0x09) ----------------------------------------------------------------

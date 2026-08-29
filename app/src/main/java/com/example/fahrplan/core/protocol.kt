@@ -33,6 +33,11 @@ enum class OutgoingPacketType(val label: String) {
     GET_BRIGHTNESS("GET_BRIGHTNESS"),                                                         // x29
     SET_BRIGHTNESS("SET_BRIGHTNESS"),                                                         // x01
 
+    // Notification protocol
+    SEND_NOTIFICATION("SEND_NOTIFICATION"),                                                   // x4B
+    CLEAR_NOTIFICATION("CLEAR_NOTIFICATION"),                                                 // x4C
+    SET_NOTIFICATION_AUTO_DISPLAY("SET_NOTIFICATION_AUTO_DISPLAY"),                           // x4F
+
     // Bitmap protocol
     SEND_BMP("SEND_BMP"),
     SEND_BMP_END("SEND_BMP_END"),
@@ -72,6 +77,10 @@ enum class IncomingPacketType(
     DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
     SILENT_MODE_STATE("SILENT_MODE_STATE", hasFirstTwo(0x2B, 0x69), { SilentModeResponsePacket(it) }),
     BRIGHTNESS_SETTINGS("BRIGHTNESS_SETTINGS", hasFirstTwo(0x29, 0x65), { BrightnessResponsePacket(it) }),
+    NOTIFICATION_RESPONSE("NOTIFICATION_RESPONSE", hasFirst(0x4B.toByte()), { NotificationResponsePacket(it) }),
+    CLEAR_NOTIFICATION_RESPONSE("CLEAR_NOTIFICATION_RESPONSE", hasFirst(0x4C.toByte()), { ClearNotificationResponsePacket(it) }),
+    SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE("SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE", hasFirst(0x4F.toByte()), { SetNotificationAutoDisplayResponsePacket(it) }),
+    GENERIC_SUCCESS("GENERIC_SUCCESS", hasFirst(0xC9.toByte()), { GenericSuccessResponsePacket(it) }),
 
     // NEW: Listen for the 0x20 BMP End packet
     BMP_END_RESPONSE("BMP_END_RESPONSE", hasFirst(0x20), { BitmapEndResponsePacket(it) }),
@@ -295,6 +304,61 @@ class SetBrightnessRequestPacket(
 )
 
 // -----------------------------------------------------------------------------------------------
+// NOTIFICATIONS (0x4B / 0x4C / 0x4F)
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x4B: Send Notification
+ * Sent to Left side. Payload: 4B | Pad (00) | Chunk Count | Chunk Index | JSON Chunk (max 180 bytes)
+ */
+class SendNotificationChunkPacket(
+    chunkCount: Int,
+    chunkIndex: Int,
+    payload: ByteArray
+) : OutgoingPacket(
+    OutgoingPacketType.SEND_NOTIFICATION,
+    byteArrayOf(
+        0x4B.toByte(),
+        0x00.toByte(),
+        chunkCount.coerceIn(1, 255).toByte(),
+        chunkIndex.coerceIn(0, 255).toByte()
+    ).plus(payload)
+)
+
+/**
+ * 0x4C: Clear Notification
+ * Sent to Left side. Payload: 4C | 32-bit msg_id (4 bytes big-endian)
+ */
+class ClearNotificationPacket(
+    msgId: Int
+) : OutgoingPacket(
+    OutgoingPacketType.CLEAR_NOTIFICATION,
+    byteArrayOf(
+        0x4C.toByte(),
+        ((msgId ushr 24) and 0xFF).toByte(),
+        ((msgId ushr 16) and 0xFF).toByte(),
+        ((msgId ushr 8) and 0xFF).toByte(),
+        (msgId and 0xFF).toByte()
+    )
+)
+
+/**
+ * 0x4F: Set Notification Auto Display Settings
+ * Sent to Both sides. Payload: 4F | Enable/Disable (00/01) | Display Timeout in seconds (00~FF)
+ */
+class SetNotificationAutoDisplayPacket(
+    enabled: Boolean,
+    timeoutSeconds: Int
+) : OutgoingPacket(
+    OutgoingPacketType.SET_NOTIFICATION_AUTO_DISPLAY,
+    byteArrayOf(
+        0x4F.toByte(),
+        if (enabled) 0x01.toByte() else 0x00.toByte(),
+        timeoutSeconds.coerceIn(0, 255).toByte()
+    )
+)
+
+// -----------------------------------------------------------------------------------------------
 // TELEPROMPTER (0x09)
 // -----------------------------------------------------------------------------------------------
 
@@ -488,6 +552,29 @@ class BrightnessResponsePacket(bytes: ByteArray) : IncomingPacket(
     val brightness: Int = if (bytes.size > 2) (bytes[2].toInt() and 0xFF).coerceIn(0, 42) else 0
     val isAutoBrightnessEnabled: Boolean = if (bytes.size > 3) bytes[3] == 0x01.toByte() else false
 }
+
+class NotificationResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.NOTIFICATION_RESPONSE,
+    bytes,
+    OutgoingPacketType.SEND_NOTIFICATION
+)
+
+class ClearNotificationResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.CLEAR_NOTIFICATION_RESPONSE,
+    bytes,
+    OutgoingPacketType.CLEAR_NOTIFICATION
+)
+
+class SetNotificationAutoDisplayResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE,
+    bytes,
+    OutgoingPacketType.SET_NOTIFICATION_AUTO_DISPLAY
+)
+
+class GenericSuccessResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.GENERIC_SUCCESS,
+    bytes
+)
 
 class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(
     IncomingPacketType.DEVICE_EVENT,
