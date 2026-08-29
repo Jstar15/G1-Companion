@@ -90,4 +90,38 @@ class StandardChunkingStrategyTest {
         val thStrategy = ChunkingStrategyFactory.getStrategy("th-TH")
         assertTrue(thStrategy is ThaiChunkingStrategy)
     }
+
+    @Test
+    fun testTimeoutFallbackWhenTextDoesNotUpdateForOneSecond() {
+        val testStrategy = StandardChunkingStrategy(maxChunkLength = 60, timeoutMs = 1000L)
+
+        // Initial call at t = 1000ms
+        val result1 = testStrategy.evaluate("Hello how are you", currentTimeMs = 1000L)
+        assertNull(result1)
+
+        // Call 500ms later with same text (t = 1500ms) -> should still return null
+        val result2 = testStrategy.evaluate("Hello how are you", currentTimeMs = 1500L)
+        assertNull(result2)
+
+        // Call 1000ms after initial call with same text (t = 2000ms) -> timeout reached!
+        val result3 = testStrategy.evaluate("Hello how are you", currentTimeMs = 2000L)
+        assertNotNull(result3)
+        assertEquals("Hello how are you", result3?.toCommit)
+        assertEquals("", result3?.remainder)
+    }
+
+    @Test
+    fun testThaiTimeoutFallbackWhenTextDoesNotUpdateForOneSecond() {
+        val thStrategy = ThaiChunkingStrategy(timeoutMs = 1000L)
+
+        // Initial call at t = 1000ms
+        val result1 = thStrategy.evaluate("สวัสดีครับ", currentTimeMs = 1000L)
+        assertNull(result1)
+
+        // Call at t = 2000ms with same text -> timeout reached!
+        val result2 = thStrategy.evaluate("สวัสดีครับ", currentTimeMs = 2000L)
+        assertNotNull(result2)
+        assertEquals("สวัสดีครับ", result2?.toCommit)
+        assertEquals("", result2?.remainder)
+    }
 }

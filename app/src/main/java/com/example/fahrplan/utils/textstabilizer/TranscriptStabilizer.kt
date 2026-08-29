@@ -11,12 +11,23 @@ class TranscriptStabilizer(
 ) {
     private var lastCommittedText = ""
     private var debounceJob: Job? = null
+    private var activeStrategy: ChunkingStrategy? = null
+    private var activeLanguageCode: String? = null
+
+    private fun getStrategy(languageCode: String): ChunkingStrategy {
+        if (activeStrategy == null || activeLanguageCode != languageCode) {
+            activeLanguageCode = languageCode
+            activeStrategy = ChunkingStrategyFactory.getStrategy(languageCode, debounceDelayMs)
+        }
+        return activeStrategy!!
+    }
 
     fun processTranscript(text: String, languageCode: String, scope: CoroutineScope) {
         val trimmedText = text.trim()
 
         if (trimmedText.isEmpty()) {
             lastCommittedText = ""
+            activeStrategy?.reset()
             return
         }
 
@@ -24,7 +35,7 @@ class TranscriptStabilizer(
 
         debounceJob?.cancel()
 
-        val strategy = ChunkingStrategyFactory.getStrategy(languageCode)
+        val strategy = getStrategy(languageCode)
         val chunkResult = strategy.evaluate(trimmedText)
 
         if (chunkResult != null) {
@@ -34,7 +45,13 @@ class TranscriptStabilizer(
 
         debounceJob = scope.launch {
             delay(debounceDelayMs)
-            flush(trimmedText)
+            val currentTime = System.currentTimeMillis()
+            val timedOutResult = strategy.evaluate(trimmedText, currentTime + debounceDelayMs)
+            if (timedOutResult != null) {
+                commitAndKeep(timedOutResult.toCommit, timedOutResult.remainder)
+            } else {
+                flush(trimmedText)
+            }
         }
     }
 
@@ -51,11 +68,13 @@ class TranscriptStabilizer(
         if (trimmedChunk.isEmpty() || trimmedChunk == lastCommittedText) return
 
         lastCommittedText = trimmedChunk
+        activeStrategy?.reset()
         onCommit(trimmedChunk, remainder)
     }
 
     fun clear() {
         lastCommittedText = ""
+        activeStrategy?.reset()
         debounceJob?.cancel()
     }
 }
