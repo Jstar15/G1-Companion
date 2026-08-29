@@ -34,7 +34,8 @@ fun MicLoopbackScreen(
     voiceNotesViewModel: VoiceNotesViewModel,
     settingsViewModel: SettingsViewModel,
     connectionViewModel: ConnectionViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToSettings: () -> Unit = {}
 ) {
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
     val isRecording by voiceNotesViewModel.micLoopbackController.isRecording.collectAsStateWithLifecycle()
@@ -58,6 +59,11 @@ fun MicLoopbackScreen(
                 title = { Text("Voice Notes") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                },
+                actions = {
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
                 }
             )
         },

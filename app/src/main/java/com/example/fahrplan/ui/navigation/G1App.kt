@@ -111,7 +111,8 @@ fun G1App(
                 liveTranslationViewModel = liveTranslationViewModel,
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
         composable(Screen.LiveTranscription.route) {
@@ -120,7 +121,8 @@ fun G1App(
                 liveTranscriptionViewModel = liveTranscriptionViewModel,
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
         composable(Screen.MicLoopback.route) {
@@ -129,7 +131,8 @@ fun G1App(
                 voiceNotesViewModel = voiceNotesViewModel,
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
         composable(Screen.Settings.route) {
