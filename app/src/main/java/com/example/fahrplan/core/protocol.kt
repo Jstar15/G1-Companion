@@ -29,6 +29,10 @@ enum class OutgoingPacketType(val label: String) {
     SILENT_MODE("SILENT_MODE"),
     GET_SILENT_MODE("GET_SILENT_MODE"),
 
+    // Brightness protocol
+    GET_BRIGHTNESS("GET_BRIGHTNESS"),                                                         // x29
+    SET_BRIGHTNESS("SET_BRIGHTNESS"),                                                         // x01
+
     // Bitmap protocol
     SEND_BMP("SEND_BMP"),
     SEND_BMP_END("SEND_BMP_END"),
@@ -67,6 +71,7 @@ enum class IncomingPacketType(
     QUICK_NOTE_TRIGGER("QUICK_NOTE_TRIGGER", hasFirst(0x21), { QuickNotePacket(it) }),
     DEVICE_EVENT("DEVICE_EVENT", hasFirst(0xF5.toByte()), { DeviceEventPacket(it) }),
     SILENT_MODE_STATE("SILENT_MODE_STATE", hasFirstTwo(0x2B, 0x69), { SilentModeResponsePacket(it) }),
+    BRIGHTNESS_SETTINGS("BRIGHTNESS_SETTINGS", hasFirstTwo(0x29, 0x65), { BrightnessResponsePacket(it) }),
 
     // NEW: Listen for the 0x20 BMP End packet
     BMP_END_RESPONSE("BMP_END_RESPONSE", hasFirst(0x20), { BitmapEndResponsePacket(it) }),
@@ -261,6 +266,35 @@ class SilentModeQueryPacket : OutgoingPacket(
 )
 
 // -----------------------------------------------------------------------------------------------
+// BRIGHTNESS (0x29 / 0x01)
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x29: Get Brightness Settings
+ * Sent to Right side. Response is 0x29 0x65 <brightness_0..42> <auto_0_or_1>
+ */
+class GetBrightnessRequestPacket : OutgoingPacket(
+    OutgoingPacketType.GET_BRIGHTNESS,
+    byteArrayOf(0x29.toByte())
+)
+
+/**
+ * 0x01: Set Brightness Settings
+ * Sent to Right side. Payload: 0x01 <brightness_0..42> <auto_0_or_1>
+ */
+class SetBrightnessRequestPacket(
+    brightness: Int,
+    autoBrightness: Boolean
+) : OutgoingPacket(
+    OutgoingPacketType.SET_BRIGHTNESS,
+    byteArrayOf(
+        0x01.toByte(),
+        brightness.coerceIn(0, 42).toByte(),
+        if (autoBrightness) 0x01.toByte() else 0x00.toByte()
+    )
+)
+
+// -----------------------------------------------------------------------------------------------
 // TELEPROMPTER (0x09)
 // -----------------------------------------------------------------------------------------------
 
@@ -443,6 +477,16 @@ class SilentModeResponsePacket(bytes: ByteArray) : IncomingPacket(
 ) {
     // 2B 69 0C XX = ON, 2B 69 0A XX = OFF
     val isEnabled = bytes.size > 2 && bytes[2] == 0x0C.toByte()
+}
+
+class BrightnessResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.BRIGHTNESS_SETTINGS,
+    bytes,
+    OutgoingPacketType.GET_BRIGHTNESS
+) {
+    // Byte 0: 0x29, Byte 1: 0x65, Byte 2: Brightness Value (0x00..0x2A), Byte 3: Auto Brightness (0x00 / 0x01)
+    val brightness: Int = if (bytes.size > 2) (bytes[2].toInt() and 0xFF).coerceIn(0, 42) else 0
+    val isAutoBrightnessEnabled: Boolean = if (bytes.size > 3) bytes[3] == 0x01.toByte() else false
 }
 
 class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(

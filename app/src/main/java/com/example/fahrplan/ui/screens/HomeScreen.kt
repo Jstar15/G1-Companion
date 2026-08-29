@@ -38,6 +38,7 @@ fun HomeScreen(
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToDeviceSettings: () -> Unit,
     onNavigateToEventMonitor: () -> Unit,
     onNavigateToDownloader: () -> Unit,
     onNavigateToTextTranslation: () -> Unit,
@@ -86,7 +87,8 @@ fun HomeScreen(
                 connectionState = connectionState,
                 batteryPercentage = batteryPercentage,
                 isConnecting = isConnecting,
-                onConnectClick = { homeViewModel.connect() }
+                onConnectClick = { homeViewModel.connect() },
+                onDeviceSettingsClick = onNavigateToDeviceSettings
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -158,7 +160,8 @@ fun StatusHeader(
     connectionState: G1.ConnectionState?,
     batteryPercentage: Int?,
     isConnecting: Boolean,
-    onConnectClick: () -> Unit
+    onConnectClick: () -> Unit,
+    onDeviceSettingsClick: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -215,6 +218,14 @@ fun StatusHeader(
                     } else {
                         Text("Connect")
                     }
+                }
+            } else {
+                IconButton(onClick = onDeviceSettingsClick) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Device Settings",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

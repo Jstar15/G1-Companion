@@ -214,6 +214,19 @@ class G1 {
         true
     }
 
+    // brightness protocol (0x29 / 0x01) -----------------------------------------------------------
+
+    suspend fun getBrightness(): BrightnessResponsePacket? = coroutineScope {
+        val packet = GetBrightnessRequestPacket()
+        val response = right.sendRequestForResponse(packet)
+        response as? BrightnessResponsePacket
+    }
+
+    suspend fun setBrightness(brightness: Int, autoBrightness: Boolean): Boolean = coroutineScope {
+        val packet = SetBrightnessRequestPacket(brightness, autoBrightness)
+        right.sendRequest(packet)
+    }
+
     // teleprompter protocol (0x09) ----------------------------------------------------------------
 
     suspend fun initTeleprompter(text: String): Boolean = coroutineScope {

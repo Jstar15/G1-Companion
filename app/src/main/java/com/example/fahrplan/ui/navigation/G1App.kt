@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.fahrplan.ui.screens.DeviceSettingsScreen
 import com.example.fahrplan.ui.screens.SettingsScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
@@ -21,6 +22,7 @@ import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
 import com.example.fahrplan.ui.screens.WelcomeSplashScreen
 import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
@@ -36,6 +38,7 @@ sealed class Screen(val route: String) {
     object LiveTranslation : Screen("live_translation")
     object MicLoopback : Screen("voice_notes")
     object Settings : Screen("settings")
+    object DeviceSettings : Screen("device_settings")
     object EventMonitor : Screen("event_monitor")
     object Downloader : Screen("downloader")
     object TextTranslation : Screen("text_translation")
@@ -92,10 +95,18 @@ fun G1App(
                 onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
                 onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToDeviceSettings = { navController.navigate(Screen.DeviceSettings.route) },
                 onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
                 onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) }
+            )
+        }
+        composable(Screen.DeviceSettings.route) {
+            val deviceSettingsViewModel: DeviceSettingsViewModel = viewModel(factory = factory)
+            DeviceSettingsScreen(
+                viewModel = deviceSettingsViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(Screen.TextTranslation.route) {

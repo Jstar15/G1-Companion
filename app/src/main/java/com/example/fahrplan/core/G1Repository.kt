@@ -65,4 +65,15 @@ class G1Repository(private val application: Application) {
         repositoryScope.launch { connectedG1?.disconnect() }
         _isConnected.value = false
     }
+
+    suspend fun getBrightness(): Pair<Int, Boolean>? {
+        val g1 = connectedG1 ?: return null
+        val response = g1.getBrightness() ?: return null
+        return Pair(response.brightness, response.isAutoBrightnessEnabled)
+    }
+
+    suspend fun setBrightness(level: Int, autoBrightness: Boolean): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.setBrightness(level, autoBrightness)
+    }
 }

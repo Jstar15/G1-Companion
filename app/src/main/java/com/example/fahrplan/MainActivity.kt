@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.ui.navigation.G1App
 import com.example.fahrplan.viewmodel.ConnectionViewModel
+import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
@@ -40,6 +41,9 @@ class G1ViewModelFactory(
             }
             modelClass.isAssignableFrom(ConnectionViewModel::class.java) -> {
                 ConnectionViewModel(application, repository) as T
+            }
+            modelClass.isAssignableFrom(DeviceSettingsViewModel::class.java) -> {
+                DeviceSettingsViewModel(application, repository) as T
             }
             modelClass.isAssignableFrom(LiveTranslationViewModel::class.java) -> {
                 LiveTranslationViewModel(application, repository, settingsViewModel!!) as T
