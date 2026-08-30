@@ -197,7 +197,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
 
         lineQueue.trySend(WAKE_UP_SIGNAL)
-    }
+        scope.launch(Dispatchers.Default) {
+            g1DisplayTextPage(emptyList(), force = true)
+        }    }
 
     fun enqueue(text: String) {
         val isBitmap = forceBitmapMode || isUnsupportedScript(text)

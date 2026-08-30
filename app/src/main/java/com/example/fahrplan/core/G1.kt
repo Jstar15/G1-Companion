@@ -391,14 +391,14 @@ class G1 {
     }
 
     suspend fun displayBitmap(bmp: ByteArray): Boolean = coroutineScope {
-        suspend fun sendToDevice(device: G1Device) {
+        suspend fun sendToDevice(device: G1Device, bitmap: ByteArray) {
             var offset = 0
             var seq = 0
 
             // 1. Chunk and stream the bytes
-            while (offset < bmp.size) {
-                val length = minOf(BMP_PACKET_DATA_SIZE, bmp.size - offset)
-                val chunk = bmp.copyOfRange(offset, offset + length)
+            while (offset < bitmap.size) {
+                val length = minOf(BMP_PACKET_DATA_SIZE, bitmap.size - offset)
+                val chunk = bitmap.copyOfRange(offset, offset + length)
 
                 device.sendRequest(SendBitmapPacket(seq % 256, chunk, seq == 0))
 
@@ -415,19 +415,13 @@ class G1 {
             // 3. Compute and send the CRC payload
             val crc32 = CRC32()
             crc32.update(BMP_STORAGE_ADDRESS)
-            crc32.update(bmp)
+            crc32.update(bitmap)
 
             device.sendRequest(BitmapCrcPacket(crc32.value))
         }
 
-        // Send to left and right screens with a 10ms stagger
-        awaitAll(
-            async { sendToDevice(left) },
-            async {
-                delay(25)
-                sendToDevice(right)
-            }
-        )
+        sendToDevice(right, bmp)
+        //sendToDevice(left, bmp)
         true
     }
 
