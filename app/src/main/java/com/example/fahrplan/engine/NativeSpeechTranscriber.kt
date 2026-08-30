@@ -78,37 +78,51 @@ class NativeSpeechTranscriber(
     }
 
     private fun mapToBcp47(langCode: String): String {
-        return when (langCode.lowercase()) {
-            "th" -> "th-TH"
-            "en" -> "en-US"
+        val code = langCode.lowercase().take(2)
+        return when (code) {
+            "ar" -> "ar-SA"
+            "bn" -> "bn-IN"
+            "my" -> "my-MM"
             "zh" -> "zh-CN"
-            "ja" -> "ja-JP"
-            "ko" -> "ko-KR"
-            "es" -> "es-ES"
+            "cs" -> "cs-CZ"
+            "da" -> "da-DK"
+            "nl" -> "nl-NL"
+            "en" -> "en-US"
+            "fi" -> "fi-FI"
             "fr" -> "fr-FR"
             "de" -> "de-DE"
-            "it" -> "it-IT"
-            "ru" -> "ru-RU"
-            "ar" -> "ar-SA"
+            "el" -> "el-GR"
+            "gu" -> "gu-IN"
+            "he" -> "he-IL"
             "hi" -> "hi-IN"
-            "vi" -> "vi-VN"
+            "hu" -> "hu-HU"
             "id" -> "id-ID"
+            "it" -> "it-IT"
+            "ja" -> "ja-JP"
+            "kn" -> "kn-IN"
+            "km" -> "km-KH"
+            "ko" -> "ko-KR"
+            "lo" -> "lo-LA"
             "ms" -> "ms-MY"
-            "my" -> "my-MM"
-            "nl" -> "nl-NL"
+            "ml" -> "ml-IN"
+            "mr" -> "mr-IN"
+            "ne" -> "ne-NP"
+            "no" -> "no-NO"
+            "pa" -> "pa-IN"
+            "pl" -> "pl-PL"
             "pt" -> "pt-BR"
+            "ro" -> "ro-RO"
+            "ru" -> "ru-RU"
+            "es" -> "es-ES"
+            "sv" -> "sv-SE"
+            "tl" -> "tl-PH"
+            "ta" -> "ta-IN"
+            "te" -> "te-IN"
+            "th" -> "th-TH"
             "tr" -> "tr-TR"
             "uk" -> "uk-UA"
-            "pl" -> "pl-PL"
-            "sv" -> "sv-SE"
-            "da" -> "da-DK"
-            "fi" -> "fi-FI"
-            "no" -> "no-NO"
-            "cs" -> "cs-CZ"
-            "el" -> "el-GR"
-            "he" -> "he-IL"
-            "hu" -> "hu-HU"
-            "ro" -> "ro-RO"
+            "ur" -> "ur-PK"
+            "vi" -> "vi-VN"
             else -> Locale.forLanguageTag(langCode).toLanguageTag().ifEmpty { langCode }
         }
     }
@@ -160,14 +174,7 @@ class NativeSpeechTranscriber(
 
     private fun initSpeechRecognizer() {
         destroySpeechRecognizer()
-
-        speechRecognizer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        }
-
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
         speechRecognizer?.setRecognitionListener(createRecognitionListener())
     }
 
@@ -182,6 +189,8 @@ class NativeSpeechTranscriber(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, bcp47)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, bcp47)
+            putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", arrayOf(bcp47))
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 30_000L)
@@ -189,7 +198,6 @@ class NativeSpeechTranscriber(
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
             putExtra("android.speech.extra.DICTATION_MODE", true)
             putExtra("android.speech.extra.SILENT_MODE", true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
 
         recognizer.startListening(intent)
