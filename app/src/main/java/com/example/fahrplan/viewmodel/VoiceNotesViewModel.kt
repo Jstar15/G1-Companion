@@ -168,7 +168,7 @@ class VoiceNotesViewModel(
     fun startMicRecording() {
         val g1 = repository.connectedG1
         val source = settings.audioSource.value
-        micLoopbackController.activeSource = source
+
 
         if (source == MicLoopbackController.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
@@ -180,7 +180,7 @@ class VoiceNotesViewModel(
                         repository.displayManager.clear()
                         repository.displayManager.enqueue("Start Voice Recorder..")
                     }
-
+                    micLoopbackController.activeSource = source
                     micLoopbackController.glassesMicFlow = g1.micData
 
                     val firstPacket = withTimeoutOrNull(1500) {

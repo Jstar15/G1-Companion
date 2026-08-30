@@ -169,7 +169,7 @@ internal class LocalVoiceSegmenter(
         private const val VAD_FRAME_SAMPLES = 480
         private const val VAD_FRAME_BYTES = VAD_FRAME_SAMPLES * 2
         private const val PREFIX_SIZE = 16_000 // 1 second rolling prefix (16kHz)
-        private const val MAX_BUFFER_SIZE = 16_000 * 10 // 10 seconds max (16kHz)
+        private const val MAX_BUFFER_SIZE = 16_000 * 4 // 4 seconds max (16kHz)
         private const val MIN_LOCAL_AUDIO_SAMPLES = 16_000 / 10 // ~100ms
         private const val MIN_LOCAL_SPEECH_SAMPLES = 16_000 / 4 // ~250ms of VAD-confirmed speech
     }

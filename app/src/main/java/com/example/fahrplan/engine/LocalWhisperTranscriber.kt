@@ -180,7 +180,15 @@ class LocalWhisperTranscriber(
                             isFinal: Boolean
                         ) {
                             if (generation != lifecycleGeneration) return
-                            if (WhisperTranscriptFilter.isUseful(text)) appendTranscript("${text.trim()} ")
+                            val trimmed = text.trim()
+                            if (WhisperTranscriptFilter.isUseful(trimmed)) {
+                                val formatted = if (trimmed.endsWith(".") || trimmed.endsWith("?") || trimmed.endsWith("!") || trimmed.endsWith(",") || trimmed.endsWith(";") || trimmed.endsWith(":") || trimmed.endsWith("。") || trimmed.endsWith("，")) {
+                                    "$trimmed "
+                                } else {
+                                    "$trimmed. "
+                                }
+                                appendTranscript(formatted)
+                            }
                             onLocalRecognitionFinished(generation)
                         }
 
@@ -472,10 +480,12 @@ class LocalWhisperTranscriber(
     }
 
     fun updateLiveText(newText: String) {
-        _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
-            newText,
-            MAX_PARTIAL_TRANSCRIPT_CHARS
-        )
+        synchronized(transcriptLock) {
+            _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
+                newText,
+                MAX_PARTIAL_TRANSCRIPT_CHARS
+            )
+        }
     }
 
     fun clearLive() {

@@ -56,6 +56,6 @@ class ThaiChunkingStrategy(
     }
 
     companion object {
-        private val PUNCT_OR_SPACE_REGEX = Regex("[\\s.?!]+")
+        private val PUNCT_OR_SPACE_REGEX = Regex("[\\s.?!,;:\\u3002\\uFF01\\uFF1F\\uFF0C\\u0E2F]+")
     }
 }

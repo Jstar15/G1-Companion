@@ -31,8 +31,6 @@ class TranscriptStabilizer(
             return
         }
 
-        if (trimmedText == lastCommittedText) return
-
         debounceJob?.cancel()
 
         val strategy = getStrategy(languageCode)
@@ -57,7 +55,7 @@ class TranscriptStabilizer(
 
     private fun flush(text: String) {
         val trimmed = text.trim()
-        if (trimmed.isNotEmpty() && trimmed != lastCommittedText) {
+        if (trimmed.isNotEmpty()) {
             commitAndKeep(trimmed, "")
         }
     }
@@ -65,7 +63,7 @@ class TranscriptStabilizer(
     private fun commitAndKeep(chunk: String, remainder: String) {
         val trimmedChunk = chunk.trim()
 
-        if (trimmedChunk.isEmpty() || trimmedChunk == lastCommittedText) return
+        if (trimmedChunk.isEmpty()) return
 
         lastCommittedText = trimmedChunk
         activeStrategy?.reset()

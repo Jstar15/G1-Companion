@@ -35,24 +35,28 @@ class StandardChunkingStrategyTest {
     }
 
     @Test
-    fun testCommasDoNotCausePrematureSplitting() {
-        // Commas should NOT split mid-sentence
+    fun testCommaClauseSplitting() {
         val result = strategy.evaluate("Hello everyone, welcome to the live demonstration")
-        assertNull(result)
+        assertNotNull(result)
+        assertEquals("Hello everyone,", result?.toCommit)
+        assertEquals("welcome to the live demonstration", result?.remainder)
     }
 
     @Test
-    fun testSemicolonsDoNotCausePrematureSplitting() {
-        // Semicolons should NOT split mid-sentence unless reaching max chunk length
+    fun testSemicolonClauseSplitting() {
         val result = strategy.evaluate("This is line one; this is line two")
-        assertNull(result)
+        assertNotNull(result)
+        assertEquals("This is line one;", result?.toCommit)
+        assertEquals("this is line two", result?.remainder)
     }
 
     @Test
     fun testNumberPreservation() {
-        val text = "The item costs 1,000 dollars and pi is 3.14"
+        val text = "The item costs 1,000 dollars and pi is 3.14."
         val result = strategy.evaluate(text)
-        assertNull(result)
+        assertNotNull(result)
+        assertEquals("The item costs 1,000 dollars and pi is 3.14.", result?.toCommit)
+        assertEquals("", result?.remainder)
     }
 
     @Test
@@ -108,6 +112,14 @@ class StandardChunkingStrategyTest {
         assertNotNull(result3)
         assertEquals("Hello how are you", result3?.toCommit)
         assertEquals("", result3?.remainder)
+    }
+
+    @Test
+    fun testCjkPunctuationSplitting() {
+        val result = strategy.evaluate("こんにちは。元気ですか？")
+        assertNotNull(result)
+        assertEquals("こんにちは。", result?.toCommit)
+        assertEquals("元気ですか？", result?.remainder)
     }
 
     @Test
