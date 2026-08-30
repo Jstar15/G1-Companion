@@ -13,7 +13,6 @@ import android.media.AudioFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Build
@@ -79,7 +78,6 @@ class AudioRecorderService : Service() {
     private var lc3DecoderState: Long = 0L
 
     @Volatile private var audioRecord: AudioRecord? = null
-    @Volatile private var audioTrack: AudioTrack? = null
 
     private var audioClassifierHelper: AudioClassifierHelper? = null
     private var deepFilterNetHelper: DeepFilterNetHelper? = null
@@ -437,9 +435,5 @@ class AudioRecorderService : Service() {
         runCatching { rnNoiseHelper.release() }
         runCatching { audioClassifierHelper?.release() }
         runCatching { deepFilterNetHelper?.release() }
-        runCatching {
-            audioTrack?.stop()
-            audioTrack?.release()
-        }
     }
 }

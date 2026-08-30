@@ -2,10 +2,7 @@ package com.example.fahrplan.engine
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -71,7 +68,6 @@ class NativeSpeechTranscriber(
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var isListening = false
 
-    @Volatile private var audioTrack: AudioTrack? = null
     private var audioManager: AudioManager? = null
 
     private val transcriptLock = Any()
@@ -169,7 +165,6 @@ class NativeSpeechTranscriber(
             try {
                 muteSystemChimes(true)
                 initSpeechRecognizer()
-                initAudioTrack()
                 isListening = true
                 _isConnected.value = true
                 _error.value = null
@@ -322,53 +317,8 @@ class NativeSpeechTranscriber(
         }
     }
 
-    private fun initAudioTrack() {
-        try {
-            val minBuf = AudioTrack.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
-            )
-            val bufferSize = if (minBuf > 0) minBuf * 2 else 8192
-
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build()
-                )
-                .setBufferSizeInBytes(bufferSize)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-
-            track.play()
-            audioTrack = track
-        } catch (e: Exception) {
-            Log.w(TAG, "AudioTrack initialization failed for G1 glasses audio routing", e)
-        }
-    }
-
     override fun sendAudio(pcm: ByteArray) {
-        if (!isListening || pcm.isEmpty()) return
-        audioTrack?.let { track ->
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    track.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING)
-                } else {
-                    track.write(pcm, 0, pcm.size)
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "AudioTrack write error", e)
-            }
-        }
+        // Audio playback to phone speakers removed during microphone recording
     }
 
     override fun commitAudio() {}
@@ -435,12 +385,6 @@ class NativeSpeechTranscriber(
         mainHandler.postDelayed({
             muteSystemChimes(false)
         }, 500)
-
-        audioTrack?.let { track ->
-            runCatching { track.stop() }
-            runCatching { track.release() }
-        }
-        audioTrack = null
     }
 
     override fun stop() {

@@ -71,8 +71,8 @@ fun SettingsScreen(
                 Slider(
                     value = audioGain,
                     onValueChange = { settingsViewModel.setAudioGain(it) },
-                    valueRange = 1.0f..50.0f,
-                    steps = 5
+                    valueRange = 1.0f..150.0f,
+                    steps = 15
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
