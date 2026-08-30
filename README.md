@@ -1,43 +1,82 @@
 # G1 Companion
 
-**G1 Companion** is a high-performance Android application and real-time translation hub built for the **Even Realities G1 Smart Glasses**. Engineered for ultra-low latency, real-time speech translation, and power efficiency, it combines local on-device AI inference, advanced audio DSP, and custom heads-up display (HUD) rendering engines.
+**G1 Companion** is a high-performance Android companion application and real-time translation & HUD intelligence hub built specifically for the **Even Realities G1 Smart Glasses**. Engineered for ultra-low latency, real-time speech translation, live teleprompter transcription, advanced audio DSP, and deep hardware telemetry, it seamlessly links local on-device AI inference and cloud models with custom heads-up display (HUD) rendering engines.
 
 ---
 
-## ✨ Key Features
+## 🌟 Key Features
 
-### 🎙️ Real-Time Subtitles & Translation
-* **Ultra-Low Latency Streaming:** Captures microphone audio (from phone or G1 glasses) and translates continuous speech in real-time.
-* **On-Device Local AI & Cloud Fallback:** Powered by local **Whisper** (ONNX Runtime / C++) and translation models for fast, cheap, and privacy-focused operation, with cloud API support when enabled.
-* **Multi-Language Support:** Supports translation across scores of global languages.
+### 🎙️ Real-Time Translation (`Live Translation`)
+* **Continuous Streaming Translation:** Captures speech and translates continuously across **40+ global languages**.
+* **Flexible Audio Input Sources:** Stream audio directly from the **Phone Microphone** or directly from the **G1 Glasses Microphones** over Bluetooth LE.
+* **Hybrid AI Engine:**
+  * **Cloud Streaming:** OpenAI Realtime WebSocket API (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`) & GPT translation models (`gpt-4o-mini`, `gpt-4o`).
+  * **On-Device Offline AI:** Fully offline local **Whisper** speech recognition (ONNX Runtime / C++) and Meta **NLLB-200** ONNX neural translation models.
+  * **Android Native Speech Engine:** Fallback to device-native Android speech-to-text recognition.
+* **Language ID & Hallucination Suppression:** Integrates **Google ML Kit Language Identification** to detect and filter out translation hallucinations (such as blocking unintended English output when translating non-English audio).
+* **Live Audio Visualizer:** Real-time audio waveform and amplitude display during active streaming sessions.
 
-### 🧩 Real-Time Transcript Stabilization
-* **Smart Speech Chunking:** Employs strategy-based chunkers (`StandardChunkingStrategy`, `ThaiChunkingStrategy`) to stabilize streaming speech output and eliminate visual flickering on the glasses HUD.
+### 📝 Live Teleprompter Transcription (`Live Transcription`)
+* **Dedicated Speech-to-Text Mode:** Real-time streaming transcription focused on instant speech recognition without translation.
+* **Teleprompter HUD Streaming:** Streams live transcripts line-by-line directly to the G1 display.
+* **Source Selection:** Toggle between Phone mic and G1 Glasses mic on the fly.
 
-### 👓 Dual-Engine G1 Display Manager
-* **Native HUD Text Page (0x4E):** Renders Latin scripts (English, German, French, Spanish, etc.) using native HUD teleprompter line-by-line scrolling.
-* **1-Bit Bitmap Canvas Engine (`G1BitmapRenderer`):** Renders complex or non-Latin scripts (Thai, Chinese, Japanese, Korean, Arabic, etc.) into sharp 1-bit monochrome graphics on the fly for maximum readability.
-* **Smart Keep-Alive & Battery Management:** Sends heartbeat pings and intelligently clears/dims the HUD during silence to conserve glasses battery.
+### 💬 Text Translation (`Text Translation`)
+* **On-Demand Text Lookup:** Quick manual text-to-text translation interface powered by on-device local NLLB neural models.
 
-### 🎛️ Advanced Audio DSP Pipeline
-* **Neural Noise Suppression:** Integrates C++ JNI bindings for **RNNoise** and **DeepFilterNet** to isolate speech in noisy environments.
-* **Voice Activity Detection (VAD):** Uses WebRTC VAD and Cloud Silence Suppressor to filter background noise and prevent unnecessary AI invocations.
-* **Dual Mic Source Switcher:** Toggle seamlessly between Phone Mic and G1 Glasses Mic.
+### 👓 Dual-Engine G1 Display Manager (`G1DisplayManager`)
+* **Native HUD Text Page (0x4E):** Renders Latin scripts (English, German, French, Spanish, Italian, etc.) using native 4-line teleprompter line-by-line scrolling.
+* **1-Bit Bitmap Canvas Engine (`G1BitmapRenderer`):** Dynamically formats, wraps, and renders complex or non-Latin scripts (Thai, Chinese, Japanese, Korean, Arabic, Cyrillic, Hindi, Hebrew, etc.) into crisp **1-bit monochrome graphics** on the fly for 100% font compatibility on G1 displays.
+* **Force Bitmap Mode:** Optional toggle to render all languages via the bitmap engine for custom graphic presentation.
+* **Smart Keep-Alive & Battery Management:** Animated visual dots indicate mic activity during silence, while automatically clearing and dimming the display when inactive to maximize G1 glasses battery life.
 
-### 🛠️ Built-in Tools & Utilities
-* **Model Downloader:** Manage and download local ONNX and Whisper model files directly inside the app with real-time progress tracking.
-* **Voice Notes Recorder:** Record, save, and playback audio notes with live amplitude waveform visualization.
-* **Event Monitor & BLE Telemetry:** Track TouchBar gestures, BLE connection state, heartbeats, and battery levels in real-time.
+### 🧩 Real-Time Transcript Stabilization (`TranscriptProcessor`)
+* **Smart Speech Chunking:** Strategy-based chunkers (`StandardChunkingStrategy`, `ThaiChunkingStrategy`, `EnglishChunkingStrategy`) stabilize fast-flowing speech output.
+* **Visual Jitter Elimination:** Prevents teleprompter line-flickering, word duplication, and text jumps on the heads-up display.
+* **Debounce & Silence Controls:** Configurable debounce delay and VAD silence frame thresholds.
+
+### 🎛️ Multi-Layer Audio DSP & Noise Reduction Pipeline
+* **Neural Noise Suppression:**
+  * **RNNoise:** C++ JNI RNN-based noise suppression for real-time background noise isolation.
+  * **DeepFilterNet v3:** Deep learning speech enhancement powered by ONNX Runtime at 48kHz.
+* **Audio Filtering & Gain:**
+  * **Software High-Pass Filter:** Butterworth filter cutting sub-100Hz rumble, wind noise, and low-frequency hum.
+  * **Software Digital Gain Multiplier:** Adjustable audio gain control (0x – 200x) for low-volume environments.
+  * **Hardware NS & AGC Toggles:** Direct control over Android system Hardware Noise Suppression and Auto Gain Control.
+* **VAD & Sound Classification:**
+  * **WebRTC VAD:** Low-latency frame voice activity detection.
+  * **Cloud Silence Suppressor & Local Voice Segmenter:** Dual-stage silence boundary management.
+  * **YAMNet Sound Classifier:** TensorFlow Lite audio classification model filtering out background non-speech noise (coughing, laughter, ambient noise).
+
+### 🎙️ Voice Notes Recorder (`Voice Notes`)
+* **High-Quality Audio Clips:** Record, store, and playback voice notes captured from either Phone or G1 Glasses microphones.
+* **Interactive Audio Player:** Full playback controls with scrub bar, duration formatting, file renaming, and deletion.
+* **Hardware Quick-Note Trigger:** Hardware gesture integration allowing quick voice recording triggers from the glasses.
+
+### ⚙️ Hardware Controls & Telemetry (`Device Settings`)
+* **Display Position & Depth:** Fine-tune display vertical height (0–8) and visual depth (1–9) with live HUD preview support.
+* **Brightness Management:** Adjust manual brightness levels (0–42) or toggle Auto-Brightness with real-time hardware state fetching.
+* **Head-Up Posture Activation:** Set head-up activation trigger angle (0–60°) and calibrate natural posture resting state.
+* **HUD Notification Center:** Push test notifications to glasses with configurable auto-display settings and display timeouts (1–255 sec).
+
+### 📥 Built-in Model Downloader (`Model Downloader`)
+* **On-Demand Model Management:** Download and manage required local ONNX models directly within the app:
+  * Meta NLLB-200 Translation ONNX models (`encoder`, `decoder`, `embed_and_lm_head`, `cache_initializer`).
+  * Whisper ONNX Speech Recognition models (INT8 Quantized & Thai fine-tuned variants).
+* **Download Controls:** Real-time download progress tracking, file size formatting, and one-tap local storage deletion.
+
+### 📊 Event Monitor & BLE Telemetry (`Event Monitor`)
+* **Live Gesture & Event Log:** Real-time log monitor for G1 BLE events including TouchBar single, double, and triple tap gestures, head-lift states, Even AI mode triggers, dashboard open/close signals, and battery status.
 
 ---
 
-## 🛠️ Tech Stack
+## 🛠️ Tech Stack & Architecture
 
-* **Language & Architecture:** Kotlin, Coroutines, StateFlow, Android Jetpack Compose (Material 3), Clean MVVM + Service pattern.
-* **On-Device AI Inference:** Microsoft ONNX Runtime Android (`onnxruntime-android`), TFLite, ML Kit Language ID.
-* **Audio & DSP:** C++ JNI (CMake), RNNoise, WebRTC VAD (`android-vad`), DeepFilterNet.
-* **Bluetooth Low Energy:** Nordic Semiconductor Android BLE Library (`nordic.ble.ktx`, `nordic.scanner`).
-* **Networking:** OkHttp, REST / Streaming API endpoints.
+* **Architecture:** Kotlin, Coroutines, StateFlow / SharedFlow, Android Jetpack Compose (Material 3), Navigation Compose, MVVM + Repository pattern.
+* **BLE & Hardware Protocol:** Nordic Semiconductor BLE SDK (`nordic.ble.ktx`, `nordic.scanner`), custom G1 framing protocol (Native 0x4E text page, 1-bit BMP canvas engine, Even AI audio streaming, hardware notifications, brightness & posture control).
+* **On-Device AI Inference:** Microsoft ONNX Runtime Android (`onnxruntime-android`, `onnxruntime-extensions-android`), TensorFlow Lite Task Audio (`tensorflow-lite-task-audio`), Google ML Kit Language ID (`language-id`).
+* **Cloud AI Endpoints:** OpenAI Realtime WebSocket API & REST API (`OkHttp`).
+* **Audio & DSP:** C++ JNI (CMake), RNNoise, WebRTC VAD (`android-vad`), DeepFilterNet v3, YAMNet, Butterworth High-Pass Filter.
 
 ---
 
@@ -45,7 +84,7 @@
 
 ### Prerequisites
 1. **Android Studio:** Ladybug (2024.2) or newer.
-2. **Android Device:** Running Android 9.0 (API level 28) or higher with Bluetooth enabled.
+2. **Android Device:** Running Android 9.0 (API level 28) or higher with Bluetooth & Location enabled.
 3. **Hardware:** Even Realities G1 Smart Glasses.
 
 ### Setup
@@ -55,7 +94,7 @@
    cd g1-android
    ```
 2. Open the project in Android Studio.
-3. (Optional) Configure `OPENAI_API_KEY` in `local.properties` if using cloud API fallbacks:
+3. (Optional) Configure `OPENAI_API_KEY` in `local.properties` for OpenAI cloud fallback:
    ```properties
    OPENAI_API_KEY=your_api_key_here
    ```
@@ -63,14 +102,17 @@
 
 ---
 
-## 📱 App Navigation & Usage
+## 📱 Application Screens & Navigation
 
-* **Home Screen:** Quick BLE status, device connection, and launcher tiles.
-* **Live Translation Screen:** Select source and target languages, view live waveforms, and stream translated subtitles straight to the G1 glasses.
-* **Text Translation Screen:** Manual text translation for fast lookups.
-* **Model Downloader:** Download required Whisper/ONNX models for fully offline operation.
-* **Voice Notes:** Save speech clips and transcripts locally.
-* **Settings:** Fine-tune audio gain, toggle RNNoise / DeepFilterNet noise suppression, set force-bitmap mode, and choose model preferences.
+* 🏠 **Home Screen:** BLE connection status tile, quick launcher grid for all features, and glasses telemetry.
+* 🌐 **Live Translation Screen:** Real-time speech-to-text translation across 40+ languages, audio source selector (Phone/Glasses), engine picker, live visualizer waveform, and HUD streaming.
+* 🗣️ **Live Transcription Screen:** Dedicated live teleprompter speech recognition mode without translation.
+* 🔤 **Text Translation Screen:** Quick text-to-text translation using local NLLB ONNX models.
+* 🎙️ **Voice Notes Screen:** Record, manage, and play back audio clips captured from Phone or G1 mics with interactive player controls.
+* 🕶️ **Device Settings Screen:** Fine-tune G1 display height/depth, manual/auto brightness, head-up posture angle calibration, and send test notifications.
+* 🎛️ **Settings Screen:** Configure audio gain, toggle RNNoise / DeepFilterNet noise suppression, high-pass filter, VAD sensitivity, force-bitmap HUD mode, API keys, and model preferences.
+* 📥 **Model Downloader Screen:** View, download, or delete local Whisper and NLLB ONNX models for offline operation.
+* 📡 **Event Monitor Screen:** Live telemetry terminal logging BLE gestures, head lifts, dashboard events, and battery level updates.
 
 ---
 
