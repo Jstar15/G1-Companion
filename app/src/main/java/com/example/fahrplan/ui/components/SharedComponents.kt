@@ -18,7 +18,7 @@ fun WaveformVisualizer(amplitude: Float) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val displayAmplitude = (amplitude * 50f).coerceIn(0.05f, 1f)
+        val displayAmplitude = amplitude.coerceIn(0.05f, 1f)
 
         repeat(15) { index ->
             val distance = Math.abs(index - 7)

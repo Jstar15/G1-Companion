@@ -65,6 +65,7 @@ class NativeSpeechTranscriber(
 
     private val _amplitude = MutableStateFlow(0f)
     override val amplitude = _amplitude.asStateFlow()
+    @Volatile private var smoothedAmplitude = 0f
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
@@ -194,6 +195,8 @@ class NativeSpeechTranscriber(
         synchronized(transcriptLock) {
             committedPrefix = ""
         }
+        smoothedAmplitude = 0f
+        _amplitude.value = 0f
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -225,8 +228,10 @@ class NativeSpeechTranscriber(
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
-                _amplitude.value = norm
+                val norm = ((rmsdB + 2f) / 10f).coerceIn(0f, 1f)
+                val alpha = 0.25f
+                smoothedAmplitude = alpha * norm + (1f - alpha) * smoothedAmplitude
+                _amplitude.value = smoothedAmplitude
             }
 
             override fun onBufferReceived(buffer: ByteArray?) {}
