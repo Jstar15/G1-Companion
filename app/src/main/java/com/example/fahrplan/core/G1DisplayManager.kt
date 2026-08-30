@@ -11,6 +11,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manages the display of text on the G1 glasses.
@@ -38,6 +39,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private var lastDisplayedText: String = ""
 
     @Volatile
+    private var lastBitmapBytes: ByteArray? = null
+
+    @Volatile
+    private var lastBitmapKey: String = ""
+
+    @Volatile
     private var isMicListening = false
 
     @Volatile
@@ -46,7 +53,24 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     init {
         scope.launch(Dispatchers.Default) {
             while (isActive) {
-                val line = lineQueue.receive()
+                val currentBmp = lastBitmapBytes
+                val currentKey = lastBitmapKey
+
+                val line: String = if (currentBmp != null && currentKey.isNotEmpty() && !isTeleprompterActive) {
+                    val received = withTimeoutOrNull(KEEP_ALIVE_INTERVAL_MS) {
+                        lineQueue.receive()
+                    }
+                    if (received == null) {
+                        // Timeout: no new text received for 5 seconds. Resend last bitmap to keep display alive.
+                        if (lastBitmapBytes != null && lastBitmapKey.isNotEmpty() && lastDisplayedText.isNotEmpty()) {
+                            g1DisplayBitmap(currentBmp, snapshotKey = currentKey, forceResend = true)
+                        }
+                        continue
+                    }
+                    received
+                } else {
+                    lineQueue.receive()
+                }
 
                 if (line == WAKE_UP_SIGNAL) continue
                 if (line.isBlank()) continue
@@ -72,8 +96,15 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     val bmp = G1BitmapRenderer.createTextBmp(formattedText)
                     g1DisplayBitmap(bmp, snapshotKey = formattedText)
 
+                    // Dynamic delay based on text length to allow sufficient reading time for longer text
+                    val displayDelayMs = calculateBitmapDisplayDelayMs(latestPhrase)
+                    delay(displayDelayMs)
+
                 } else {
                     // --- NATIVE TELEPROMPTER MODE (0x09) WITH 4-LINE SCROLLING HISTORY ---
+                    lastBitmapBytes = null
+                    lastBitmapKey = ""
+
                     val snapshot = synchronized(activeLines) {
                         activeLines.add(line)
                         while (activeLines.size > MAX_LINES) {
@@ -96,6 +127,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         connectedG1 = g1
         isTeleprompterActive = false
         lastDisplayedText = ""
+        lastBitmapBytes = null
+        lastBitmapKey = ""
     }
 
     fun setMicListening(isListening: Boolean) {
@@ -154,11 +187,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    private suspend fun g1DisplayBitmap(bmp: ByteArray, snapshotKey: String) {
+    private suspend fun g1DisplayBitmap(bmp: ByteArray, snapshotKey: String, forceResend: Boolean = false) {
         displayMutex.withLock {
-            if (snapshotKey == lastDisplayedText) return
+            if (!forceResend && snapshotKey == lastDisplayedText) return
             val g1 = connectedG1 ?: return
-            Log.d("G1DisplayManager", "Bitmap update: $snapshotKey")
+            Log.d("G1DisplayManager", "Bitmap update: $snapshotKey (forceResend=$forceResend)")
             val success = g1.displayBitmap(bmp)
             if (success) {
                 if (isTeleprompterActive) {
@@ -166,6 +199,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     isTeleprompterActive = false
                 }
                 lastDisplayedText = snapshotKey
+                lastBitmapBytes = bmp
+                lastBitmapKey = snapshotKey
             }
         }
     }
@@ -267,14 +302,32 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
                 connectedG1?.stopDisplaying()
                 lastDisplayedText = ""
+                lastBitmapBytes = null
+                lastBitmapKey = ""
             }
         }
+    }
+
+    /**
+     * Calculates the display duration for Bitmap mode based on text length.
+     * Ensures short text has a reasonable minimum display duration (800ms)
+     * while longer text is given extra reading time (50ms per character),
+     * capped at 5 seconds.
+     */
+    internal fun calculateBitmapDisplayDelayMs(text: String): Long {
+        val charCount = text.trim().length
+        val dynamicDelay = MIN_BITMAP_DISPLAY_TIME_MS + (charCount * MS_PER_CHAR)
+        return dynamicDelay.coerceIn(MIN_BITMAP_DISPLAY_TIME_MS, MAX_BITMAP_DISPLAY_TIME_MS)
     }
 
     private companion object {
         private const val MAX_LINES = 4
         private const val MAX_CHARS_PER_LINE = 33
         private const val SCROLL_SPEED_MS = 800L
+        private const val MIN_BITMAP_DISPLAY_TIME_MS = 800L
+        private const val MS_PER_CHAR = 70L
+        private const val MAX_BITMAP_DISPLAY_TIME_MS = 5000L
+        private const val KEEP_ALIVE_INTERVAL_MS = 5000L
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
     }
 }
