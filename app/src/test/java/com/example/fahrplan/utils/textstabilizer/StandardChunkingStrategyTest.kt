@@ -89,7 +89,7 @@ class StandardChunkingStrategyTest {
     @Test
     fun testChunkingStrategyFactoryBaseCode() {
         val enStrategy = ChunkingStrategyFactory.getStrategy("en-US")
-        assertTrue(enStrategy is StandardChunkingStrategy)
+        assertTrue(enStrategy is EnglishChunkingStrategy)
 
         val thStrategy = ChunkingStrategyFactory.getStrategy("th-TH")
         assertTrue(thStrategy is ThaiChunkingStrategy)

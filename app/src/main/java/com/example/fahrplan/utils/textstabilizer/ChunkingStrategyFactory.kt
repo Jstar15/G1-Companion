@@ -5,7 +5,8 @@ object ChunkingStrategyFactory {
         val baseCode = languageCode.lowercase().take(2)
         return when (baseCode) {
             "th" -> ThaiChunkingStrategy(timeoutMs = timeoutMs)
-            else -> StandardChunkingStrategy(timeoutMs = timeoutMs)
+            "en" -> EnglishChunkingStrategy(timeoutMs = timeoutMs)
+            else -> EnglishChunkingStrategy(timeoutMs = timeoutMs)
         }
     }
 }
