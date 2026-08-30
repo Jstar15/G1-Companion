@@ -130,6 +130,9 @@ class LocalWhisperTranscriber(
     private val _error = MutableStateFlow<String?>(null)
     override val error = _error.asStateFlow()
 
+    private val _amplitude = MutableStateFlow(0f)
+    override val amplitude = _amplitude.asStateFlow()
+
     override fun start() {
         if (shouldBypassNoiseReduction) {
             startLocal()

@@ -212,6 +212,30 @@ class LiveTranscriptionService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int) {
+        val isNative = transcriber is com.example.fahrplan.engine.NativeSpeechTranscriber
+        if (isNative) {
+            Log.i(TAG, "Native SpeechRecognizer active for phone microphone (bypassing AudioRecord to prevent mic lock)")
+            val ampJob = serviceScope.launch {
+                transcriber?.amplitude?.collect { amp ->
+                    amplitude.value = amp
+                }
+            }
+            try {
+                while (isListening.value && coroutineScope.isActive) {
+                    Thread.sleep(200)
+                }
+            } catch (e: InterruptedException) {
+                // Stopped
+            } finally {
+                ampJob.cancel()
+                if (currentJobId == jobId) {
+                    transcriber?.commitAudio()
+                    isListening.value = false
+                }
+            }
+            return
+        }
+
         var record: AudioRecord? = null
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
         val localDeepFilterHelper = DeepFilterNetHelper(this)

@@ -16,6 +16,7 @@ interface TranscriberEngine {
     val isLocalInitializing: StateFlow<Boolean>
     val partialTranscript: StateFlow<String>
     val error: StateFlow<String?>
+    val amplitude: StateFlow<Float>
 
     fun start()
     fun sendAudio(pcm: ByteArray)

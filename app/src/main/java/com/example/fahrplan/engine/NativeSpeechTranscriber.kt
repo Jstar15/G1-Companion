@@ -63,6 +63,9 @@ class NativeSpeechTranscriber(
     private val _error = MutableStateFlow<String?>(null)
     override val error = _error.asStateFlow()
 
+    private val _amplitude = MutableStateFlow(0f)
+    override val amplitude = _amplitude.asStateFlow()
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private var speechRecognizer: SpeechRecognizer? = null
     @Volatile private var isListening = false
@@ -214,7 +217,10 @@ class NativeSpeechTranscriber(
                 Log.d(TAG, "onBeginningOfSpeech")
             }
 
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onRmsChanged(rmsdB: Float) {
+                val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                _amplitude.value = norm
+            }
 
             override fun onBufferReceived(buffer: ByteArray?) {}
 
