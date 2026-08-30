@@ -113,6 +113,13 @@ class LiveTranscriptionViewModel(
         // Always default to PHONE when this page is loaded
         settings.setLiveTranslationSource(MicLoopbackController.AudioSource.PHONE)
 
+        settings.sourceLanguage
+            .onEach { lang ->
+                localWhisperTranscriber.sourceLanguage = lang
+                nativeSpeechTranscriber.sourceLanguage = lang
+            }
+            .launchIn(viewModelScope)
+
         settings.apiKey
             .onEach { key -> localWhisperTranscriber.apiKey = key }
             .launchIn(viewModelScope)
