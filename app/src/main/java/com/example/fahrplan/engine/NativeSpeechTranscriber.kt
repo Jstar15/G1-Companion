@@ -133,15 +133,22 @@ class NativeSpeechTranscriber(
     private fun muteSystemChimes(mute: Boolean) {
         try {
             val am = audioManager ?: return
+            val streams = intArrayOf(
+                AudioManager.STREAM_SYSTEM,
+                AudioManager.STREAM_NOTIFICATION,
+                AudioManager.STREAM_ALARM,
+                AudioManager.STREAM_RING
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val flag = if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
-                am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, flag, 0)
-                am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, flag, 0)
+                for (stream in streams) {
+                    am.adjustStreamVolume(stream, flag, 0)
+                }
             } else {
                 @Suppress("DEPRECATION")
-                am.setStreamMute(AudioManager.STREAM_SYSTEM, mute)
-                @Suppress("DEPRECATION")
-                am.setStreamMute(AudioManager.STREAM_NOTIFICATION, mute)
+                for (stream in streams) {
+                    am.setStreamMute(stream, mute)
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to toggle system sound mute", e)
@@ -401,7 +408,7 @@ class NativeSpeechTranscriber(
     private fun restartListening() {
         mainHandler.post {
             if (isListening) {
-                runCatching { speechRecognizer?.stopListening() }
+                speechRecognizer?.let { runCatching { it.cancel() } }
                 startListeningIntent()
             }
         }
@@ -409,7 +416,7 @@ class NativeSpeechTranscriber(
 
     private fun destroySpeechRecognizer() {
         speechRecognizer?.let { recognizer ->
-            runCatching { recognizer.stopListening() }
+            runCatching { recognizer.cancel() }
             runCatching { recognizer.destroy() }
         }
         speechRecognizer = null
@@ -419,7 +426,10 @@ class NativeSpeechTranscriber(
         isListening = false
         _isConnected.value = false
         destroySpeechRecognizer()
-        muteSystemChimes(false)
+
+        mainHandler.postDelayed({
+            muteSystemChimes(false)
+        }, 500)
 
         audioTrack?.let { track ->
             runCatching { track.stop() }
