@@ -78,6 +78,9 @@ class SettingsViewModel(
     private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 100.0f))
     val audioGain = _audioGain.asStateFlow()
 
+    private val _isAdaptiveMicGainEnabled = MutableStateFlow(prefs.getBoolean("adaptive_mic_gain", false))
+    val isAdaptiveMicGainEnabled = _isAdaptiveMicGainEnabled.asStateFlow()
+
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
     val apiKey = _apiKey.asStateFlow()
 
@@ -224,6 +227,10 @@ class SettingsViewModel(
     fun setAudioGain(gain: Float) { 
         _audioGain.value = gain 
         prefs.edit().putFloat("audio_gain", gain).apply()
+    }
+    fun setAdaptiveMicGainEnabled(enabled: Boolean) {
+        _isAdaptiveMicGainEnabled.value = enabled
+        prefs.edit().putBoolean("adaptive_mic_gain", enabled).apply()
     }
     fun setApiKey(key: String) {
         _apiKey.value = key

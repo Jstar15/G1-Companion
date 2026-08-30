@@ -89,6 +89,12 @@ class LiveTranscriptionController(
             audioService?.audioGain = value
         }
 
+    var adaptiveMicGainEnabled = false
+        set(value) {
+            field = value
+            audioService?.adaptiveMicGainEnabled = value
+        }
+
     private val _isListening = MutableStateFlow(false)
     val isListening = _isListening.asStateFlow()
 
@@ -112,6 +118,7 @@ class LiveTranscriptionController(
             audioService?.hardwareNSEnabled = hardwareNSEnabled
             audioService?.hardwareAGCEnabled = hardwareAGCEnabled
             audioService?.audioGain = audioGain
+            audioService?.adaptiveMicGainEnabled = adaptiveMicGainEnabled
 
             scope.launch {
                 audioService?.isListening?.collect { _isListening.value = it }

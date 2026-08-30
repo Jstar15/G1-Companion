@@ -86,6 +86,12 @@ class MicLoopbackController(
             audioService?.audioGain = value
         }
 
+    var adaptiveMicGainEnabled = false
+        set(value) {
+            field = value
+            audioService?.adaptiveMicGainEnabled = value
+        }
+
     private val _isRecording = MutableStateFlow(false)
     val isRecording = _isRecording.asStateFlow()
 
@@ -116,6 +122,7 @@ class MicLoopbackController(
             audioService?.hardwareAGCEnabled = hardwareAGCEnabled
             audioService?.yamnetThreshold = yamnetThreshold
             audioService?.audioGain = audioGain
+            audioService?.adaptiveMicGainEnabled = adaptiveMicGainEnabled
 
             // Observe service states
             scope.launch {

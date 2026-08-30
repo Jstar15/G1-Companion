@@ -22,6 +22,7 @@ import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.engine.TranscriberEngine
 import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.utils.AdaptiveGainController
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.DeepFilterNetHelper
@@ -62,6 +63,7 @@ class LiveTranscriptionService : Service() {
     var hardwareNSEnabled = true
     var hardwareAGCEnabled = true
     var audioGain = 3.0f
+    var adaptiveMicGainEnabled = false
 
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -168,6 +170,7 @@ class LiveTranscriptionService : Service() {
     }
 
     private val audioPipeline by lazy { AudioCapturePipeline(this) }
+    private val adaptiveGainController = AdaptiveGainController()
 
     private fun requestAudioFocus(): Boolean {
         return audioPipeline.requestAudioFocus(audioFocusChangeListener, transientExclusive = false)
@@ -284,7 +287,12 @@ class LiveTranscriptionService : Service() {
                     runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                 } else dfProcessed
 
-                val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
+                val gain = if (adaptiveMicGainEnabled) {
+                    adaptiveGainController.update(pcm, noiseFreePcm, true)
+                } else {
+                    audioGain
+                }
+                val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
 
                 transcriber?.sendAudio(processedPcm)
                 calculateAmplitude(processedPcm)
@@ -314,6 +322,9 @@ class LiveTranscriptionService : Service() {
         val localHighPassFilter = HighPassFilter().apply { reset() }
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
         val localDeepFilterHelper = DeepFilterNetHelper(this)
+        adaptiveGainController.reset(audioGain)
+        adaptiveGainController.enabled = adaptiveMicGainEnabled
+        if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
 
         try {
             Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 48kHz PCM)")
@@ -337,7 +348,12 @@ class LiveTranscriptionService : Service() {
                         runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                     } else dfProcessed
 
-                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
+                    val gain = if (adaptiveMicGainEnabled) {
+                        adaptiveGainController.update(pcm, noiseFreePcm, true)
+                    } else {
+                        audioGain
+                    }
+                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
 
                     transcriber?.sendAudio(processedPcm)
                     calculateAmplitude(processedPcm)

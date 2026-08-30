@@ -13,22 +13,18 @@ object AudioUtils {
 
         val output = ByteArray(pcm.size)
         for (i in 0 until pcm.size - 1 step 2) {
-            // Read 16-bit sample (little-endian)
             val low = pcm[i].toInt() and 0xFF
             val high = (pcm[i + 1].toInt() and 0xFF) shl 8
             val sample = (high or low).toShort().toFloat()
 
-            // Apply gain
             val boosted = sample * gain
 
-            // Clamp to 16-bit bounds to prevent clipping distortion
             val clamped = when {
                 boosted > Short.MAX_VALUE -> Short.MAX_VALUE
                 boosted < Short.MIN_VALUE -> Short.MIN_VALUE
                 else -> boosted.toInt().toShort()
             }
 
-            // Write back (little-endian)
             output[i] = (clamped.toInt() and 0xFF).toByte()
             output[i + 1] = ((clamped.toInt() ushr 8) and 0xFF).toByte()
         }

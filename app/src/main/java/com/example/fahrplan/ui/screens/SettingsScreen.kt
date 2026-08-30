@@ -26,6 +26,7 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val audioGain by settingsViewModel.audioGain.collectAsStateWithLifecycle()
+    val isAdaptiveMicGainEnabled by settingsViewModel.isAdaptiveMicGainEnabled.collectAsStateWithLifecycle()
     val apiKey by settingsViewModel.apiKey.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
@@ -67,12 +68,32 @@ fun SettingsScreen(
         ) {
             // Audio Section
             SettingsSection(title = "Audio Capture") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Adaptive Mic Amplification")
+                        Text(
+                            "Slowly adjusts microphone gain for clearer transcription without aggressive pumping.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isAdaptiveMicGainEnabled,
+                        onCheckedChange = { settingsViewModel.setAdaptiveMicGainEnabled(it) }
+                    )
+                }
+
                 Text("Audio Gain Boost: ${String.format(Locale.US, "%.1f", audioGain)}x")
                 Slider(
                     value = audioGain,
                     onValueChange = { settingsViewModel.setAudioGain(it) },
                     valueRange = 1.0f..150.0f,
-                    steps = 15
+                    steps = 15,
+                    enabled = !isAdaptiveMicGainEnabled
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))

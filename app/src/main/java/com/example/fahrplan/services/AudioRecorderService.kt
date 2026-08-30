@@ -23,6 +23,7 @@ import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.translator.AudioConverter
+import com.example.fahrplan.utils.AdaptiveGainController
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.AudioUtils
@@ -67,6 +68,7 @@ class AudioRecorderService : Service() {
     var hardwareAGCEnabled = true
     var yamnetThreshold = 0.1f
     var audioGain = 3.0f
+    var adaptiveMicGainEnabled = false
 
     val isRecording = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -83,6 +85,7 @@ class AudioRecorderService : Service() {
     private var deepFilterNetHelper: DeepFilterNetHelper? = null
     private val rnNoiseHelper = RNNoiseHelper()
     private val highPassFilter = HighPassFilter()
+    private val adaptiveGainController = AdaptiveGainController()
 
     // --- Audio Focus Properties ---
     private var audioManager: AudioManager? = null
@@ -206,6 +209,9 @@ class AudioRecorderService : Service() {
         recordingJob = null
         highPassFilter.reset()
         rnNoiseHelper.reset()
+        adaptiveGainController.reset(audioGain)
+        adaptiveGainController.enabled = adaptiveMicGainEnabled
+        if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
 
         audioClassifierHelper?.release()
         audioClassifierHelper = AudioClassifierHelper(this).apply {
@@ -245,6 +251,10 @@ class AudioRecorderService : Service() {
     private fun recordFromPhone(coroutineScope: CoroutineScope) {
         var totalPcmBytes = 0L
         var readIterations = 0
+
+        adaptiveGainController.reset(audioGain)
+        adaptiveGainController.enabled = adaptiveMicGainEnabled
+        if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
 
         // Buffer for classification (1 second at 48kHz = 48000 samples = 96000 bytes)
         val classificationBufferSamples = SAMPLE_RATE 
@@ -300,7 +310,12 @@ class AudioRecorderService : Service() {
                         result
                     } else dfProcessed
 
-                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
+                    val gain = if (adaptiveMicGainEnabled) {
+                        adaptiveGainController.update(pcm, noiseFreePcm, true)
+                    } else {
+                        audioGain
+                    }
+                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
 
                     fos.write(processedPcm)
                     totalPcmBytes += processedPcm.size.toLong()
@@ -341,6 +356,10 @@ class AudioRecorderService : Service() {
 
         var totalPcmBytes = 0L
 
+        adaptiveGainController.reset(audioGain)
+        adaptiveGainController.enabled = adaptiveMicGainEnabled
+        if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
+
         // Buffer for classification
         val classificationBufferSamples = SAMPLE_RATE
         val classificationPcmBuffer = FloatArray(classificationBufferSamples)
@@ -369,7 +388,12 @@ class AudioRecorderService : Service() {
                             runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                         } else dfProcessed
 
-                        val processedPcm = AudioUtils.applyGain(noiseFreePcm, audioGain)
+                        val gain = if (adaptiveMicGainEnabled) {
+                            adaptiveGainController.update(pcm, noiseFreePcm, true)
+                        } else {
+                            audioGain
+                        }
+                        val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
 
                         fos.write(processedPcm)
                         totalPcmBytes += processedPcm.size.toLong()
