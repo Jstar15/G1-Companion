@@ -79,26 +79,35 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                 if (isBitmap) {
                     // --- BITMAP MODE (Asian / Unsupported Scripts) ---
-                    var latestPhrase: String = line
-                    while (true) {
-                        val pending = lineQueue.tryReceive().getOrNull() ?: break
-                        if (pending == WAKE_UP_SIGNAL) break
-                        if (pending.isNotBlank()) {
-                            latestPhrase = pending
+                    // Entire bitmap pipeline (drain -> render -> send -> reading delay -> settling gap)
+                    // is locked under displayMutex to ensure only a single bitmap transmission pipeline is active across both lenses.
+                    displayMutex.withLock {
+                        // Post-Delay / Pre-Render Drain: Drain obsolete pending items from lineQueue
+                        // immediately before generating and sending the new BMP so the glasses always show the latest text.
+                        var latestPhrase: String = line
+                        while (true) {
+                            val pending = lineQueue.tryReceive().getOrNull() ?: break
+                            if (pending == WAKE_UP_SIGNAL) break
+                            if (pending.isNotBlank()) {
+                                latestPhrase = pending
+                            }
                         }
+
+                        synchronized(activeLines) {
+                            activeLines.clear()
+                        }
+
+                        val formattedText = formatPhraseForBitmap(latestPhrase)
+                        val bmp = G1BitmapRenderer.createTextBmp(formattedText)
+                        sendBitmapInternal(bmp, snapshotKey = formattedText)
+
+                        // Dynamic delay based on text length to allow sufficient reading time for longer text
+                        val displayDelayMs = calculateBitmapDisplayDelayMs(latestPhrase)
+                        delay(displayDelayMs)
+
+                        // Mandatory Settling Gap: Allow BLE radio and G1 display hardware to settle before next queue item
+                        delay(BITMAP_SETTLING_GAP_MS)
                     }
-
-                    synchronized(activeLines) {
-                        activeLines.clear()
-                    }
-
-                    val formattedText = formatPhraseForBitmap(latestPhrase)
-                    val bmp = G1BitmapRenderer.createTextBmp(formattedText)
-                    g1DisplayBitmap(bmp, snapshotKey = formattedText)
-
-                    // Dynamic delay based on text length to allow sufficient reading time for longer text
-                    val displayDelayMs = calculateBitmapDisplayDelayMs(latestPhrase)
-                    delay(displayDelayMs)
 
                 } else {
                     // --- NATIVE TELEPROMPTER MODE (0x09) WITH 4-LINE SCROLLING HISTORY ---
@@ -187,21 +196,25 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    private suspend fun sendBitmapInternal(bmp: ByteArray, snapshotKey: String, forceResend: Boolean = false) {
+        if (!forceResend && snapshotKey == lastDisplayedText) return
+        val g1 = connectedG1 ?: return
+        Log.d("G1DisplayManager", "Bitmap update: $snapshotKey (forceResend=$forceResend)")
+        val success = g1.displayBitmap(bmp)
+        if (success) {
+            if (isTeleprompterActive) {
+                g1.exitTeleprompter()
+                isTeleprompterActive = false
+            }
+            lastDisplayedText = snapshotKey
+            lastBitmapBytes = bmp
+            lastBitmapKey = snapshotKey
+        }
+    }
+
     private suspend fun g1DisplayBitmap(bmp: ByteArray, snapshotKey: String, forceResend: Boolean = false) {
         displayMutex.withLock {
-            if (!forceResend && snapshotKey == lastDisplayedText) return
-            val g1 = connectedG1 ?: return
-            Log.d("G1DisplayManager", "Bitmap update: $snapshotKey (forceResend=$forceResend)")
-            val success = g1.displayBitmap(bmp)
-            if (success) {
-                if (isTeleprompterActive) {
-                    g1.exitTeleprompter()
-                    isTeleprompterActive = false
-                }
-                lastDisplayedText = snapshotKey
-                lastBitmapBytes = bmp
-                lastBitmapKey = snapshotKey
-            }
+            sendBitmapInternal(bmp, snapshotKey, forceResend)
         }
     }
 
@@ -325,9 +338,10 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         private const val MAX_CHARS_PER_LINE = 33
         private const val SCROLL_SPEED_MS = 800L
         private const val MIN_BITMAP_DISPLAY_TIME_MS = 800L
-        private const val MS_PER_CHAR = 70L
+        private const val MS_PER_CHAR = 50L
         private const val MAX_BITMAP_DISPLAY_TIME_MS = 5000L
         private const val KEEP_ALIVE_INTERVAL_MS = 5000L
+        private const val BITMAP_SETTLING_GAP_MS = 350L
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
     }
 }
