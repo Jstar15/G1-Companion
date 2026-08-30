@@ -28,11 +28,13 @@ import java.util.concurrent.TimeUnit
 class LocalWhisperTranscriber(
     private val scope: CoroutineScope,
     private val context: Context,
-    var apiKey: String = BuildConfig.OPENAI_API_KEY,
+    override var apiKey: String = BuildConfig.OPENAI_API_KEY,
     initialVadSensitivity: String = "NORMAL",
     initialVadSilenceFrames: Int = 45
-) {
-    var vadSensitivity: String = initialVadSensitivity
+) : TranscriberEngine {
+    override var onFinalPhrase: ((String) -> Unit)? = null
+
+    override var vadSensitivity: String = initialVadSensitivity
         set(value) {
             if (field != value) {
                 field = value
@@ -40,13 +42,13 @@ class LocalWhisperTranscriber(
             }
         }
 
-    var isCloudVadEnabled: Boolean = true
+    override var isCloudVadEnabled: Boolean = true
         set(value) {
             field = value
             cloudSilenceSuppressor.isEnabled = value
         }
 
-    var model: String = "gpt-realtime-2.1-mini"
+    override var model: String = "gpt-realtime-2.1-mini"
         set(value) {
             if (field != value) {
                 val wasLocal = field.startsWith("Local", ignoreCase = true)
@@ -60,7 +62,7 @@ class LocalWhisperTranscriber(
             }
         }
 
-    var vadSilenceFrames: Int = initialVadSilenceFrames
+    override var vadSilenceFrames: Int = initialVadSilenceFrames
         set(value) {
             if (field != value) {
                 field = value
@@ -68,7 +70,7 @@ class LocalWhisperTranscriber(
             }
         }
 
-    val shouldBypassNoiseReduction: Boolean
+    override val shouldBypassNoiseReduction: Boolean
         get() = model.startsWith("Local", ignoreCase = true)
 
     private val stateLock = Any()
@@ -84,7 +86,7 @@ class LocalWhisperTranscriber(
     @Volatile
     private var lifecycleGeneration = 0
 
-    var sourceLanguage: String = "th"
+    override var sourceLanguage: String = "th"
         set(value) {
             if (field != value) {
                 field = value
@@ -117,18 +119,18 @@ class LocalWhisperTranscriber(
     private var webSocket: WebSocket? = null
 
     private val _isConnected = MutableStateFlow(false)
-    val isConnected = _isConnected.asStateFlow()
+    override val isConnected = _isConnected.asStateFlow()
 
     private val _isLocalInitializing = MutableStateFlow(false)
-    val isLocalInitializing = _isLocalInitializing.asStateFlow()
+    override val isLocalInitializing = _isLocalInitializing.asStateFlow()
 
     private val _partialTranscript = MutableStateFlow("")
-    val partialTranscript = _partialTranscript.asStateFlow()
+    override val partialTranscript = _partialTranscript.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
-    val error = _error.asStateFlow()
+    override val error = _error.asStateFlow()
 
-    fun start() {
+    override fun start() {
         if (shouldBypassNoiseReduction) {
             startLocal()
         } else {
@@ -345,7 +347,7 @@ class LocalWhisperTranscriber(
         if (!sent) Log.w(TAG, "Failed to send session.update")
     }
 
-    fun sendAudio(pcm: ByteArray) {
+    override fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
 
         if (shouldBypassNoiseReduction) {
@@ -430,7 +432,7 @@ class LocalWhisperTranscriber(
         next?.let { dispatchLocalRecognition(it, generation) }
     }
 
-    fun commitAudio() {
+    override fun commitAudio() {
         if (shouldBypassNoiseReduction) {
             localVoiceSegmenter.flush(::enqueueLocalRecognition)
         } else {
@@ -479,7 +481,7 @@ class LocalWhisperTranscriber(
         }
     }
 
-    fun updateLiveText(newText: String) {
+    override fun updateLiveText(newText: String) {
         synchronized(transcriptLock) {
             _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
                 newText,
@@ -488,11 +490,11 @@ class LocalWhisperTranscriber(
         }
     }
 
-    fun clearLive() {
+    override fun clearLive() {
         _partialTranscript.value = ""
     }
 
-    fun stop() {
+    override fun stop() {
         val socketToClose = webSocket
         synchronized(stateLock) {
             lifecycleGeneration++
@@ -517,7 +519,7 @@ class LocalWhisperTranscriber(
         _isLocalInitializing.value = false
     }
 
-    fun release() {
+    override fun release() {
         stop()
         localVoiceSegmenter.close()
         cloudSilenceSuppressor.close()

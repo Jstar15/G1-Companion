@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.engine.TranscriberEngine
 import com.example.fahrplan.service.LiveTranscriptionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 class LiveTranscriptionController(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val transcriber: LocalWhisperTranscriber
+    initialTranscriber: TranscriberEngine? = null
 ) {
     companion object {
         private const val TAG = "LiveTranscriptionController"
@@ -28,6 +28,12 @@ class LiveTranscriptionController(
 
     private var audioService: LiveTranscriptionService? = null
     private var isBound = false
+
+    var transcriber: TranscriberEngine? = initialTranscriber
+        set(value) {
+            field = value
+            audioService?.transcriber = value
+        }
 
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
         set(value) {
@@ -143,6 +149,6 @@ class LiveTranscriptionController(
             isBound = false
         }
         context.stopService(Intent(context, LiveTranscriptionService::class.java))
-        transcriber.release()
+        transcriber?.release()
     }
 }

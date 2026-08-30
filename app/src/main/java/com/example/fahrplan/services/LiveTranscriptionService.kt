@@ -20,7 +20,7 @@ import androidx.core.app.NotificationCompat
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
-import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.engine.TranscriberEngine
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioUtils
@@ -51,7 +51,7 @@ class LiveTranscriptionService : Service() {
     }
 
     // Passed in via binding
-    var transcriber: LocalWhisperTranscriber? = null
+    var transcriber: TranscriberEngine? = null
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
     var rnNoiseEnabled = true

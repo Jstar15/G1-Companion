@@ -8,6 +8,8 @@ import com.example.fahrplan.controller.LiveTranscriptionController
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.engine.NativeSpeechTranscriber
+import com.example.fahrplan.engine.TranscriberEngine
 import com.example.fahrplan.engine.TranslatedPhrase
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.utils.TranscriptProcessor
@@ -27,14 +29,31 @@ class LiveTranscriptionViewModel(
 ) : AndroidViewModel(application) {
 
     private val localWhisperTranscriber = LocalWhisperTranscriber(viewModelScope, application, settings.apiKey.value)
-    val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, localWhisperTranscriber)
+    private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
 
-    val whisperError = localWhisperTranscriber.error
+    private val activeTranscriberFlow = settings.whisperModel.map { model ->
+        if (model.startsWith("Native", ignoreCase = true)) {
+            nativeSpeechTranscriber
+        } else {
+            localWhisperTranscriber
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, localWhisperTranscriber)
+
+    private val activeTranscriber: TranscriberEngine
+        get() = activeTranscriberFlow.value
+
+    val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, activeTranscriber)
+
+    val whisperError = activeTranscriberFlow.flatMapLatest { it.error }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     private val _transcribedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
     val transcribedPhrases = _transcribedPhrases.asStateFlow()
-    val partialTranscript = localWhisperTranscriber.partialTranscript
 
-    val isLocalModelInitializing = localWhisperTranscriber.isLocalInitializing
+    val partialTranscript = activeTranscriberFlow.flatMapLatest { it.partialTranscript }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    val isLocalModelInitializing = activeTranscriberFlow.flatMapLatest { it.isLocalInitializing }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     // Error handling state for UI feedback
@@ -57,7 +76,7 @@ class LiveTranscriptionViewModel(
 
                     if (detected != "und" && expectedBase != "en" && detected == "en") {
                         Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
-                        localWhisperTranscriber.updateLiveText(remainder)
+                        activeTranscriber.updateLiveText(remainder)
                         return@addOnSuccessListener
                     }
 
@@ -70,7 +89,7 @@ class LiveTranscriptionViewModel(
                         )
                         _transcribedPhrases.value = _transcribedPhrases.value + phrase
                     }
-                    localWhisperTranscriber.updateLiveText(remainder)
+                    activeTranscriber.updateLiveText(remainder)
                 }
                 .addOnFailureListener {
                     val trimmedChunk = chunk.trim()
@@ -82,11 +101,11 @@ class LiveTranscriptionViewModel(
                         )
                         _transcribedPhrases.value = _transcribedPhrases.value + phrase
                     }
-                    localWhisperTranscriber.updateLiveText(remainder)
+                    activeTranscriber.updateLiveText(remainder)
                 }
         },
         onDropChunk = { remainder ->
-            localWhisperTranscriber.updateLiveText(remainder)
+            activeTranscriber.updateLiveText(remainder)
         }
     )
 
@@ -123,12 +142,17 @@ class LiveTranscriptionViewModel(
             .launchIn(viewModelScope)
 
         settings.whisperModel
-            .onEach { model -> localWhisperTranscriber.model = model }
+            .onEach { model ->
+                val engine = if (model.startsWith("Native", ignoreCase = true)) nativeSpeechTranscriber else localWhisperTranscriber
+                engine.model = model
+                liveTranscriptionController.transcriber = engine
+            }
             .launchIn(viewModelScope)
 
         settings.vadSensitivity
             .onEach { sensitivity -> 
                 localWhisperTranscriber.vadSensitivity = sensitivity 
+                nativeSpeechTranscriber.vadSensitivity = sensitivity
                 if (liveTranscriptionController.isListening.value) {
                     stopLiveTranscription()
                     startLiveTranscription()
@@ -137,18 +161,24 @@ class LiveTranscriptionViewModel(
             .launchIn(viewModelScope)
 
         settings.isCloudVadEnabled
-            .onEach { enabled -> localWhisperTranscriber.isCloudVadEnabled = enabled }
+            .onEach { enabled -> 
+                localWhisperTranscriber.isCloudVadEnabled = enabled 
+                nativeSpeechTranscriber.isCloudVadEnabled = enabled
+            }
             .launchIn(viewModelScope)
 
         settings.vadSilenceFrames
-            .onEach { frames -> localWhisperTranscriber.vadSilenceFrames = frames }
+            .onEach { frames -> 
+                localWhisperTranscriber.vadSilenceFrames = frames 
+                nativeSpeechTranscriber.vadSilenceFrames = frames
+            }
             .launchIn(viewModelScope)
 
         settings.debounceDelayMs
             .onEach { delayMs -> stabilizer.debounceDelayMs = delayMs }
             .launchIn(viewModelScope)
 
-        localWhisperTranscriber.partialTranscript
+        partialTranscript
             .onEach { text ->
                 val currentLang = settings.sourceLanguage.value
                 stabilizer.processTranscript(text, currentLang, viewModelScope)
@@ -191,7 +221,7 @@ class LiveTranscriptionViewModel(
     fun startLiveTranscription() {
         stabilizer.clear()
         lastSentToGlassesId = 0
-        localWhisperTranscriber.sourceLanguage = settings.sourceLanguage.value
+        activeTranscriber.sourceLanguage = settings.sourceLanguage.value
 
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
@@ -271,6 +301,7 @@ class LiveTranscriptionViewModel(
         stabilizer.clear()
         lastSentToGlassesId = 0
         localWhisperTranscriber.clearLive()
+        nativeSpeechTranscriber.clearLive()
         _transcribedPhrases.value = emptyList()
         repository.displayManager.clear()
         repository.displayManager.setMicListening(false)
@@ -279,6 +310,8 @@ class LiveTranscriptionViewModel(
     override fun onCleared() {
         super.onCleared()
         liveTranscriptionController.release()
+        localWhisperTranscriber.release()
+        nativeSpeechTranscriber.release()
         languageIdentifier.close()
     }
 }
