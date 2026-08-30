@@ -25,6 +25,7 @@ import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.DeepFilterNetHelper
+import com.example.fahrplan.utils.HighPassFilter
 import com.example.fahrplan.utils.RNNoiseHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,7 @@ class LiveTranscriptionService : Service() {
     var transcriber: TranscriberEngine? = null
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
+    var highPassEnabled = true
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
     var deepFilterStrength = 0.4f
@@ -237,6 +239,7 @@ class LiveTranscriptionService : Service() {
         }
 
         var record: AudioRecord? = null
+        val localHighPassFilter = HighPassFilter().apply { reset() }
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
         val localDeepFilterHelper = DeepFilterNetHelper(this)
 
@@ -267,12 +270,15 @@ class LiveTranscriptionService : Service() {
 
                 val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
                 
-                // 1. DeepFilterNet Processing
-                val dfProcessed = if (deepFilterEnabled) {
-                    runCatching { localDeepFilterHelper.process(pcm, deepFilterStrength) }.getOrElse { pcm }
-                } else pcm
+                // 1. High-Pass Filter Processing
+                val hpfProcessed = if (highPassEnabled) localHighPassFilter.process(pcm) else pcm
 
-                // 2. RNNoise Processing
+                // 2. DeepFilterNet Processing
+                val dfProcessed = if (deepFilterEnabled) {
+                    runCatching { localDeepFilterHelper.process(hpfProcessed, deepFilterStrength) }.getOrElse { hpfProcessed }
+                } else hpfProcessed
+
+                // 3. RNNoise Processing
                 val isLocal = transcriber?.shouldBypassNoiseReduction ?: false
                 val noiseFreePcm = if (rnNoiseEnabled && !isLocal) {
                     runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
@@ -305,6 +311,7 @@ class LiveTranscriptionService : Service() {
         }
 
         var localDecoderState = 0L
+        val localHighPassFilter = HighPassFilter().apply { reset() }
         val localRnNoiseHelper = RNNoiseHelper().apply { reset() }
         val localDeepFilterHelper = DeepFilterNetHelper(this)
 
@@ -317,12 +324,15 @@ class LiveTranscriptionService : Service() {
                     val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
                     if (pcm == null || pcm.isEmpty()) return@collect
 
-                    // 1. DeepFilterNet Processing
-                    val dfProcessed = if (deepFilterEnabled) {
-                        runCatching { localDeepFilterHelper.process(pcm, deepFilterStrength) }.getOrElse { pcm }
-                    } else pcm
+                    // 1. High-Pass Filter Processing
+                    val hpfProcessed = if (highPassEnabled) localHighPassFilter.process(pcm) else pcm
 
-                    // 2. RNNoise Processing
+                    // 2. DeepFilterNet Processing
+                    val dfProcessed = if (deepFilterEnabled) {
+                        runCatching { localDeepFilterHelper.process(hpfProcessed, deepFilterStrength) }.getOrElse { hpfProcessed }
+                    } else hpfProcessed
+
+                    // 3. RNNoise Processing
                     val noiseFreePcm = if (rnNoiseEnabled) {
                         runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                     } else dfProcessed

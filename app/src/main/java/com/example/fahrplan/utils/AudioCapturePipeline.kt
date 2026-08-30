@@ -104,14 +104,21 @@ class AudioCapturePipeline(private val context: Context) {
 
     fun applyDspPipeline(
         rawPcm: ByteArray,
-        rnNoiseEnabled: Boolean,
-        deepFilterEnabled: Boolean,
+        highPassEnabled: Boolean = true,
+        rnNoiseEnabled: Boolean = true,
+        deepFilterEnabled: Boolean = false,
         deepFilterStrength: Float = 0.4f,
+        highPassFilter: HighPassFilter? = null,
         rnNoiseHelper: RNNoiseHelper,
         deepFilterNetHelper: DeepFilterNetHelper?,
-        audioGain: Float
+        audioGain: Float = 1.0f
     ): ByteArray {
-        val noiseFilteredBytes = if (rnNoiseEnabled) rnNoiseHelper.process(rawPcm) else rawPcm
+        val hpfBytes = if (highPassEnabled && highPassFilter != null) {
+            highPassFilter.process(rawPcm)
+        } else {
+            rawPcm
+        }
+        val noiseFilteredBytes = if (rnNoiseEnabled) rnNoiseHelper.process(hpfBytes) else hpfBytes
         val deepFilteredBytes = if (deepFilterEnabled && deepFilterNetHelper != null) {
             deepFilterNetHelper.process(noiseFilteredBytes, deepFilterStrength)
         } else {

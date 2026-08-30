@@ -86,6 +86,10 @@ class VoiceNotesViewModel(
             .onEach { gain -> micLoopbackController.audioGain = gain }
             .launchIn(viewModelScope)
 
+        settings.isHighPassEnabled
+            .onEach { enabled -> micLoopbackController.highPassEnabled = enabled }
+            .launchIn(viewModelScope)
+
         settings.isRNNoiseEnabled
             .onEach { enabled -> micLoopbackController.rnNoiseEnabled = enabled }
             .launchIn(viewModelScope)

@@ -30,6 +30,9 @@ class SettingsViewModel(
     private val _forceBitmapHud = MutableStateFlow(prefs.getBoolean("force_bitmap_hud", false))
     val forceBitmapHud = _forceBitmapHud.asStateFlow()
 
+    private val _isHighPassEnabled = MutableStateFlow(prefs.getBoolean("high_pass_filter", true))
+    val isHighPassEnabled = _isHighPassEnabled.asStateFlow()
+
     private val _isRNNoiseEnabled = MutableStateFlow(prefs.getBoolean("rn_noise", true))
     val isRNNoiseEnabled = _isRNNoiseEnabled.asStateFlow()
 
@@ -159,6 +162,10 @@ class SettingsViewModel(
         _forceBitmapHud.value = enabled
         prefs.edit().putBoolean("force_bitmap_hud", enabled).apply()
         repository.displayManager.forceBitmapMode = enabled
+    }
+    fun setHighPassEnabled(enabled: Boolean) {
+        _isHighPassEnabled.value = enabled
+        prefs.edit().putBoolean("high_pass_filter", enabled).apply()
     }
     fun setRNNoiseEnabled(enabled: Boolean) { 
         _isRNNoiseEnabled.value = enabled 

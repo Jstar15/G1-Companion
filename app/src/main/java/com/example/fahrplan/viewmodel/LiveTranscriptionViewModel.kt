@@ -128,6 +128,10 @@ class LiveTranscriptionViewModel(
             .onEach { gain -> liveTranscriptionController.audioGain = gain }
             .launchIn(viewModelScope)
 
+        settings.isHighPassEnabled
+            .onEach { enabled -> liveTranscriptionController.highPassEnabled = enabled }
+            .launchIn(viewModelScope)
+
         settings.isRNNoiseEnabled
             .onEach { enabled -> liveTranscriptionController.rnNoiseEnabled = enabled }
             .launchIn(viewModelScope)

@@ -28,6 +28,7 @@ import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.AudioUtils
 import com.example.fahrplan.utils.DeepFilterNetHelper
+import com.example.fahrplan.utils.HighPassFilter
 import com.example.fahrplan.utils.RNNoiseHelper
 import com.example.fahrplan.utils.WavUtils
 import kotlinx.coroutines.*
@@ -59,6 +60,7 @@ class AudioRecorderService : Service() {
 
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var glassesMicFlow: Flow<ByteArray>? = null
+    var highPassEnabled = true
     var rnNoiseEnabled = true
     var deepFilterEnabled = false
     var deepFilterStrength = 0.4f
@@ -82,6 +84,7 @@ class AudioRecorderService : Service() {
     private var audioClassifierHelper: AudioClassifierHelper? = null
     private var deepFilterNetHelper: DeepFilterNetHelper? = null
     private val rnNoiseHelper = RNNoiseHelper()
+    private val highPassFilter = HighPassFilter()
 
     // --- Audio Focus Properties ---
     private var audioManager: AudioManager? = null
@@ -203,6 +206,7 @@ class AudioRecorderService : Service() {
 
         recordingJob?.cancel()
         recordingJob = null
+        highPassFilter.reset()
         rnNoiseHelper.reset()
 
         audioClassifierHelper?.release()
@@ -279,15 +283,18 @@ class AudioRecorderService : Service() {
 
                     val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
                     
-                    // 1. DeepFilterNet Processing
+                    // 1. High-Pass Filter Processing
+                    val hpfProcessed = if (highPassEnabled) highPassFilter.process(pcm) else pcm
+
+                    // 2. DeepFilterNet Processing
                     val dfProcessed = if (deepFilterEnabled) {
-                        Log.v(TAG, "DF-IN: ${pcm.size} bytes")
-                        val result = runCatching { deepFilterNetHelper?.process(pcm, deepFilterStrength) ?: pcm }.getOrElse { pcm }
+                        Log.v(TAG, "DF-IN: ${hpfProcessed.size} bytes")
+                        val result = runCatching { deepFilterNetHelper?.process(hpfProcessed, deepFilterStrength) ?: hpfProcessed }.getOrElse { hpfProcessed }
                         Log.v(TAG, "DF-OUT: ${result.size} bytes")
                         result
-                    } else pcm
+                    } else hpfProcessed
 
-                    // 2. RNNoise Processing
+                    // 3. RNNoise Processing
                     val noiseFreePcm = if (rnNoiseEnabled) {
                         Log.v(TAG, "RN-IN: ${dfProcessed.size} bytes")
                         val result = runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
@@ -351,12 +358,15 @@ class AudioRecorderService : Service() {
                         val pcm = Cpp.decodeLC3(lc3DecoderState, encodedData, SAMPLE_RATE)
                         if (pcm == null || pcm.isEmpty()) return@collect
 
-                        // 1. DeepFilterNet Processing
-                        val dfProcessed = if (deepFilterEnabled) {
-                            runCatching { deepFilterNetHelper?.process(pcm, deepFilterStrength) ?: pcm }.getOrElse { pcm }
-                        } else pcm
+                        // 1. High-Pass Filter Processing
+                        val hpfProcessed = if (highPassEnabled) highPassFilter.process(pcm) else pcm
 
-                        // 2. RNNoise Processing
+                        // 2. DeepFilterNet Processing
+                        val dfProcessed = if (deepFilterEnabled) {
+                            runCatching { deepFilterNetHelper?.process(hpfProcessed, deepFilterStrength) ?: hpfProcessed }.getOrElse { hpfProcessed }
+                        } else hpfProcessed
+
+                        // 3. RNNoise Processing
                         val noiseFreePcm = if (rnNoiseEnabled) {
                             runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                         } else dfProcessed

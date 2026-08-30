@@ -31,6 +31,7 @@ fun SettingsScreen(
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
     val forceBitmapHud by settingsViewModel.forceBitmapHud.collectAsStateWithLifecycle()
+    val isHighPassEnabled by settingsViewModel.isHighPassEnabled.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
     val deepFilterStrength by settingsViewModel.deepFilterStrength.collectAsStateWithLifecycle()
@@ -85,6 +86,25 @@ fun SettingsScreen(
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("High-Pass Filter (80 Hz)")
+                        Text(
+                            "Filter out low-frequency rumble, wind, and mic handling noise (<80 Hz).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isHighPassEnabled,
+                        onCheckedChange = { settingsViewModel.setHighPassEnabled(it) }
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

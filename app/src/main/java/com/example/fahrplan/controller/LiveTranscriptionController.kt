@@ -47,6 +47,12 @@ class LiveTranscriptionController(
             audioService?.glassesMicFlow = value
         }
 
+    var highPassEnabled = true
+        set(value) {
+            field = value
+            audioService?.highPassEnabled = value
+        }
+
     var rnNoiseEnabled = true
         set(value) {
             field = value
@@ -99,6 +105,7 @@ class LiveTranscriptionController(
             audioService?.transcriber = transcriber
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
+            audioService?.highPassEnabled = highPassEnabled
             audioService?.rnNoiseEnabled = rnNoiseEnabled
             audioService?.deepFilterEnabled = deepFilterEnabled
             audioService?.deepFilterStrength = deepFilterStrength
