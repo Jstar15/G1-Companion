@@ -38,6 +38,13 @@ class DeviceSettingsViewModel(
     private val _headUpAngle = MutableStateFlow(30) // range 0..60 deg
     val headUpAngle = _headUpAngle.asStateFlow()
 
+    // Display Position & Depth states
+    private val _displayHeight = MutableStateFlow(4) // range 0..8
+    val displayHeight = _displayHeight.asStateFlow()
+
+    private val _displayDepth = MutableStateFlow(5) // range 1..9
+    val displayDepth = _displayDepth.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading = _isLoading.asStateFlow()
 
@@ -50,6 +57,7 @@ class DeviceSettingsViewModel(
     init {
         fetchBrightness()
         fetchHeadUpAngle()
+        fetchDisplaySettings()
     }
 
     fun fetchBrightness() {
@@ -161,6 +169,43 @@ class DeviceSettingsViewModel(
             _statusMessage.value = if (success) {
                 if (set) "Calibrated natural posture" else "Calibration reset"
             } else "Calibration failed"
+            _isLoading.value = false
+        }
+    }
+
+    fun fetchDisplaySettings() {
+        viewModelScope.launch {
+            if (!repository.isConnected.value) return@launch
+            val res = repository.getDisplaySettings()
+            if (res != null) {
+                _displayHeight.value = res.first
+                _displayDepth.value = res.second
+            }
+        }
+    }
+
+    fun setDisplayHeight(height: Int) {
+        _displayHeight.value = height.coerceIn(0, 8)
+    }
+
+    fun setDisplayDepth(depth: Int) {
+        _displayDepth.value = depth.coerceIn(1, 9)
+    }
+
+    fun startDisplayPreview() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val ok = repository.setDisplaySettings(_displayHeight.value, _displayDepth.value, preview = true)
+            _statusMessage.value = if (ok) "Live preview active" else "Preview failed"
+            _isLoading.value = false
+        }
+    }
+
+    fun applyDisplaySettings() {
+        viewModelScope.launch {
+            _isLoading.value = true
+            val ok = repository.applyDisplaySettingsWithPreview(_displayHeight.value, _displayDepth.value)
+            _statusMessage.value = if (ok) "Display settings saved" else "Failed to save display settings"
             _isLoading.value = false
         }
     }

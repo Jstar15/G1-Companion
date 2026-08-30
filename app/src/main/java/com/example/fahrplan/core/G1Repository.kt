@@ -113,4 +113,20 @@ class G1Repository(private val application: Application) {
         val g1 = connectedG1 ?: return false
         return g1.calibrateHeadUp(set)
     }
+
+    suspend fun getDisplaySettings(): Pair<Int, Int>? {
+        val g1 = connectedG1 ?: return null
+        val response = g1.getDisplaySettings() ?: return null
+        return Pair(response.height, response.depth)
+    }
+
+    suspend fun setDisplaySettings(height: Int, depth: Int, preview: Boolean): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.setDisplaySettings(height, depth, preview)
+    }
+
+    suspend fun applyDisplaySettingsWithPreview(height: Int, depth: Int): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.applyDisplaySettingsWithPreview(height, depth)
+    }
 }

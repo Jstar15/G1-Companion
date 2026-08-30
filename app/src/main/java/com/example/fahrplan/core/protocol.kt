@@ -38,6 +38,10 @@ enum class OutgoingPacketType(val label: String) {
     SET_HEAD_UP_ANGLE("SET_HEAD_UP_ANGLE"),                                                   // x0B
     CALIBRATE_HEAD_UP("CALIBRATE_HEAD_UP"),                                                   // x10
 
+    // Display height & depth protocol
+    GET_DISPLAY_SETTINGS("GET_DISPLAY_SETTINGS"),                                             // x3B
+    SET_DISPLAY_SETTINGS("SET_DISPLAY_SETTINGS"),                                             // x26
+
     // Notification protocol
     SEND_NOTIFICATION("SEND_NOTIFICATION"),                                                   // x4B
     CLEAR_NOTIFICATION("CLEAR_NOTIFICATION"),                                                 // x4C
@@ -85,6 +89,8 @@ enum class IncomingPacketType(
     HEAD_UP_ANGLE_SETTINGS("HEAD_UP_ANGLE_SETTINGS", hasFirstTwo(0x32.toByte(), 0xC9.toByte()), { HeadUpAngleResponsePacket(it) }),
     SET_HEAD_UP_ANGLE_RESPONSE("SET_HEAD_UP_ANGLE_RESPONSE", hasFirst(0x0B.toByte()), { SetHeadUpAngleResponsePacket(it) }),
     CALIBRATE_HEAD_UP_RESPONSE("CALIBRATE_HEAD_UP_RESPONSE", hasFirst(0x10.toByte()), { CalibrateHeadUpResponsePacket(it) }),
+    DISPLAY_SETTINGS_RESPONSE("DISPLAY_SETTINGS_RESPONSE", hasFirst(0x3B.toByte()), { DisplaySettingsResponsePacket(it) }),
+    SET_DISPLAY_SETTINGS_RESPONSE("SET_DISPLAY_SETTINGS_RESPONSE", hasFirst(0x26.toByte()), { SetDisplaySettingsResponsePacket(it) }),
     NOTIFICATION_RESPONSE("NOTIFICATION_RESPONSE", hasFirst(0x4B.toByte()), { NotificationResponsePacket(it) }),
     CLEAR_NOTIFICATION_RESPONSE("CLEAR_NOTIFICATION_RESPONSE", hasFirst(0x4C.toByte()), { ClearNotificationResponsePacket(it) }),
     SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE("SET_NOTIFICATION_AUTO_DISPLAY_RESPONSE", hasFirst(0x4F.toByte()), { SetNotificationAutoDisplayResponsePacket(it) }),
@@ -350,6 +356,43 @@ class CalibrateHeadUpRequestPacket(
     byteArrayOf(
         0x10.toByte(),
         subcommand.toByte()
+    )
+)
+
+// -----------------------------------------------------------------------------------------------
+// DISPLAY HEIGHT & DEPTH (0x3B / 0x26)
+// -----------------------------------------------------------------------------------------------
+
+/**
+ * 0x3B: Get Display Settings
+ * Sent to Right side.
+ */
+class GetDisplaySettingsRequestPacket : OutgoingPacket(
+    OutgoingPacketType.GET_DISPLAY_SETTINGS,
+    byteArrayOf(0x3B.toByte())
+)
+
+/**
+ * 0x26: Set Display Settings
+ * Header: 26 | Size: 08 | Pad: 00 | Seq: 00-FF | SubCommand: 02 | Preview: 00/01 | Height: 00-08 | Depth: 01-09
+ * Sent to Right side.
+ */
+class SetDisplaySettingsPacket(
+    sequence: Int,
+    preview: Boolean,
+    height: Int,
+    depth: Int
+) : OutgoingPacket(
+    OutgoingPacketType.SET_DISPLAY_SETTINGS,
+    byteArrayOf(
+        0x26.toByte(),
+        0x08.toByte(),
+        0x00.toByte(),
+        (sequence and 0xFF).toByte(),
+        0x02.toByte(),
+        if (preview) 0x01.toByte() else 0x00.toByte(),
+        height.coerceIn(0, 8).toByte(),
+        depth.coerceIn(1, 9).toByte()
     )
 )
 
@@ -622,6 +665,22 @@ class CalibrateHeadUpResponsePacket(bytes: ByteArray) : IncomingPacket(
     IncomingPacketType.CALIBRATE_HEAD_UP_RESPONSE,
     bytes,
     OutgoingPacketType.CALIBRATE_HEAD_UP
+)
+
+class DisplaySettingsResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.DISPLAY_SETTINGS_RESPONSE,
+    bytes,
+    OutgoingPacketType.GET_DISPLAY_SETTINGS
+) {
+    // Header 0x3B | ... | Height (00-08) | Depth (01-09)
+    val height: Int = if (bytes.size > 2) (bytes[2].toInt() and 0xFF).coerceIn(0, 8) else 4
+    val depth: Int = if (bytes.size > 3) (bytes[3].toInt() and 0xFF).coerceIn(1, 9) else 5
+}
+
+class SetDisplaySettingsResponsePacket(bytes: ByteArray) : IncomingPacket(
+    IncomingPacketType.SET_DISPLAY_SETTINGS_RESPONSE,
+    bytes,
+    OutgoingPacketType.SET_DISPLAY_SETTINGS
 )
 
 class NotificationResponsePacket(bytes: ByteArray) : IncomingPacket(

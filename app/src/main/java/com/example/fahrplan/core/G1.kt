@@ -250,6 +250,31 @@ class G1 {
         right.sendRequest(packet)
     }
 
+    // display height & depth protocol (0x3B / 0x26) -----------------------------------------------
+
+    private var displaySettingsSeq = 0
+
+    suspend fun getDisplaySettings(): DisplaySettingsResponsePacket? = coroutineScope {
+        val packet = GetDisplaySettingsRequestPacket()
+        val response = right.sendRequestForResponse(packet)
+        response as? DisplaySettingsResponsePacket
+    }
+
+    suspend fun setDisplaySettings(height: Int, depth: Int, preview: Boolean = false): Boolean = coroutineScope {
+        val seq = (displaySettingsSeq++) % 256
+        val packet = SetDisplaySettingsPacket(seq, preview, height, depth)
+        right.sendRequest(packet)
+    }
+
+    suspend fun applyDisplaySettingsWithPreview(height: Int, depth: Int): Boolean = coroutineScope {
+        // First call with preview = true
+        val p1 = setDisplaySettings(height, depth, preview = true)
+        if (!p1) return@coroutineScope false
+        delay(1500)
+        // Second call with preview = false to permanently commit
+        setDisplaySettings(height, depth, preview = false)
+    }
+
     // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
 
     suspend fun sendNotification(
