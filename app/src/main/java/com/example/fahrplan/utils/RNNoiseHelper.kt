@@ -47,7 +47,7 @@ class RNNoiseHelper {
             var byteIndex = 0
             for (i in 0 until frameSamples) {
                 val low = chunkBytes[byteIndex].toInt() and 0xFF
-                val high = chunkBytes[byteIndex + 1].toInt() shl 8
+                val high = (chunkBytes[byteIndex + 1].toInt() and 0xFF) shl 8
                 val sample = (high or low).toShort()
                 chunkFloats[i] = sample.toFloat()
                 byteIndex += 2
@@ -70,7 +70,7 @@ class RNNoiseHelper {
                 }
 
                 chunkBytes[byteIndex] = (sampleShort.toInt() and 0xFF).toByte()
-                chunkBytes[byteIndex + 1] = (sampleShort.toInt() ushr 8).toByte()
+                chunkBytes[byteIndex + 1] = ((sampleShort.toInt() ushr 8) and 0xFF).toByte()
                 byteIndex += 2
             }
 
