@@ -110,27 +110,6 @@ object NllbMapping {
     }
 }
 
-object WhisperMapping {
-    val languages = arrayOf(
-        "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr",
-        "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", "fi", "vi",
-        "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no",
-        "th", "ur", "hr", "bg", "lt", "la", "mi", "ml", "cy", "sk",
-        "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk",
-        "br", "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw",
-        "gl", "mr", "pa", "si", "km", "sn", "yo", "so", "af", "oc",
-        "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo",
-        "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl",
-        "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue"
-    )
-
-    fun getLanguageID(isoCode: String): Int {
-        val baseCode = isoCode.lowercase().take(2)
-        val index = languages.indexOf(baseCode)
-        return if (index != -1) 50258 + index + 1 else 50259 // Default to English if not found
-    }
-}
-
 object AudioConverter {
     fun pcmToFloat(pcm: ByteArray): FloatArray {
         val floatArray = FloatArray(pcm.size / 2)

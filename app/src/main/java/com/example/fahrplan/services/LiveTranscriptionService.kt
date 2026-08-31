@@ -262,7 +262,7 @@ class LiveTranscriptionService : Service() {
             val readBuffer = ByteArray(readBufferSize)
 
             record.startRecording()
-            Log.i(TAG, "Live phone microphone started, streaming to Whisper...")
+            Log.i(TAG, "Live phone microphone started, streaming to Cloud Whisper...")
 
             while (isListening.value && coroutineScope.isActive) {
                 val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
@@ -282,8 +282,8 @@ class LiveTranscriptionService : Service() {
                 } else hpfProcessed
 
                 // 3. RNNoise Processing
-                val isLocal = transcriber?.shouldBypassNoiseReduction ?: false
-                val noiseFreePcm = if (rnNoiseEnabled && !isLocal) {
+                val bypassNoiseReduction = transcriber?.shouldBypassNoiseReduction ?: false
+                val noiseFreePcm = if (rnNoiseEnabled && !bypassNoiseReduction) {
                     runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
                 } else dfProcessed
 

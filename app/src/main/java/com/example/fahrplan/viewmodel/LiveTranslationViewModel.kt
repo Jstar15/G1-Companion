@@ -7,7 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.controller.LiveTranscriptionController
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
-import com.example.fahrplan.engine.LocalWhisperTranscriber
+import com.example.fahrplan.engine.CloudWhisperTranscriber
 import com.example.fahrplan.engine.NativeSpeechTranscriber
 import com.example.fahrplan.engine.TranscriberEngine
 import com.example.fahrplan.engine.TranslationEngine
@@ -30,16 +30,16 @@ class LiveTranslationViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val localWhisperTranscriber = LocalWhisperTranscriber(viewModelScope, application, settings.apiKey.value)
+    private val cloudWhisperTranscriber = CloudWhisperTranscriber(viewModelScope, settings.apiKey.value)
     private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
 
     private val activeTranscriberFlow = settings.whisperModel.map { model ->
         if (model.startsWith("Native", ignoreCase = true)) {
             nativeSpeechTranscriber
         } else {
-            localWhisperTranscriber
+            cloudWhisperTranscriber
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, localWhisperTranscriber)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, cloudWhisperTranscriber)
 
     private val activeTranscriber: TranscriberEngine
         get() = activeTranscriberFlow.value
@@ -108,14 +108,14 @@ class LiveTranslationViewModel(
 
         settings.sourceLanguage
             .onEach { lang ->
-                localWhisperTranscriber.sourceLanguage = lang
+                cloudWhisperTranscriber.sourceLanguage = lang
                 nativeSpeechTranscriber.sourceLanguage = lang
             }
             .launchIn(viewModelScope)
 
         settings.apiKey
             .onEach { key -> 
-                localWhisperTranscriber.apiKey = key
+                cloudWhisperTranscriber.apiKey = key
                 translationEngine.apiKey = key
             }
             .launchIn(viewModelScope)
@@ -150,7 +150,7 @@ class LiveTranslationViewModel(
 
         settings.whisperModel
             .onEach { model ->
-                val engine = if (model.startsWith("Native", ignoreCase = true)) nativeSpeechTranscriber else localWhisperTranscriber
+                val engine = if (model.startsWith("Native", ignoreCase = true)) nativeSpeechTranscriber else cloudWhisperTranscriber
                 engine.model = model
                 liveTranscriptionController.transcriber = engine
             }
@@ -162,7 +162,7 @@ class LiveTranslationViewModel(
 
         settings.vadSensitivity
             .onEach { sensitivity -> 
-                localWhisperTranscriber.vadSensitivity = sensitivity 
+                cloudWhisperTranscriber.vadSensitivity = sensitivity 
                 nativeSpeechTranscriber.vadSensitivity = sensitivity
                 if (liveTranscriptionController.isListening.value) {
                     stopLiveTranscription()
@@ -173,14 +173,14 @@ class LiveTranslationViewModel(
 
         settings.isCloudVadEnabled
             .onEach { enabled -> 
-                localWhisperTranscriber.isCloudVadEnabled = enabled 
+                cloudWhisperTranscriber.isCloudVadEnabled = enabled 
                 nativeSpeechTranscriber.isCloudVadEnabled = enabled
             }
             .launchIn(viewModelScope)
 
         settings.vadSilenceFrames
             .onEach { frames -> 
-                localWhisperTranscriber.vadSilenceFrames = frames 
+                cloudWhisperTranscriber.vadSilenceFrames = frames 
                 nativeSpeechTranscriber.vadSilenceFrames = frames
             }
             .launchIn(viewModelScope)
@@ -330,7 +330,7 @@ class LiveTranslationViewModel(
     fun clearLiveTranscription() {
         stabilizer.clear()
         lastSentToGlassesId = 0
-        localWhisperTranscriber.clearLive()
+        cloudWhisperTranscriber.clearLive()
         nativeSpeechTranscriber.clearLive()
         translationEngine.clear()
         repository.displayManager.clear()
@@ -339,7 +339,7 @@ class LiveTranslationViewModel(
     override fun onCleared() {
         super.onCleared()
         liveTranscriptionController.release()
-        localWhisperTranscriber.release()
+        cloudWhisperTranscriber.release()
         nativeSpeechTranscriber.release()
         languageIdentifier.close()
     }
