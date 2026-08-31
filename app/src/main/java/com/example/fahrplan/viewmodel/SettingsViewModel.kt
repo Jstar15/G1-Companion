@@ -21,6 +21,9 @@ class SettingsViewModel(
     private val _sourceLanguage = MutableStateFlow(prefs.getString("source_lang", "th") ?: "th")
     val sourceLanguage = _sourceLanguage.asStateFlow()
 
+    private val _themeMode = MutableStateFlow(prefs.getString("theme_mode", "system") ?: "system")
+    val themeMode = _themeMode.asStateFlow()
+
     private val _targetLanguage = MutableStateFlow(prefs.getString("target_lang", "en") ?: "en")
     val targetLanguage = _targetLanguage.asStateFlow()
 
@@ -152,6 +155,10 @@ class SettingsViewModel(
     fun setSourceLanguage(code: String) { 
         _sourceLanguage.value = code 
         prefs.edit().putString("source_lang", code).apply()
+    }
+    fun setThemeMode(mode: String) {
+        _themeMode.value = mode
+        prefs.edit().putString("theme_mode", mode).apply()
     }
     fun setTargetLanguage(code: String) { 
         _targetLanguage.value = code 

@@ -50,17 +50,21 @@ fun EventMonitorScreen(
                     .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No events received yet", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = "No events received yet",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding),
+                contentPadding = PaddingValues(vertical = 8.dp)
             ) {
                 items(events) { logged ->
                     EventItem(logged.timestamp, logged.event)
-                    HorizontalDivider()
                 }
             }
         }
@@ -69,39 +73,52 @@ fun EventMonitorScreen(
 
 @Composable
 fun EventItem(timestamp: String, event: G1Event) {
-    Column(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
     ) {
-        Text(
-            text = timestamp,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.secondary
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = event.javaClass.simpleName,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 16.sp
-            )
-        )
-        
-        val details = when(event) {
-            is G1Event.GlassesSideCharging -> "Charging: ${event.isCharging}"
-            is G1Event.GlassesSideBatteryLevel -> "Level: ${event.level}%"
-            is G1Event.CaseCharging -> "Charging: ${event.isCharging}"
-            is G1Event.CaseBatteryLevel -> "Level: ${event.level}%"
-            else -> null
-        }
-        
-        details?.let {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
             Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline
+                text = timestamp,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = event.javaClass.simpleName,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 15.sp
+                )
+            )
+            
+            val details = when(event) {
+                is G1Event.GlassesSideCharging -> "Charging: ${event.isCharging}"
+                is G1Event.GlassesSideBatteryLevel -> "Level: ${event.level}%"
+                is G1Event.CaseCharging -> "Charging: ${event.isCharging}"
+                is G1Event.CaseBatteryLevel -> "Level: ${event.level}%"
+                else -> null
+            }
+            
+            details?.let {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

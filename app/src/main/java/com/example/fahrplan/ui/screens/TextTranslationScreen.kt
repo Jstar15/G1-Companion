@@ -77,6 +77,7 @@ fun TextTranslationScreen(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Input Text") },
                     placeholder = { Text("Type something to translate...") },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
                     minLines = 3
                 )
 
@@ -92,7 +93,7 @@ fun TextTranslationScreen(
                         selected = viewModel.sourceLanguage,
                         onSelected = { viewModel.sourceLanguage = it }
                     )
-                    Icon(Icons.Default.Translate, contentDescription = null)
+                    Icon(Icons.Default.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     LanguageSelector(
                         label = "To",
                         selected = viewModel.targetLanguage,
@@ -104,13 +105,14 @@ fun TextTranslationScreen(
 
                 Button(
                     onClick = { viewModel.translate() },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                     enabled = !viewModel.isTranslating && viewModel.inputText.isNotEmpty()
                 ) {
                     if (viewModel.isTranslating) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
-                        Text("Translate")
+                        Text("Translate", fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -123,16 +125,22 @@ fun TextTranslationScreen(
                     modifier = Modifier.align(Alignment.Start)
                 )
 
-                Card(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                    )
                 ) {
                     Text(
                         text = viewModel.outputText.ifEmpty { "Translation will appear here" },
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge
+                        modifier = Modifier.padding(18.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (viewModel.outputText.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                     )
                 }
 

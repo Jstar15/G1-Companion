@@ -111,12 +111,13 @@ fun PhraseItem(phrase: TranslatedPhrase) {
                 Text(
                     text = "Translating...",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
                     text = phrase.translatedText,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -124,7 +125,7 @@ fun PhraseItem(phrase: TranslatedPhrase) {
             Text(
                 text = phrase.originalText,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp)
             )
         }

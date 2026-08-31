@@ -117,7 +117,7 @@ fun MicLoopbackScreen(
 
             if (voiceNotes.isEmpty()) {
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text("No recordings yet", color = Color.Gray)
+                    Text("No recordings yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(
@@ -198,9 +198,14 @@ fun RecordingHeader(
     onToggleDeepFilter: () -> Unit,
     onToggleRecording: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -327,14 +332,14 @@ fun RecordingHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(100.dp)
-                    .background(Color.Black.copy(alpha = 0.05f), shape = MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape = MaterialTheme.shapes.medium)
                     .padding(8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (isRecording) {
                     WaveformVisualizer(amplitude)
                 } else {
-                    Text("Ready to record", color = Color.Gray)
+                    Text("Ready to record", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -342,13 +347,14 @@ fun RecordingHeader(
 
             Button(
                 onClick = onToggleRecording,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
                 enabled = audioSource != MicLoopbackController.AudioSource.GLASSES || isRecording,
+                shape = RoundedCornerShape(26.dp),
                 colors = if (isRecording) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors()
             ) {
                 Icon(if (isRecording) Icons.Default.Stop else Icons.Default.Mic, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isRecording) "Stop Recording" else "Start Recording")
+                Text(if (isRecording) "Stop Recording" else "Start Recording", fontWeight = FontWeight.SemiBold)
             }
 
             if (audioSource == MicLoopbackController.AudioSource.GLASSES && !isRecording) {

@@ -1,0 +1,43 @@
+package com.example.fahrplan.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// --- Light Theme Colors (Clean Apple Light Aesthetic) ---
+val LightBackground = Color(0xFFF5F5F7)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFEBEBF0)
+val LightPrimary = Color(0xFF0066CC)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightPrimaryContainer = Color(0xFFE5F1FF)
+val LightOnPrimaryContainer = Color(0xFF003366)
+val LightSecondary = Color(0xFF5856D6)
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightSecondaryContainer = Color(0xFFEFEFFD)
+val LightOnSecondaryContainer = Color(0xFF232076)
+val LightOnSurface = Color(0xFF1D1D1F)
+val LightOnSurfaceVariant = Color(0xFF6E6E73)
+val LightOutline = Color(0xFFD1D1D6)
+val LightError = Color(0xFFFF3B30)
+val LightOnError = Color(0xFFFFFFFF)
+val LightErrorContainer = Color(0xFFFFE5E5)
+val LightOnErrorContainer = Color(0xFF8B0000)
+
+// --- Dark Theme Colors (Deep Apple Slate / Obsidian Aesthetic) ---
+val DarkBackground = Color(0xFF0B0E14)
+val DarkSurface = Color(0xFF1C1C1E)
+val DarkSurfaceVariant = Color(0xFF2C2C2E)
+val DarkPrimary = Color(0xFF0A84FF)
+val DarkOnPrimary = Color(0xFFFFFFFF)
+val DarkPrimaryContainer = Color(0xFF003D7A)
+val DarkOnPrimaryContainer = Color(0xFFD0E4FF)
+val DarkSecondary = Color(0xFF5E5CE6)
+val DarkOnSecondary = Color(0xFFFFFFFF)
+val DarkSecondaryContainer = Color(0xFF282753)
+val DarkOnSecondaryContainer = Color(0xFFD8D7FE)
+val DarkOnSurface = Color(0xFFF5F5F7)
+val DarkOnSurfaceVariant = Color(0xFF8E8E93)
+val DarkOutline = Color(0xFF3A3A3C)
+val DarkError = Color(0xFFFF453A)
+val DarkOnError = Color(0xFFFFFFFF)
+val DarkErrorContainer = Color(0xFF4A0000)
+val DarkOnErrorContainer = Color(0xFFFFB4AB)

@@ -24,6 +24,10 @@ import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
 
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.fahrplan.ui.theme.G1Theme
+
 // --- Custom Factory to inject dependencies into ViewModels ---
 class G1ViewModelFactory(
     private val application: Application,
@@ -86,7 +90,8 @@ class MainActivity : ComponentActivity() {
         factory.setSettingsViewModel(settingsViewModel)
 
         setContent {
-            MaterialTheme {
+            val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
+            G1Theme(themeMode = themeMode) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     G1App(factory = factory, settingsViewModel = settingsViewModel)
                 }

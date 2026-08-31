@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -143,13 +142,13 @@ fun LiveTranscriptionScreen(
                     Icon(
                         painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_view),
                         contentDescription = null,
-                        tint = if (isConnected) MaterialTheme.colorScheme.primary else Color.Gray
+                        tint = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Stream to G1 Glasses",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = if (isConnected) Color.Unspecified else Color.Gray
+                        color = if (isConnected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                     )
                 }
                 Switch(
@@ -235,17 +234,23 @@ fun LiveTranscriptionScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Waveform visualizer
-            Box(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp)
-                    .background(Color.Black.copy(alpha = 0.05f), shape = MaterialTheme.shapes.medium),
-                contentAlignment = Alignment.Center
+                    .height(90.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                )
             ) {
-                if (isListening) {
-                    WaveformVisualizer(amplitude)
-                } else {
-                    Text("Microphone Off", color = Color.Gray)
+                Box(contentAlignment = Alignment.Center) {
+                    if (isListening) {
+                        WaveformVisualizer(amplitude)
+                    } else {
+                        Text("Microphone Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
@@ -263,8 +268,12 @@ fun LiveTranscriptionScreen(
 
             Surface(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.medium
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                )
             ) {
                 LazyColumn(
                     state = listState,
@@ -292,7 +301,7 @@ fun LiveTranscriptionScreen(
                             Text(
                                 text = "Transcribed text will appear here...",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -301,7 +310,7 @@ fun LiveTranscriptionScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val buttonEnabled = liveTranslationSource != MicLoopbackController.AudioSource.GLASSES || isListening
 
                 Button(
@@ -309,20 +318,22 @@ fun LiveTranscriptionScreen(
                         if (isListening) liveTranscriptionViewModel.stopLiveTranscription()
                         else liveTranscriptionViewModel.startLiveTranscription()
                     },
-                    modifier = Modifier.weight(1f).height(56.dp),
+                    modifier = Modifier.weight(1f).height(52.dp),
                     enabled = buttonEnabled,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                     colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors()
                 ) {
                     val sourceText = if (liveTranslationSource == MicLoopbackController.AudioSource.PHONE) "Phone" else "G1"
-                    Text(if (isListening) "Stop" else "Start from $sourceText")
+                    Text(if (isListening) "Stop" else "Start from $sourceText", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
                     onClick = { liveTranscriptionViewModel.clearLiveTranscription() },
-                    modifier = Modifier.height(56.dp)
+                    modifier = Modifier.height(52.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
                 ) {
-                    Text("Clear")
+                    Text("Clear", fontWeight = FontWeight.SemiBold)
                 }
             }
 
