@@ -7,10 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.controller.LiveTranscriptionController
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
-import com.example.fahrplan.engine.CloudWhisperTranscriber
-import com.example.fahrplan.engine.NativeSpeechTranscriber
-import com.example.fahrplan.engine.TranscriberEngine
-import com.example.fahrplan.engine.TranslatedPhrase
+import com.example.fahrplan.transcribe.CloudWhisperTranscriber
+import com.example.fahrplan.transcribe.NativeSpeechTranscriber
+import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.utils.TranscriptProcessor
 import com.google.mlkit.nl.languageid.LanguageIdentification

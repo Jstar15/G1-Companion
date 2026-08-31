@@ -1,10 +1,7 @@
-package com.example.fahrplan.engine
+package com.example.fahrplan.translator
 
 import android.content.Context
 import android.util.Log
-import com.example.fahrplan.translator.CustomLocale
-import com.example.fahrplan.translator.NllbMapping
-import com.example.fahrplan.translator.Translator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel

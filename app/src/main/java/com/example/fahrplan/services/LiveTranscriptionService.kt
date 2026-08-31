@@ -4,23 +4,19 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import android.media.audiofx.AutomaticGainControl
-import android.media.audiofx.NoiseSuppressor
 import com.example.fahrplan.cpp.Cpp
-import com.example.fahrplan.engine.TranscriberEngine
+import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.utils.AdaptiveGainController
 import com.example.fahrplan.utils.AudioCapturePipeline
@@ -217,7 +213,7 @@ class LiveTranscriptionService : Service() {
 
     @SuppressLint("MissingPermission")
     private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int) {
-        val isNative = transcriber is com.example.fahrplan.engine.NativeSpeechTranscriber
+        val isNative = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
         if (isNative) {
             Log.i(TAG, "Native SpeechRecognizer active for phone microphone (bypassing AudioRecord to prevent mic lock)")
             val ampJob = serviceScope.launch {

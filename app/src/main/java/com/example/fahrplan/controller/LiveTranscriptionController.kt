@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.example.fahrplan.engine.TranscriberEngine
+import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.service.LiveTranscriptionService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
