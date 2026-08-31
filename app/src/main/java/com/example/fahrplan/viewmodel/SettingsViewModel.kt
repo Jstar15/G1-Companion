@@ -87,7 +87,7 @@ class SettingsViewModel(
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
     val apiKey = _apiKey.asStateFlow()
 
-    val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5", "Native (Android)", "Local Thai (INT8)", "Local ONNX (Optimum)")
+    val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5", "Native (Android)")
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", "Local ONNX")
 
     val supportedLanguages = mapOf(

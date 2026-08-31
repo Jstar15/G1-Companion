@@ -19,29 +19,14 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_detokenizer.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_initializer.onnx",
-
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/encoder_model_int8.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_model_int8.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/decoder_with_past_model_int8.onnx",
-
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_encoder_model.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_model.onnx",
-            "https://huggingface.co/forneverworld69/whisper-tiny-onnx-android-int8/resolve/main/thai_decoder_with_past_model.onnx"
     };
 
     public static final String[] DOWNLOAD_NAMES = {
+            // NLLB
             "NLLB_cache_initializer.onnx",
             "NLLB_decoder.onnx",
             "NLLB_embed_and_lm_head.onnx",
             "NLLB_encoder.onnx",
-            "Whisper_detokenizer.onnx",
-            "Whisper_initializer.onnx",
-            "encoder_model_int8.onnx",
-            "decoder_model_int8.onnx",
-            "decoder_with_past_model_int8.onnx",
-            "thai_encoder_model.onnx",
-            "thai_decoder_model.onnx",
-            "thai_decoder_with_past_model.onnx"
     };
 
     private final DownloadManager downloadManager;
