@@ -1,0 +1,257 @@
+package com.example.fahrplan.viewmodel
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.fahrplan.controller.LiveTranscriptionController
+import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.core.G1Event
+import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.transcribe.RealtimeAIClient
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+data class AIChatMessage(
+    val id: Long = System.nanoTime(),
+    val isUser: Boolean,
+    val text: String
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AIAssistantViewModel(
+    application: Application,
+    private val repository: G1Repository,
+    private val settings: SettingsViewModel
+) : AndroidViewModel(application) {
+
+    val aiModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5")
+    val isConnected = repository.isConnected
+
+    private val _selectedModel = MutableStateFlow("gpt-realtime-2.1-mini")
+    val selectedModel = _selectedModel.asStateFlow()
+
+    private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
+    val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, aiClient)
+
+    private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
+    val messages = _messages.asStateFlow()
+
+    private val _streamingResponse = MutableStateFlow("")
+    val streamingResponse = _streamingResponse.asStateFlow()
+
+    private val _statusText = MutableStateFlow("Double-tap Left TouchBar or tap Start")
+    val statusText = _statusText.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage = _errorMessage.asStateFlow()
+
+    private var g1AudioJob: Job? = null
+    private var lastTriggerMs: Long = 0L
+    private val messageLock = Any()
+    private var pendingUserMessageId: Long? = null
+    private var activeTurnUserMessageId: Long? = null
+
+    init {
+        settings.apiKey.onEach { aiClient.apiKey = it }.launchIn(viewModelScope)
+        settings.isHighPassEnabled.onEach { liveTranscriptionController.highPassEnabled = it }.launchIn(viewModelScope)
+        settings.isRNNoiseEnabled.onEach { liveTranscriptionController.rnNoiseEnabled = it }.launchIn(viewModelScope)
+        settings.isDeepFilterEnabled.onEach { liveTranscriptionController.deepFilterEnabled = it }.launchIn(viewModelScope)
+        settings.deepFilterStrength.onEach { liveTranscriptionController.deepFilterStrength = it }.launchIn(viewModelScope)
+        settings.isHardwareNSEnabled.onEach { liveTranscriptionController.hardwareNSEnabled = it }.launchIn(viewModelScope)
+        settings.isHardwareAGCEnabled.onEach { liveTranscriptionController.hardwareAGCEnabled = it }.launchIn(viewModelScope)
+        settings.audioGain.onEach { liveTranscriptionController.audioGain = it }.launchIn(viewModelScope)
+        settings.isAdaptiveMicGainEnabled.onEach { liveTranscriptionController.adaptiveMicGainEnabled = it }.launchIn(viewModelScope)
+
+        aiClient.error.onEach { err ->
+            if (err != null) _errorMessage.value = err
+        }.launchIn(viewModelScope)
+
+        aiClient.onUserSpeechStarted = {
+            synchronized(messageLock) {
+                if (pendingUserMessageId == null) {
+                    val msg = AIChatMessage(isUser = true, text = "Listening...")
+                    pendingUserMessageId = msg.id
+                    _messages.value = _messages.value + msg
+                }
+            }
+            _statusText.value = "Listening..."
+            if (settings.streamToGlasses.value) {
+                repository.displayManager.setAIListening()
+            }
+        }
+
+        aiClient.onUserTranscript = { userText ->
+            val aiAlreadyStarted: Boolean
+            synchronized(messageLock) {
+                aiAlreadyStarted = activeTurnUserMessageId != null
+                val targetId = activeTurnUserMessageId ?: pendingUserMessageId
+                if (targetId != null) {
+                    _messages.value = _messages.value.map { msg ->
+                        if (msg.id == targetId) msg.copy(text = userText) else msg
+                    }
+                    if (activeTurnUserMessageId == targetId) activeTurnUserMessageId = null
+                    if (pendingUserMessageId == targetId) pendingUserMessageId = null
+                } else {
+                    _messages.value = _messages.value + AIChatMessage(isUser = true, text = userText)
+                }
+            }
+            if (!aiAlreadyStarted) {
+                _statusText.value = "Thinking..."
+                if (settings.streamToGlasses.value) {
+                    repository.displayManager.setAIThinking()
+                }
+            }
+        }
+
+        aiClient.onAIResponseStart = {
+            synchronized(messageLock) {
+                val userId = pendingUserMessageId ?: run {
+                    val msg = AIChatMessage(isUser = true, text = "...")
+                    _messages.value = _messages.value + msg
+                    msg.id
+                }
+                activeTurnUserMessageId = userId
+                pendingUserMessageId = null
+            }
+            _streamingResponse.value = ""
+            _statusText.value = "Responding..."
+            if (settings.streamToGlasses.value) {
+                repository.displayManager.initAIDisplay()
+            }
+        }
+
+        aiClient.onAIResponseDelta = { fullText ->
+            _streamingResponse.value = fullText
+            if (settings.streamToGlasses.value) {
+                repository.displayManager.streamAIResponse(fullText, isFinal = false)
+            }
+        }
+
+        aiClient.onAIResponseDone = { finalText ->
+            _streamingResponse.value = ""
+            synchronized(messageLock) {
+                _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalText)
+            }
+            _statusText.value = "Chat open — speak again or double-tap Right to close"
+            if (settings.streamToGlasses.value) {
+                repository.displayManager.streamAIResponse(finalText, isFinal = true)
+            }
+        }
+
+        // Background hardware triggers:
+        // Left TouchBar double-tap (or press-hold) -> Activate AI chat
+        viewModelScope.launch {
+            repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                if (event is G1Event.TouchpadDoubleTap || event is G1Event.LeftTouchpadPressedHeld) {
+                    val now = System.currentTimeMillis()
+                    if (!liveTranscriptionController.isListening.value && now - lastTriggerMs > 1500L) {
+                        lastTriggerMs = now
+                        Log.i("AIAssistantVM", "Left TouchBar activated Even AI!")
+                        startSession()
+                    }
+                }
+            }
+        }
+
+        // Right TouchBar double-tap -> Close AI chat
+        viewModelScope.launch {
+            repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
+                    if (liveTranscriptionController.isListening.value) {
+                        Log.i("AIAssistantVM", "Right TouchBar closed Even AI!")
+                        stopSession()
+                    }
+                }
+            }
+        }
+    }
+
+    fun setModel(model: String) {
+        _selectedModel.value = model
+        aiClient.model = model
+    }
+
+    fun startSession() {
+        if (liveTranscriptionController.isListening.value) return
+        _errorMessage.value = null
+        val g1 = repository.connectedG1
+        val source = settings.liveTranslationSource.value
+        liveTranscriptionController.activeSource = source
+        liveTranscriptionController.preferredBluetoothDeviceId = settings.selectedBluetoothMicId.value
+
+        g1AudioJob?.cancel()
+        g1AudioJob = viewModelScope.launch {
+            try {
+                if (settings.streamToGlasses.value && g1 != null) {
+                    repository.displayManager.startNativeAIMode()
+                }
+                if (source == MicLoopbackController.AudioSource.GLASSES) {
+                    if (g1 == null) {
+                        _errorMessage.value = "Glasses not connected."
+                        return@launch
+                    }
+                    g1.setMicEnabled(true)
+                    liveTranscriptionController.glassesMicFlow = g1.micData
+                    val firstPacket = withTimeoutOrNull(1500) { g1.micData.first() }
+                    if (firstPacket == null) {
+                        _errorMessage.value = "No audio received from glasses mic."
+                        g1.setMicEnabled(false)
+                        repository.displayManager.stopNativeMode()
+                        return@launch
+                    }
+                }
+                _statusText.value = "Listening — ask anything..."
+                liveTranscriptionController.startListening()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("AIAssistantVM", "Failed to start AI session", e)
+                _errorMessage.value = e.localizedMessage ?: "Failed to start AI"
+                g1?.setMicEnabled(false)
+                repository.displayManager.stopNativeMode()
+            }
+        }
+    }
+
+    fun stopSession() {
+        val source = liveTranscriptionController.activeSource
+        liveTranscriptionController.stopListening()
+        synchronized(messageLock) {
+            val staleId = pendingUserMessageId
+            if (staleId != null) {
+                _messages.value = _messages.value.filterNot { it.id == staleId && (it.text == "Listening..." || it.text == "...") }
+            }
+            pendingUserMessageId = null
+            activeTurnUserMessageId = null
+        }
+        _streamingResponse.value = ""
+        _statusText.value = "Double-tap Left TouchBar or tap Start"
+        repository.displayManager.stopNativeMode()
+        g1AudioJob?.cancel()
+        if (source == MicLoopbackController.AudioSource.GLASSES) {
+            g1AudioJob = viewModelScope.launch { repository.connectedG1?.setMicEnabled(false) }
+        }
+    }
+
+    fun clearChat() {
+        synchronized(messageLock) {
+            pendingUserMessageId = null
+            activeTurnUserMessageId = null
+            _messages.value = emptyList()
+        }
+        _streamingResponse.value = ""
+    }
+
+    override fun onCleared() {
+        stopSession()
+        liveTranscriptionController.release()
+        super.onCleared()
+    }
+}

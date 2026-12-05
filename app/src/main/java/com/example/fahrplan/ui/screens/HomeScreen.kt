@@ -1,5 +1,6 @@
 package com.example.fahrplan.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,6 +9,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
@@ -18,6 +25,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -46,6 +54,7 @@ fun HomeScreen(
     onNavigateToDownloader: () -> Unit,
     onNavigateToTextTranslation: () -> Unit,
     onNavigateToLiveTranscription: () -> Unit,
+    onNavigateToAIAssistant: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -165,6 +174,14 @@ fun HomeScreen(
             ) {
                 item {
                     HomeMenuButton(
+                        text = "AI Assistant",
+                        subtitle = "Voice chat • 0x54",
+                        icon = Icons.Default.AutoAwesome,
+                        onClick = onNavigateToAIAssistant
+                    )
+                }
+                item {
+                    HomeMenuButton(
                         text = "Transcription",
                         subtitle = "Live captions",
                         icon = Icons.Default.Subtitles,
@@ -217,6 +234,86 @@ fun HomeScreen(
 }
 
 @Composable
+fun G1GlassesIcon(
+    isConnected: Boolean,
+    tint: Color,
+    lensGlow: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.065f, cap = StrokeCap.Round)
+
+        val lensW = w * 0.34f
+        val lensH = h * 0.46f
+        val topY = h * 0.28f
+        val leftX = w * 0.11f
+        val rightX = w - leftX - lensW
+        val corner = CornerRadius(w * 0.12f, w * 0.12f)
+
+        // Subtle HUD green/primary lens glow when connected
+        if (isConnected) {
+            drawRoundRect(
+                color = lensGlow.copy(alpha = 0.22f),
+                topLeft = Offset(leftX, topY),
+                size = Size(lensW, lensH),
+                cornerRadius = corner
+            )
+            drawRoundRect(
+                color = lensGlow.copy(alpha = 0.22f),
+                topLeft = Offset(rightX, topY),
+                size = Size(lensW, lensH),
+                cornerRadius = corner
+            )
+        }
+
+        // Left & right G1 lenses
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(leftX, topY),
+            size = Size(lensW, lensH),
+            cornerRadius = corner,
+            style = stroke
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(rightX, topY),
+            size = Size(lensW, lensH),
+            cornerRadius = corner,
+            style = stroke
+        )
+
+        // Nose bridge
+        val bridgeY = topY + lensH * 0.36f
+        drawLine(
+            color = tint,
+            start = Offset(leftX + lensW, bridgeY),
+            end = Offset(rightX, bridgeY),
+            strokeWidth = w * 0.065f,
+            cap = StrokeCap.Round
+        )
+
+        // Sleek temple tips
+        val templeY = topY + lensH * 0.25f
+        drawLine(
+            color = tint,
+            start = Offset(w * 0.03f, templeY),
+            end = Offset(leftX, templeY),
+            strokeWidth = w * 0.065f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = tint,
+            start = Offset(rightX + lensW, templeY),
+            end = Offset(w * 0.97f, templeY),
+            strokeWidth = w * 0.065f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
 fun StatusHeader(
     connectionState: G1.ConnectionState?,
     batteryPercentage: Int?,
@@ -224,67 +321,119 @@ fun StatusHeader(
     onConnectClick: () -> Unit,
     onDeviceSettingsClick: () -> Unit
 ) {
+    val isConnected = connectionState == G1.ConnectionState.CONNECTED
+    val statusColor = when (connectionState) {
+        G1.ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
+        G1.ConnectionState.CONNECTING -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.error
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        shape = RoundedCornerShape(28.dp),
+        color = if (isConnected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
         border = androidx.compose.foundation.BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+            color = if (isConnected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+            }
         )
     ) {
         Row(
             modifier = Modifier
-                .padding(18.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
                 .fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(
-                                when (connectionState) {
-                                    G1.ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
-                                    G1.ConnectionState.CONNECTING -> MaterialTheme.colorScheme.secondary
-                                    else -> MaterialTheme.colorScheme.error
-                                }
-                            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                // Sleek G1 Glasses chip badge
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isConnected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                    },
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = if (isConnected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                        }
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = when (connectionState) {
-                            G1.ConnectionState.CONNECTED -> "Glasses Connected"
-                            G1.ConnectionState.CONNECTING -> "Connecting..."
-                            else -> "Disconnected"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                ) {
+                    G1GlassesIcon(
+                        isConnected = isConnected,
+                        tint = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        lensGlow = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .width(38.dp)
+                            .height(22.dp)
                     )
                 }
-                
-                if (connectionState == G1.ConnectionState.CONNECTED && batteryPercentage != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Battery: $batteryPercentage%",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(statusColor)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = when (connectionState) {
+                                G1.ConnectionState.CONNECTED -> "Even G1 Connected"
+                                G1.ConnectionState.CONNECTING -> "Connecting G1..."
+                                else -> "G1 Disconnected"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (isConnected && batteryPercentage != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
+                        ) {
+                            Text(
+                                text = "Battery $batteryPercentage%",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
             }
 
-            if (connectionState != G1.ConnectionState.CONNECTED) {
+            if (!isConnected) {
                 Button(
                     onClick = onConnectClick,
                     enabled = !isConnecting,
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(20.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     if (isConnecting) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
@@ -293,10 +442,14 @@ fun StatusHeader(
                     }
                 }
             } else {
-                IconButton(onClick = onDeviceSettingsClick) {
+                FilledTonalIconButton(
+                    onClick = onDeviceSettingsClick,
+                    modifier = Modifier.size(38.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Settings,
                         contentDescription = "Device Settings",
+                        modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }

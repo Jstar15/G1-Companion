@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    for maximum readability and low latency.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
-    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE }
+    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE, NATIVE_AI }
 
     @Volatile
     private var displayMode: DisplayMode = DisplayMode.LEGACY
@@ -42,6 +42,10 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private var lastTranscribePair: Pair<String, String>? = null
     private val pendingTranscribe = Channel<Pair<String, String>>(Channel.CONFLATED)
     private val pendingTranslations = Channel<String>(Channel.UNLIMITED)
+    private var lastAIText: String = ""
+    @Volatile private var aiLatestFullText: String = ""
+    @Volatile private var aiResponseComplete: Boolean = false
+    private var aiTeleprompterJob: Job? = null
 
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
     private val displayMutex = Mutex()
@@ -401,6 +405,169 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         pendingTranscribe.trySend(Pair(normalizePunctuation(historyText), tail))
     }
 
+    suspend fun startNativeAIMode() {
+        nativeHeartbeatJob?.cancel()
+        nativeRenderJob?.cancel()
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
+        displayMode = DisplayMode.NATIVE_AI
+        lastAIText = ""
+        aiLatestFullText = ""
+        aiResponseComplete = false
+
+        displayMutex.withLock {
+            val g1 = connectedG1 ?: return@withLock
+            g1.startNativeEvenAI()
+            g1.initEvenAIDisplay()
+            g1.streamEvenAIText("AI Listening...")
+            lastAIText = "AI Listening..."
+        }
+
+        // 5-second 0x55 Even AI heartbeat so multi-turn chat stays open indefinitely
+        nativeHeartbeatJob = scope.launch(Dispatchers.Default) {
+            while (isActive && displayMode == DisplayMode.NATIVE_AI) {
+                delay(5000L)
+                displayMutex.withLock {
+                    if (displayMode == DisplayMode.NATIVE_AI) {
+                        connectedG1?.sendEvenAIHeartbeat()
+                    }
+                }
+            }
+        }
+    }
+
+    fun setAIListening() {
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
+        aiLatestFullText = ""
+        aiResponseComplete = false
+        scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                if (displayMode == DisplayMode.NATIVE_AI) {
+                    val g1 = connectedG1 ?: return@withLock
+                    if (lastAIText != "AI Listening...") {
+                        g1.initEvenAIDisplay()
+                        g1.streamEvenAIText("AI Listening...")
+                        lastAIText = "AI Listening..."
+                    }
+                }
+            }
+        }
+    }
+
+    fun setAIThinking() {
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
+        scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                if (displayMode == DisplayMode.NATIVE_AI) {
+                    val g1 = connectedG1 ?: return@withLock
+                    g1.setEvenAIThinking()
+                    g1.initEvenAIDisplay()
+                    g1.streamEvenAIText("Thinking...")
+                    lastAIText = "Thinking..."
+                }
+            }
+        }
+    }
+
+    fun initAIDisplay() {
+        aiTeleprompterJob?.cancel()
+        aiLatestFullText = ""
+        aiResponseComplete = false
+        aiTeleprompterJob = scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                if (displayMode == DisplayMode.NATIVE_AI) {
+                    lastAIText = ""
+                    connectedG1?.initEvenAIDisplay()
+                }
+            }
+
+            // Smooth teleprompter roller:
+            // 1. Streams the first 4 lines live as words arrive (28 chars/line so firmware never wraps/clips).
+            // 2. Holds the initial 4-line window briefly so you read Line 1, then rolls 1 line at a time
+            //    at natural reading speed (~850ms/line at 1.0x, adjustable via HUD Reading Pace in Settings).
+            val pageSize = 4
+            var startLine = 0
+            var windowFirstShownMs = 0L
+            var lastShownWindow = ""
+
+            while (isActive && displayMode == DisplayMode.NATIVE_AI) {
+                val full = aiLatestFullText
+                val done = aiResponseComplete
+
+                if (full.isEmpty()) {
+                    if (done) break
+                    delay(80L)
+                    continue
+                }
+
+                val isBitmap = forceBitmapMode || isUnsupportedScript(full)
+                val lines = splitIntoLines(full, maxChars = AI_MAX_CHARS_PER_LINE)
+                val endLine = (startLine + pageSize).coerceAtMost(lines.size)
+                val windowText = lines.subList(startLine, endLine).joinToString("\n")
+                val hasMoreLines = lines.size > startLine + pageSize
+
+                if (windowText.isNotEmpty() && windowText != lastShownWindow) {
+                    val sent = displayMutex.withLock {
+                        if (displayMode != DisplayMode.NATIVE_AI) return@withLock false
+                        val g1 = connectedG1 ?: return@withLock false
+                        if (isBitmap) {
+                            val bmp = G1BitmapRenderer.createTextBmp(windowText)
+                            g1.displayBitmap(bmp)
+                        } else {
+                            g1.streamEvenAIText(windowText)
+                        }
+                    }
+                    if (sent) {
+                        if (windowFirstShownMs == 0L) {
+                            windowFirstShownMs = System.currentTimeMillis()
+                        }
+                        lastShownWindow = windowText
+                        lastAIText = windowText
+                    }
+                }
+
+                if (hasMoreLines) {
+                    // Initial 4-line hold is slightly longer (~1.5s) so you read line 1;
+                    // subsequent 1-line rolls advance briskly (~800ms/line) like a real teleprompter.
+                    val topLineLen = lines[startLine].length
+                    val baseHoldMs = if (startLine == 0) {
+                        1500L
+                    } else {
+                        (380L + topLineLen * 18L).coerceIn(600L, 1050L)
+                    }
+                    val targetHoldMs = (baseHoldMs * readPaceMultiplier).toLong().coerceIn(350L, 3000L)
+                    val elapsed = System.currentTimeMillis() - windowFirstShownMs
+                    if (elapsed >= targetHoldMs) {
+                        startLine += 1
+                        windowFirstShownMs = 0L
+                        lastShownWindow = ""
+                    } else {
+                        delay(80L)
+                    }
+                } else if (done) {
+                    // Final 4 lines are shown — leave them on screen so user can finish reading
+                    break
+                } else {
+                    // Still streaming into the current 4-line window
+                    delay(140L)
+                }
+            }
+        }
+    }
+
+    fun streamAIResponse(text: String, isFinal: Boolean = false) {
+        if (displayMode != DisplayMode.NATIVE_AI) return
+        val cleaned = normalizePunctuation(text)
+        if (cleaned.isNotEmpty()) {
+            aiLatestFullText = cleaned
+        }
+        if (isFinal) {
+            aiResponseComplete = true
+        }
+    }
+
     fun stopNativeMode() {
         val prevMode = displayMode
         displayMode = DisplayMode.LEGACY
@@ -408,8 +575,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeHeartbeatJob = null
         nativeRenderJob?.cancel()
         nativeRenderJob = null
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
+        aiLatestFullText = ""
+        aiResponseComplete = false
         lastTopText = ""
         lastBottomText = ""
+        lastAIText = ""
         transcribeInitialized = false
         lastTranscribePair = null
         scope.launch(Dispatchers.Default) {
@@ -418,6 +590,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 when (prevMode) {
                     DisplayMode.NATIVE_TRANSLATE -> g1.stopNativeTranslate()
                     DisplayMode.NATIVE_TRANSCRIBE -> g1.stopNativeTranscribe()
+                    DisplayMode.NATIVE_AI -> g1.stopNativeEvenAI()
                     DisplayMode.LEGACY -> g1.stopDisplaying()
                 }
                 lastDisplayedSnapshot = emptyList()
@@ -586,7 +759,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    private fun splitIntoLines(text: String): List<String> {
+    private fun splitIntoLines(text: String, maxChars: Int = MAX_CHARS_PER_LINE): List<String> {
         val words = text.replace(Regex("\\s+"), " ").trim().split(" ")
         if (words.isEmpty() || words.first().isEmpty()) return emptyList()
 
@@ -596,21 +769,21 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         for (word in words) {
             var remainingWord = word
 
-            while (remainingWord.length > MAX_CHARS_PER_LINE) {
+            while (remainingWord.length > maxChars) {
                 if (currentLine.isNotEmpty()) {
                     lines.add(currentLine.toString())
                     currentLine = StringBuilder()
                 }
 
-                lines.add(remainingWord.take(MAX_CHARS_PER_LINE))
-                remainingWord = remainingWord.drop(MAX_CHARS_PER_LINE)
+                lines.add(remainingWord.take(maxChars))
+                remainingWord = remainingWord.drop(maxChars)
             }
 
             if (remainingWord.isEmpty()) continue
 
             if (currentLine.isEmpty()) {
                 currentLine.append(remainingWord)
-            } else if (currentLine.length + 1 + remainingWord.length <= MAX_CHARS_PER_LINE) {
+            } else if (currentLine.length + 1 + remainingWord.length <= maxChars) {
                 currentLine.append(" ").append(remainingWord)
             } else {
                 lines.add(currentLine.toString())
@@ -628,6 +801,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private companion object {
         private const val MAX_LINES = 4
         private const val MAX_CHARS_PER_LINE = 33
+        private const val AI_MAX_CHARS_PER_LINE = 28
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine

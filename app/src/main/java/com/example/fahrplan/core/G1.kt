@@ -71,6 +71,8 @@ class G1 {
     lateinit var quickNoteEvents: Flow<Boolean>
 
     lateinit var deviceEvents: Flow<G1Event>
+    lateinit var leftDeviceEvents: Flow<G1Event>
+    lateinit var rightDeviceEvents: Flow<G1Event>
 
     // construction --------------------------------------------------------------------------------
 
@@ -85,6 +87,8 @@ class G1 {
         // NEW: Merge the button events from both stems
         this.quickNoteEvents = merge(left.quickNoteEvents, right.quickNoteEvents)
 
+        this.leftDeviceEvents = left.deviceEvents
+        this.rightDeviceEvents = right.deviceEvents
         this.deviceEvents = merge(left.deviceEvents, right.deviceEvents)
 
         this.state = right.state.combineState(left.state) { l, r ->
@@ -545,7 +549,7 @@ class G1 {
     }
 
     suspend fun streamEvenAIText(text: String): Boolean {
-        return sendBothSequential(EvenAIStreamTextPacket(evenAISeq++ and 0xFF, "\n\n$text\n"))
+        return sendBothSequential(EvenAIStreamTextPacket(evenAISeq++ and 0xFF, "$text\n"))
     }
 
     suspend fun sendEvenAIHeartbeat(): Boolean {

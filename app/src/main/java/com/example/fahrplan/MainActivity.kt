@@ -23,6 +23,7 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
+import com.example.fahrplan.viewmodel.AIAssistantViewModel
 import com.example.fahrplan.utils.SafeProxySelector
 
 import androidx.compose.runtime.getValue
@@ -67,6 +68,9 @@ class G1ViewModelFactory(
             }
             modelClass.isAssignableFrom(TextTranslationViewModel::class.java) -> {
                 TextTranslationViewModel(application) as T
+            }
+            modelClass.isAssignableFrom(AIAssistantViewModel::class.java) -> {
+                AIAssistantViewModel(application, repository, settingsViewModel!!) as T
             }
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

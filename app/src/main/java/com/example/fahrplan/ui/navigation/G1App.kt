@@ -21,6 +21,8 @@ import com.example.fahrplan.ui.screens.EventMonitorScreen
 import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
 import com.example.fahrplan.ui.screens.WelcomeSplashScreen
+import com.example.fahrplan.ui.screens.AIAssistantScreen
+import com.example.fahrplan.viewmodel.AIAssistantViewModel
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
@@ -43,6 +45,7 @@ sealed class Screen(val route: String) {
     object Downloader : Screen("downloader")
     object TextTranslation : Screen("text_translation")
     object LiveTranscription : Screen("live_transcription")
+    object AIAssistant : Screen("ai_assistant")
 }
 
 @Composable
@@ -51,8 +54,9 @@ fun G1App(
     settingsViewModel: SettingsViewModel,
 ) {
     val navController = rememberNavController()
-    // Instantiate connection logic bound to the NavHost lifecycle
+    // Instantiate connection & background AI listener bound to the NavHost lifecycle
     val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
+    val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -99,7 +103,16 @@ fun G1App(
                 onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
-                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) }
+                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
+                onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) }
+            )
+        }
+        composable(Screen.AIAssistant.route) {
+            AIAssistantScreen(
+                aiViewModel = aiAssistantViewModel,
+                settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
             )
         }
         composable(Screen.DeviceSettings.route) {

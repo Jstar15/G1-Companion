@@ -31,74 +31,77 @@ class LiveTranscriptionController(
 
     var transcriber: TranscriberEngine? = initialTranscriber
         set(value) {
+            val prev = field
             field = value
-            audioService?.transcriber = value
+            if (audioService?.transcriber === prev) {
+                audioService?.transcriber = value
+            }
         }
 
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
         set(value) {
             field = value
-            audioService?.activeSource = value
+            if (audioService?.transcriber === transcriber) audioService?.activeSource = value
         }
 
     var preferredBluetoothDeviceId: Int? = null
         set(value) {
             field = value
-            audioService?.preferredBluetoothDeviceId = value
+            if (audioService?.transcriber === transcriber) audioService?.preferredBluetoothDeviceId = value
         }
 
     var glassesMicFlow: Flow<ByteArray>? = null
         set(value) {
             field = value
-            audioService?.glassesMicFlow = value
+            if (audioService?.transcriber === transcriber) audioService?.glassesMicFlow = value
         }
 
     var highPassEnabled = true
         set(value) {
             field = value
-            audioService?.highPassEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.highPassEnabled = value
         }
 
     var rnNoiseEnabled = true
         set(value) {
             field = value
-            audioService?.rnNoiseEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.rnNoiseEnabled = value
         }
 
     var deepFilterEnabled = false
         set(value) {
             field = value
-            audioService?.deepFilterEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.deepFilterEnabled = value
         }
 
     var deepFilterStrength = 0.4f
         set(value) {
             field = value
-            audioService?.deepFilterStrength = value
+            if (audioService?.transcriber === transcriber) audioService?.deepFilterStrength = value
         }
 
     var hardwareNSEnabled = true
         set(value) {
             field = value
-            audioService?.hardwareNSEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.hardwareNSEnabled = value
         }
 
     var hardwareAGCEnabled = true
         set(value) {
             field = value
-            audioService?.hardwareAGCEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.hardwareAGCEnabled = value
         }
 
     var audioGain = 3.0f
         set(value) {
             field = value
-            audioService?.audioGain = value
+            if (audioService?.transcriber === transcriber) audioService?.audioGain = value
         }
 
     var adaptiveMicGainEnabled = false
         set(value) {
             field = value
-            audioService?.adaptiveMicGainEnabled = value
+            if (audioService?.transcriber === transcriber) audioService?.adaptiveMicGainEnabled = value
         }
 
     private val _isListening = MutableStateFlow(false)
@@ -107,31 +110,42 @@ class LiveTranscriptionController(
     private val _amplitude = MutableStateFlow(0f)
     val amplitude = _amplitude.asStateFlow()
 
+    private fun syncConfigToService() {
+        val service = audioService ?: return
+        service.transcriber = transcriber
+        service.activeSource = activeSource
+        service.preferredBluetoothDeviceId = preferredBluetoothDeviceId
+        service.glassesMicFlow = glassesMicFlow
+        service.highPassEnabled = highPassEnabled
+        service.rnNoiseEnabled = rnNoiseEnabled
+        service.deepFilterEnabled = deepFilterEnabled
+        service.deepFilterStrength = deepFilterStrength
+        service.hardwareNSEnabled = hardwareNSEnabled
+        service.hardwareAGCEnabled = hardwareAGCEnabled
+        service.audioGain = audioGain
+        service.adaptiveMicGainEnabled = adaptiveMicGainEnabled
+    }
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as LiveTranscriptionService.LocalBinder
             audioService = binder.getService()
             isBound = true
 
-            // Sync all configurations to the service
-            audioService?.transcriber = transcriber
-            audioService?.activeSource = activeSource
-            audioService?.preferredBluetoothDeviceId = preferredBluetoothDeviceId
-            audioService?.glassesMicFlow = glassesMicFlow
-            audioService?.highPassEnabled = highPassEnabled
-            audioService?.rnNoiseEnabled = rnNoiseEnabled
-            audioService?.deepFilterEnabled = deepFilterEnabled
-            audioService?.deepFilterStrength = deepFilterStrength
-            audioService?.hardwareNSEnabled = hardwareNSEnabled
-            audioService?.hardwareAGCEnabled = hardwareAGCEnabled
-            audioService?.audioGain = audioGain
-            audioService?.adaptiveMicGainEnabled = adaptiveMicGainEnabled
+            // Only push config on bind if nothing is currently actively listening
+            if (audioService?.isListening?.value != true) {
+                syncConfigToService()
+            }
 
             scope.launch {
-                audioService?.isListening?.collect { _isListening.value = it }
+                audioService?.isListening?.collect { listening ->
+                    _isListening.value = listening && (audioService?.transcriber === transcriber)
+                }
             }
             scope.launch {
-                audioService?.amplitude?.collect { _amplitude.value = it }
+                audioService?.amplitude?.collect { amp ->
+                    _amplitude.value = if (audioService?.transcriber === transcriber) amp else 0f
+                }
             }
         }
 
@@ -156,11 +170,25 @@ class LiveTranscriptionController(
             Log.e(TAG, "RECORD_AUDIO permission not granted")
             return
         }
-        audioService?.startListening()
+        val service = audioService
+        if (service == null) {
+            Log.w(TAG, "LiveTranscriptionService not bound yet")
+            return
+        }
+        if (service.isListening.value && service.transcriber !== transcriber) {
+            service.stopListening()
+        }
+        syncConfigToService()
+        service.startListening()
     }
 
     fun stopListening() {
-        audioService?.stopListening()
+        val service = audioService ?: return
+        if (service.transcriber === transcriber) {
+            service.stopListening()
+        }
+        _isListening.value = false
+        _amplitude.value = 0f
     }
 
     fun release() {
