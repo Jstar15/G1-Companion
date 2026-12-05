@@ -31,8 +31,9 @@ android {
             }
         }
 
-        // 3. Inject the API key directly into BuildConfig
-        val apiKey = localProperties.getProperty("OPENAI_API_KEY") ?: "KEY_NOT_FOUND"
+        // 3. Inject API key only for local dev builds; public builds leave it blank (configurable in Settings)
+        val isPublicBuild = project.hasProperty("PUBLIC_BUILD")
+        val apiKey = if (isPublicBuild) "" else (localProperties.getProperty("OPENAI_API_KEY") ?: "")
         buildConfigField("String", "OPENAI_API_KEY", "\"$apiKey\"")
     }
 

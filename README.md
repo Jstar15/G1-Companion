@@ -2,6 +2,25 @@
 
 An experimental Android companion app for the **Even Realities G1** smart glasses. Built quickly as a practical side project for traveling — straightforward, works well in everyday use, and includes a full BLE protocol map if you want to build your own G1 app.
 
+## Download & Install (APK)
+
+You don't need to build from source to try it out:
+
+👉 **[Download G1-Companion-v1.0.0-beta.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.0.0-beta/G1-Companion-v1.0.0-beta.apk)** *(Android 9+ / API 28+)*
+
+- Works out of the box with **Android Native speech** + **Local ONNX models** (downloadable inside the app).
+- If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
+
+---
+
+## Screenshots
+
+| Live Translation | Speech Engines | Translation Models | 40+ Languages |
+| :---: | :---: | :---: | :---: |
+| <img src="./docs/screenshots/screen_1.png" width="210" alt="Live Translation" /> | <img src="./docs/screenshots/screen_2.png" width="210" alt="Speech Engine Picker" /> | <img src="./docs/screenshots/screen_3.png" width="210" alt="Translation Model Picker" /> | <img src="./docs/screenshots/screen_4.png" width="210" alt="40+ Supported Languages" /> |
+
+---
+
 ## Why this exists
 
 The official G1 app only supports a handful of translation languages. The main goal here was to get **live translation working for 40+ languages** (including non-Latin scripts like Thai) using either **cloud services** (OpenAI) or **local on-device models** (Whisper + NLLB ONNX / Android speech).
@@ -18,7 +37,6 @@ The official G1 app only supports a handful of translation languages. The main g
 - **Display handling:**
   - Latin scripts stream natively to the lenses using the FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`) protocols.
   - Non-Latin scripts that aren't in the G1 font ROM (like Thai) fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
-- **Cloud or Local:** Works with OpenAI Realtime / GPT models (if you add an API key) or offline local ONNX models (Whisper + NLLB-200) downloadable from inside the app.
 
 ---
 
@@ -39,7 +57,7 @@ Feel free to use it as a starting point for your own projects.
 
 ---
 
-## Quick Setup
+## Build from Source
 
 1. Clone the repo:
    ```bash
@@ -47,11 +65,7 @@ Feel free to use it as a starting point for your own projects.
    cd G1-Companion
    ```
 2. Open in Android Studio (JDK 17/21, Android 9+ / API 28+).
-3. *(Optional)* Add your OpenAI key in `local.properties` if you want to use cloud transcription/translation:
-   ```properties
-   OPENAI_API_KEY=your_api_key_here
-   ```
-4. Build and install the `:app` module onto your Android phone.
+3. Build and install the `:app` module onto your Android phone (configure your OpenAI API key in **Settings** if using cloud models).
 
 ---
 
