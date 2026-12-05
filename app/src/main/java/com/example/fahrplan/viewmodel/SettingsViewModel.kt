@@ -2,15 +2,23 @@ package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.utils.AudioCapturePipeline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+
+data class BluetoothMicOption(val id: Int, val name: String)
 
 class SettingsViewModel(
     application: Application,
@@ -78,6 +86,26 @@ class SettingsViewModel(
     private val _liveTranslationSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
     val liveTranslationSource = _liveTranslationSource.asStateFlow()
 
+    private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioPipeline = AudioCapturePipeline(application)
+
+    private val _availableBluetoothMics = MutableStateFlow<List<BluetoothMicOption>>(emptyList())
+    val availableBluetoothMics = _availableBluetoothMics.asStateFlow()
+
+    private val _selectedBluetoothMicId = MutableStateFlow<Int?>(
+        prefs.getInt("selected_bt_mic_id", -1).takeIf { it != -1 }
+    )
+    val selectedBluetoothMicId = _selectedBluetoothMicId.asStateFlow()
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            refreshBluetoothMics()
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            refreshBluetoothMics()
+        }
+    }
+
     private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 100.0f))
     val audioGain = _audioGain.asStateFlow()
 
@@ -138,6 +166,8 @@ class SettingsViewModel(
 
     init {
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
+        refreshBluetoothMics()
+        audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
 
         // Force fallback to PHONE if glasses disconnect
         repository.isConnected.onEach { connected ->
@@ -252,5 +282,41 @@ class SettingsViewModel(
     fun setApiKey(key: String) {
         _apiKey.value = key
         prefs.edit().putString("api_key", key).apply()
+    }
+
+    fun refreshBluetoothMics() {
+        val options = audioPipeline.getAvailableBluetoothInputDevices()
+            .distinctBy { it.id }
+            .map { dev ->
+                BluetoothMicOption(
+                    id = dev.id,
+                    name = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "Bluetooth Headset"
+                )
+            }
+        _availableBluetoothMics.value = options
+
+        val currentId = _selectedBluetoothMicId.value
+        if (options.isEmpty()) {
+            if (_liveTranslationSource.value == MicLoopbackController.AudioSource.BLUETOOTH) {
+                _liveTranslationSource.value = MicLoopbackController.AudioSource.PHONE
+            }
+            if (_audioSource.value == MicLoopbackController.AudioSource.BLUETOOTH) {
+                _audioSource.value = MicLoopbackController.AudioSource.PHONE
+            }
+        } else if (currentId == null || options.none { it.id == currentId }) {
+            setSelectedBluetoothMicId(options.first().id)
+        }
+    }
+
+    fun setSelectedBluetoothMicId(id: Int?) {
+        _selectedBluetoothMicId.value = id
+        prefs.edit().putInt("selected_bt_mic_id", id ?: -1).apply()
+    }
+
+    override fun onCleared() {
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: Exception) {}
+        super.onCleared()
     }
 }

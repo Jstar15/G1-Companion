@@ -41,6 +41,12 @@ class LiveTranscriptionController(
             audioService?.activeSource = value
         }
 
+    var preferredBluetoothDeviceId: Int? = null
+        set(value) {
+            field = value
+            audioService?.preferredBluetoothDeviceId = value
+        }
+
     var glassesMicFlow: Flow<ByteArray>? = null
         set(value) {
             field = value
@@ -110,6 +116,7 @@ class LiveTranscriptionController(
             // Sync all configurations to the service
             audioService?.transcriber = transcriber
             audioService?.activeSource = activeSource
+            audioService?.preferredBluetoothDeviceId = preferredBluetoothDeviceId
             audioService?.glassesMicFlow = glassesMicFlow
             audioService?.highPassEnabled = highPassEnabled
             audioService?.rnNoiseEnabled = rnNoiseEnabled

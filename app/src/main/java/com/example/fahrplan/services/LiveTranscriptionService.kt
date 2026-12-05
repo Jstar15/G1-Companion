@@ -51,6 +51,7 @@ class LiveTranscriptionService : Service() {
     // Passed in via binding
     var transcriber: TranscriberEngine? = null
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
+    var preferredBluetoothDeviceId: Int? = null
     var glassesMicFlow: Flow<ByteArray>? = null
     var highPassEnabled = true
     var rnNoiseEnabled = true
@@ -203,19 +204,24 @@ class LiveTranscriptionService : Service() {
         transcriber?.start()
 
         listeningJob = serviceScope.launch {
-            if (activeSource == MicLoopbackController.AudioSource.GLASSES) {
-                listenFromGlasses(this, jobId)
-            } else {
-                listenFromPhone(this, jobId)
+            when (activeSource) {
+                MicLoopbackController.AudioSource.GLASSES -> listenFromGlasses(this, jobId)
+                MicLoopbackController.AudioSource.BLUETOOTH -> listenFromPhone(this, jobId, useBluetoothHeadset = true)
+                MicLoopbackController.AudioSource.PHONE -> listenFromPhone(this, jobId, useBluetoothHeadset = false)
             }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int) {
+    private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int, useBluetoothHeadset: Boolean = false) {
+        val btDevice = if (useBluetoothHeadset) {
+            audioPipeline.startBluetoothMic(preferredBluetoothDeviceId)
+        } else {
+            null
+        }
         val isNative = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
         if (isNative) {
-            Log.i(TAG, "Native SpeechRecognizer active for phone microphone (bypassing AudioRecord to prevent mic lock)")
+            Log.i(TAG, "Native SpeechRecognizer active (bt=${btDevice?.productName ?: "none"})")
             val ampJob = serviceScope.launch {
                 transcriber?.amplitude?.collect { amp ->
                     amplitude.value = amp
@@ -229,6 +235,7 @@ class LiveTranscriptionService : Service() {
                 // Stopped
             } finally {
                 ampJob.cancel()
+                if (useBluetoothHeadset) audioPipeline.stopBluetoothMic()
                 if (currentJobId == jobId) {
                     transcriber?.commitAudio()
                     isListening.value = false
@@ -243,7 +250,12 @@ class LiveTranscriptionService : Service() {
         val localDeepFilterHelper = DeepFilterNetHelper(this)
 
         try {
-            record = audioPipeline.createAudioRecord(hardwareNSEnabled, hardwareAGCEnabled)
+            record = audioPipeline.createAudioRecord(
+                hardwareNSEnabled = hardwareNSEnabled,
+                hardwareAGCEnabled = hardwareAGCEnabled,
+                preferredDevice = btDevice,
+                useCommunicationSource = useBluetoothHeadset && btDevice != null
+            )
 
             if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "AudioRecord failed to initialize")
@@ -298,6 +310,7 @@ class LiveTranscriptionService : Service() {
         } finally {
             runCatching { record?.stop() }
             runCatching { record?.release() }
+            if (useBluetoothHeadset) audioPipeline.stopBluetoothMic()
             localRnNoiseHelper.release()
             localDeepFilterHelper.release()
             if (audioRecord === record) audioRecord = null

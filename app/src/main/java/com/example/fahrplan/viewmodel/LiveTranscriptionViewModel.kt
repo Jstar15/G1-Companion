@@ -250,6 +250,7 @@ class LiveTranscriptionViewModel(
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
         liveTranscriptionController.activeSource = source
+        liveTranscriptionController.preferredBluetoothDeviceId = settings.selectedBluetoothMicId.value
 
         if (source == MicLoopbackController.AudioSource.GLASSES) {
             if (g1 == null) {

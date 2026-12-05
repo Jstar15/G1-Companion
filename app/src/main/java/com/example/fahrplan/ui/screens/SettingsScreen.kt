@@ -44,6 +44,8 @@ fun SettingsScreen(
     val isCloudVadEnabled by settingsViewModel.isCloudVadEnabled.collectAsStateWithLifecycle()
     val debounceDelayMs by settingsViewModel.debounceDelayMs.collectAsStateWithLifecycle()
     val vadSilenceFrames by settingsViewModel.vadSilenceFrames.collectAsStateWithLifecycle()
+    val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
+    val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -89,6 +91,41 @@ fun SettingsScreen(
 
             // Audio Section
             SettingsSection(title = "Audio Capture") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Bluetooth Headphone Mic", style = MaterialTheme.typography.titleSmall)
+                        TextButton(onClick = { settingsViewModel.refreshBluetoothMics() }) {
+                            Text("Refresh")
+                        }
+                    }
+                    if (availableBluetoothMics.isEmpty()) {
+                        Text(
+                            "Connect Bluetooth headphones/earbuds to select them as your mic source.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            availableBluetoothMics.forEach { bt ->
+                                FilterChip(
+                                    selected = selectedBluetoothMicId == bt.id,
+                                    onClick = {
+                                        settingsViewModel.setSelectedBluetoothMicId(bt.id)
+                                        settingsViewModel.setLiveTranslationSource(com.example.fahrplan.controller.MicLoopbackController.AudioSource.BLUETOOTH)
+                                    },
+                                    label = { Text(bt.name) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

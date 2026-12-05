@@ -2,6 +2,7 @@ package com.example.fahrplan.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -24,6 +25,78 @@ class AudioCapturePipeline(private val context: Context) {
 
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var isBluetoothMicActive = false
+
+    private fun getAudioManager(): AudioManager {
+        return audioManager ?: (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).also {
+            audioManager = it
+        }
+    }
+
+    fun getAvailableBluetoothInputDevices(): List<AudioDeviceInfo> {
+        val am = getAudioManager()
+        val isBtType: (Int) -> Boolean = { type ->
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            am.availableCommunicationDevices.filter { isBtType(it.type) }
+        } else {
+            am.getDevices(AudioManager.GET_DEVICES_INPUTS).filter { isBtType(it.type) }
+        }
+    }
+
+    fun startBluetoothMic(preferredDeviceId: Int? = null): AudioDeviceInfo? {
+        val am = getAudioManager()
+        val btDevices = getAvailableBluetoothInputDevices()
+        val target = btDevices.firstOrNull { it.id == preferredDeviceId } ?: btDevices.firstOrNull()
+        if (target == null) {
+            Log.w(TAG, "No connected Bluetooth headphone mic found")
+            return null
+        }
+
+        return try {
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val ok = am.setCommunicationDevice(target)
+                Log.i(TAG, "setCommunicationDevice(${target.productName}, id=${target.id}) -> $ok")
+                isBluetoothMicActive = ok
+            } else {
+                @Suppress("DEPRECATION")
+                am.startBluetoothSco()
+                @Suppress("DEPRECATION")
+                am.isBluetoothScoOn = true
+                isBluetoothMicActive = true
+                Log.i(TAG, "Started legacy Bluetooth SCO for ${target.productName}")
+            }
+            if (isBluetoothMicActive) target else null
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to route audio to Bluetooth headphone mic", e)
+            stopBluetoothMic()
+            null
+        }
+    }
+
+    fun stopBluetoothMic() {
+        if (!isBluetoothMicActive) return
+        val am = getAudioManager()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+            } else {
+                @Suppress("DEPRECATION")
+                am.isBluetoothScoOn = false
+                @Suppress("DEPRECATION")
+                am.stopBluetoothSco()
+            }
+            am.mode = AudioManager.MODE_NORMAL
+            Log.i(TAG, "Cleared Bluetooth headphone mic routing")
+        } catch (e: Exception) {
+            Log.w(TAG, "Error stopping Bluetooth mic routing", e)
+        } finally {
+            isBluetoothMicActive = false
+        }
+    }
 
     val recordingBufferSize: Int by lazy {
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_MASK_IN, ENCODING)
@@ -63,10 +136,20 @@ class AudioCapturePipeline(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun createAudioRecord(hardwareNSEnabled: Boolean, hardwareAGCEnabled: Boolean): AudioRecord? {
+    fun createAudioRecord(
+        hardwareNSEnabled: Boolean,
+        hardwareAGCEnabled: Boolean,
+        preferredDevice: AudioDeviceInfo? = null,
+        useCommunicationSource: Boolean = false
+    ): AudioRecord? {
+        val source = if (useCommunicationSource) {
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        } else {
+            MediaRecorder.AudioSource.MIC
+        }
         val record = try {
             AudioRecord(
-                MediaRecorder.AudioSource.MIC,
+                source,
                 SAMPLE_RATE,
                 CHANNEL_MASK_IN,
                 ENCODING,
@@ -81,6 +164,11 @@ class AudioCapturePipeline(private val context: Context) {
             Log.e(TAG, "AudioRecord state not initialized")
             record.release()
             return null
+        }
+
+        if (preferredDevice != null) {
+            val routed = record.setPreferredDevice(preferredDevice)
+            Log.i(TAG, "AudioRecord.setPreferredDevice(${preferredDevice.productName}) -> $routed")
         }
 
         val sessionId = record.audioSessionId

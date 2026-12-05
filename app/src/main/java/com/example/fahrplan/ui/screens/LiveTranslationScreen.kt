@@ -48,6 +48,8 @@ fun LiveTranslationScreen(
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
     val liveTranslationSource by settingsViewModel.liveTranslationSource.collectAsStateWithLifecycle()
+    val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
+    val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
     val supportedLanguages = settingsViewModel.supportedLanguages
 
     Scaffold(
@@ -250,20 +252,39 @@ fun LiveTranslationScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Mic Source:", style = MaterialTheme.typography.bodyLarge)
-                Row {
+                Text("Mic:", style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = liveTranslationSource == MicLoopbackController.AudioSource.PHONE,
                         onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackController.AudioSource.PHONE) },
                         label = { Text("Phone") },
                         enabled = !isListening
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    FilterChip(
+                        selected = liveTranslationSource == MicLoopbackController.AudioSource.BLUETOOTH,
+                        onClick = {
+                            settingsViewModel.refreshBluetoothMics()
+                            settingsViewModel.setLiveTranslationSource(MicLoopbackController.AudioSource.BLUETOOTH)
+                        },
+                        label = { Text("BT") },
+                        enabled = !isListening && availableBluetoothMics.isNotEmpty()
+                    )
                     FilterChip(
                         selected = liveTranslationSource == MicLoopbackController.AudioSource.GLASSES,
                         onClick = { settingsViewModel.setLiveTranslationSource(MicLoopbackController.AudioSource.GLASSES) },
-                        label = { Text("G1 Glasses") },
+                        label = { Text("G1") },
                         enabled = !isListening && isConnected
+                    )
+                }
+            }
+            if (liveTranslationSource == MicLoopbackController.AudioSource.BLUETOOTH) {
+                val activeBtName = availableBluetoothMics.firstOrNull { it.id == selectedBluetoothMicId }?.name
+                    ?: availableBluetoothMics.firstOrNull()?.name
+                if (activeBtName != null) {
+                    Text(
+                        text = "Headphone Mic: $activeBtName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
@@ -366,7 +387,11 @@ fun LiveTranslationScreen(
                     colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors()
                 ) {
-                    val sourceText = if (liveTranslationSource == MicLoopbackController.AudioSource.PHONE) "Phone" else "G1"
+                    val sourceText = when (liveTranslationSource) {
+                        MicLoopbackController.AudioSource.PHONE -> "Phone"
+                        MicLoopbackController.AudioSource.BLUETOOTH -> "BT"
+                        MicLoopbackController.AudioSource.GLASSES -> "G1"
+                    }
                     Text(if (isListening) "Stop" else "Start from $sourceText", fontWeight = FontWeight.SemiBold)
                 }
 
