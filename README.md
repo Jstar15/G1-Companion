@@ -1,6 +1,6 @@
 # G1 Companion (Experimental)
 
-A small experimental Android side project for the **Even Realities G1** smart glasses. Built quickly as a bit of fun — nothing fancy, not trying to compete with the official app, just scratching an itch that seems to work pretty well in practice.
+An experimental Android companion app for the **Even Realities G1** smart glasses. Built quickly as a practical side project for traveling — straightforward, works well in everyday use, and includes a full BLE protocol map if you want to build your own G1 app.
 
 ## Why this exists
 
