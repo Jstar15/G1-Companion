@@ -353,7 +353,7 @@ fun LiveTranslationScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val buttonEnabled = liveTranslationSource != MicLoopbackController.AudioSource.GLASSES || isListening
+                val buttonEnabled = liveTranslationSource != MicLoopbackController.AudioSource.GLASSES || isConnected || isListening
 
                 Button(
                     onClick = {
@@ -382,7 +382,7 @@ fun LiveTranslationScreen(
             if (liveTranslationSource == MicLoopbackController.AudioSource.GLASSES && !isListening) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Lift head to activate",
+                    text = "Tap Start or lift head to activate",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold

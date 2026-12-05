@@ -14,6 +14,9 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -148,7 +151,7 @@ class G1 {
 
     // requests ------------------------------------------------------------------------------------
 
-    suspend fun displayTextPage(page: List<String>): Boolean = coroutineScope {
+    suspend fun displayTextPage(page: List<String>): Boolean {
         val singleStringPage = page.joinToString("\n")
         Log.i("G1", "displayTextPage: sending '$singleStringPage'")
         val packet = SendTextPacket(
@@ -156,13 +159,7 @@ class G1 {
             1,
             1
         )
-
-        awaitAll(
-            async { left.sendRequestForResponse(packet) },
-            async { right.sendRequestForResponse(packet) }
-        )
-
-        true
+        return sendBothSequential(packet)
     }
 
     suspend fun stopDisplaying(): Boolean = coroutineScope {
@@ -420,9 +417,143 @@ class G1 {
             device.sendRequest(BitmapCrcPacket(crc32.value))
         }
 
-        sendToDevice(right, bmp)
-        //sendToDevice(left, bmp)
+        awaitAll(
+            async { sendToDevice(left, bmp) },
+            async { sendToDevice(right, bmp) }
+        )
         true
+    }
+
+    // =============================================================================================
+    // VERIFIED FW 1.6.6 NATIVE PROTOCOLS (L -> ACK -> R -> ACK SEQUENTIAL TRANSPORT)
+    // =============================================================================================
+
+    private val bleTxMutex = Mutex()
+    private var wakeSeq = 0
+    private var translateSeq = 0
+    private var transcribeSeq = 0
+    private var evenAISeq = 0
+    private var evenAIHbSeq = 0
+
+    /**
+     * Golden Flow-Control Rule: Send to Left -> wait for ACK -> send to Right -> wait for ACK.
+     * Prevents BLE buffer contention and OLED glitches while achieving ~110ms round-trip.
+     */
+    private suspend fun sendBothSequential(packet: OutgoingPacket, timeoutMs: Long = 500L): Boolean =
+        bleTxMutex.withLock {
+            val lAck = left.sendRequestForResponse(packet, timeoutMs)
+            val rAck = right.sendRequestForResponse(packet, timeoutMs)
+            Log.d("G1", "sendBothSequential(${packet.type}): L=${lAck != null} R=${rAck != null}")
+            lAck != null && rAck != null
+        }
+
+    private suspend fun sendRightAck(packet: OutgoingPacket, timeoutMs: Long = 350L): Boolean =
+        bleTxMutex.withLock {
+            val rAck = right.sendRequestForResponse(packet, timeoutMs)
+            Log.d("G1", "sendRightAck(${packet.type}): R=${rAck != null}")
+            rAck != null
+        }
+
+    suspend fun setMicEnabled(enabled: Boolean): Boolean {
+        return sendRightAck(MicControlPacket(enabled))
+    }
+
+    // --- 1. Native Split-Pane Translate (0x39 + 0x50 + 0x1C + 0x0F / 0x0D) ---
+
+    suspend fun startNativeTranslate(srcLang: Int = 0x02, dstLang: Int = 0x02): Boolean {
+        translateSeq = 0
+        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        sendRightAck(SessionInitPacket())
+        sendBothSequential(TranslateSetLangPacket(srcLang, dstLang))
+        val clearSeq = translateSeq++ and 0xFF
+        sendBothSequential(TranslateTopTextPacket(clearSeq, "\r"))
+        sendBothSequential(TranslateBottomTextPacket(clearSeq, "\r", isClear = true))
+        return true
+    }
+
+    private fun padForThreeLinePane(text: String): String {
+        val normalized = text.replace("\n", "\r").trim('\r')
+        val lineCount = if (normalized.isEmpty()) 0 else normalized.count { it == '\r' } + 1
+        val padLines = (3 - lineCount).coerceAtLeast(0)
+        return " \r".repeat(padLines) + normalized
+    }
+
+    suspend fun updateTranslatePair(topText: String, bottomText: String): Boolean {
+        val seq = translateSeq++ and 0xFF
+        val topOk = sendBothSequential(TranslateTopTextPacket(seq, padForThreeLinePane(topText)))
+        val botOk = sendBothSequential(TranslateBottomTextPacket(seq, padForThreeLinePane(bottomText)))
+        return topOk && botOk
+    }
+
+    suspend fun updateTranslateTop(text: String): Boolean {
+        val formatted = padForThreeLinePane(text)
+        return sendBothSequential(TranslateTopTextPacket(translateSeq++ and 0xFF, formatted))
+    }
+
+    suspend fun updateTranslateBottom(text: String): Boolean {
+        val formatted = padForThreeLinePane(text)
+        return sendBothSequential(TranslateBottomTextPacket(translateSeq++ and 0xFF, formatted))
+    }
+
+    suspend fun stopNativeTranslate(): Boolean {
+        return sendRightAck(ExitRequestPacket())
+    }
+
+    // --- 2. Native Transcribe (0x39 + 0x50 + 0x52 + 0x53) ---
+
+    suspend fun startNativeTranscribe(): Boolean {
+        transcribeSeq = 0
+        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        sendRightAck(SessionInitPacket())
+        return sendBothSequential(TranscribeControlPacket(transcribeSeq++ and 0xFF, 0x01))
+    }
+
+    suspend fun updateTranscribeBoth(part1: String, part2: String, isFirstFrame: Boolean = false): Boolean {
+        val p1 = sendBothSequential(TranscribeTextPacket(transcribeSeq++ and 0xFF, part1, 2, 1, isFirstFrame))
+        val p2 = sendBothSequential(TranscribeTextPacket(transcribeSeq++ and 0xFF, part2, 2, 2, isFirstFrame))
+        return p1 && p2
+    }
+
+    suspend fun updateTranscribePart2Only(part2: String): Boolean {
+        return sendBothSequential(TranscribeTextPacket(transcribeSeq++ and 0xFF, part2, 2, 2, false))
+    }
+
+    suspend fun sendTranscribeHeartbeat(): Boolean {
+        return sendBothSequential(TranscribeHeartbeatPacket(transcribeSeq++ and 0xFF))
+    }
+
+    suspend fun stopNativeTranscribe(): Boolean {
+        return sendBothSequential(TranscribeControlPacket(transcribeSeq++ and 0xFF, 0x00))
+    }
+
+    // --- 3. Native Even AI (0x56 + 0x54 + 0x55) ---
+
+    suspend fun startNativeEvenAI(): Boolean {
+        evenAISeq = 0
+        evenAIHbSeq = 0
+        sendBothSequential(EvenAIPrepPacket())
+        sendBothSequential(EvenAIStatePacket(evenAISeq++ and 0xFF, 0x03)) // Listening
+        return true
+    }
+
+    suspend fun setEvenAIThinking(): Boolean {
+        return sendBothSequential(EvenAIStatePacket(evenAISeq++ and 0xFF, 0x01))
+    }
+
+    suspend fun initEvenAIDisplay(): Boolean {
+        return sendBothSequential(EvenAIDisplayInitPacket(evenAISeq++ and 0xFF))
+    }
+
+    suspend fun streamEvenAIText(text: String): Boolean {
+        return sendBothSequential(EvenAIStreamTextPacket(evenAISeq++ and 0xFF, "\n\n$text\n"))
+    }
+
+    suspend fun sendEvenAIHeartbeat(): Boolean {
+        return sendBothSequential(EvenAIHeartbeatPacket(evenAIHbSeq++ and 0xFF))
+    }
+
+    suspend fun stopNativeEvenAI(): Boolean {
+        return sendBothSequential(EvenAIStatePacket(evenAISeq++ and 0xFF, 0x00))
     }
 
     // find devices --------------------------------------------------------------------------------

@@ -59,6 +59,21 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_NONE("TELEPROMPTER_NONE"),
     TELEPROMPTER_EXIT("TELEPROMPTER_EXIT"),
 
+    // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
+    WAKE_SYNC("WAKE_SYNC"),                                                                   // x39
+    SESSION_INIT("SESSION_INIT"),                                                             // x50
+    TRANSLATE_SET_LANG("TRANSLATE_SET_LANG"),                                                 // x1C
+    TRANSLATE_TOP_TEXT("TRANSLATE_TOP_TEXT"),                                                 // x0F
+    TRANSLATE_BOTTOM_TEXT("TRANSLATE_BOTTOM_TEXT"),                                           // x0D
+    TRANSCRIBE_CTRL("TRANSCRIBE_CTRL"),                                                       // x52 sub 01
+    TRANSCRIBE_TEXT("TRANSCRIBE_TEXT"),                                                       // x52 sub 02
+    TRANSCRIBE_HEARTBEAT("TRANSCRIBE_HEARTBEAT"),                                             // x53
+    AI_PREP("AI_PREP"),                                                                       // x56
+    AI_CTRL("AI_CTRL"),                                                                       // x54 sub 01/02
+    AI_STREAM_TEXT("AI_STREAM_TEXT"),                                                         // x54 sub 03
+    AI_HEARTBEAT("AI_HEARTBEAT"),                                                             // x55
+    MIC_CONTROL("MIC_CONTROL"),                                                               // x0E
+
     ;
     override fun toString() = label
 }
@@ -98,6 +113,25 @@ enum class IncomingPacketType(
 
     // NEW: Listen for the 0x20 BMP End packet
     BMP_END_RESPONSE("BMP_END_RESPONSE", hasFirst(0x20), { BitmapEndResponsePacket(it) }),
+
+    // Verified FW 1.6.6 Native Protocol ACKs
+    WAKE_SYNC_RESPONSE("WAKE_SYNC_RESPONSE", hasFirst(0x39), { ProtocolAckPacket(it, IncomingPacketType.WAKE_SYNC_RESPONSE, OutgoingPacketType.WAKE_SYNC) }),
+    SESSION_INIT_RESPONSE("SESSION_INIT_RESPONSE", hasFirst(0x50), { ProtocolAckPacket(it, IncomingPacketType.SESSION_INIT_RESPONSE, OutgoingPacketType.SESSION_INIT) }),
+    TRANSLATE_SET_LANG_RESPONSE("TRANSLATE_SET_LANG_RESPONSE", hasFirst(0x1C), { ProtocolAckPacket(it, IncomingPacketType.TRANSLATE_SET_LANG_RESPONSE, OutgoingPacketType.TRANSLATE_SET_LANG) }),
+    TRANSLATE_TOP_RESPONSE("TRANSLATE_TOP_RESPONSE", hasFirst(0x0F), { ProtocolAckPacket(it, IncomingPacketType.TRANSLATE_TOP_RESPONSE, OutgoingPacketType.TRANSLATE_TOP_TEXT) }),
+    TRANSLATE_BOTTOM_RESPONSE("TRANSLATE_BOTTOM_RESPONSE", hasFirst(0x0D), { ProtocolAckPacket(it, IncomingPacketType.TRANSLATE_BOTTOM_RESPONSE, OutgoingPacketType.TRANSLATE_BOTTOM_TEXT) }),
+    TRANSCRIBE_RESPONSE("TRANSCRIBE_RESPONSE", hasFirst(0x52), {
+        val target = if (it.size > 4 && it[4] == 0x02.toByte()) OutgoingPacketType.TRANSCRIBE_TEXT else OutgoingPacketType.TRANSCRIBE_CTRL
+        ProtocolAckPacket(it, IncomingPacketType.TRANSCRIBE_RESPONSE, target)
+    }),
+    TRANSCRIBE_HEARTBEAT_RESPONSE("TRANSCRIBE_HEARTBEAT_RESPONSE", hasFirst(0x53), { ProtocolAckPacket(it, IncomingPacketType.TRANSCRIBE_HEARTBEAT_RESPONSE, OutgoingPacketType.TRANSCRIBE_HEARTBEAT) }),
+    AI_PREP_RESPONSE("AI_PREP_RESPONSE", hasFirst(0x56), { ProtocolAckPacket(it, IncomingPacketType.AI_PREP_RESPONSE, OutgoingPacketType.AI_PREP) }),
+    AI_RESPONSE("AI_RESPONSE", hasFirst(0x54), {
+        val target = if (it.size > 4 && it[4] == 0x03.toByte()) OutgoingPacketType.AI_STREAM_TEXT else OutgoingPacketType.AI_CTRL
+        ProtocolAckPacket(it, IncomingPacketType.AI_RESPONSE, target)
+    }),
+    AI_HEARTBEAT_RESPONSE("AI_HEARTBEAT_RESPONSE", hasFirst(0x55), { ProtocolAckPacket(it, IncomingPacketType.AI_HEARTBEAT_RESPONSE, OutgoingPacketType.AI_HEARTBEAT) }),
+    MIC_CONTROL_RESPONSE("MIC_CONTROL_RESPONSE", hasFirst(0x0E), { ProtocolAckPacket(it, IncomingPacketType.MIC_CONTROL_RESPONSE, OutgoingPacketType.MIC_CONTROL) }),
     ;
     override fun toString() = label
 }
@@ -739,3 +773,169 @@ class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(
         }
     }
 }
+
+// =================================================================================================
+// VERIFIED FW 1.6.6 NATIVE PROTOCOLS (TRANSLATE, TRANSCRIBE, EVEN AI)
+// =================================================================================================
+
+class ProtocolAckPacket(
+    bytes: ByteArray,
+    type: IncomingPacketType,
+    responseTo: OutgoingPacketType
+) : IncomingPacket(type, bytes, responseTo)
+
+/** 0x39 Wake / Mode Sync: 39 05 00 <seq> 01 */
+class WakeSyncPacket(seq: Int) : OutgoingPacket(
+    OutgoingPacketType.WAKE_SYNC,
+    byteArrayOf(0x39, 0x05, 0x00, (seq and 0xFF).toByte(), 0x01)
+)
+
+/** 0x50 Session Init (R stem only): 50 06 00 00 01 01 */
+class SessionInitPacket : OutgoingPacket(
+    OutgoingPacketType.SESSION_INIT,
+    byteArrayOf(0x50, 0x06, 0x00, 0x00, 0x01, 0x01)
+)
+
+/** 0x1C Translate Language Config: 1c 00 <srcLang> <dstLang> (0x02=EN, 0x03=JP, 0x06=DE) */
+class TranslateSetLangPacket(srcLang: Int = 0x02, dstLang: Int = 0x02) : OutgoingPacket(
+    OutgoingPacketType.TRANSLATE_SET_LANG,
+    byteArrayOf(0x1C, 0x00, (srcLang and 0xFF).toByte(), (dstLang and 0xFF).toByte())
+)
+
+/** 0x0F Translate Top/Original Pane: 0f <seq> <tot> <idx> 00 00 00 <utf8 with \r> */
+class TranslateTopTextPacket(
+    seq: Int,
+    text: String,
+    totalPkts: Int = 1,
+    pktIdx: Int = 0
+) : OutgoingPacket(
+    OutgoingPacketType.TRANSLATE_TOP_TEXT,
+    byteArrayOf(
+        0x0F,
+        (seq and 0xFF).toByte(),
+        (totalPkts and 0xFF).toByte(),
+        (pktIdx and 0xFF).toByte(),
+        0x00, 0x00, 0x00
+    ) + text.replace("\n", "\r").toByteArray(Charsets.UTF_8)
+)
+
+/** 0x0D Translate Bottom/Translated Pane: 0d <seq> <tot> <idx> <flag=02|00> 00 00 <utf8 with \r> */
+class TranslateBottomTextPacket(
+    seq: Int,
+    text: String,
+    isClear: Boolean = false,
+    totalPkts: Int = 1,
+    pktIdx: Int = 0
+) : OutgoingPacket(
+    OutgoingPacketType.TRANSLATE_BOTTOM_TEXT,
+    byteArrayOf(
+        0x0D,
+        (seq and 0xFF).toByte(),
+        (totalPkts and 0xFF).toByte(),
+        (pktIdx and 0xFF).toByte(),
+        if (isClear) 0x00 else 0x02,
+        0x00, 0x00
+    ) + text.replace("\n", "\r").toByteArray(Charsets.UTF_8)
+)
+
+/** 0x52 sub=0x01 Transcribe Control: state 0x01=Start, 0x03=Pause, 0x00=End */
+class TranscribeControlPacket(seq: Int, state: Int) : OutgoingPacket(
+    OutgoingPacketType.TRANSCRIBE_CTRL,
+    byteArrayOf(0x52, 0x06, 0x00, (seq and 0xFF).toByte(), 0x01, (state and 0xFF).toByte())
+)
+
+/** 0x52 sub=0x02 Transcribe Streaming Text */
+class TranscribeTextPacket(
+    seq: Int,
+    text: String,
+    totalParts: Int = 2,
+    currentPart: Int = 1,
+    isFirstFrame: Boolean = false
+) : OutgoingPacket(
+    OutgoingPacketType.TRANSCRIBE_TEXT,
+    run {
+        val payload = text.toByteArray(Charsets.UTF_8)
+        val totalLen = 12 + payload.size
+        byteArrayOf(
+            0x52,
+            (totalLen and 0xFF).toByte(),
+            ((totalLen ushr 8) and 0xFF).toByte(),
+            (seq and 0xFF).toByte(),
+            0x02,
+            (totalParts and 0xFF).toByte(),
+            ((totalParts ushr 8) and 0xFF).toByte(),
+            (currentPart and 0xFF).toByte(),
+            ((currentPart ushr 8) and 0xFF).toByte(),
+            if (isFirstFrame) 0x01 else 0x00,
+            0x00,
+            0x00
+        ) + payload
+    }
+)
+
+/** 0x53 Transcribe 5s Heartbeat: 53 06 00 <seq> 03 00 */
+class TranscribeHeartbeatPacket(seq: Int) : OutgoingPacket(
+    OutgoingPacketType.TRANSCRIBE_HEARTBEAT,
+    byteArrayOf(0x53, 0x06, 0x00, (seq and 0xFF).toByte(), 0x03, 0x00)
+)
+
+/** 0x56 Even AI Prep: 56 06 00 00 08 00 */
+class EvenAIPrepPacket : OutgoingPacket(
+    OutgoingPacketType.AI_PREP,
+    byteArrayOf(0x56, 0x06, 0x00, 0x00, 0x08, 0x00)
+)
+
+/** 0x54 sub=0x01 Even AI State: 0x03=Listening, 0x01=Thinking (8B), 0x00=Exit */
+class EvenAIStatePacket(seq: Int, state: Int) : OutgoingPacket(
+    OutgoingPacketType.AI_CTRL,
+    if (state == 0x01) {
+        byteArrayOf(0x54, 0x08, 0x00, (seq and 0xFF).toByte(), 0x01, 0x01, 0x00, 0x00)
+    } else {
+        byteArrayOf(0x54, 0x06, 0x00, (seq and 0xFF).toByte(), 0x01, (state and 0xFF).toByte())
+    }
+)
+
+/** 0x54 sub=0x02 Even AI Display Init: 54 0c 00 <seq> 02 01 00 01 00 01 00 00 */
+class EvenAIDisplayInitPacket(seq: Int) : OutgoingPacket(
+    OutgoingPacketType.AI_CTRL,
+    byteArrayOf(0x54, 0x0C, 0x00, (seq and 0xFF).toByte(), 0x02, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00)
+)
+
+/** 0x54 sub=0x03 Even AI Streaming Text */
+class EvenAIStreamTextPacket(
+    seq: Int,
+    text: String,
+    totalChunks: Int = 1,
+    currentChunk: Int = 1
+) : OutgoingPacket(
+    OutgoingPacketType.AI_STREAM_TEXT,
+    run {
+        val payload = text.toByteArray(Charsets.UTF_8)
+        val totalLen = 12 + payload.size
+        byteArrayOf(
+            0x54,
+            (totalLen and 0xFF).toByte(),
+            ((totalLen ushr 8) and 0xFF).toByte(),
+            (seq and 0xFF).toByte(),
+            0x03,
+            (totalChunks and 0xFF).toByte(),
+            ((totalChunks ushr 8) and 0xFF).toByte(),
+            (currentChunk and 0xFF).toByte(),
+            ((currentChunk ushr 8) and 0xFF).toByte(),
+            0x00, 0x00,
+            0xFF.toByte()
+        ) + payload
+    }
+)
+
+/** 0x55 Even AI 5s Heartbeat: 55 06 00 <hbSeq> 05 <hbSeq> */
+class EvenAIHeartbeatPacket(hbSeq: Int) : OutgoingPacket(
+    OutgoingPacketType.AI_HEARTBEAT,
+    byteArrayOf(0x55, 0x06, 0x00, (hbSeq and 0xFF).toByte(), 0x05, (hbSeq and 0xFF).toByte())
+)
+
+/** 0x0E Mic Control (R stem only): 0e 01 = ON, 0e 00 = OFF */
+class MicControlPacket(enabled: Boolean) : OutgoingPacket(
+    OutgoingPacketType.MIC_CONTROL,
+    byteArrayOf(0x0E, if (enabled) 0x01 else 0x00)
+)

@@ -178,16 +178,16 @@ internal class G1Device(
 
     suspend fun sendRequest(outgoing: OutgoingPacket) = manager.send(outgoing)
 
-    suspend fun sendRequestForResponse(outgoing: OutgoingPacket): IncomingPacket? {
+    suspend fun sendRequestForResponse(outgoing: OutgoingPacket, timeoutMs: Long = 1000L): IncomingPacket? {
         val deferred = CompletableDeferred<IncomingPacket?>()
         val request = Request(
             outgoing = outgoing,
-            callback = { deferred.complete(it) }
+            callback = { if (!deferred.isCompleted) deferred.complete(it) }
         )
 
-        if(queuedRequests.isEmpty() && currentRequest == null) {
-            currentRequest = request.copy(expires = Date().time + REQUEST_EXPIRATION_MILLIS)
-            if(!manager.send(outgoing)) {
+        if (queuedRequests.isEmpty() && currentRequest == null) {
+            currentRequest = request.copy(expires = Date().time + timeoutMs)
+            if (!manager.send(outgoing)) {
                 currentRequest = null
                 return null
             }
@@ -195,7 +195,16 @@ internal class G1Device(
             queuedRequests.add(request)
         }
 
-        return deferred.await()
+        val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { deferred.await() }
+        if (result == null) {
+            if (currentRequest?.callback === request.callback) {
+                currentRequest = null
+                advanceQueue()
+            } else {
+                queuedRequests.removeAll { it.callback === request.callback }
+            }
+        }
+        return result
     }
 
     // heartbeat (battery check) -------------------------------------------------------------------

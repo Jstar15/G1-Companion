@@ -5,6 +5,7 @@ import android.text.TextPaint
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -25,6 +26,22 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    for maximum readability and low latency.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
+    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE }
+
+    @Volatile
+    private var displayMode: DisplayMode = DisplayMode.LEGACY
+
+    private var nativeHeartbeatJob: Job? = null
+    private var nativeRenderJob: Job? = null
+    private var lastTopText: String = ""
+    private var lastBottomText: String = ""
+    @Volatile private var desiredTopText: String = ""
+    @Volatile private var desiredBottomText: String = ""
+    private var transcribeInitialized: Boolean = false
+    private var lastTranscribePair: Pair<String, String>? = null
+    private val pendingTranscribe = Channel<Pair<String, String>>(Channel.CONFLATED)
+    private val pendingTranslations = Channel<String>(Channel.UNLIMITED)
+
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
     private val displayMutex = Mutex()
 
@@ -196,10 +213,180 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             pingDotCount = 0
         }
 
+        // Native Translate & Transcribe manage their own active display & heartbeat
+        if (displayMode != DisplayMode.LEGACY) return
+
         lineQueue.trySend(WAKE_UP_SIGNAL)
         scope.launch(Dispatchers.Default) {
             g1DisplayTextPage(emptyList(), force = true)
-        }    }
+        }
+    }
+
+    // =============================================================================================
+    // VERIFIED FW 1.6.6 NATIVE MODES (SPLIT-PANE TRANSLATE & PARTIAL TRANSCRIBE)
+    // =============================================================================================
+
+    private fun toG1LangCode(lang: String): Int = when (lang.lowercase().take(2)) {
+        "en" -> 0x02
+        "ja", "jp" -> 0x03
+        "de" -> 0x06
+        else -> 0x02
+    }
+
+    suspend fun startNativeTranslateMode(srcLang: String, dstLang: String) {
+        nativeHeartbeatJob?.cancel()
+        nativeHeartbeatJob = null
+        nativeRenderJob?.cancel()
+        displayMode = DisplayMode.NATIVE_TRANSLATE
+        lastTopText = ""
+        lastBottomText = ""
+        desiredTopText = ""
+        desiredBottomText = ""
+        while (pendingTranslations.tryReceive().isSuccess) {}
+
+        // Await mode handshake BEFORE returning so caller can safely enable mic (0x0E 01) afterwards
+        displayMutex.withLock {
+            val g1 = connectedG1 ?: return@withLock
+            g1.startNativeTranslate(toG1LangCode(srcLang), toG1LangCode(dstLang))
+            g1.updateTranslateTop("${srcLang.uppercase()} -> ${dstLang.uppercase()}")
+        }
+
+        nativeRenderJob = scope.launch(Dispatchers.Default) {
+            // FIFO reading-pace queue: guarantees every translated phrase stays readable before the next arrives
+            for (phrase in pendingTranslations) {
+                if (displayMode != DisplayMode.NATIVE_TRANSLATE) break
+                if (phrase.isEmpty() || phrase == lastBottomText) continue
+
+                val displayed = displayMutex.withLock {
+                    if (displayMode != DisplayMode.NATIVE_TRANSLATE) return@withLock false
+                    val g1 = connectedG1 ?: return@withLock false
+
+                    if (forceBitmapMode || isUnsupportedScript(phrase)) {
+                        val formatted = formatPhraseForBitmap(phrase)
+                        val bmp = G1BitmapRenderer.createTextBmp(formatted)
+                        if (g1.displayBitmap(bmp)) {
+                            lastBottomText = phrase
+                            true
+                        } else false
+                    } else {
+                        if (g1.updateTranslateTop(formatForPane(phrase))) {
+                            lastBottomText = phrase
+                            true
+                        } else false
+                    }
+                }
+
+                if (displayed) {
+                    val minReadTimeMs = (1200L + phrase.length * 35L).coerceIn(1500L, 4500L)
+                    delay(minReadTimeMs)
+                }
+            }
+        }
+    }
+
+    fun updateTranslateOriginal(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty() || cleaned == desiredTopText) return
+        if (forceBitmapMode || isUnsupportedScript(cleaned)) return
+        desiredTopText = cleaned
+    }
+
+    fun updateTranslateResult(text: String) {
+        val cleaned = text.trim()
+        if (cleaned.isEmpty() || cleaned == desiredBottomText) return
+        desiredBottomText = cleaned
+        pendingTranslations.trySend(cleaned)
+    }
+
+    suspend fun startNativeTranscribeMode() {
+        nativeHeartbeatJob?.cancel()
+        nativeRenderJob?.cancel()
+        displayMode = DisplayMode.NATIVE_TRANSCRIBE
+        transcribeInitialized = false
+        lastTranscribePair = null
+        while (pendingTranscribe.tryReceive().isSuccess) {}
+
+        // Await mode handshake BEFORE returning so caller can safely enable mic (0x0E 01) afterwards
+        displayMutex.withLock {
+            val g1 = connectedG1 ?: return@withLock
+            g1.startNativeTranscribe()
+        }
+
+        nativeRenderJob = scope.launch(Dispatchers.Default) {
+            // Conflated render loop: always sends complete (Part 1 + Part 2) matching official app
+            for ((historyText, tail) in pendingTranscribe) {
+                if (displayMode != DisplayMode.NATIVE_TRANSCRIBE) break
+                displayMutex.withLock {
+                    val g1 = connectedG1 ?: return@withLock
+                    if (forceBitmapMode || isUnsupportedScript(tail)) {
+                        val formatted = formatPhraseForBitmap(tail)
+                        val bmp = G1BitmapRenderer.createTextBmp(formatted)
+                        g1.displayBitmap(bmp)
+                        return@withLock
+                    }
+                    if (displayMode != DisplayMode.NATIVE_TRANSCRIBE) return@withLock
+
+                    val part1 = if (historyText.isNotBlank()) "${formatForPane(historyText, maxLines = 2)}\n" else "\n\n"
+                    val part2 = "${formatForPane(tail, maxLines = 2)}\n"
+                    val pair = Pair(part1, part2)
+                    if (pair == lastTranscribePair) return@withLock
+
+                    val ok = g1.updateTranscribeBoth(part1, part2, isFirstFrame = !transcribeInitialized)
+                    if (ok) {
+                        lastTranscribePair = pair
+                        transcribeInitialized = true
+                    }
+                }
+            }
+        }
+        // 5-second 0x53 Transcribe heartbeat (matching official FW 1.6.6 app)
+        nativeHeartbeatJob = scope.launch(Dispatchers.Default) {
+            while (isActive && displayMode == DisplayMode.NATIVE_TRANSCRIBE) {
+                delay(5000L)
+                displayMutex.withLock {
+                    if (displayMode == DisplayMode.NATIVE_TRANSCRIBE) {
+                        connectedG1?.sendTranscribeHeartbeat()
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateTranscribeLive(historyText: String, liveTail: String) {
+        val tail = liveTail.trim()
+        if (tail.isEmpty()) return
+        pendingTranscribe.trySend(Pair(historyText, tail))
+    }
+
+    fun stopNativeMode() {
+        val prevMode = displayMode
+        displayMode = DisplayMode.LEGACY
+        nativeHeartbeatJob?.cancel()
+        nativeHeartbeatJob = null
+        nativeRenderJob?.cancel()
+        nativeRenderJob = null
+        lastTopText = ""
+        lastBottomText = ""
+        transcribeInitialized = false
+        lastTranscribePair = null
+        scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                val g1 = connectedG1 ?: return@withLock
+                when (prevMode) {
+                    DisplayMode.NATIVE_TRANSLATE -> g1.stopNativeTranslate()
+                    DisplayMode.NATIVE_TRANSCRIBE -> g1.stopNativeTranscribe()
+                    DisplayMode.LEGACY -> g1.stopDisplaying()
+                }
+                lastDisplayedSnapshot = emptyList()
+            }
+        }
+    }
+
+    private fun formatForPane(text: String, maxLines: Int = 3): String {
+        val lines = splitIntoLines(text)
+        val trimmed = if (lines.size > maxLines) lines.takeLast(maxLines) else lines
+        return trimmed.joinToString("\n")
+    }
 
     fun enqueue(text: String) {
         val isBitmap = forceBitmapMode || isUnsupportedScript(text)

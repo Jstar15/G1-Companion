@@ -228,14 +228,14 @@ class LiveTranslationViewModel(
                     val last = phrases.last()
 
                     if (last.id != lastSentToGlassesId && last.translatedText != "Translating...") {
-                        repository.displayManager.enqueue(last.translatedText)
+                        repository.displayManager.updateTranslateResult(last.translatedText)
                         lastSentToGlassesId = last.id
                     }
 
                     if (phrases.size >= 2) {
                         val prev = phrases[phrases.size - 2]
                         if (prev.translatedText.endsWith("(corrected)")) {
-                            repository.displayManager.enqueue(prev.translatedText)
+                            repository.displayManager.updateTranslateResult(prev.translatedText)
                         }
                     }
                 }
@@ -254,10 +254,14 @@ class LiveTranslationViewModel(
                 }
 
                 if (event is G1Event.OpenDashboard) {
-                    delay(500)
-                    startLiveTranscription()
+                    if (!liveTranscriptionController.isListening.value) {
+                        delay(500)
+                        startLiveTranscription()
+                    }
                 } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
-                    stopLiveTranscription()
+                    if (liveTranscriptionController.isListening.value) {
+                        stopLiveTranscription()
+                    }
                 }
             }
         }
@@ -282,14 +286,13 @@ class LiveTranslationViewModel(
             g1AudioJob = viewModelScope.launch {
                 try {
                     g1.setMicrophoneHeadLift(true)
-                    g1.startEvenAIMode()
 
-                    val sourceLang = settings.sourceLanguage.value.uppercase()
-                    val targetLang = settings.targetLanguage.value.uppercase()
+                    val sourceLang = settings.sourceLanguage.value
+                    val targetLang = settings.targetLanguage.value
                     if (settings.streamToGlasses.value) {
-                        repository.displayManager.clear()
-                        repository.displayManager.enqueue("Translating $sourceLang to $targetLang...")
+                        repository.displayManager.startNativeTranslateMode(sourceLang, targetLang)
                     }
+                    g1.setMicEnabled(true)
 
                     liveTranscriptionController.glassesMicFlow = g1.micData
 
@@ -300,7 +303,8 @@ class LiveTranslationViewModel(
                     if (firstPacket == null) {
                         Log.e("LiveTranslationVM", "Glasses microphone failed to emit initial packets.")
                         _errorMessage.value = "Translation failed: No audio received from glasses."
-                        g1.stopEvenAIMode()
+                        g1.setMicEnabled(false)
+                        repository.displayManager.stopNativeMode()
                         return@launch
                     }
 
@@ -310,18 +314,17 @@ class LiveTranslationViewModel(
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     Log.e("LiveTranslationVM", "Error starting transcription", e)
                     _errorMessage.value = "Error starting transcription: ${e.localizedMessage ?: "Unknown error"}"
-                    g1.stopEvenAIMode()
+                    g1.setMicEnabled(false)
+                    repository.displayManager.stopNativeMode()
                 }
             }
         } else {
             if (settings.streamToGlasses.value) {
                 g1AudioJob?.cancel()
                 g1AudioJob = viewModelScope.launch {
-                    g1?.startEvenAIMode()
-                    val sourceLang = settings.sourceLanguage.value.uppercase()
-                    val targetLang = settings.targetLanguage.value.uppercase()
-                    repository.displayManager.clear()
-                    repository.displayManager.enqueue("Translating $sourceLang to $targetLang...")
+                    val sourceLang = settings.sourceLanguage.value
+                    val targetLang = settings.targetLanguage.value
+                    repository.displayManager.startNativeTranslateMode(sourceLang, targetLang)
                 }
             }
             liveTranscriptionController.startListening()
@@ -343,12 +346,12 @@ class LiveTranslationViewModel(
         val source = liveTranscriptionController.activeSource
         liveTranscriptionController.stopListening()
         repository.displayManager.setMicListening(false)
-        repository.displayManager.clear()
+        repository.displayManager.stopNativeMode()
         liveTranscriptionDisplayJob?.cancel()
         liveTranscriptionDisplayJob = null
         if (source == MicLoopbackController.AudioSource.GLASSES) {
             g1AudioJob?.cancel()
-            g1AudioJob = viewModelScope.launch { repository.connectedG1?.stopEvenAIMode() }
+            g1AudioJob = viewModelScope.launch { repository.connectedG1?.setMicEnabled(false) }
             this.clearLiveTranscription()
         }
     }
