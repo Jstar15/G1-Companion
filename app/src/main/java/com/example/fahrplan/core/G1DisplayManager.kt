@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Manages the display of text on the G1 glasses.
@@ -61,6 +62,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     @Volatile
     var forceBitmapMode: Boolean = false
+
+    @Volatile
+    var readPaceMultiplier: Float = 1.0f // 0.5x = faster, 1.0x = balanced default, 2.0x = slower
+
+    private val queuedTranslateCount = AtomicInteger(0)
+    @Volatile
+    private var lastTranslateActivityMs: Long = 0L
 
     init {
         scope.launch(Dispatchers.Default) {
@@ -242,6 +250,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         lastBottomText = ""
         desiredTopText = ""
         desiredBottomText = ""
+        queuedTranslateCount.set(0)
+        lastTranslateActivityMs = System.currentTimeMillis()
         while (pendingTranslations.tryReceive().isSuccess) {}
 
         // Await mode handshake BEFORE returning so caller can safely enable mic (0x0E 01) afterwards
@@ -251,10 +261,33 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             g1.updateTranslateTop("${srcLang.uppercase()} -> ${dstLang.uppercase()}")
         }
 
+        // Keepalive job: prevents G1 glasses from auto-sleeping Translate UI during quiet stretches
+        nativeHeartbeatJob = scope.launch(Dispatchers.Default) {
+            while (isActive && displayMode == DisplayMode.NATIVE_TRANSLATE) {
+                delay(12_000L)
+                if (displayMode == DisplayMode.NATIVE_TRANSLATE &&
+                    System.currentTimeMillis() - lastTranslateActivityMs >= 11_000L
+                ) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_TRANSLATE) {
+                            val g1 = connectedG1 ?: return@withLock
+                            val textToKeep = lastBottomText.ifBlank { "${srcLang.uppercase()} -> ${dstLang.uppercase()}" }
+                            if (!forceBitmapMode && !isUnsupportedScript(textToKeep)) {
+                                g1.updateTranslateTop(formatForPane(textToKeep))
+                                lastTranslateActivityMs = System.currentTimeMillis()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         nativeRenderJob = scope.launch(Dispatchers.Default) {
-            // FIFO reading-pace queue: guarantees every translated phrase stays readable before the next arrives
-            for (phrase in pendingTranslations) {
+            // FIFO reading-pace queue with smart catch-up so translations flow smoothly without falling behind
+            for (rawPhrase in pendingTranslations) {
+                queuedTranslateCount.decrementAndGet().coerceAtLeast(0)
                 if (displayMode != DisplayMode.NATIVE_TRANSLATE) break
+                val phrase = normalizePunctuation(rawPhrase)
                 if (phrase.isEmpty() || phrase == lastBottomText) continue
 
                 val displayed = displayMutex.withLock {
@@ -266,35 +299,45 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         val bmp = G1BitmapRenderer.createTextBmp(formatted)
                         if (g1.displayBitmap(bmp)) {
                             lastBottomText = phrase
+                            lastTranslateActivityMs = System.currentTimeMillis()
                             true
                         } else false
                     } else {
                         if (g1.updateTranslateTop(formatForPane(phrase))) {
                             lastBottomText = phrase
+                            lastTranslateActivityMs = System.currentTimeMillis()
                             true
                         } else false
                     }
                 }
 
                 if (displayed) {
-                    val minReadTimeMs = (1200L + phrase.length * 35L).coerceIn(1500L, 4500L)
-                    delay(minReadTimeMs)
+                    val baseMs = (650L + phrase.length * 22L).coerceIn(800L, 3000L)
+                    val backlog = queuedTranslateCount.get()
+                    val catchUpScale = when {
+                        backlog >= 4 -> 0.50f
+                        backlog >= 2 -> 0.70f
+                        else -> 1.0f
+                    }
+                    val waitMs = (baseMs * readPaceMultiplier * catchUpScale).toLong().coerceIn(550L, 5000L)
+                    delay(waitMs)
                 }
             }
         }
     }
 
     fun updateTranslateOriginal(text: String) {
-        val cleaned = text.trim()
+        val cleaned = normalizePunctuation(text)
         if (cleaned.isEmpty() || cleaned == desiredTopText) return
         if (forceBitmapMode || isUnsupportedScript(cleaned)) return
         desiredTopText = cleaned
     }
 
     fun updateTranslateResult(text: String) {
-        val cleaned = text.trim()
+        val cleaned = normalizePunctuation(text)
         if (cleaned.isEmpty() || cleaned == desiredBottomText) return
         desiredBottomText = cleaned
+        queuedTranslateCount.incrementAndGet()
         pendingTranslations.trySend(cleaned)
     }
 
@@ -353,9 +396,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     fun updateTranscribeLive(historyText: String, liveTail: String) {
-        val tail = liveTail.trim()
+        val tail = normalizePunctuation(liveTail)
         if (tail.isEmpty()) return
-        pendingTranscribe.trySend(Pair(historyText, tail))
+        pendingTranscribe.trySend(Pair(normalizePunctuation(historyText), tail))
     }
 
     fun stopNativeMode() {
@@ -460,12 +503,28 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    private fun normalizePunctuation(text: String): String {
+        return text
+            .replace('\u2018', '\'')
+            .replace('\u2019', '\'')
+            .replace('\u201C', '"')
+            .replace('\u201D', '"')
+            .replace('\u2013', '-')
+            .replace('\u2014', '-')
+            .replace("\u2026", "...")
+            .replace('\u00A0', ' ')
+            .trim()
+    }
+
     private fun isUnsupportedScript(text: String): Boolean {
-        for (i in 0 until text.length) {
-            val codePoint = text.codePointAt(i)
-            // Code points beyond Latin Extended-B (0x024F) are non-Latin complex scripts
-            // (e.g. Thai, Arabic, Chinese, Japanese, Korean, Devanagari/Hindi, Hebrew, etc.)
-            if (codePoint > 0x024F) {
+        val normalized = normalizePunctuation(text)
+        var i = 0
+        while (i < normalized.length) {
+            val codePoint = normalized.codePointAt(i)
+            i += Character.charCount(codePoint)
+            // Only trigger BMP mode for actual non-Latin LETTERS (Thai, CJK, Arabic, Hindi, etc.),
+            // never for punctuation, smart quotes, dashes, or symbols.
+            if (codePoint > 0x024F && Character.isLetter(codePoint)) {
                 return true
             }
         }

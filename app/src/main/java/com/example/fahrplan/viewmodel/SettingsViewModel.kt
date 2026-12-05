@@ -109,6 +109,9 @@ class SettingsViewModel(
     private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 100.0f))
     val audioGain = _audioGain.asStateFlow()
 
+    private val _hudReadPace = MutableStateFlow(prefs.getFloat("hud_read_pace", 1.0f))
+    val hudReadPace = _hudReadPace.asStateFlow()
+
     private val _isAdaptiveMicGainEnabled = MutableStateFlow(prefs.getBoolean("adaptive_mic_gain", false))
     val isAdaptiveMicGainEnabled = _isAdaptiveMicGainEnabled.asStateFlow()
 
@@ -166,6 +169,7 @@ class SettingsViewModel(
 
     init {
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
+        repository.displayManager.readPaceMultiplier = _hudReadPace.value
         refreshBluetoothMics()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
 
@@ -274,6 +278,12 @@ class SettingsViewModel(
     fun setAudioGain(gain: Float) { 
         _audioGain.value = gain 
         prefs.edit().putFloat("audio_gain", gain).apply()
+    }
+    fun setHudReadPace(multiplier: Float) {
+        val clamped = multiplier.coerceIn(0.5f, 2.0f)
+        _hudReadPace.value = clamped
+        repository.displayManager.readPaceMultiplier = clamped
+        prefs.edit().putFloat("hud_read_pace", clamped).apply()
     }
     fun setAdaptiveMicGainEnabled(enabled: Boolean) {
         _isAdaptiveMicGainEnabled.value = enabled

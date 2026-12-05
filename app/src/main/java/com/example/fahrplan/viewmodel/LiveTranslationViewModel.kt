@@ -74,6 +74,7 @@ class LiveTranslationViewModel(
     private var g1AudioJob: Job? = null
     private var liveTranscriptionDisplayJob: Job? = null
     private var lastSentToGlassesId: Long = 0
+    private var lastHeadUpTriggerMs: Long = 0L
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
@@ -249,14 +250,19 @@ class LiveTranslationViewModel(
                     emptyFlow()
                 }
             }.collect { event ->
-                if (settings.liveTranslationSource.value != MicLoopbackController.AudioSource.GLASSES) {
+                val src = settings.liveTranslationSource.value
+                if (src != MicLoopbackController.AudioSource.GLASSES && src != MicLoopbackController.AudioSource.BLUETOOTH) {
                     return@collect
                 }
 
                 if (event is G1Event.OpenDashboard) {
-                    if (!liveTranscriptionController.isListening.value) {
-                        delay(500)
-                        startLiveTranscription()
+                    val now = System.currentTimeMillis()
+                    if (!liveTranscriptionController.isListening.value && now - lastHeadUpTriggerMs > 2000L) {
+                        lastHeadUpTriggerMs = now
+                        delay(400)
+                        if (!liveTranscriptionController.isListening.value) {
+                            startLiveTranscription()
+                        }
                     }
                 } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
                     if (liveTranscriptionController.isListening.value) {

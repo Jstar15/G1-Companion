@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -93,61 +94,119 @@ fun HomeScreen(
                 onDeviceSettingsClick = onNavigateToDeviceSettings
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
-            // Button Grid
+            // Primary Hero Card: Live Translation
+            Surface(
+                onClick = onNavigateToLiveTranslation,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Translate,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column {
+                            Text(
+                                text = "Live Translation",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "40+ languages • Phone, BT & G1",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Balanced 2x3 Utility Grid
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 item {
                     HomeMenuButton(
-                        text = "Translation",
-                        icon = Icons.Default.Translate,
-                        onClick = onNavigateToLiveTranslation
-                    )
-                }
-                item {
-                    HomeMenuButton(
-                        text = "Voice Notes",
-                        icon = Icons.Default.Mic,
-                        onClick = onNavigateToMicLoopback
-                    )
-                }
-                item {
-                    HomeMenuButton(
-                        text = "Text Trans",
-                        icon = Icons.Default.TextFields,
-                        onClick = onNavigateToTextTranslation
-                    )
-                }
-                item {
-                    HomeMenuButton(
                         text = "Transcription",
+                        subtitle = "Live captions",
                         icon = Icons.Default.Subtitles,
                         onClick = onNavigateToLiveTranscription
                     )
                 }
                 item {
                     HomeMenuButton(
+                        text = "Text Translate",
+                        subtitle = "Offline lookup",
+                        icon = Icons.Default.TextFields,
+                        onClick = onNavigateToTextTranslation
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Voice Notes",
+                        subtitle = "Record & replay",
+                        icon = Icons.Default.Mic,
+                        onClick = onNavigateToMicLoopback
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Models",
+                        subtitle = "Offline ONNX",
+                        icon = Icons.Default.Download,
+                        onClick = onNavigateToDownloader
+                    )
+                }
+                item {
+                    HomeMenuButton(
                         text = "Events",
+                        subtitle = "BLE telemetry",
                         icon = Icons.Default.Monitor,
                         onClick = onNavigateToEventMonitor
                     )
                 }
                 item {
                     HomeMenuButton(
-                        text = "Models",
-                        icon = Icons.Default.Download,
-                        onClick = onNavigateToDownloader
-                    )
-                }
-
-                item {
-                    HomeMenuButton(
                         text = "Settings",
+                        subtitle = "Audio, BT & API",
                         icon = Icons.Default.Settings,
                         onClick = onNavigateToSettings
                     )
@@ -249,6 +308,7 @@ fun StatusHeader(
 @Composable
 fun HomeMenuButton(
     text: String,
+    subtitle: String? = null,
     icon: ImageVector,
     onClick: () -> Unit
 ) {
@@ -256,7 +316,7 @@ fun HomeMenuButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(115.dp),
+            .height(112.dp),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         border = androidx.compose.foundation.BorderStroke(
@@ -265,13 +325,13 @@ fun HomeMenuButton(
         )
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)),
                 contentAlignment = Alignment.Center
@@ -283,12 +343,19 @@ fun HomeMenuButton(
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

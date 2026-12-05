@@ -46,6 +46,7 @@ fun SettingsScreen(
     val vadSilenceFrames by settingsViewModel.vadSilenceFrames.collectAsStateWithLifecycle()
     val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
     val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
+    val hudReadPace by settingsViewModel.hudReadPace.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -122,6 +123,35 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("HUD Reading Pace", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            String.format(Locale.US, "%.2fx", hudReadPace),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        "Lower = faster catch-up, higher = more reading time per phrase.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = hudReadPace,
+                        onValueChange = { settingsViewModel.setHudReadPace(it) },
+                        valueRange = 0.5f..2.0f,
+                        steps = 14
+                    )
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

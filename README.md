@@ -6,7 +6,7 @@ An experimental Android companion app for the **Even Realities G1** smart glasse
 
 You don't need to build from source to try it out:
 
-👉 **[Download G1-Companion-v1.0.0-beta.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.0.0-beta/G1-Companion-v1.0.0-beta.apk)** *(Android 9+ / API 28+)*
+👉 **[Download G1-Companion-v1.1.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.1/G1-Companion-v1.1.apk)** *(Android 9+ / API 28+)*
 
 - Works out of the box with **Android Native speech** + **Local ONNX models** (downloadable inside the app).
 - If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
