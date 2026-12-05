@@ -121,6 +121,28 @@ class SettingsViewModel(
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
     val apiKey = _apiKey.asStateFlow()
 
+    private val _shortcutActions = MutableStateFlow(loadShortcutActions())
+    val shortcutActions = _shortcutActions.asStateFlow()
+
+    private val _defaultMicSource = MutableStateFlow(loadDefaultMicSource())
+    val defaultMicSource = _defaultMicSource.asStateFlow()
+    val isConnected = repository.isConnected
+
+    private fun loadDefaultMicSource(): MicLoopbackController.AudioSource {
+        val raw = prefs.getString("default_mic_source", null)
+        return MicLoopbackController.AudioSource.entries.firstOrNull { it.name == raw }
+            ?: MicLoopbackController.AudioSource.GLASSES
+    }
+
+    private fun loadShortcutActions(): Map<com.example.fahrplan.core.G1ShortcutTrigger, com.example.fahrplan.core.G1ShortcutAction> {
+        return com.example.fahrplan.core.G1ShortcutTrigger.entries.associateWith { trigger ->
+            com.example.fahrplan.core.G1ShortcutAction.fromStored(
+                prefs.getString(trigger.prefKey, null),
+                trigger.defaultAction
+            )
+        }
+    }
+
     val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5", "Native (Android)")
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", "Local ONNX")
 
@@ -176,9 +198,18 @@ class SettingsViewModel(
         refreshBluetoothMics()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
 
-        // Force fallback to PHONE if glasses disconnect
+        // Auto-apply saved default mic (e.g. G1 Glasses) on connect, and fall back safely on disconnect
         repository.isConnected.onEach { connected ->
-            if (!connected) {
+            if (connected) {
+                val pref = _defaultMicSource.value
+                if (pref == MicLoopbackController.AudioSource.GLASSES) {
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.GLASSES
+                } else if (pref == MicLoopbackController.AudioSource.BLUETOOTH && _availableBluetoothMics.value.isNotEmpty()) {
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.BLUETOOTH
+                } else {
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.PHONE
+                }
+            } else {
                 if (_audioSource.value == MicLoopbackController.AudioSource.GLASSES) {
                     _audioSource.value = MicLoopbackController.AudioSource.PHONE
                 }
@@ -275,8 +306,18 @@ class SettingsViewModel(
     fun setAudioSource(source: MicLoopbackController.AudioSource) { 
         _audioSource.value = source 
     }
-    fun setLiveTranslationSource(source: MicLoopbackController.AudioSource) { 
-        _liveTranslationSource.value = source 
+    fun setLiveTranslationSource(source: MicLoopbackController.AudioSource) {
+        _liveTranslationSource.value = source
+        _defaultMicSource.value = source
+        prefs.edit().putString("default_mic_source", source.name).apply()
+    }
+
+    fun setDefaultMicSource(source: MicLoopbackController.AudioSource) {
+        _defaultMicSource.value = source
+        prefs.edit().putString("default_mic_source", source.name).apply()
+        if (source != MicLoopbackController.AudioSource.GLASSES || isConnected.value) {
+            _liveTranslationSource.value = source
+        }
     }
     fun setAudioGain(gain: Float) { 
         _audioGain.value = gain 
@@ -299,6 +340,30 @@ class SettingsViewModel(
     fun setDeveloperMode(enabled: Boolean) {
         _developerMode.value = enabled
         prefs.edit().putBoolean("developer_mode", enabled).apply()
+    }
+
+    fun actionFor(trigger: com.example.fahrplan.core.G1ShortcutTrigger): com.example.fahrplan.core.G1ShortcutAction {
+        return _shortcutActions.value[trigger] ?: trigger.defaultAction
+    }
+
+    fun setShortcutAction(
+        trigger: com.example.fahrplan.core.G1ShortcutTrigger,
+        action: com.example.fahrplan.core.G1ShortcutAction
+    ) {
+        val updated = _shortcutActions.value.toMutableMap()
+        updated[trigger] = action
+        _shortcutActions.value = updated
+        prefs.edit().putString(trigger.prefKey, action.name).apply()
+    }
+
+    fun resetShortcutsToDefaults() {
+        val editor = prefs.edit()
+        val defaults = com.example.fahrplan.core.G1ShortcutTrigger.entries.associateWith { trigger ->
+            editor.putString(trigger.prefKey, trigger.defaultAction.name)
+            trigger.defaultAction
+        }
+        editor.apply()
+        _shortcutActions.value = defaults
     }
 
     fun refreshBluetoothMics() {

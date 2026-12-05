@@ -362,6 +362,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         displayMutex.withLock {
             val g1 = connectedG1 ?: return@withLock
             g1.startNativeTranscribe()
+            g1.updateTranscribeBoth("\n\n", "Listening...\n", isFirstFrame = true)
+            transcribeInitialized = true
         }
 
         nativeRenderJob = scope.launch(Dispatchers.Default) {

@@ -141,37 +141,6 @@ class AIAssistantViewModel(
                 repository.displayManager.streamAIResponse(finalText, isFinal = true)
             }
         }
-
-        // Background hardware triggers:
-        // Left TouchBar double-tap (or press-hold) -> Activate AI chat
-        viewModelScope.launch {
-            repository.isConnected.flatMapLatest { connected ->
-                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
-            }.collect { event ->
-                if (event is G1Event.TouchpadDoubleTap || event is G1Event.LeftTouchpadPressedHeld) {
-                    val now = System.currentTimeMillis()
-                    if (!liveTranscriptionController.isListening.value && now - lastTriggerMs > 1500L) {
-                        lastTriggerMs = now
-                        Log.i("AIAssistantVM", "Left TouchBar activated Even AI!")
-                        startSession()
-                    }
-                }
-            }
-        }
-
-        // Right TouchBar double-tap -> Close AI chat
-        viewModelScope.launch {
-            repository.isConnected.flatMapLatest { connected ->
-                if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()
-            }.collect { event ->
-                if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
-                    if (liveTranscriptionController.isListening.value) {
-                        Log.i("AIAssistantVM", "Right TouchBar closed Even AI!")
-                        stopSession()
-                    }
-                }
-            }
-        }
     }
 
     fun setModel(model: String) {

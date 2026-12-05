@@ -2,6 +2,7 @@ package com.example.fahrplan.ui.navigation
 
 import android.Manifest
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -13,8 +14,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.fahrplan.core.G1ShortcutAction
+import com.example.fahrplan.core.G1ShortcutTrigger
+import com.example.fahrplan.core.ShortcutTriggerMapper
+import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.ui.screens.DeviceSettingsScreen
 import com.example.fahrplan.ui.screens.SettingsScreen
+import com.example.fahrplan.ui.screens.ShortcutsScreen
 import com.example.fahrplan.ui.screens.HomeScreen
 import com.example.fahrplan.ui.screens.LiveTranslationScreen
 import com.example.fahrplan.ui.screens.LiveTranscriptionScreen
@@ -37,6 +43,13 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed class Screen(val route: String) {
     object Splash : Screen("splash")
@@ -51,18 +64,160 @@ sealed class Screen(val route: String) {
     object LiveTranscription : Screen("live_transcription")
     object AIAssistant : Screen("ai_assistant")
     object Navigate : Screen("navigate")
+    object Shortcuts : Screen("shortcuts")
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
 fun G1App(
     factory: ViewModelProvider.Factory,
     settingsViewModel: SettingsViewModel,
+    repository: G1Repository,
 ) {
     val navController = rememberNavController()
-    // Instantiate connection, background AI listener, & background Google Maps mirror bound to NavHost lifecycle
+    // Hoisted ViewModels so hardware shortcuts (AI, Translate, Transcribe, Cancel All) work from anywhere
     val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
     val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
     val navigateViewModel: NavigateViewModel = viewModel(factory = factory)
+    val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
+    val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
+
+    // Centralized dynamic G1 hardware gesture shortcut dispatcher
+    LaunchedEffect(Unit) {
+        val shortcutMutex = Mutex()
+        var lastTriggerMs = 0L
+        var lastHeadUpLaunchMs = 0L
+        Log.i("G1Shortcuts", "Shortcut dispatcher active (connected=${repository.isConnected.value})")
+
+        suspend fun reassertActiveHud() {
+            when {
+                aiAssistantViewModel.liveTranscriptionController.isListening.value -> {
+                    repository.displayManager.startNativeAIMode()
+                }
+                liveTranslationViewModel.liveTranscriptionController.isListening.value -> {
+                    repository.displayManager.startNativeTranslateMode(
+                        settingsViewModel.sourceLanguage.value,
+                        settingsViewModel.targetLanguage.value
+                    )
+                }
+                liveTranscriptionViewModel.liveTranscriptionController.isListening.value -> {
+                    repository.displayManager.startNativeTranscribeMode()
+                }
+            }
+        }
+
+        suspend fun dispatchShortcut(trigger: G1ShortcutTrigger) = shortcutMutex.withLock {
+            val action = settingsViewModel.actionFor(trigger)
+            Log.i("G1Shortcuts", "Trigger=$trigger -> Action=$action")
+            if (action == G1ShortcutAction.NONE) return@withLock
+
+            val now = System.currentTimeMillis()
+            val minDebounce = if (action == G1ShortcutAction.CANCEL_ALL) 500L else 1800L
+            if (now - lastTriggerMs < minDebounce) {
+                Log.d("G1Shortcuts", "Debounced $trigger (${now - lastTriggerMs}ms)")
+                return@withLock
+            }
+            lastTriggerMs = now
+            if (trigger == G1ShortcutTrigger.HEAD_UP_TILT && action != G1ShortcutAction.CANCEL_ALL) {
+                lastHeadUpLaunchMs = now
+            }
+
+            fun stopOnlyRunningModes(except: G1ShortcutAction? = null): Boolean {
+                var stoppedAny = false
+                if (except != G1ShortcutAction.AI_ASSISTANT &&
+                    aiAssistantViewModel.liveTranscriptionController.isListening.value
+                ) {
+                    aiAssistantViewModel.stopSession()
+                    stoppedAny = true
+                }
+                if (except != G1ShortcutAction.LIVE_TRANSLATE &&
+                    liveTranslationViewModel.liveTranscriptionController.isListening.value
+                ) {
+                    liveTranslationViewModel.stopLiveTranscription()
+                    stoppedAny = true
+                }
+                if (except != G1ShortcutAction.TRANSCRIBE &&
+                    liveTranscriptionViewModel.liveTranscriptionController.isListening.value
+                ) {
+                    liveTranscriptionViewModel.stopLiveTranscription()
+                    stoppedAny = true
+                }
+                return stoppedAny
+            }
+
+            when (action) {
+                G1ShortcutAction.CANCEL_ALL -> {
+                    stopOnlyRunningModes(except = null)
+                    navigateViewModel.stopDemoOrMirror()
+                    repository.displayManager.stopNativeMode()
+                }
+                G1ShortcutAction.AI_ASSISTANT -> {
+                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
+                        // Re-assert Even AI HUD in case G1 Head-Up Dashboard covered it
+                        repository.displayManager.startNativeAIMode()
+                        return@withLock
+                    }
+                    if (stopOnlyRunningModes(except = G1ShortcutAction.AI_ASSISTANT)) delay(150L)
+                    aiAssistantViewModel.startSession()
+                }
+                G1ShortcutAction.LIVE_TRANSLATE -> {
+                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    if (liveTranslationViewModel.liveTranscriptionController.isListening.value) {
+                        // Re-assert Translate HUD in case G1 Head-Up Dashboard covered it
+                        repository.displayManager.startNativeTranslateMode(
+                            settingsViewModel.sourceLanguage.value,
+                            settingsViewModel.targetLanguage.value
+                        )
+                        return@withLock
+                    }
+                    if (stopOnlyRunningModes(except = G1ShortcutAction.LIVE_TRANSLATE)) delay(150L)
+                    liveTranslationViewModel.startLiveTranscription()
+                }
+                G1ShortcutAction.TRANSCRIBE -> {
+                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    if (liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
+                        // Re-assert Transcribe HUD in case G1 Head-Up Dashboard covered it
+                        repository.displayManager.startNativeTranscribeMode()
+                        return@withLock
+                    }
+                    if (stopOnlyRunningModes(except = G1ShortcutAction.TRANSCRIBE)) delay(150L)
+                    liveTranscriptionViewModel.startLiveTranscription()
+                }
+                G1ShortcutAction.NONE -> Unit
+            }
+        }
+
+        launch {
+            repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
+                    dispatchShortcut(trigger)
+                }
+            }
+        }
+        launch {
+            repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
+                    // When lowering head after a Head-Up shortcut, G1's CloseDashboard (0x1F)
+                    // can clear the Left eye — re-assert active HUD on both eyes 150ms later!
+                    val sinceHeadUp = System.currentTimeMillis() - lastHeadUpLaunchMs
+                    if (sinceHeadUp in 1L..6_000L) {
+                        lastHeadUpLaunchMs = 0L
+                        delay(150L)
+                        shortcutMutex.withLock { reassertActiveHud() }
+                    }
+                    return@collect
+                }
+                ShortcutTriggerMapper.fromRightEvent(event)?.let { trigger ->
+                    dispatchShortcut(trigger)
+                }
+            }
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -115,7 +270,14 @@ fun G1App(
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
                 onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
                 onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) },
-                onNavigateToMaps = { navController.navigate(Screen.Navigate.route) }
+                onNavigateToMaps = { navController.navigate(Screen.Navigate.route) },
+                onNavigateToShortcuts = { navController.navigate(Screen.Shortcuts.route) }
+            )
+        }
+        composable(Screen.Shortcuts.route) {
+            ShortcutsScreen(
+                settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(Screen.Navigate.route) {
@@ -147,7 +309,6 @@ fun G1App(
             )
         }
         composable(Screen.LiveTranslation.route) {
-            val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
             LiveTranslationScreen(
                 liveTranslationViewModel = liveTranslationViewModel,
                 settingsViewModel = settingsViewModel,
@@ -157,7 +318,6 @@ fun G1App(
             )
         }
         composable(Screen.LiveTranscription.route) {
-            val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
             LiveTranscriptionScreen(
                 liveTranscriptionViewModel = liveTranscriptionViewModel,
                 settingsViewModel = settingsViewModel,

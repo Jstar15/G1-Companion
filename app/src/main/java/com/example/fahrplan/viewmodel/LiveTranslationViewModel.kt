@@ -241,36 +241,6 @@ class LiveTranslationViewModel(
                     }
                 }
             }.launchIn(viewModelScope)
-
-        viewModelScope.launch {
-            repository.isConnected.flatMapLatest { isConnected ->
-                if (isConnected) {
-                    repository.connectedG1?.deviceEvents ?: emptyFlow()
-                } else {
-                    emptyFlow()
-                }
-            }.collect { event ->
-                val src = settings.liveTranslationSource.value
-                if (src != MicLoopbackController.AudioSource.GLASSES && src != MicLoopbackController.AudioSource.BLUETOOTH) {
-                    return@collect
-                }
-
-                if (event is G1Event.OpenDashboard) {
-                    val now = System.currentTimeMillis()
-                    if (!liveTranscriptionController.isListening.value && now - lastHeadUpTriggerMs > 2000L) {
-                        lastHeadUpTriggerMs = now
-                        delay(400)
-                        if (!liveTranscriptionController.isListening.value) {
-                            startLiveTranscription()
-                        }
-                    }
-                } else if (event is G1Event.TouchpadDoubleTap || event is G1Event.TouchpadTripleTap) {
-                    if (liveTranscriptionController.isListening.value) {
-                        stopLiveTranscription()
-                    }
-                }
-            }
-        }
     }
 
     fun startLiveTranscription() {

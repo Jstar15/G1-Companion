@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Subtitles
@@ -59,6 +60,7 @@ fun HomeScreen(
     onNavigateToLiveTranscription: () -> Unit,
     onNavigateToAIAssistant: () -> Unit,
     onNavigateToMaps: () -> Unit,
+    onNavigateToShortcuts: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -146,6 +148,14 @@ fun HomeScreen(
                         subtitle = "Live captions",
                         icon = Icons.Default.Subtitles,
                         onClick = onNavigateToLiveTranscription
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Shortcuts",
+                        subtitle = "G1 gestures",
+                        icon = Icons.Default.TouchApp,
+                        onClick = onNavigateToShortcuts
                     )
                 }
                 item {

@@ -103,7 +103,11 @@ class MainActivity : ComponentActivity() {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             G1Theme(themeMode = themeMode) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    G1App(factory = factory, settingsViewModel = settingsViewModel)
+                    G1App(
+                        factory = factory,
+                        settingsViewModel = settingsViewModel,
+                        repository = repository
+                    )
                 }
             }
         }

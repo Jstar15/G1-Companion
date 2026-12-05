@@ -43,7 +43,7 @@ internal class G1Device(
     private val writableQuickNoteEvents = MutableSharedFlow<Boolean>()
     val quickNoteEvents = writableQuickNoteEvents.asSharedFlow()
 
-    private val writableDeviceEvents = MutableSharedFlow<G1Event>()
+    private val writableDeviceEvents = MutableSharedFlow<G1Event>(extraBufferCapacity = 16)
     val deviceEvents = writableDeviceEvents.asSharedFlow()
 
     // manager -------------------------------------------------------------------------------------
@@ -90,8 +90,8 @@ internal class G1Device(
                         is DeviceEventPacket -> {
                             Log.d("G1Device", "Device Event Packet received: ${packet.sub} ${packet.payload}")
                             packet.toEvent()?.let { event ->
-                                scope.launch {
-                                    writableDeviceEvents.emit(event)
+                                if (!writableDeviceEvents.tryEmit(event)) {
+                                    scope.launch { writableDeviceEvents.emit(event) }
                                 }
                             }
                         }
