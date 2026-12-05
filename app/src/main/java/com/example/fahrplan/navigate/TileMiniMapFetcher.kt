@@ -1,0 +1,679 @@
+package com.example.fahrplan.navigate
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.util.Log
+import com.example.fahrplan.core.G1TurnIcon
+import com.example.fahrplan.utils.SafeProxySelector
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.tan
+
+data class TileCoord(val z: Int, val x: Int, val y: Int)
+data class SlippyPosition(val tileX: Double, val tileY: Double)
+data class OverviewRenderResult(
+    val previewBitmap: Bitmap,
+    val g1Bytes: ByteArray
+)
+
+/**
+ * Pure Web Mercator (Slippy Map) tile math — 100% JVM unit-testable.
+ */
+object SlippyTileMath {
+    const val TILE_SIZE = 256
+
+    fun latLonToTile(lat: Double, lon: Double, zoom: Int): SlippyPosition {
+        val n = (1 shl zoom).toDouble()
+        val x = (lon + 180.0) / 360.0 * n
+        val latRad = Math.toRadians(lat.coerceIn(-85.0511, 85.0511))
+        val y = (1.0 - ln(tan(latRad) + 1.0 / cos(latRad)) / PI) / 2.0 * n
+        return SlippyPosition(x, y)
+    }
+
+    fun neighborhood3x3(centerTileX: Int, centerTileY: Int, zoom: Int): List<TileCoord> {
+        val maxIdx = (1 shl zoom) - 1
+        val out = ArrayList<TileCoord>(9)
+        for (dy in -1..1) {
+            for (dx in -1..1) {
+                val tx = (centerTileX + dx).coerceIn(0, maxIdx)
+                val ty = (centerTileY + dy).coerceIn(0, maxIdx)
+                out.add(TileCoord(zoom, tx, ty))
+            }
+        }
+        return out
+    }
+}
+
+/**
+ * Fast CDN-backed CartoDB Dark Matter (no-labels) tile fetcher + 1-bit heading-up G1 mini-map renderer.
+ * Zero API keys, ~50-300ms CDN response, local in-memory tile cache.
+ */
+class TileMiniMapFetcher {
+    companion object {
+        private const val TAG = "TileMiniMapFetcher"
+        private val SUBDOMAINS = arrayOf("a", "b", "c", "d")
+
+        private val httpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .proxySelector(SafeProxySelector())
+                .connectTimeout(6, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .build()
+        }
+    }
+
+    private val tileCache = ConcurrentHashMap<TileCoord, Bitmap>()
+
+    // Cached 3x3 stitched 768x768 grid so in-place compass rotation does 0 network calls AND 0 re-stitching!
+    private val stitchLock = Any()
+    @Volatile private var cachedStitchKey: TileCoord? = null
+    @Volatile private var cachedStitchedBitmap: Bitmap? = null
+
+    private suspend fun getOrStitch3x3(cxTile: Int, cyTile: Int, zoom: Int): Bitmap? {
+        val key = TileCoord(zoom, cxTile, cyTile)
+        synchronized(stitchLock) {
+            val existing = cachedStitchedBitmap
+            if (cachedStitchKey == key && existing != null && !existing.isRecycled) {
+                return existing
+            }
+        }
+
+        val coords = SlippyTileMath.neighborhood3x3(cxTile, cyTile, zoom)
+        val tiles = coroutineScope {
+            coords.map { coord -> async { coord to fetchTile(coord) } }.awaitAll()
+        }
+        if (tiles.none { it.second != null }) return null
+
+        val gridSize = SlippyTileMath.TILE_SIZE * 3
+        val stitched = Bitmap.createBitmap(gridSize, gridSize, Bitmap.Config.ARGB_8888)
+        val stitchCanvas = Canvas(stitched)
+        stitchCanvas.drawColor(Color.BLACK)
+        for ((coord, bmp) in tiles) {
+            if (bmp == null) continue
+            val dx = coord.x - (cxTile - 1)
+            val dy = coord.y - (cyTile - 1)
+            stitchCanvas.drawBitmap(
+                bmp,
+                (dx * SlippyTileMath.TILE_SIZE).toFloat(),
+                (dy * SlippyTileMath.TILE_SIZE).toFloat(),
+                null
+            )
+        }
+
+        synchronized(stitchLock) {
+            cachedStitchKey = key
+            cachedStitchedBitmap = stitched
+        }
+        return stitched
+    }
+
+    suspend fun renderHeadingUpMiniMap(
+        location: GeoPoint,
+        headingDegrees: Float,
+        zoom: Int = 17,
+        size: Int = MiniMapMath.DEFAULT_SIZE,
+        routePoints: List<GeoPoint> = emptyList(),
+        targetBearingDeg: Float? = null,
+        foregroundColor: Int = Color.parseColor("#2EFF7A")
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
+        val cxTile = floor(pos.tileX).toInt()
+        val cyTile = floor(pos.tileY).toInt()
+
+        val stitched = getOrStitch3x3(cxTile, cyTile, zoom) ?: return@withContext null
+
+        // User's exact pixel coordinate inside the 768x768 stitched tile grid
+        val userGridX = ((pos.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+        val userGridY = ((pos.tileY - (cyTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+
+        // Rotate heading-up around user position and place at (size/2, size*0.70)
+        val rotated = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val rotCanvas = Canvas(rotated)
+        rotCanvas.drawColor(Color.BLACK)
+
+        val matrix = Matrix().apply {
+            postTranslate(-userGridX, -userGridY)
+            postRotate(-headingDegrees)
+            postScale(0.75f, 0.75f)
+            postTranslate(size / 2f, size * MiniMapMath.ANCHOR_Y_RATIO)
+        }
+        rotCanvas.drawBitmap(stitched, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+
+        // Esri World_Dark_Gray_Base has a clean bimodal luma split:
+        // Land/parks ~60-79, buildings ~80-86, continuous roads >= 92.
+        val pixels = IntArray(size * size)
+        rotated.getPixels(pixels, 0, size, 0, 0, size, size)
+        val rawMask = BooleanArray(size * size) { i ->
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            val luma = (r * 3 + g * 6 + b) / 10
+            luma >= 92
+        }
+        // Keep surrounding background roads thin & crisp so the bold target route stands out unmistakably!
+        val cleaned = MiniMapMath.cleanRoadMask(rawMask, size, size)
+        for (i in pixels.indices) {
+            pixels[i] = if (cleaned[i]) foregroundColor else Color.BLACK
+        }
+        rotated.setPixels(pixels, 0, size, 0, 0, size, size)
+
+        // Overlay the real geographic route path (highlighted differently from normal roads)
+        // + a real-world target bearing pointer on the rim so you know if you're facing the right way!
+        val overlay = Canvas(rotated)
+        val cx = size / 2f
+        val cy = size * MiniMapMath.ANCHOR_Y_RATIO
+
+        if (routePoints.size >= 2) {
+            val routePath = Path()
+            val ptArr = FloatArray(2)
+            routePoints.forEachIndexed { idx, gp ->
+                val gpTile = SlippyTileMath.latLonToTile(gp.lat, gp.lon, zoom)
+                ptArr[0] = ((gpTile.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+                ptArr[1] = ((gpTile.tileY - (cyTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+                matrix.mapPoints(ptArr)
+                if (idx == 0) routePath.moveTo(ptArr[0], ptArr[1]) else routePath.lineTo(ptArr[0], ptArr[1])
+            }
+            // Thick black halo + bold dotted/dashed bright route line so the target road stands out clearly!
+            overlay.drawPath(
+                routePath,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    style = Paint.Style.STROKE
+                    strokeWidth = 9f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+            )
+            overlay.drawPath(
+                routePath,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = foregroundColor
+                    style = Paint.Style.STROKE
+                    strokeWidth = 4.5f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                }
+            )
+        }
+
+        // Draw crisp upward user chevron + subtle frame
+        val arrowPath = Path().apply {
+            moveTo(cx, cy - 11f)
+            lineTo(cx + 8f, cy + 7f)
+            lineTo(cx, cy + 3f)
+            lineTo(cx - 8f, cy + 7f)
+            close()
+        }
+        overlay.drawPath(
+            arrowPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 4.5f
+                strokeJoin = Paint.Join.ROUND
+            }
+        )
+        overlay.drawPath(
+            arrowPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = foregroundColor
+                style = Paint.Style.FILL
+            }
+        )
+        overlay.drawRect(
+            1f, 1f, size - 1f, size - 1f,
+            Paint().apply {
+                color = foregroundColor
+                alpha = 90
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f
+            }
+        )
+
+        rotated
+    }
+
+    /**
+     * Draws a crisp real-world target direction pointer near the rim of the 136x136 mini-map.
+     * Points straight up (12 o'clock) when you are facing the right way!
+     */
+    private fun drawTargetRimPointer(
+        canvas: Canvas,
+        relativeDeg: Float,
+        size: Int,
+        fgColor: Int
+    ) {
+        val center = size / 2f
+        val radius = size * 0.43f
+        val rad = Math.toRadians(relativeDeg.toDouble())
+        val tipX = center + (kotlin.math.sin(rad) * radius).toFloat()
+        val tipY = center - (kotlin.math.cos(rad) * radius).toFloat()
+
+        canvas.save()
+        canvas.rotate(relativeDeg, tipX, tipY)
+        val pointer = Path().apply {
+            moveTo(tipX, tipY - 6f)
+            lineTo(tipX - 7f, tipY + 6f)
+            lineTo(tipX + 7f, tipY + 6f)
+            close()
+        }
+        canvas.drawPath(
+            pointer,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 4.5f
+                strokeJoin = Paint.Join.ROUND
+            }
+        )
+        canvas.drawPath(
+            pointer,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.FILL
+            }
+        )
+        canvas.restore()
+    }
+
+    /**
+     * Renders a wide 488x136 2-plane Overview Map (8,296-byte dim roads plane + 8,296-byte bright
+     * overlay plane = 16,592 bytes total, exact G1 FW 1.6.6 `0x0A sub=0x03` format!).
+     */
+    suspend fun renderOverview(
+        location: GeoPoint,
+        headingDegrees: Float,
+        destination: GeoPoint? = null,
+        routePoints: List<GeoPoint> = emptyList(),
+        lockedViewport: OverviewViewport? = null,
+        zoom: Int = 15,
+        foregroundColor: Int = Color.parseColor("#2EFF7A")
+    ): OverviewRenderResult? = withContext(Dispatchers.IO) {
+        val width = OverviewBoundsMath.OVERVIEW_WIDTH   // 488
+        val height = OverviewBoundsMath.OVERVIEW_HEIGHT // 136
+        val dimRoadColor = Color.parseColor("#147A3C")
+
+        if (destination != null) {
+            return@withContext renderDestinationOverview(
+                location = location,
+                headingDegrees = headingDegrees,
+                destination = destination,
+                routePoints = routePoints,
+                lockedViewport = lockedViewport,
+                foregroundColor = foregroundColor,
+                dimRoadColor = dimRoadColor
+            )
+        }
+
+        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
+        val cxTile = floor(pos.tileX).toInt()
+        val cyTile = floor(pos.tileY).toInt()
+
+        val stitched = getOrStitch3x3(cxTile, cyTile, zoom) ?: return@withContext null
+
+        val userGridX = ((pos.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+        val userGridY = ((pos.tileY - (cyTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
+
+        val roadBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val roadCanvas = Canvas(roadBmp)
+        roadCanvas.drawColor(Color.BLACK)
+        val matrix = Matrix().apply {
+            postTranslate(-userGridX, -userGridY)
+            postRotate(-headingDegrees)
+            postScale(0.70f, 0.70f)
+            postTranslate(width / 2f, height * 0.56f)
+        }
+        roadCanvas.drawBitmap(stitched, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+
+        val pixels = IntArray(width * height)
+        roadBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+        val rawMask = BooleanArray(width * height) { i ->
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            ((r * 3 + g * 6 + b) / 10) >= 84
+        }
+        val baseMask = MiniMapMath.dilateCross(
+            MiniMapMath.cleanRoadMask(rawMask, width, height),
+            width,
+            height
+        )
+        roadBmp.recycle()
+
+        // Plane 2 (bright overlay): user ring + facing chevron + North compass
+        val overlayBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val ovCanvas = Canvas(overlayBmp)
+        ovCanvas.drawColor(Color.BLACK)
+        drawUserMarker(ovCanvas, width / 2f, height * 0.56f, rotationDeg = 0f, fgColor = Color.WHITE)
+        drawCompassNorth(ovCanvas, width - 24f, 24f, northAngleDeg = -headingDegrees, fgColor = Color.WHITE)
+
+        overlayBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+        val overlayMask = BooleanArray(width * height) { i -> (pixels[i] and 0xFF) > 128 }
+        overlayBmp.recycle()
+
+        // Pack 2 planes: 8,296 bytes (base roads) + 8,296 bytes (bright overlay) = 16,592 bytes
+        val baseBytes = MiniMapMath.pack1BitPixels(baseMask, width, height)
+        val overlayBytes = MiniMapMath.pack1BitPixels(overlayMask, width, height)
+        val packed = baseBytes + overlayBytes
+
+        // Composite WYSIWYG 2-tone green preview bitmap (488x136)
+        val preview = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        for (i in pixels.indices) {
+            pixels[i] = when {
+                overlayMask[i] -> foregroundColor
+                baseMask[i] -> dimRoadColor
+                else -> Color.BLACK
+            }
+        }
+        preview.setPixels(pixels, 0, width, 0, 0, width, height)
+
+        OverviewRenderResult(previewBitmap = preview, g1Bytes = packed)
+    }
+
+    private suspend fun renderDestinationOverview(
+        location: GeoPoint,
+        headingDegrees: Float,
+        destination: GeoPoint,
+        routePoints: List<GeoPoint>,
+        lockedViewport: OverviewViewport?,
+        foregroundColor: Int,
+        dimRoadColor: Int
+    ): OverviewRenderResult? = withContext(Dispatchers.IO) {
+        val width = OverviewBoundsMath.OVERVIEW_WIDTH   // 488
+        val height = OverviewBoundsMath.OVERVIEW_HEIGHT // 136
+        val vp = if (lockedViewport != null &&
+            OverviewBoundsMath.isInsideViewport(location, lockedViewport) &&
+            OverviewBoundsMath.isInsideViewport(destination, lockedViewport)
+        ) {
+            lockedViewport
+        } else {
+            val fitList = buildList {
+                add(location)
+                add(destination)
+                addAll(routePoints)
+            }
+            OverviewBoundsMath.fitPoints(fitList, width = width, height = height)
+        }
+
+        val coords = ArrayList<TileCoord>()
+        for (ty in vp.minTileY..vp.maxTileY) {
+            for (tx in vp.minTileX..vp.maxTileX) {
+                coords.add(TileCoord(vp.zoom, tx, ty))
+            }
+        }
+        val tiles = coroutineScope {
+            coords.map { coord -> async { coord to fetchTile(coord) } }.awaitAll()
+        }
+
+        val roadBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val roadCanvas = Canvas(roadBmp)
+        roadCanvas.drawColor(Color.BLACK)
+        for ((coord, bmp) in tiles) {
+            if (bmp == null) continue
+            val left = (width / 2.0 + (coord.x - vp.centerTileX) * SlippyTileMath.TILE_SIZE).toFloat()
+            val top = (height / 2.0 + (coord.y - vp.centerTileY) * SlippyTileMath.TILE_SIZE).toFloat()
+            roadCanvas.drawBitmap(bmp, left, top, null)
+        }
+
+        val pixels = IntArray(width * height)
+        roadBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+        val rawMask = BooleanArray(width * height) { i ->
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            ((r * 3 + g * 6 + b) / 10) >= 82
+        }
+        val baseMask = MiniMapMath.cleanRoadMask(rawMask, width, height)
+        roadBmp.recycle()
+
+        // Plane 2 (bright overlay): route polyline + YOU marker + Destination pin + North compass
+        val overlayBmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val overlay = Canvas(overlayBmp)
+        overlay.drawColor(Color.BLACK)
+
+        val pathPts = if (routePoints.size >= 2) routePoints else listOf(location, destination)
+        val routePath = Path()
+        pathPts.forEachIndexed { idx, pt ->
+            val (px, py) = OverviewBoundsMath.geoToOverviewPixel(pt, vp, width, height)
+            if (idx == 0) routePath.moveTo(px, py) else routePath.lineTo(px, py)
+        }
+        overlay.drawPath(
+            routePath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                style = Paint.Style.STROKE
+                strokeWidth = 4f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+        )
+
+        val (ux, uy) = OverviewBoundsMath.geoToOverviewPixel(location, vp, width, height)
+        drawUserMarker(overlay, ux, uy, rotationDeg = headingDegrees, fgColor = Color.WHITE)
+
+        val (dx, dy) = OverviewBoundsMath.geoToOverviewPixel(destination, vp, width, height)
+        drawDestinationPin(overlay, dx, dy, fgColor = Color.WHITE)
+
+        drawCompassNorth(overlay, width - 24f, 24f, northAngleDeg = 0f, fgColor = Color.WHITE)
+
+        overlayBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+        val overlayMask = BooleanArray(width * height) { i -> (pixels[i] and 0xFF) > 128 }
+        overlayBmp.recycle()
+
+        val baseBytes = MiniMapMath.pack1BitPixels(baseMask, width, height)
+        val overlayBytes = MiniMapMath.pack1BitPixels(overlayMask, width, height)
+        val packed = baseBytes + overlayBytes
+
+        val preview = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        for (i in pixels.indices) {
+            pixels[i] = when {
+                overlayMask[i] -> foregroundColor
+                baseMask[i] -> dimRoadColor
+                else -> Color.BLACK
+            }
+        }
+        preview.setPixels(pixels, 0, width, 0, 0, width, height)
+
+        OverviewRenderResult(previewBitmap = preview, g1Bytes = packed)
+    }
+
+    private fun drawUserMarker(canvas: Canvas, cx: Float, cy: Float, rotationDeg: Float, fgColor: Int) {
+        // Outer position ring + dark halo
+        canvas.drawCircle(
+            cx, cy, 20f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+            }
+        )
+        canvas.drawCircle(
+            cx, cy, 20f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+            }
+        )
+
+        canvas.save()
+        canvas.rotate(rotationDeg, cx, cy)
+        val arrow = Path().apply {
+            moveTo(cx, cy - 14f)
+            lineTo(cx + 11f, cy + 9f)
+            lineTo(cx, cy + 3f)
+            lineTo(cx - 11f, cy + 9f)
+            close()
+        }
+        canvas.drawPath(
+            arrow,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 5.5f
+                strokeJoin = Paint.Join.ROUND
+            }
+        )
+        canvas.drawPath(
+            arrow,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.FILL
+            }
+        )
+        canvas.restore()
+    }
+
+    private fun drawDestinationPin(canvas: Canvas, tipX: Float, tipY: Float, fgColor: Int) {
+        // Bold teardrop map pin standing above (tipX, tipY) + ground target ring
+        canvas.drawCircle(
+            tipX, tipY, 5f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
+            }
+        )
+        canvas.drawCircle(
+            tipX, tipY, 3f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.FILL
+            }
+        )
+
+        val headCy = tipY - 24f
+        val pinPath = Path().apply {
+            moveTo(tipX, tipY - 2f)
+            lineTo(tipX - 13f, headCy + 5f)
+            lineTo(tipX + 13f, headCy + 5f)
+            close()
+        }
+        // Black halo around pin body & head
+        canvas.drawPath(
+            pinPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+                strokeJoin = Paint.Join.ROUND
+            }
+        )
+        canvas.drawCircle(
+            tipX, headCy, 15f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
+            }
+        )
+        // Filled pin head + stem
+        canvas.drawPath(
+            pinPath,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.FILL
+            }
+        )
+        canvas.drawCircle(
+            tipX, headCy, 12.5f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.FILL
+            }
+        )
+        // Hollow dark center hole so it reads unmistakably as a map pin
+        canvas.drawCircle(
+            tipX, headCy, 5f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
+            }
+        )
+    }
+
+    private fun drawCompassNorth(canvas: Canvas, nCx: Float, nCy: Float, northAngleDeg: Float, fgColor: Int) {
+        val northRad = Math.toRadians(northAngleDeg.toDouble())
+        val nDx = (kotlin.math.sin(northRad) * 13.0).toFloat()
+        val nDy = (-kotlin.math.cos(northRad) * 13.0).toFloat()
+        canvas.drawCircle(
+            nCx, nCy, 16f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.FILL
+            }
+        )
+        canvas.drawCircle(
+            nCx, nCy, 16f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+        )
+        canvas.drawLine(
+            nCx, nCy, nCx + nDx, nCy + nDy,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = fgColor
+                strokeWidth = 3f
+                strokeCap = Paint.Cap.ROUND
+            }
+        )
+    }
+
+    suspend fun renderOverviewBytes(
+        location: GeoPoint,
+        headingDegrees: Float,
+        zoom: Int = 15
+    ): ByteArray? {
+        val res = renderOverview(location, headingDegrees, zoom = zoom) ?: return null
+        res.previewBitmap.recycle()
+        return res.g1Bytes
+    }
+
+    private fun fetchTile(coord: TileCoord): Bitmap? {
+        tileCache[coord]?.let { return it }
+        if (tileCache.size > 48) tileCache.clear()
+
+        // ArcGIS World_Dark_Gray_Base uses /{z}/{y}/{x} order (max zoom 16, free, no API key)
+        val safeZ = coord.z.coerceAtMost(16)
+        val url = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$safeZ/${coord.y}/${coord.x}"
+        return try {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "G1Companion/1.2 (Android; Even Realities G1)")
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "Tile HTTP ${resp.code} for $url")
+                    return null
+                }
+                val bytes = resp.body?.bytes() ?: return null
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+                tileCache[coord] = bmp
+                bmp
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Tile fetch failed for $url: ${e.message}")
+            null
+        }
+    }
+}

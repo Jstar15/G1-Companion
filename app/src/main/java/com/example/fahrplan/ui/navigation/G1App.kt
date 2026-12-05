@@ -24,7 +24,9 @@ import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
 import com.example.fahrplan.ui.screens.WelcomeSplashScreen
 import com.example.fahrplan.ui.screens.AIAssistantScreen
+import com.example.fahrplan.ui.screens.NavigateScreen
 import com.example.fahrplan.viewmodel.AIAssistantViewModel
+import com.example.fahrplan.viewmodel.NavigateViewModel
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
 import com.example.fahrplan.viewmodel.HomeViewModel
@@ -48,6 +50,7 @@ sealed class Screen(val route: String) {
     object TextTranslation : Screen("text_translation")
     object LiveTranscription : Screen("live_transcription")
     object AIAssistant : Screen("ai_assistant")
+    object Navigate : Screen("navigate")
 }
 
 @Composable
@@ -56,9 +59,10 @@ fun G1App(
     settingsViewModel: SettingsViewModel,
 ) {
     val navController = rememberNavController()
-    // Instantiate connection & background AI listener bound to the NavHost lifecycle
+    // Instantiate connection, background AI listener, & background Google Maps mirror bound to NavHost lifecycle
     val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
     val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
+    val navigateViewModel: NavigateViewModel = viewModel(factory = factory)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -97,9 +101,11 @@ fun G1App(
         composable(Screen.Home.route) {
             val homeViewModel: HomeViewModel = viewModel(factory = factory)
             val developerMode by settingsViewModel.developerMode.collectAsState()
+            val isMapsMirrorEnabled by navigateViewModel.isMapsMirrorEnabled.collectAsState()
             HomeScreen(
                 homeViewModel = homeViewModel,
                 developerMode = developerMode,
+                isMapsMirrorEnabled = isMapsMirrorEnabled,
                 onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
                 onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
                 onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
@@ -108,7 +114,14 @@ fun G1App(
                 onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
                 onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
                 onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
-                onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) }
+                onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) },
+                onNavigateToMaps = { navController.navigate(Screen.Navigate.route) }
+            )
+        }
+        composable(Screen.Navigate.route) {
+            NavigateScreen(
+                navigateViewModel = navigateViewModel,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(Screen.AIAssistant.route) {

@@ -438,6 +438,8 @@ class G1 {
     private var transcribeSeq = 0
     private var evenAISeq = 0
     private var evenAIHbSeq = 0
+    private var navSeq = 0
+    private var navHbSeq = 1
 
     /**
      * Golden Flow-Control Rule: Send to Left -> wait for ACK -> send to Right -> wait for ACK.
@@ -558,6 +560,134 @@ class G1 {
 
     suspend fun stopNativeEvenAI(): Boolean {
         return sendBothSequential(EvenAIStatePacket(evenAISeq++ and 0xFF, 0x00))
+    }
+
+    // --- 4. Native Navigate (0x39 + 0x50 + 0x0A) ---
+
+    suspend fun startNativeNavigate(): Boolean {
+        navSeq = 0
+        navHbSeq = 1
+        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        sendRightAck(SessionInitPacket())
+        delay(80)
+        val first = sendBothSequential(NavigateStartPacket(navSeq++ and 0xFF), timeoutMs = 800L)
+        if (!first) {
+            delay(100)
+            return sendBothSequential(NavigateStartPacket(navSeq++ and 0xFF), timeoutMs = 800L)
+        }
+        return true
+    }
+
+    suspend fun updateNavigateTurnInfo(
+        turnIcon: G1TurnIcon,
+        distanceValue: Int,
+        distanceUnit: G1DistanceUnit,
+        etaText: String,
+        remainingText: String,
+        streetName: String
+    ): Boolean {
+        val pkt = NavigateTurnInfoPacket(
+            seq = navSeq++ and 0xFF,
+            turnIcon = turnIcon,
+            distanceValue = distanceValue,
+            distanceUnit = distanceUnit,
+            etaText = etaText,
+            remainingText = remainingText,
+            streetName = streetName
+        )
+        return sendBothSequential(pkt)
+    }
+
+    suspend fun sendNavigateMiniMap(payload: ByteArray, chunkSize: Int = 185): Boolean = coroutineScope {
+        if (payload.isEmpty()) return@coroutineScope false
+        val totalChunks = (payload.size + chunkSize - 1) / chunkSize
+        val packets = (0 until totalChunks).map { idx ->
+            val start = idx * chunkSize
+            val end = minOf(start + chunkSize, payload.size)
+            NavigateMiniMapChunkPacket(
+                seq = navSeq++ and 0xFF,
+                totalChunks = totalChunks,
+                chunkIndex = idx + 1, // Official FW 1.6.6 uses 1-based chunk indices (01 00 .. total)
+                data = payload.copyOfRange(start, end)
+            )
+        }
+        bleTxMutex.withLock {
+            val results = awaitAll(
+                async {
+                    packets.forEachIndexed { i, pkt ->
+                        if (i == packets.lastIndex) {
+                            left.sendRequestForResponse(pkt, 600L)
+                        } else {
+                            left.sendRequest(pkt)
+                            delay(40)
+                        }
+                    }
+                    true
+                },
+                async {
+                    packets.forEachIndexed { i, pkt ->
+                        if (i == packets.lastIndex) {
+                            right.sendRequestForResponse(pkt, 600L)
+                        } else {
+                            right.sendRequest(pkt)
+                            delay(40)
+                        }
+                    }
+                    true
+                }
+            )
+            results.all { it }
+        }
+    }
+
+    suspend fun sendNavigateOverview(payload: ByteArray, chunkSize: Int = 185): Boolean = coroutineScope {
+        if (payload.isEmpty()) return@coroutineScope false
+        val totalChunks = (payload.size + chunkSize - 1) / chunkSize
+        val packets = (0 until totalChunks).map { idx ->
+            val start = idx * chunkSize
+            val end = minOf(start + chunkSize, payload.size)
+            NavigateOverviewChunkPacket(
+                seq = navSeq++ and 0xFF,
+                totalChunks = totalChunks,
+                chunkIndex = idx + 1,
+                data = payload.copyOfRange(start, end)
+            )
+        }
+        bleTxMutex.withLock {
+            val results = awaitAll(
+                async {
+                    packets.forEachIndexed { i, pkt ->
+                        if (i == packets.lastIndex) {
+                            left.sendRequestForResponse(pkt, 600L)
+                        } else {
+                            left.sendRequest(pkt)
+                            delay(40)
+                        }
+                    }
+                    true
+                },
+                async {
+                    packets.forEachIndexed { i, pkt ->
+                        if (i == packets.lastIndex) {
+                            right.sendRequestForResponse(pkt, 600L)
+                        } else {
+                            right.sendRequest(pkt)
+                            delay(40)
+                        }
+                    }
+                    true
+                }
+            )
+            results.all { it }
+        }
+    }
+
+    suspend fun sendNavigateHeartbeat(): Boolean {
+        return sendRightAck(NavigateHeartbeatPacket(navSeq++ and 0xFF, navHbSeq++ and 0xFF))
+    }
+
+    suspend fun stopNativeNavigate(): Boolean {
+        return sendBothSequential(NavigateExitPacket(navSeq++ and 0xFF))
     }
 
     // find devices --------------------------------------------------------------------------------

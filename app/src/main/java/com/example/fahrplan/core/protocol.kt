@@ -74,6 +74,12 @@ enum class OutgoingPacketType(val label: String) {
     AI_HEARTBEAT("AI_HEARTBEAT"),                                                             // x55
     MIC_CONTROL("MIC_CONTROL"),                                                               // x0E
 
+    // Verified FW 1.6.6 Native Navigate Protocol (0x0A)
+    NAV_CTRL("NAV_CTRL"),                                                                     // x0A sub 00/05
+    NAV_TURN("NAV_TURN"),                                                                     // x0A sub 01
+    NAV_MAP("NAV_MAP"),                                                                       // x0A sub 02
+    NAV_HEARTBEAT("NAV_HEARTBEAT"),                                                           // x0A sub 04
+
     ;
     override fun toString() = label
 }
@@ -132,6 +138,15 @@ enum class IncomingPacketType(
     }),
     AI_HEARTBEAT_RESPONSE("AI_HEARTBEAT_RESPONSE", hasFirst(0x55), { ProtocolAckPacket(it, IncomingPacketType.AI_HEARTBEAT_RESPONSE, OutgoingPacketType.AI_HEARTBEAT) }),
     MIC_CONTROL_RESPONSE("MIC_CONTROL_RESPONSE", hasFirst(0x0E), { ProtocolAckPacket(it, IncomingPacketType.MIC_CONTROL_RESPONSE, OutgoingPacketType.MIC_CONTROL) }),
+    NAV_RESPONSE("NAV_RESPONSE", hasFirst(0x0A), {
+        val target = when (if (it.size > 4) it[4].toInt() and 0xFF else -1) {
+            0x01 -> OutgoingPacketType.NAV_TURN
+            0x02, 0x03 -> OutgoingPacketType.NAV_MAP
+            0x04 -> OutgoingPacketType.NAV_HEARTBEAT
+            else -> OutgoingPacketType.NAV_CTRL
+        }
+        ProtocolAckPacket(it, IncomingPacketType.NAV_RESPONSE, target)
+    }),
     ;
     override fun toString() = label
 }
@@ -938,4 +953,144 @@ class EvenAIHeartbeatPacket(hbSeq: Int) : OutgoingPacket(
 class MicControlPacket(enabled: Boolean) : OutgoingPacket(
     OutgoingPacketType.MIC_CONTROL,
     byteArrayOf(0x0E, if (enabled) 0x01 else 0x00)
+)
+
+// =================================================================================================
+// VERIFIED FW 1.6.6 NATIVE NAVIGATE PROTOCOL (0x0A)
+// =================================================================================================
+
+enum class G1TurnIcon(val code: Byte) {
+    STRAIGHT(0x01),
+    SLIGHT_RIGHT(0x02),
+    TURN_RIGHT(0x03),
+    SHARP_RIGHT(0x04),
+    U_TURN(0x05),
+    SHARP_LEFT(0x06),
+    TURN_LEFT(0x07),
+    SLIGHT_LEFT(0x08),
+    ROUNDABOUT(0x09),
+    ARRIVE(0x0A)
+}
+
+enum class G1DistanceUnit(val code: Int) {
+    METERS(0x0001),
+    KILOMETERS(0x0002),
+    FEET(0x0003),
+    MILES(0x0004)
+}
+
+/** 0x0A sub=0x00 Start Navigate: 0a 06 00 <seq> 00 01 */
+class NavigateStartPacket(seq: Int) : OutgoingPacket(
+    OutgoingPacketType.NAV_CTRL,
+    byteArrayOf(0x0A, 0x06, 0x00, (seq and 0xFF).toByte(), 0x00, 0x01)
+)
+
+/**
+ * 0x0A sub=0x01 Turn Info (verified 54B official FW 1.6.6 capture):
+ * 0a <len_u16_LE> <seq> 01 <turnIcon> <dist_u16_LE> <unit_u16_LE>
+ *   <duration>\0<totalDistance>\0<streetName>\0<nextTurnDistance>\0<arrivalTime>\0
+ */
+class NavigateTurnInfoPacket(
+    seq: Int,
+    turnIcon: G1TurnIcon,
+    distanceValue: Int,
+    distanceUnit: G1DistanceUnit,
+    etaText: String,
+    remainingText: String,
+    streetName: String
+) : OutgoingPacket(
+    OutgoingPacketType.NAV_TURN,
+    run {
+        val unitShort = when (distanceUnit) {
+            G1DistanceUnit.METERS -> "m"
+            G1DistanceUnit.KILOMETERS -> "km"
+            G1DistanceUnit.FEET -> "ft"
+            G1DistanceUnit.MILES -> "mi"
+        }
+        val nextTurnDistText = if (distanceValue > 0) "$distanceValue$unitShort" else ""
+        val strippedEta = etaText.replace(Regex("^Arrive\\s+", RegexOption.IGNORE_CASE), "").trim()
+        val isClockTime = Regex("^\\d{1,2}:\\d{2}(\\s*[APMapm]{2})?$").matches(strippedEta)
+        // Never duplicate the time across both field 1 (duration) and field 5 (arrivalTime):
+        val cleanDuration = if (isClockTime) "" else strippedEta
+        val cleanArrival = if (isClockTime) strippedEta else ""
+        val cleanRemaining = remainingText.trim()
+        val cleanStreet = streetName.ifBlank { "Continue" }
+        val textPayload = "$cleanDuration\u0000$cleanRemaining\u0000$cleanStreet\u0000$nextTurnDistText\u0000$cleanArrival\u0000"
+            .toByteArray(Charsets.UTF_8)
+        val totalLen = 10 + textPayload.size
+        val clampedDist = distanceValue.coerceIn(1, 0xFFFF)
+        byteArrayOf(
+            0x0A,
+            (totalLen and 0xFF).toByte(),
+            ((totalLen ushr 8) and 0xFF).toByte(),
+            (seq and 0xFF).toByte(),
+            0x01,
+            turnIcon.code,
+            (clampedDist and 0xFF).toByte(),
+            ((clampedDist ushr 8) and 0xFF).toByte(),
+            0x0A,
+            0x00
+        ) + textPayload
+    }
+)
+
+/** 0x0A sub=0x02 Mini-Map Chunk: 0a <len_u16_LE> <seq> 02 <total_u16_LE> <idx_u16_LE> <data> */
+class NavigateMiniMapChunkPacket(
+    seq: Int,
+    totalChunks: Int,
+    chunkIndex: Int,
+    data: ByteArray
+) : OutgoingPacket(
+    OutgoingPacketType.NAV_MAP,
+    run {
+        val totalLen = 9 + data.size
+        byteArrayOf(
+            0x0A,
+            (totalLen and 0xFF).toByte(),
+            ((totalLen ushr 8) and 0xFF).toByte(),
+            (seq and 0xFF).toByte(),
+            0x02,
+            (totalChunks and 0xFF).toByte(),
+            ((totalChunks ushr 8) and 0xFF).toByte(),
+            (chunkIndex and 0xFF).toByte(),
+            ((chunkIndex ushr 8) and 0xFF).toByte()
+        ) + data
+    }
+)
+
+/** 0x0A sub=0x03 Overview Map Chunk: 0a <len_u16_LE> <seq> 03 <total_u16_LE> <idx_u16_LE> 00 <data> */
+class NavigateOverviewChunkPacket(
+    seq: Int,
+    totalChunks: Int,
+    chunkIndex: Int,
+    data: ByteArray
+) : OutgoingPacket(
+    OutgoingPacketType.NAV_MAP,
+    run {
+        val totalLen = 10 + data.size
+        byteArrayOf(
+            0x0A,
+            (totalLen and 0xFF).toByte(),
+            ((totalLen ushr 8) and 0xFF).toByte(),
+            (seq and 0xFF).toByte(),
+            0x03,
+            (totalChunks and 0xFF).toByte(),
+            ((totalChunks ushr 8) and 0xFF).toByte(),
+            (chunkIndex and 0xFF).toByte(),
+            ((chunkIndex ushr 8) and 0xFF).toByte(),
+            0x00
+        ) + data
+    }
+)
+
+/** 0x0A sub=0x04 Navigate 1s Heartbeat (Right stem only): 0a 06 00 <seq> 04 <hbSeq> */
+class NavigateHeartbeatPacket(seq: Int, hbSeq: Int) : OutgoingPacket(
+    OutgoingPacketType.NAV_HEARTBEAT,
+    byteArrayOf(0x0A, 0x06, 0x00, (seq and 0xFF).toByte(), 0x04, (hbSeq and 0xFF).toByte())
+)
+
+/** 0x0A sub=0x05 Exit Navigate: 0a 06 00 <seq> 05 01 */
+class NavigateExitPacket(seq: Int) : OutgoingPacket(
+    OutgoingPacketType.NAV_CTRL,
+    byteArrayOf(0x0A, 0x06, 0x00, (seq and 0xFF).toByte(), 0x05, 0x01)
 )

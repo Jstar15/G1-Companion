@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
@@ -47,6 +48,7 @@ import com.example.fahrplan.viewmodel.HomeViewModel
 fun HomeScreen(
     homeViewModel: HomeViewModel,
     developerMode: Boolean = false,
+    isMapsMirrorEnabled: Boolean = false,
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -56,6 +58,7 @@ fun HomeScreen(
     onNavigateToTextTranslation: () -> Unit,
     onNavigateToLiveTranscription: () -> Unit,
     onNavigateToAIAssistant: () -> Unit,
+    onNavigateToMaps: () -> Unit,
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -127,6 +130,14 @@ fun HomeScreen(
                         subtitle = "Voice chat • 0x54",
                         icon = Icons.Default.AutoAwesome,
                         onClick = onNavigateToAIAssistant
+                    )
+                }
+                item {
+                    HomeMenuButton(
+                        text = "Maps",
+                        subtitle = if (isMapsMirrorEnabled) "Google Maps • ON" else "Google Maps",
+                        icon = Icons.Default.Map,
+                        onClick = onNavigateToMaps
                     )
                 }
                 item {

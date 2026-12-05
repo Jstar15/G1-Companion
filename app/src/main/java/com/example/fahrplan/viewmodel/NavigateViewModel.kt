@@ -1,0 +1,437 @@
+package com.example.fahrplan.viewmodel
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Looper
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.fahrplan.core.G1DistanceUnit
+import com.example.fahrplan.core.G1TurnIcon
+import com.example.fahrplan.navigate.DestinationRouteFetcher
+import com.example.fahrplan.navigate.GeoMath
+import com.example.fahrplan.navigate.GeoPoint
+import com.example.fahrplan.navigate.GoogleMapsNavBus
+import com.example.fahrplan.navigate.HeadUpNavCardRenderer
+import com.example.fahrplan.navigate.MiniMapRenderer
+import com.example.fahrplan.navigate.NavigationCue
+import com.example.fahrplan.navigate.NavigationMotionFilter
+import com.example.fahrplan.navigate.TileMiniMapFetcher
+import com.example.fahrplan.repository.G1Repository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+class NavigateViewModel(
+    application: Application,
+    private val repository: G1Repository
+) : AndroidViewModel(application) {
+
+    companion object {
+        private const val TAG = "NavigateViewModel"
+    }
+
+    private val prefs = application.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
+    private val tileMiniMapFetcher = TileMiniMapFetcher()
+    private val streetRouteFetcher = DestinationRouteFetcher()
+    private val motionFilter = NavigationMotionFilter()
+    private val locationManager = application.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+
+    val isConnected: StateFlow<Boolean> = repository.isConnected
+    val currentCue: StateFlow<NavigationCue?> = GoogleMapsNavBus.currentCue
+    val isListenerConnected: StateFlow<Boolean> = GoogleMapsNavBus.isListenerConnected
+
+    private val _isMapsMirrorEnabled = MutableStateFlow(prefs.getBoolean("maps_mirror_enabled", false))
+    val isMapsMirrorEnabled: StateFlow<Boolean> = _isMapsMirrorEnabled.asStateFlow()
+
+    private val _hasNotificationAccess = MutableStateFlow(GoogleMapsNavBus.isNotificationAccessEnabled(application))
+    val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
+
+    private val _isMirroringActive = MutableStateFlow(false)
+    val isMirroringActive: StateFlow<Boolean> = _isMirroringActive.asStateFlow()
+
+    private val _statusText = MutableStateFlow("Toggle Maps ON, then start navigation in Google Maps")
+    val statusText: StateFlow<String> = _statusText.asStateFlow()
+
+    // Live OSM Mini-Map preview state
+    private val _miniMapPreview = MutableStateFlow<Bitmap?>(null)
+    val miniMapPreview: StateFlow<Bitmap?> = _miniMapPreview.asStateFlow()
+
+    // Live 488x136 Head-Up Summary Card preview state
+    private val _overviewMapPreview = MutableStateFlow<Bitmap?>(null)
+    val overviewMapPreview: StateFlow<Bitmap?> = _overviewMapPreview.asStateFlow()
+
+    @Volatile private var lastHeadUpCueKey: String? = null
+    @Volatile private var lastHeadUpSentMs: Long = 0L
+    @Volatile private var lastResolvedStreet: String? = null
+    @Volatile private var targetStreetPoint: GeoPoint? = null
+    @Volatile private var activeRoutePoints: List<GeoPoint> = emptyList()
+    @Volatile private var instructionCardinalBearing: Float? = null
+
+    private val _roadCount = MutableStateFlow(0)
+    val roadCount: StateFlow<Int> = _roadCount.asStateFlow()
+
+    private val _headingDegrees = MutableStateFlow(0f)
+    val headingDegrees: StateFlow<Float> = _headingDegrees.asStateFlow()
+
+    private val _isDrivingZoom = MutableStateFlow(false)
+    val isDrivingZoom: StateFlow<Boolean> = _isDrivingZoom.asStateFlow()
+
+    private val _mapStatus = MutableStateFlow("Acquiring GPS...")
+    val mapStatus: StateFlow<String> = _mapStatus.asStateFlow()
+
+    @Volatile private var lastGeoPoint: GeoPoint? = null
+    @Volatile private var lastOverviewSentMs: Long = 0L
+    private var isLocationActive = false
+
+    private val rotationMatrix = FloatArray(9)
+    private val remappedMatrix = FloatArray(9)
+    private val orientationAngles = FloatArray(3)
+    private var smoothedCompassDeg: Float = Float.NaN
+
+    private val sensorListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+            SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+            // Prevent gimbal lock when the phone is held upright in hand or in a car mount
+            val matrixToUse = if (abs(rotationMatrix[7]) > 0.707f) {
+                SensorManager.remapCoordinateSystem(
+                    rotationMatrix,
+                    SensorManager.AXIS_X,
+                    SensorManager.AXIS_Z,
+                    remappedMatrix
+                )
+                remappedMatrix
+            } else {
+                rotationMatrix
+            }
+            SensorManager.getOrientation(matrixToUse, orientationAngles)
+            val rawDeg = ((Math.toDegrees(orientationAngles[0].toDouble()) + 360.0) % 360.0).toFloat()
+            val smoothDeg = if (smoothedCompassDeg.isNaN()) {
+                rawDeg
+            } else {
+                NavigationMotionFilter.blendAngle(smoothedCompassDeg, rawDeg, 0.30f)
+            }
+            smoothedCompassDeg = smoothDeg
+
+            val state = motionFilter.onCompassHeading(smoothDeg, System.currentTimeMillis()) ?: return
+            _headingDegrees.value = state.headingDegrees
+            if (state.shouldRedraw) {
+                lastGeoPoint = state.position
+                rerenderMiniMap()
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private val locationListener = LocationListener { location ->
+        onLocationUpdate(location)
+    }
+
+    init {
+        updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = false)
+        viewModelScope.launch {
+            combine(
+                _isMapsMirrorEnabled,
+                repository.isConnected,
+                GoogleMapsNavBus.currentCue
+            ) { enabled, connected, cue ->
+                Triple(enabled, connected, cue)
+            }.collect { (enabled, connected, cue) ->
+                handleStateChange(enabled, connected, cue)
+            }
+        }
+    }
+
+    private suspend fun handleStateChange(enabled: Boolean, connected: Boolean, cue: NavigationCue?) {
+        if (!enabled) {
+            if (_isMirroringActive.value || repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.stopNativeMode()
+                _isMirroringActive.value = false
+            }
+            _statusText.value = "Maps mirror is OFF"
+            return
+        }
+
+        if (!connected) {
+            _isMirroringActive.value = false
+            _statusText.value = "Waiting for G1 glasses connection..."
+            return
+        }
+
+        if (cue == null) {
+            if (_isMirroringActive.value || repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.stopNativeMode()
+                _isMirroringActive.value = false
+            }
+            _statusText.value = "Ready — start navigation in Google Maps"
+            return
+        }
+
+        if (!repository.displayManager.isNavigateModeActive()) {
+            Log.i(TAG, "Starting native 0x0A Navigate HUD for Google Maps")
+            lastHeadUpCueKey = null
+            startMapPreview()
+            repository.displayManager.startNativeNavigateMode()
+        }
+        _isMirroringActive.value = true
+        _statusText.value = "Mirroring Google Maps to G1"
+        repository.displayManager.updateNavigateTurn(cue)
+        resolveTargetStreetGuidance(cue)
+        updateHeadUpSummaryCard(cue, forceSend = false)
+        rerenderMiniMap()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startMapPreview() {
+        if (isLocationActive) return
+        val ctx = getApplication<Application>()
+        val fineGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) {
+            _mapStatus.value = "Location permission needed for live mini-map"
+            return
+        }
+
+        isLocationActive = true
+        _mapStatus.value = "Fetching nearby roads..."
+
+        val rotSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        if (rotSensor != null) {
+            sensorManager.registerListener(sensorListener, rotSensor, SensorManager.SENSOR_DELAY_UI)
+        }
+
+        try {
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            var bestLast: Location? = null
+            for (provider in providers) {
+                if (locationManager.isProviderEnabled(provider)) {
+                    locationManager.requestLocationUpdates(provider, 1500L, 2f, locationListener, Looper.getMainLooper())
+                    val last = locationManager.getLastKnownLocation(provider)
+                    if (last != null && (bestLast == null || last.time > bestLast.time)) {
+                        bestLast = last
+                    }
+                }
+            }
+            if (bestLast != null) {
+                onLocationUpdate(bestLast)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Location subscription failed: ${e.message}")
+            _mapStatus.value = "GPS unavailable"
+        }
+    }
+
+    fun stopMapPreview() {
+        if (!isLocationActive) return
+        isLocationActive = false
+        try {
+            locationManager.removeUpdates(locationListener)
+        } catch (_: Exception) {}
+        try {
+            sensorManager.unregisterListener(sensorListener)
+        } catch (_: Exception) {}
+    }
+
+    private fun onLocationUpdate(location: Location) {
+        val raw = GeoPoint(location.latitude, location.longitude)
+        val bearing = if (location.hasBearing()) location.bearing else null
+        val state = motionFilter.onGpsFix(
+            rawPos = raw,
+            accuracyMeters = if (location.hasAccuracy()) location.accuracy else 20f,
+            speedMps = if (location.hasSpeed()) location.speed else 0f,
+            bearingDegrees = bearing,
+            nowMs = System.currentTimeMillis()
+        ) ?: return
+
+        lastGeoPoint = state.position
+        _headingDegrees.value = state.headingDegrees
+        if (state.shouldRedraw) {
+            rerenderMiniMap()
+        }
+    }
+
+    fun toggleZoomMode() {
+        _isDrivingZoom.value = !_isDrivingZoom.value
+        rerenderMiniMap()
+        updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = true)
+    }
+
+    private fun resolveTargetStreetGuidance(cue: NavigationCue) {
+        instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
+        val street = cue.streetName.trim()
+        if (street.isEmpty() || street.equals("Continue", ignoreCase = true)) return
+        if (street.equals(lastResolvedStreet, ignoreCase = true) && targetStreetPoint != null) return
+        val origin = lastGeoPoint ?: return
+
+        lastResolvedStreet = street
+        viewModelScope.launch(Dispatchers.IO) {
+            val found = streetRouteFetcher.searchDestination(street, biasNear = origin) ?: return@launch
+            // Sanity check: only accept target street within 5 km of current GPS location
+            if (GeoMath.distanceMeters(origin, found.point) > 5_000.0) return@launch
+            targetStreetPoint = found.point
+            activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
+                origin = origin,
+                destination = found.point,
+                driving = _isDrivingZoom.value
+            )
+            rerenderMiniMap()
+            updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = true)
+        }
+    }
+
+    private fun computeCurrentTargetBearing(origin: GeoPoint?): Float? {
+        if (origin != null) {
+            // Prefer the first route point >= 18m ahead along the actual road so the pointer follows the road!
+            val route = activeRoutePoints
+            if (route.size >= 2) {
+                val ahead = route.firstOrNull { GeoMath.distanceMeters(origin, it) >= 18.0 } ?: route.last()
+                if (GeoMath.distanceMeters(origin, ahead) >= 5.0) {
+                    return GeoMath.bearingDegrees(origin, ahead)
+                }
+            }
+            val target = targetStreetPoint
+            if (target != null && GeoMath.distanceMeters(origin, target) >= 5.0) {
+                return GeoMath.bearingDegrees(origin, target)
+            }
+        }
+        return instructionCardinalBearing
+    }
+
+    private fun rerenderMiniMap() {
+        val pt = lastGeoPoint ?: return
+        val heading = _headingDegrees.value
+        val zoom = if (_isDrivingZoom.value) 15 else 16
+        val targetBearing = computeCurrentTargetBearing(pt)
+        val route = activeRoutePoints
+        viewModelScope.launch(Dispatchers.IO) {
+            val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = zoom,
+                routePoints = route,
+                targetBearingDeg = targetBearing
+            )
+            if (bmp != null) {
+                _miniMapPreview.value = bmp
+                _mapStatus.value = "Live street map (z$zoom)"
+                if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
+                    val rle = MiniMapRenderer.toG1RleBytes(bmp)
+                    repository.displayManager.updateNavigateMiniMap(rle)
+                }
+            } else {
+                _mapStatus.value = "Map tile fetch failed"
+            }
+        }
+    }
+
+    private fun updateHeadUpSummaryCard(cue: NavigationCue?, forceSend: Boolean) {
+        val heading = _headingDegrees.value
+        val driving = _isDrivingZoom.value
+        val targetBearing = computeCurrentTargetBearing(lastGeoPoint)
+        // Only update the 90-chunk Head-Up Card when the actual Google Maps turn/street/ETA or mode changes
+        val cueKey = (cue?.let {
+            "${it.turnIcon.name}|${it.distanceValue}|${it.distanceUnit.name}|${it.streetName}|${it.etaText}|${it.remainingDistanceText}"
+        } ?: "IDLE") + "|$driving"
+        if (!forceSend && cueKey == lastHeadUpCueKey && _overviewMapPreview.value != null) return
+
+        viewModelScope.launch(Dispatchers.Default) {
+            val card = HeadUpNavCardRenderer.render(
+                cue = cue,
+                headingDegrees = heading,
+                targetBearingDeg = targetBearing,
+                isDriving = driving
+            )
+            _overviewMapPreview.value = card.previewBitmap
+            if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
+                lastHeadUpCueKey = cueKey
+                lastHeadUpSentMs = System.currentTimeMillis()
+                repository.displayManager.updateNavigateOverview(card.g1Bytes)
+            }
+        }
+    }
+
+    fun setMapsMirrorEnabled(enabled: Boolean) {
+        _isMapsMirrorEnabled.value = enabled
+        prefs.edit().putBoolean("maps_mirror_enabled", enabled).apply()
+        refreshNotificationAccess()
+    }
+
+    fun refreshNotificationAccess() {
+        _hasNotificationAccess.value = GoogleMapsNavBus.isNotificationAccessEnabled(getApplication())
+    }
+
+    fun openNotificationAccessSettings() {
+        GoogleMapsNavBus.openNotificationAccessSettings(getApplication())
+    }
+
+    fun openGoogleMaps() {
+        val ctx = getApplication<Application>()
+        val launchIntent = ctx.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(launchIntent)
+    }
+
+    fun sendDemoTurn() {
+        viewModelScope.launch {
+            if (!repository.isConnected.value) {
+                _statusText.value = "Connect glasses first to test"
+                return@launch
+            }
+            val demoCue = NavigationCue(
+                turnIcon = G1TurnIcon.TURN_RIGHT,
+                distanceValue = 150,
+                distanceUnit = G1DistanceUnit.METERS,
+                streetName = "Perry Road",
+                etaText = "12 min",
+                remainingDistanceText = "1.4 km",
+                rawInstruction = "150 m · Turn right onto Perry Road"
+            )
+            if (!repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.startNativeNavigateMode()
+            }
+            _isMirroringActive.value = true
+            _statusText.value = "Sent demo turn to G1 (0x0A)"
+            repository.displayManager.updateNavigateTurn(demoCue)
+            rerenderMiniMap()
+            updateHeadUpSummaryCard(demoCue, forceSend = true)
+        }
+    }
+
+    fun stopDemoOrMirror() {
+        if (repository.displayManager.isNavigateModeActive()) {
+            repository.displayManager.stopNativeMode()
+        }
+        _isMirroringActive.value = false
+        _statusText.value = if (_isMapsMirrorEnabled.value) {
+            "Ready — start navigation in Google Maps"
+        } else {
+            "Maps mirror is OFF"
+        }
+    }
+
+    override fun onCleared() {
+        stopMapPreview()
+        super.onCleared()
+    }
+}

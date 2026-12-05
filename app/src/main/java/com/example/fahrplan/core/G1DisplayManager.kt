@@ -3,6 +3,7 @@ package com.example.fahrplan.core
 import android.graphics.Paint
 import android.text.TextPaint
 import android.util.Log
+import com.example.fahrplan.navigate.NavigationCue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    for maximum readability and low latency.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
-    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE, NATIVE_AI }
+    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE, NATIVE_AI, NATIVE_NAVIGATE }
 
     @Volatile
     private var displayMode: DisplayMode = DisplayMode.LEGACY
@@ -46,6 +47,10 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     @Volatile private var aiLatestFullText: String = ""
     @Volatile private var aiResponseComplete: Boolean = false
     private var aiTeleprompterJob: Job? = null
+    private var lastNavCue: NavigationCue? = null
+    private val pendingNavCue = Channel<NavigationCue>(Channel.CONFLATED)
+    private val pendingNavMap = Channel<ByteArray>(Channel.CONFLATED)
+    private var navMapJob: Job? = null
 
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
     private val displayMutex = Mutex()
@@ -568,6 +573,111 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    suspend fun startNativeNavigateMode() {
+        nativeHeartbeatJob?.cancel()
+        nativeRenderJob?.cancel()
+        navMapJob?.cancel()
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
+        displayMode = DisplayMode.NATIVE_NAVIGATE
+        lastNavCue = null
+        while (pendingNavCue.tryReceive().isSuccess) {}
+        while (pendingNavMap.tryReceive().isSuccess) {}
+
+        displayMutex.withLock {
+            val g1 = connectedG1 ?: return@withLock
+            g1.startNativeNavigate()
+        }
+
+        nativeRenderJob = scope.launch(Dispatchers.Default) {
+            for (cue in pendingNavCue) {
+                if (displayMode != DisplayMode.NATIVE_NAVIGATE) break
+                if (cue == lastNavCue) continue
+                displayMutex.withLock {
+                    if (displayMode != DisplayMode.NATIVE_NAVIGATE) return@withLock
+                    val g1 = connectedG1 ?: return@withLock
+                    val cleanStreet = normalizePunctuation(cue.streetName)
+                    val ok = g1.updateNavigateTurnInfo(
+                        turnIcon = cue.turnIcon,
+                        distanceValue = cue.distanceValue,
+                        distanceUnit = cue.distanceUnit,
+                        etaText = normalizePunctuation(cue.etaText),
+                        remainingText = normalizePunctuation(cue.remainingDistanceText),
+                        streetName = cleanStreet
+                    )
+                    if (ok) {
+                        val isFirstTurn = (lastNavCue == null)
+                        lastNavCue = cue
+                        if (isFirstTurn) {
+                            // Row-aligned 136x136 RLE mini-map (17 bytes/row x 136 rows = 2,312 bytes)
+                            // Draws a clean vertical road line down the center so we verify mini-map rendering immediately.
+                            val rle = ByteArray(136 * 6)
+                            for (row in 0 until 136) {
+                                val off = row * 6
+                                rle[off] = 0x08; rle[off + 1] = 0x00
+                                rle[off + 2] = 0x01; rle[off + 3] = 0xFF.toByte()
+                                rle[off + 4] = 0x08; rle[off + 5] = 0x00
+                            }
+                            g1.sendNavigateMiniMap(rle)
+                            // Official FW 1.6.6 expects the full 488x272/8 = 16,592-byte Overview Map (90 chunks, 0x5A)
+                            // on route start to dismiss "Your route is being generated..."
+                            g1.sendNavigateOverview(ByteArray(16592))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Conflated mini-map streamer: never drops the final heading after a turn,
+        // sends as fast as BLE finishes (~350-500ms) with a brief 100ms breather.
+        navMapJob = scope.launch(Dispatchers.Default) {
+            for (rleBytes in pendingNavMap) {
+                if (displayMode != DisplayMode.NATIVE_NAVIGATE) break
+                displayMutex.withLock {
+                    if (displayMode == DisplayMode.NATIVE_NAVIGATE) {
+                        connectedG1?.sendNavigateMiniMap(rleBytes)
+                    }
+                }
+                delay(250L)
+            }
+        }
+
+        // 1-second Right-stem 0x0A sub=0x04 Navigate heartbeat (matching official FW 1.6.6 app)
+        nativeHeartbeatJob = scope.launch(Dispatchers.Default) {
+            while (isActive && displayMode == DisplayMode.NATIVE_NAVIGATE) {
+                delay(1000L)
+                displayMutex.withLock {
+                    if (displayMode == DisplayMode.NATIVE_NAVIGATE) {
+                        connectedG1?.sendNavigateHeartbeat()
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateNavigateTurn(cue: NavigationCue) {
+        if (displayMode != DisplayMode.NATIVE_NAVIGATE) return
+        pendingNavCue.trySend(cue)
+    }
+
+    fun updateNavigateMiniMap(rleBytes: ByteArray) {
+        if (displayMode != DisplayMode.NATIVE_NAVIGATE || rleBytes.isEmpty()) return
+        pendingNavMap.trySend(rleBytes)
+    }
+
+    fun updateNavigateOverview(overviewBytes: ByteArray) {
+        if (displayMode != DisplayMode.NATIVE_NAVIGATE || overviewBytes.size != 16592) return
+        scope.launch(Dispatchers.Default) {
+            displayMutex.withLock {
+                if (displayMode == DisplayMode.NATIVE_NAVIGATE) {
+                    connectedG1?.sendNavigateOverview(overviewBytes)
+                }
+            }
+        }
+    }
+
+    fun isNavigateModeActive(): Boolean = displayMode == DisplayMode.NATIVE_NAVIGATE
+
     fun stopNativeMode() {
         val prevMode = displayMode
         displayMode = DisplayMode.LEGACY
@@ -575,10 +685,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeHeartbeatJob = null
         nativeRenderJob?.cancel()
         nativeRenderJob = null
+        navMapJob?.cancel()
+        navMapJob = null
         aiTeleprompterJob?.cancel()
         aiTeleprompterJob = null
         aiLatestFullText = ""
         aiResponseComplete = false
+        lastNavCue = null
         lastTopText = ""
         lastBottomText = ""
         lastAIText = ""
@@ -591,6 +704,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     DisplayMode.NATIVE_TRANSLATE -> g1.stopNativeTranslate()
                     DisplayMode.NATIVE_TRANSCRIBE -> g1.stopNativeTranscribe()
                     DisplayMode.NATIVE_AI -> g1.stopNativeEvenAI()
+                    DisplayMode.NATIVE_NAVIGATE -> g1.stopNativeNavigate()
                     DisplayMode.LEGACY -> g1.stopDisplaying()
                 }
                 lastDisplayedSnapshot = emptyList()
