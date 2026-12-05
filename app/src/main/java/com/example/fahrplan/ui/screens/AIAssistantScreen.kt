@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.ui.components.AutoAudioTelemetryCard
 import com.example.fahrplan.ui.components.LanguageDropdown
 import com.example.fahrplan.ui.components.WaveformVisualizer
 import com.example.fahrplan.viewmodel.AIAssistantViewModel
@@ -38,6 +39,9 @@ fun AIAssistantScreen(
 
     val selectedModel by aiViewModel.selectedModel.collectAsStateWithLifecycle()
     val isListening by aiViewModel.liveTranscriptionController.isListening.collectAsStateWithLifecycle()
+    val audioTelemetry by aiViewModel.liveTranscriptionController.audioTelemetry.collectAsStateWithLifecycle()
+    val developerMode by settingsViewModel.developerMode.collectAsStateWithLifecycle()
+    val isAutoAdaptiveAudio by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsStateWithLifecycle()
     val amplitude by aiViewModel.liveTranscriptionController.amplitude.collectAsStateWithLifecycle()
     val messages by aiViewModel.messages.collectAsStateWithLifecycle()
     val streamingResponse by aiViewModel.streamingResponse.collectAsStateWithLifecycle()
@@ -80,6 +84,14 @@ fun AIAssistantScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
+            }
+
+            if (developerMode) {
+                AutoAudioTelemetryCard(
+                    telemetry = audioTelemetry,
+                    isAutoEnabled = isAutoAdaptiveAudio,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
             }
 
             // All-in-one Realtime Model Picker

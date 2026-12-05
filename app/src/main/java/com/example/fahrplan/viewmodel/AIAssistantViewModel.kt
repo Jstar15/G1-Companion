@@ -65,6 +65,8 @@ class AIAssistantViewModel(
         settings.isHardwareAGCEnabled.onEach { liveTranscriptionController.hardwareAGCEnabled = it }.launchIn(viewModelScope)
         settings.audioGain.onEach { liveTranscriptionController.audioGain = it }.launchIn(viewModelScope)
         settings.isAdaptiveMicGainEnabled.onEach { liveTranscriptionController.adaptiveMicGainEnabled = it }.launchIn(viewModelScope)
+        settings.isAutoAdaptiveAudioEnabled.onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
+        settings.developerMode.onEach { liveTranscriptionController.telemetryEnabled = it }.launchIn(viewModelScope)
 
         aiClient.error.onEach { err ->
             if (err != null) _errorMessage.value = err

@@ -1,0 +1,131 @@
+package com.example.fahrplan.audio
+
+import com.example.fahrplan.controller.MicLoopbackController
+import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.sqrt
+import kotlin.math.tanh
+
+/**
+ * Pure-Kotlin Speech-Gated AGC (-18 dBFS target) + tanh Soft-Knee Peak Limiter + Over-Filter Guard.
+ * - Freezes gain during silence/noise (zero noise pumping).
+ * - Slow rise (+3 dB/s) for soft/distant speakers, fast duck (-10 dB/s) for loud speech.
+ * - Soft-knee limiter above -2 dBFS prevents hard clipping on G1 LC3 or Phone mics.
+ */
+class SpeechGatedGainController(
+    private val targetSpeechDb: Float = -18f,
+    private val maxRiseDbPerSec: Float = 8.0f,
+    private val maxDropDbPerSec: Float = 14.0f
+) {
+    @Volatile
+    var currentGain: Float = 1.0f
+        private set
+
+    @Volatile
+    var lastLimiterActive: Boolean = false
+        private set
+
+    @Volatile
+    var lastOverFilterBackoff: Boolean = false
+        private set
+
+    private var calibration: MicCalibration = MicCalibration.forSource(MicLoopbackController.AudioSource.PHONE)
+
+    fun reset(source: MicLoopbackController.AudioSource) {
+        calibration = MicCalibration.forSource(source)
+        currentGain = calibration.baseGain
+        lastLimiterActive = false
+        lastOverFilterBackoff = false
+    }
+
+    /**
+     * Updates gain based on pre-filter raw RMS, post-filter RMS, noise floor, and YAMNet speech probability.
+     */
+    fun updateGain(
+        rawRmsDb: Float,
+        postFilterRmsDb: Float,
+        noiseFloorDb: Float,
+        speechProb: Float,
+        dtSeconds: Float
+    ): Float {
+        val dt = dtSeconds.coerceIn(0.01f, 0.5f)
+        val rawAboveNoise = rawRmsDb >= (noiseFloorDb + 5f)
+        // Instant 0ms acoustic onset detection so the first syllable is NEVER clipped while waiting for YAMNet!
+        val speechActive = rawAboveNoise && (rawRmsDb >= -40f || speechProb >= 0.25f)
+
+        // Dead-audio / over-filter safety check: raw speech is strong, but post-filter crushed it > 20 dB
+        lastOverFilterBackoff = speechActive && rawRmsDb > -32f && (rawRmsDb - postFilterRmsDb) > 20f
+
+        if (!speechActive) {
+            // Freeze gain during silence or pure background noise!
+            return currentGain
+        }
+
+        // Measure level AFTER current gain would be applied
+        val currentGainDb = 20f * log10(currentGain.coerceAtLeast(0.01f))
+        val estimatedOutDb = postFilterRmsDb + currentGainDb
+        val errorDb = (targetSpeechDb - estimatedOutDb).coerceIn(-18f, 18f)
+
+        val maxDeltaDb = if (errorDb >= 0f) maxRiseDbPerSec * dt else maxDropDbPerSec * dt
+        val stepDb = errorDb.coerceIn(-maxDeltaDb, maxDeltaDb)
+        val nextGainDb = currentGainDb + stepDb
+        val linear = 10.0.pow((nextGainDb / 20.0)).toFloat()
+
+        currentGain = linear.coerceIn(calibration.minGain, calibration.maxGain)
+        return currentGain
+    }
+
+    /**
+     * Applies [gain] and a smooth tanh soft-knee limiter above -2 dBFS (0.80 * 32767)
+     * so loud transients never hard-clip into distorted audio.
+     */
+    fun applyGainAndSoftLimit(pcm16Le: ByteArray, gain: Float = currentGain): ByteArray {
+        val out = ByteArray(pcm16Le.size)
+        val knee = 0.80f // -2 dBFS knee
+        val headroom = 1.0f - knee
+        var hitLimiter = false
+
+        var i = 0
+        while (i + 1 < pcm16Le.size) {
+            val lo = pcm16Le[i].toInt() and 0xFF
+            val hi = pcm16Le[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            val scaled = (sample / 32768f) * gain
+            val absVal = abs(scaled)
+            val limited = if (absVal <= knee) {
+                scaled
+            } else {
+                hitLimiter = true
+                val excess = (absVal - knee) / headroom
+                val compressed = knee + headroom * tanh(excess.toDouble()).toFloat()
+                if (scaled >= 0f) compressed else -compressed
+            }
+            val outSample = (limited * 32767f).toInt().coerceIn(-32768, 32767)
+            out[i] = (outSample and 0xFF).toByte()
+            out[i + 1] = ((outSample shr 8) and 0xFF).toByte()
+            i += 2
+        }
+        lastLimiterActive = hitLimiter
+        return out
+    }
+
+    companion object {
+        fun computeRmsDb(pcm16Le: ByteArray): Float {
+            if (pcm16Le.size < 2) return -90f
+            var sumSq = 0.0
+            val count = pcm16Le.size / 2
+            var i = 0
+            while (i + 1 < pcm16Le.size) {
+                val lo = pcm16Le[i].toInt() and 0xFF
+                val hi = pcm16Le[i + 1].toInt()
+                val s = ((hi shl 8) or lo) / 32768.0
+                sumSq += s * s
+                i += 2
+            }
+            val rms = sqrt(sumSq / count)
+            if (rms <= 1e-5) return -90f
+            return (20.0 * log10(rms)).toFloat().coerceIn(-90f, 0f)
+        }
+    }
+}

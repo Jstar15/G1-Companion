@@ -111,8 +111,12 @@ class LiveTranscriptionViewModel(
     )
 
     init {
-        // Always default to PHONE when this page is loaded
-        settings.setLiveTranslationSource(MicLoopbackController.AudioSource.PHONE)
+        settings.isAutoAdaptiveAudioEnabled
+            .onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }
+            .launchIn(viewModelScope)
+        settings.developerMode
+            .onEach { liveTranscriptionController.telemetryEnabled = it }
+            .launchIn(viewModelScope)
 
         settings.sourceLanguage
             .onEach { lang ->

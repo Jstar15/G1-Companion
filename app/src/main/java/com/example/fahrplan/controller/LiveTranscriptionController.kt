@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.example.fahrplan.audio.AudioTelemetrySnapshot
 import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.service.LiveTranscriptionService
 import kotlinx.coroutines.CoroutineScope
@@ -104,11 +105,26 @@ class LiveTranscriptionController(
             if (audioService?.transcriber === transcriber) audioService?.adaptiveMicGainEnabled = value
         }
 
+    var autoAdaptiveAudioEnabled = false
+        set(value) {
+            field = value
+            if (audioService?.transcriber === transcriber) audioService?.autoAdaptiveAudioEnabled = value
+        }
+
+    var telemetryEnabled = false
+        set(value) {
+            field = value
+            if (audioService?.transcriber === transcriber) audioService?.telemetryEnabled = value
+        }
+
     private val _isListening = MutableStateFlow(false)
     val isListening = _isListening.asStateFlow()
 
     private val _amplitude = MutableStateFlow(0f)
     val amplitude = _amplitude.asStateFlow()
+
+    private val _audioTelemetry = MutableStateFlow<AudioTelemetrySnapshot?>(null)
+    val audioTelemetry = _audioTelemetry.asStateFlow()
 
     private fun syncConfigToService() {
         val service = audioService ?: return
@@ -124,6 +140,8 @@ class LiveTranscriptionController(
         service.hardwareAGCEnabled = hardwareAGCEnabled
         service.audioGain = audioGain
         service.adaptiveMicGainEnabled = adaptiveMicGainEnabled
+        service.autoAdaptiveAudioEnabled = autoAdaptiveAudioEnabled
+        service.telemetryEnabled = telemetryEnabled
     }
 
     private val connection = object : ServiceConnection {
@@ -145,6 +163,11 @@ class LiveTranscriptionController(
             scope.launch {
                 audioService?.amplitude?.collect { amp ->
                     _amplitude.value = if (audioService?.transcriber === transcriber) amp else 0f
+                }
+            }
+            scope.launch {
+                audioService?.audioTelemetry?.collect { snap ->
+                    _audioTelemetry.value = if (audioService?.transcriber === transcriber) snap else null
                 }
             }
         }

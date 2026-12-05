@@ -28,6 +28,7 @@ fun SettingsScreen(
     val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
     val audioGain by settingsViewModel.audioGain.collectAsStateWithLifecycle()
     val isAdaptiveMicGainEnabled by settingsViewModel.isAdaptiveMicGainEnabled.collectAsStateWithLifecycle()
+    val isAutoAdaptiveAudioEnabled by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsStateWithLifecycle()
     val apiKey by settingsViewModel.apiKey.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
@@ -163,6 +164,30 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            "Auto-Adaptive Audio (Beta)",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Monitors raw mic audio via YAMNet and automatically tunes DeepFilter, RNNoise, and Speech-Gated Gain for quiet, noisy, or music environments.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isAutoAdaptiveAudioEnabled,
+                        onCheckedChange = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) }
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text("Adaptive Mic Amplification")
                         Text(
                             "Slowly adjusts microphone gain for clearer transcription without aggressive pumping.",
@@ -172,27 +197,41 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = isAdaptiveMicGainEnabled,
+                        enabled = !isAutoAdaptiveAudioEnabled,
                         onCheckedChange = { settingsViewModel.setAdaptiveMicGainEnabled(it) }
                     )
                 }
 
-                Text("Audio Gain Boost: ${String.format(Locale.US, "%.1f", audioGain)}x")
+                Text(
+                    if (isAutoAdaptiveAudioEnabled) {
+                        "Audio Gain Boost: Auto-Managed"
+                    } else {
+                        "Audio Gain Boost: ${String.format(Locale.US, "%.1f", audioGain)}x"
+                    }
+                )
                 Slider(
                     value = audioGain,
                     onValueChange = { settingsViewModel.setAudioGain(it) },
                     valueRange = 1.0f..150.0f,
                     steps = 15,
-                    enabled = !isAdaptiveMicGainEnabled
+                    enabled = !isAdaptiveMicGainEnabled && !isAutoAdaptiveAudioEnabled
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
 
-                Text("Deep Enhancement Strength: ${(deepFilterStrength * 100).toInt()}%")
+                Text(
+                    if (isAutoAdaptiveAudioEnabled) {
+                        "Deep Enhancement Strength: Auto-Managed"
+                    } else {
+                        "Deep Enhancement Strength: ${(deepFilterStrength * 100).toInt()}%"
+                    }
+                )
                 Slider(
                     value = deepFilterStrength,
                     onValueChange = { settingsViewModel.setDeepFilterStrength(it) },
                     valueRange = 0.0f..1.0f,
-                    steps = 10
+                    steps = 10,
+                    enabled = !isAutoAdaptiveAudioEnabled
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))

@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.ui.components.AutoAudioTelemetryCard
 import com.example.fahrplan.ui.components.LanguageDropdown
 import com.example.fahrplan.ui.components.PhraseItem
 import com.example.fahrplan.ui.components.WaveformVisualizer
@@ -32,6 +33,9 @@ fun LiveTranscriptionScreen(
     onNavigateToSettings: () -> Unit = {}
 ) {
     val isListening by liveTranscriptionViewModel.liveTranscriptionController.isListening.collectAsStateWithLifecycle()
+    val audioTelemetry by liveTranscriptionViewModel.liveTranscriptionController.audioTelemetry.collectAsStateWithLifecycle()
+    val developerMode by settingsViewModel.developerMode.collectAsStateWithLifecycle()
+    val isAutoAdaptiveAudio by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsStateWithLifecycle()
     val transcribedPhrases by liveTranscriptionViewModel.transcribedPhrases.collectAsStateWithLifecycle()
     val partialTranscript by liveTranscriptionViewModel.partialTranscript.collectAsStateWithLifecycle("")
     val amplitude by liveTranscriptionViewModel.liveTranscriptionController.amplitude.collectAsStateWithLifecycle()
@@ -251,25 +255,36 @@ fun LiveTranscriptionScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Waveform visualizer
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(90.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+            // In Developer Mode, show the OBS Audio Telemetry Card in place of the waveform box
+            if (developerMode) {
+                val isNativeBypass = whisperModel == "Native (Android)" &&
+                    liveTranslationSource != MicLoopbackController.AudioSource.GLASSES
+                AutoAudioTelemetryCard(
+                    telemetry = audioTelemetry,
+                    isAutoEnabled = isAutoAdaptiveAudio,
+                    isNativePhoneBypass = isNativeBypass
                 )
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (isListening) {
-                        WaveformVisualizer(amplitude)
-                    } else {
-                        Text("Microphone Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                // Waveform visualizer
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(90.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isListening) {
+                            WaveformVisualizer(amplitude)
+                        } else {
+                            Text("Microphone Off", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }

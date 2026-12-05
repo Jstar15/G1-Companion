@@ -17,6 +17,13 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.audio.AudioEnvironmentMode
+import com.example.fahrplan.audio.AudioTelemetrySnapshot
+import com.example.fahrplan.audio.AutoAudioEnvironmentEngine
+import com.example.fahrplan.audio.DspTargetProfile
+import com.example.fahrplan.audio.RawAudioSideTap
+import com.example.fahrplan.audio.SpeechGatedGainController
+import com.example.fahrplan.audio.YamnetScores
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.utils.AdaptiveGainController
 import com.example.fahrplan.utils.AudioCapturePipeline
@@ -61,9 +68,19 @@ class LiveTranscriptionService : Service() {
     var hardwareAGCEnabled = true
     var audioGain = 3.0f
     var adaptiveMicGainEnabled = false
+    @Volatile var autoAdaptiveAudioEnabled = false
+    @Volatile var telemetryEnabled = false
 
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
+    val audioTelemetry = MutableStateFlow<AudioTelemetrySnapshot?>(null)
+
+    private val autoEnvEngine = AutoAudioEnvironmentEngine()
+    private val speechGatedAgc = SpeechGatedGainController()
+    @Volatile private var latestYamnet = YamnetScores()
+    @Volatile private var latestNoiseFloorDb = -55f
+    @Volatile private var lastTelemetryEmitMs = 0L
+    @Volatile private var lastFrameTimeMs = 0L
 
     private var listeningJob: Job? = null
     private var currentJobId = 0
@@ -268,42 +285,36 @@ class LiveTranscriptionService : Service() {
 
             val readBufferSize = recordingBufferSize.coerceAtLeast(4096).let { it - (it % 2) }
             val readBuffer = ByteArray(readBufferSize)
+            val sideTap = startSideTapIfNeeded(coroutineScope, activeSource)
 
             record.startRecording()
             Log.i(TAG, "Live phone microphone started, streaming to Cloud Whisper...")
 
-            while (isListening.value && coroutineScope.isActive) {
-                val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
+            try {
+                while (isListening.value && coroutineScope.isActive) {
+                    val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
 
-                if (bytesRead <= 0) continue
-                val validBytes = bytesRead - (bytesRead % 2)
-                if (validBytes <= 0) continue
+                    if (bytesRead <= 0) continue
+                    val validBytes = bytesRead - (bytesRead % 2)
+                    if (validBytes <= 0) continue
 
-                val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
-                
-                // 1. High-Pass Filter Processing
-                val hpfProcessed = if (highPassEnabled) localHighPassFilter.process(pcm) else pcm
+                    val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
+                    val processedPcm = processPcmFrame(
+                        rawPcm = pcm,
+                        source = activeSource,
+                        sideTap = sideTap,
+                        localHighPassFilter = localHighPassFilter,
+                        localDeepFilterHelper = localDeepFilterHelper,
+                        localRnNoiseHelper = localRnNoiseHelper,
+                        allowBypassRnNoise = transcriber?.shouldBypassNoiseReduction ?: false
+                    )
 
-                // 2. DeepFilterNet Processing
-                val dfProcessed = if (deepFilterEnabled) {
-                    runCatching { localDeepFilterHelper.process(hpfProcessed, deepFilterStrength) }.getOrElse { hpfProcessed }
-                } else hpfProcessed
-
-                // 3. RNNoise Processing
-                val bypassNoiseReduction = transcriber?.shouldBypassNoiseReduction ?: false
-                val noiseFreePcm = if (rnNoiseEnabled && !bypassNoiseReduction) {
-                    runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
-                } else dfProcessed
-
-                val gain = if (adaptiveMicGainEnabled) {
-                    adaptiveGainController.update(pcm, noiseFreePcm, true)
-                } else {
-                    audioGain
+                    transcriber?.sendAudio(processedPcm)
+                    calculateAmplitude(processedPcm)
                 }
-                val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
-
-                transcriber?.sendAudio(processedPcm)
-                calculateAmplitude(processedPcm)
+            } finally {
+                sideTap?.stop()
+                audioTelemetry.value = null
             }
         } catch (e: Exception) {
             Log.e(TAG, "Microphone recording error", e)
@@ -338,35 +349,31 @@ class LiveTranscriptionService : Service() {
         try {
             Log.i(TAG, "START GLASSES MICROPHONE (LC3 -> 48kHz PCM)")
             localDecoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
+            val sideTap = startSideTapIfNeeded(coroutineScope, MicLoopbackController.AudioSource.GLASSES)
 
-            flow.takeWhile { isListening.value && coroutineScope.isActive }
-                .collect { encodedData ->
-                    val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
-                    if (pcm == null || pcm.isEmpty()) return@collect
+            try {
+                flow.takeWhile { isListening.value && coroutineScope.isActive }
+                    .collect { encodedData ->
+                        val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
+                        if (pcm == null || pcm.isEmpty()) return@collect
 
-                    // 1. High-Pass Filter Processing
-                    val hpfProcessed = if (highPassEnabled) localHighPassFilter.process(pcm) else pcm
+                        val processedPcm = processPcmFrame(
+                            rawPcm = pcm,
+                            source = MicLoopbackController.AudioSource.GLASSES,
+                            sideTap = sideTap,
+                            localHighPassFilter = localHighPassFilter,
+                            localDeepFilterHelper = localDeepFilterHelper,
+                            localRnNoiseHelper = localRnNoiseHelper,
+                            allowBypassRnNoise = false
+                        )
 
-                    // 2. DeepFilterNet Processing
-                    val dfProcessed = if (deepFilterEnabled) {
-                        runCatching { localDeepFilterHelper.process(hpfProcessed, deepFilterStrength) }.getOrElse { hpfProcessed }
-                    } else hpfProcessed
-
-                    // 3. RNNoise Processing
-                    val noiseFreePcm = if (rnNoiseEnabled) {
-                        runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
-                    } else dfProcessed
-
-                    val gain = if (adaptiveMicGainEnabled) {
-                        adaptiveGainController.update(pcm, noiseFreePcm, true)
-                    } else {
-                        audioGain
+                        transcriber?.sendAudio(processedPcm)
+                        calculateAmplitude(processedPcm)
                     }
-                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
-
-                    transcriber?.sendAudio(processedPcm)
-                    calculateAmplitude(processedPcm)
-                }
+            } finally {
+                sideTap?.stop()
+                audioTelemetry.value = null
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Glasses microphone recording error", e)
         } finally {
@@ -380,6 +387,109 @@ class LiveTranscriptionService : Service() {
                 isListening.value = false
             }
         }
+    }
+
+    private fun startSideTapIfNeeded(
+        scope: CoroutineScope,
+        source: MicLoopbackController.AudioSource
+    ): RawAudioSideTap? {
+        autoEnvEngine.reset()
+        speechGatedAgc.reset(source)
+        latestYamnet = YamnetScores()
+        latestNoiseFloorDb = -55f
+        lastTelemetryEmitMs = 0L
+        lastFrameTimeMs = System.currentTimeMillis()
+        if (!autoAdaptiveAudioEnabled && !telemetryEnabled) return null
+        return RawAudioSideTap(this, scope) { yamnet, noiseFloorDb ->
+            latestYamnet = yamnet
+            latestNoiseFloorDb = noiseFloorDb
+            if (autoAdaptiveAudioEnabled) {
+                autoEnvEngine.update(yamnet, noiseFloorDb, speechGatedAgc.lastOverFilterBackoff)
+            }
+        }.also { it.start() }
+    }
+
+    private fun processPcmFrame(
+        rawPcm: ByteArray,
+        source: MicLoopbackController.AudioSource,
+        sideTap: RawAudioSideTap?,
+        localHighPassFilter: HighPassFilter,
+        localDeepFilterHelper: DeepFilterNetHelper,
+        localRnNoiseHelper: RNNoiseHelper,
+        allowBypassRnNoise: Boolean
+    ): ByteArray {
+        val autoOn = autoAdaptiveAudioEnabled
+        val devOn = telemetryEnabled
+        if (autoOn || devOn) {
+            sideTap?.offer48kPcm(rawPcm)
+        }
+
+        val profile: DspTargetProfile = if (autoOn) {
+            autoEnvEngine.currentProfile
+        } else {
+            DspTargetProfile(
+                mode = AudioEnvironmentMode.QUIET_CLEAR,
+                highPassEnabled = highPassEnabled,
+                deepFilterEnabled = deepFilterEnabled,
+                deepFilterStrength = deepFilterStrength,
+                rnNoiseEnabled = rnNoiseEnabled
+            )
+        }
+
+        val hpfProcessed = if (profile.highPassEnabled) localHighPassFilter.process(rawPcm) else rawPcm
+        val dfProcessed = if (profile.deepFilterEnabled) {
+            runCatching { localDeepFilterHelper.process(hpfProcessed, profile.deepFilterStrength) }.getOrElse { hpfProcessed }
+        } else hpfProcessed
+        val noiseFreePcm = if (profile.rnNoiseEnabled && !allowBypassRnNoise) {
+            runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+        } else dfProcessed
+
+        val nowMs = System.currentTimeMillis()
+        val dtSec = ((nowMs - lastFrameTimeMs).coerceIn(10L, 250L)) / 1000f
+        lastFrameTimeMs = nowMs
+
+        val rawRmsDb = if (autoOn || devOn) SpeechGatedGainController.computeRmsDb(rawPcm) else -60f
+        val postFilterRmsDb = if (autoOn || devOn) SpeechGatedGainController.computeRmsDb(noiseFreePcm) else -60f
+
+        val processedPcm: ByteArray
+        val activeGain: Float
+        if (autoOn) {
+            activeGain = speechGatedAgc.updateGain(
+                rawRmsDb = rawRmsDb,
+                postFilterRmsDb = postFilterRmsDb,
+                noiseFloorDb = latestNoiseFloorDb,
+                speechProb = latestYamnet.speechProb,
+                dtSeconds = dtSec
+            )
+            processedPcm = speechGatedAgc.applyGainAndSoftLimit(noiseFreePcm, activeGain)
+        } else {
+            activeGain = if (adaptiveMicGainEnabled) {
+                adaptiveGainController.update(rawPcm, noiseFreePcm, true)
+            } else {
+                audioGain
+            }
+            processedPcm = AudioUtils.applyGain(noiseFreePcm, activeGain)
+        }
+
+        if (devOn && nowMs - lastTelemetryEmitMs >= 200L) {
+            lastTelemetryEmitMs = nowMs
+            val outRmsDb = SpeechGatedGainController.computeRmsDb(processedPcm)
+            audioTelemetry.value = AudioTelemetrySnapshot(
+                isAutoEnabled = autoOn,
+                micSource = source,
+                mode = profile.mode,
+                rawRmsDb = rawRmsDb,
+                outRmsDb = outRmsDb,
+                noiseFloorDb = latestNoiseFloorDb,
+                yamnet = latestYamnet,
+                activeDsp = profile,
+                activeGain = activeGain,
+                limiterActive = autoOn && speechGatedAgc.lastLimiterActive,
+                overFilterBackoff = autoOn && speechGatedAgc.lastOverFilterBackoff
+            )
+        }
+
+        return processedPcm
     }
 
     private fun calculateAmplitude(pcm: ByteArray) {
