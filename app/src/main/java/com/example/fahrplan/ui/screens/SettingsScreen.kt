@@ -47,6 +47,7 @@ fun SettingsScreen(
     val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
     val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
     val hudReadPace by settingsViewModel.hudReadPace.collectAsStateWithLifecycle()
+    val developerMode by settingsViewModel.developerMode.collectAsStateWithLifecycle()
 
     var showApiKey by remember { mutableStateOf(false) }
 
@@ -395,6 +396,27 @@ fun SettingsScreen(
                     Switch(
                         checked = forceBitmapHud,
                         onCheckedChange = { settingsViewModel.setForceBitmapHud(it) }
+                    )
+                }
+            }
+
+            SettingsSection(title = "Developer") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Developer Mode")
+                        Text(
+                            "Show Voice Notes and BLE Events tiles on the Home dashboard.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = developerMode,
+                        onCheckedChange = { settingsViewModel.setDeveloperMode(it) }
                     )
                 }
             }

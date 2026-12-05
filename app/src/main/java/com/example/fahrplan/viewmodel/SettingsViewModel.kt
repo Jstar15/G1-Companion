@@ -41,6 +41,9 @@ class SettingsViewModel(
     private val _forceBitmapHud = MutableStateFlow(prefs.getBoolean("force_bitmap_hud", false))
     val forceBitmapHud = _forceBitmapHud.asStateFlow()
 
+    private val _developerMode = MutableStateFlow(prefs.getBoolean("developer_mode", false))
+    val developerMode = _developerMode.asStateFlow()
+
     private val _isHighPassEnabled = MutableStateFlow(prefs.getBoolean("high_pass_filter", true))
     val isHighPassEnabled = _isHighPassEnabled.asStateFlow()
 
@@ -292,6 +295,10 @@ class SettingsViewModel(
     fun setApiKey(key: String) {
         _apiKey.value = key
         prefs.edit().putString("api_key", key).apply()
+    }
+    fun setDeveloperMode(enabled: Boolean) {
+        _developerMode.value = enabled
+        prefs.edit().putBoolean("developer_mode", enabled).apply()
     }
 
     fun refreshBluetoothMics() {

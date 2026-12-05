@@ -46,6 +46,7 @@ import com.example.fahrplan.viewmodel.HomeViewModel
 @Composable
 fun HomeScreen(
     homeViewModel: HomeViewModel,
+    developerMode: Boolean = false,
     onNavigateToLiveTranslation: () -> Unit,
     onNavigateToMicLoopback: () -> Unit,
     onNavigateToSettings: () -> Unit,
@@ -105,73 +106,21 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Primary Hero Card: Live Translation
-            Surface(
-                onClick = onNavigateToLiveTranslation,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(92.dp),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                border = androidx.compose.foundation.BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Translate,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column {
-                            Text(
-                                text = "Live Translation",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = "40+ languages • Phone, BT & G1",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Balanced 2x3 Utility Grid
+            // Clean 2-column dashboard grid (6 tiles default, 8 with Developer Mode)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                item {
+                    HomeMenuButton(
+                        text = "Live Translation",
+                        subtitle = "40+ languages",
+                        icon = Icons.Default.Translate,
+                        onClick = onNavigateToLiveTranslation
+                    )
+                }
                 item {
                     HomeMenuButton(
                         text = "AI Assistant",
@@ -198,26 +147,10 @@ fun HomeScreen(
                 }
                 item {
                     HomeMenuButton(
-                        text = "Voice Notes",
-                        subtitle = "Record & replay",
-                        icon = Icons.Default.Mic,
-                        onClick = onNavigateToMicLoopback
-                    )
-                }
-                item {
-                    HomeMenuButton(
                         text = "Models",
                         subtitle = "Offline ONNX",
                         icon = Icons.Default.Download,
                         onClick = onNavigateToDownloader
-                    )
-                }
-                item {
-                    HomeMenuButton(
-                        text = "Events",
-                        subtitle = "BLE telemetry",
-                        icon = Icons.Default.Monitor,
-                        onClick = onNavigateToEventMonitor
                     )
                 }
                 item {
@@ -227,6 +160,24 @@ fun HomeScreen(
                         icon = Icons.Default.Settings,
                         onClick = onNavigateToSettings
                     )
+                }
+                if (developerMode) {
+                    item {
+                        HomeMenuButton(
+                            text = "Voice Notes",
+                            subtitle = "Record & replay",
+                            icon = Icons.Default.Mic,
+                            onClick = onNavigateToMicLoopback
+                        )
+                    }
+                    item {
+                        HomeMenuButton(
+                            text = "Events",
+                            subtitle = "BLE telemetry",
+                            icon = Icons.Default.Monitor,
+                            onClick = onNavigateToEventMonitor
+                        )
+                    }
                 }
             }
         }
