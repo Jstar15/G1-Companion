@@ -6,10 +6,10 @@ An experimental Android companion app for the **Even Realities G1** smart glasse
 
 You don't need to build from source to try it out:
 
-👉 **[Download G1-Companion-v1.1.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.1/G1-Companion-v1.1.apk)** *(Android 9+ / API 28+)*
+👉 **[Download G1-Companion-v1.2.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.2/G1-Companion-v1.2.apk)** *(Android 9+ / API 28+)*
 
-- Works out of the box with **Android Native speech** + **Local ONNX models** (downloadable inside the app).
-- If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
+- Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
+- If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
 
 ---
 
@@ -23,20 +23,24 @@ You don't need to build from source to try it out:
 
 ## Why this exists
 
-The official G1 app only supports a handful of translation languages. The main goal here was to get **live translation working for 40+ languages** (including non-Latin scripts like Thai) using either **cloud services** (OpenAI) or **local on-device models** (Whisper + NLLB ONNX / Android speech).
+The official G1 app only supports a handful of translation languages and locks you into its built-in AI and maps. The goal here is a fast, open-source daily driver for the Even Realities G1 — starting with **live translation for 40+ languages** (including non-Latin scripts like Thai), and expanding into a **Realtime AI Assistant**, **Google Maps navigation mirroring**, and **customizable hardware shortcuts**.
 
-## How it works in practice
+## Key Features
 
-- **Pocket-friendly hands-free use:** Set up your languages, connect the glasses, and leave your phone in your pocket.
-  - **Tilt your head up** (or tap Start in the app) to activate listening.
-  - **Double-tap the TouchBar** to stop.
-- **3 Microphone options:**
-  - **Phone mic**
-  - **G1 Glasses mic** (via BLE `0x0E` / `0xF1`)
-  - **Bluetooth headphones / earbuds** (select your headset in Settings or tap the `BT` chip — handy since the G1 mic isn't the best and your phone is in your pocket).
-- **Display handling:**
-  - Latin scripts stream natively to the lenses using the FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`) protocols.
-  - Non-Latin scripts that aren't in the G1 font ROM (like Thai) fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
+- **Live Translation (40+ Languages) & Live Captions:**
+  - Supports **OpenAI cloud models** or **offline on-device models** (Whisper + NLLB ONNX / Android Native speech).
+  - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
+  - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
+- **Realtime AI Assistant (`0x56` / `0x54` / `0x55`):**
+  - Low-latency voice-in → streaming text-out powered by OpenAI Realtime, rendered natively on the G1 lenses with smooth 1-line-at-a-time teleprompter rolling and configurable HUD reading pace.
+  - Works hands-free in the background from your pocket.
+- **Google Maps Mirror & Live Mini-Map (`0x0A`):**
+  - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
+  - Renders a heading-up **136×136 street mini-map** with cached zero-network compass rotation and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
+- **Quick Shortcuts & Default Microphone Settings:**
+  - Open **Shortcuts** from the dashboard to dynamically map **Left Stem Double-Tap**, **Right Stem Double-Tap**, and **Head-Up Tilt** to **AI Assistant**, **Live Translate**, **Transcribe**, **Cancel All / Reset**, or **Disabled**.
+  - Defaults: **Left Double-Tap → AI Assistant**, **Right Double-Tap → Cancel All / Clear HUD**, **Head-Up Tilt → Live Translate** (all customizable in one tap).
+  - Pick your **Default Microphone** right in the same screen (**G1 Glasses mic** via `0x0E`/`0xF1`, **Phone mic**, or **Bluetooth headphones/earbuds**) — auto-applies as soon as your glasses connect.
 
 ---
 
