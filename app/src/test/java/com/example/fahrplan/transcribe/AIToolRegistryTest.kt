@@ -22,10 +22,11 @@ class AIToolRegistryTest {
     )
 
     @Test
-    fun `buildToolsJson registers all four Realtime function tools`() {
+    fun `buildToolsJson registers all five Realtime function tools`() {
         val tools = AIToolRegistry.buildToolsJson()
-        assertEquals(4, tools.length())
+        assertEquals(5, tools.length())
         val names = (0 until tools.length()).map { tools.getJSONObject(it).getString("name") }
+        assertTrue(names.contains(AIToolRegistry.TOOL_SEARCH_WEB))
         assertTrue(names.contains(AIToolRegistry.TOOL_FIND_PLACE))
         assertTrue(names.contains(AIToolRegistry.TOOL_START_NAVIGATION))
         assertTrue(names.contains(AIToolRegistry.TOOL_OPEN_LIVE_TRANSLATION))
@@ -36,7 +37,13 @@ class AIToolRegistryTest {
     }
 
     @Test
-    fun `parseToolCall parses find_place, navigation with coords, translation, and transcribe`() {
+    fun `parseToolCall parses search_web, find_place, navigation with coords, translation, and transcribe`() {
+        assertEquals(
+            AIToolCall.SearchWeb("Nottingham weather today"),
+            AIToolRegistry.parseToolCall("search_web", """{"query":"Nottingham weather today"}""")
+        )
+        assertNull(AIToolRegistry.parseToolCall("search_web", """{"query":"   "}"""))
+
         assertEquals(
             AIToolCall.FindPlace("Pizza Hut", "walking"),
             AIToolRegistry.parseToolCall("find_place", """{"query":"Pizza Hut"}""")
@@ -149,5 +156,46 @@ class AIToolRegistryTest {
         """.trimIndent()
         val extracted = WebPlaceSearchProtocol.extractOutputText(fakeResp)
         assertTrue(extracted!!.contains("520 Mansfield Rd"))
+    }
+
+    @Test
+    fun `WebFactSearchProtocol builds slim search request, strips markdown links, and parses DDG fallback`() {
+        val loc = UserLocationDetails(
+            point = GeoPoint(52.98576, -1.15245),
+            fullAddress = "3 Edingley Square, Nottingham NG5 3DU, UK",
+            city = "Nottingham",
+            countryCode = "GB"
+        )
+        val req = WebFactSearchProtocol.buildResponsesRequestJson("Nottingham weather today", loc, "2026-12-06")
+        assertEquals("gpt-4o-mini", req.getString("model"))
+        val tool = req.getJSONArray("tools").getJSONObject(0)
+        assertEquals("web_search_preview", tool.getString("type"))
+        assertEquals("low", tool.getString("search_context_size"))
+        assertEquals("GB", tool.getJSONObject("user_location").getString("country"))
+        assertEquals("Nottingham", tool.getJSONObject("user_location").getString("city"))
+        assertTrue(req.getString("input").contains("2026-12-06"))
+
+        val fakeResp = """
+            {
+              "output_text": "**Nottingham** is 8C and partly cloudy today ([BBC Weather](https://bbc.co.uk/weather)). High of 10C."
+            }
+        """.trimIndent()
+        val slim = WebFactSearchProtocol.extractAndSlimAnswer(fakeResp)
+        assertEquals("Nottingham is 8C and partly cloudy today (BBC Weather). High of 10C.", slim)
+
+        val ddgJson = """
+            {
+              "AbstractText": "Nottingham is a city in Nottinghamshire, England.",
+              "Answer": ""
+            }
+        """.trimIndent()
+        assertEquals(
+            "Nottingham is a city in Nottinghamshire, England.",
+            WebFactSearchProtocol.parseDuckDuckGoFallback(ddgJson)
+        )
+
+        val outJson = JSONObject(WebFactSearchProtocol.formatToolOutputJson("test", slim, "openai_web_search"))
+        assertEquals("openai_web_search", outJson.getString("source"))
+        assertTrue(outJson.getString("answer").contains("8C"))
     }
 }

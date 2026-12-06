@@ -256,7 +256,7 @@ fun G1App(
                                 mapsUrl = toolCall.mapsUrl
                             )
                         }
-                        is AIToolCall.FindPlace -> Unit // Handled directly inside AIAssistantViewModel
+                        is AIToolCall.FindPlace, is AIToolCall.SearchWeb -> Unit // Handled directly inside AIAssistantViewModel
                         is AIToolCall.OpenLiveTranslation -> {
                             if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
                                 aiAssistantViewModel.stopSession()

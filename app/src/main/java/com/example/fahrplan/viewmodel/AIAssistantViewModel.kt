@@ -9,9 +9,11 @@ import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.navigate.LocationToolService
 import com.example.fahrplan.navigate.PlaceResultFormatter
+import com.example.fahrplan.navigate.UserLocationDetails
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.transcribe.AIToolCall
 import com.example.fahrplan.transcribe.RealtimeAIClient
+import com.example.fahrplan.transcribe.WebFactSearchService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -39,6 +41,8 @@ class AIAssistantViewModel(
 
     private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
     private val locationToolService = LocationToolService(application)
+    private val webFactSearchService = WebFactSearchService()
+    @Volatile private var cachedLocationDetails: UserLocationDetails? = null
     val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, aiClient)
 
     private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
@@ -153,6 +157,21 @@ class AIAssistantViewModel(
 
         aiClient.onToolCall = { callId, toolCall ->
             when (toolCall) {
+                is AIToolCall.SearchWeb -> {
+                    _statusText.value = "Searching web: ${toolCall.query}..."
+                    if (settings.streamToGlasses.value) {
+                        repository.displayManager.setAIThinking()
+                    }
+                    viewModelScope.launch {
+                        val outputJson = webFactSearchService.search(
+                            query = toolCall.query,
+                            location = cachedLocationDetails,
+                            apiKey = settings.apiKey.value
+                        )
+                        Log.i("AIAssistantVM", "search_web('${toolCall.query}') completed")
+                        aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
+                    }
+                }
                 is AIToolCall.FindPlace -> {
                     _statusText.value = "Searching web for ${toolCall.query} nearby..."
                     viewModelScope.launch {
@@ -221,8 +240,18 @@ class AIAssistantViewModel(
         g1AudioJob = viewModelScope.launch {
             try {
                 // Inject current GPS + neighborhood/city context into Realtime AI instructions
-                aiClient.locationContext = withTimeoutOrNull(800L) {
-                    locationToolService.getCurrentLocationContext()
+                val locDetails = withTimeoutOrNull(800L) {
+                    locationToolService.getCurrentLocationDetails()
+                }
+                cachedLocationDetails = locDetails
+                aiClient.locationContext = locDetails?.let { d ->
+                    val latStr = String.format(java.util.Locale.US, "%.5f", d.point.lat)
+                    val lonStr = String.format(java.util.Locale.US, "%.5f", d.point.lon)
+                    if (!d.fullAddress.isNullOrBlank()) {
+                        "User's exact current location: ${d.fullAddress} (GPS $latStr, $lonStr)."
+                    } else {
+                        "User's current GPS coordinates: $latStr, $lonStr."
+                    }
                 }
                 if (settings.streamToGlasses.value && g1 != null) {
                     repository.displayManager.startNativeAIMode()

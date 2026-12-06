@@ -7,6 +7,10 @@ import org.json.JSONObject
  * Typed actions that the Realtime AI Assistant can invoke via OpenAI function calling.
  */
 sealed class AIToolCall {
+    data class SearchWeb(
+        val query: String
+    ) : AIToolCall()
+
     data class FindPlace(
         val query: String,
         val mode: String = "walking"
@@ -31,12 +35,39 @@ sealed class AIToolCall {
  */
 object AIToolRegistry {
 
+    const val TOOL_SEARCH_WEB = "search_web"
     const val TOOL_FIND_PLACE = "find_place"
     const val TOOL_START_NAVIGATION = "start_navigation"
     const val TOOL_OPEN_LIVE_TRANSLATION = "open_live_translation"
     const val TOOL_OPEN_TRANSCRIBE = "open_transcribe"
 
     fun buildToolsJson(): JSONArray = JSONArray().apply {
+        put(
+            JSONObject()
+                .put("type", "function")
+                .put("name", TOOL_SEARCH_WEB)
+                .put(
+                    "description",
+                    "Search the live web for up-to-date facts, news, weather, sports scores, stock/crypto prices, release dates, current events, or anything you are not 100% certain about. Returns a slim factual summary."
+                )
+                .put(
+                    "parameters",
+                    JSONObject()
+                        .put("type", "object")
+                        .put(
+                            "properties",
+                            JSONObject()
+                                .put(
+                                    "query",
+                                    JSONObject()
+                                        .put("type", "string")
+                                        .put("description", "Focused web search query (e.g. 'Nottingham weather today', 'Arsenal match result', 'Bitcoin price USD', 'latest AI news').")
+                                )
+                        )
+                        .put("required", JSONArray(listOf("query")))
+                )
+        )
+
         put(
             JSONObject()
                 .put("type", "function")
@@ -163,6 +194,11 @@ object AIToolRegistry {
         }.getOrElse { JSONObject() }
 
         return when (name.trim()) {
+            TOOL_SEARCH_WEB -> {
+                val query = args.optString("query", "").trim()
+                if (query.isEmpty()) return null
+                AIToolCall.SearchWeb(query = query)
+            }
             TOOL_FIND_PLACE -> {
                 val query = args.optString("query", "").trim()
                 if (query.isEmpty()) return null
