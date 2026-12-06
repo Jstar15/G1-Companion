@@ -11,13 +11,13 @@ import kotlin.math.sin
 class AutoAudioEngineTest {
 
     @Test
-    fun `clear speech keeps RNNoise OFF and DeepFilter low 22 percent`() {
+    fun `clear speech keeps RNNoise OFF and DeepFilter at 33 percent`() {
         val engine = AutoAudioEnvironmentEngine(hysteresisWindows = 3)
         val profile = engine.update(YamnetScores(speechProb = 0.85f, musicProb = 0.05f, noiseProb = 0.05f), noiseFloorDb = -52f)
         assertEquals(AudioEnvironmentMode.QUIET_CLEAR, profile.mode)
         assertFalse(profile.rnNoiseEnabled)
         assertTrue(profile.deepFilterEnabled)
-        assertEquals(0.22f, profile.deepFilterStrength, 0.01f)
+        assertEquals(0.33f, profile.deepFilterStrength, 0.01f)
     }
 
     @Test

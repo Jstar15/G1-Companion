@@ -2,20 +2,29 @@ package com.example.fahrplan.transcribe
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.fahrplan.utils.WhisperTranscriptFilter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.OutputStream
 import java.util.Locale
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class NativeSpeechTranscriber(
     private val scope: CoroutineScope,
@@ -45,8 +54,14 @@ class NativeSpeechTranscriber(
             }
         }
 
+    @Volatile private var pipeRejectedByDevice = false
+
+    /** Android 13+ (API 33+) supports feeding processed 16kHz PCM directly via EXTRA_AUDIO_SOURCE pipe. */
+    val useExternalAudioPipe: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !pipeRejectedByDevice
+
     override val shouldBypassNoiseReduction: Boolean
-        get() = true
+        get() = !useExternalAudioPipe
 
     private val _isConnected = MutableStateFlow(false)
     override val isConnected = _isConnected.asStateFlow()
@@ -72,6 +87,14 @@ class NativeSpeechTranscriber(
 
     private val transcriptLock = Any()
     @Volatile private var committedPrefix = ""
+
+    private val pipeLock = Any()
+    private var pipeOut: OutputStream? = null
+    private var pipeReadFd: ParcelFileDescriptor? = null
+    private val pcmQueue = ArrayBlockingQueue<ByteArray>(32)
+    private var pipeWriterJob: Job? = null
+    private var decimatePhase = 0
+    private var decimateSum = 0
 
     init {
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -169,6 +192,9 @@ class NativeSpeechTranscriber(
                 _isConnected.value = true
                 _error.value = null
 
+                if (useExternalAudioPipe) {
+                    startPipeWriter()
+                }
                 startListeningIntent()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start NativeSpeechTranscriber", e)
@@ -206,10 +232,21 @@ class NativeSpeechTranscriber(
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000)
             putExtra("android.speech.extra.DICTATION_MODE", true)
             putExtra("android.speech.extra.SILENT_MODE", true)
+
+            if (useExternalAudioPipe && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val readFd = openFreshAudioPipe()
+                if (readFd != null) {
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readFd)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                    putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16_000)
+                }
+            }
         }
 
+        // Keep pipeReadFd open until closeAudioPipe() — startListening() binds asynchronously!
         recognizer.startListening(intent)
-        Log.i(TAG, "Native SpeechRecognizer started listening with language $bcp47")
+        Log.i(TAG, "Native SpeechRecognizer started listening with language $bcp47 (externalPipe=$useExternalAudioPipe)")
     }
 
     private fun createRecognitionListener(): RecognitionListener {
@@ -236,7 +273,24 @@ class NativeSpeechTranscriber(
             }
 
             override fun onError(error: Int) {
-                Log.w(TAG, "SpeechRecognizer error code: $error")
+                Log.w(TAG, "SpeechRecognizer error code: $error (externalPipe=$useExternalAudioPipe)")
+                if (isListening && useExternalAudioPipe && (error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_AUDIO)) {
+                    Log.w(TAG, "EXTRA_AUDIO_SOURCE rejected by device recognizer (err=$error) — falling back to standard mic")
+                    pipeRejectedByDevice = true
+                    pipeWriterJob?.cancel()
+                    pipeWriterJob = null
+                    pcmQueue.clear()
+                    closeAudioPipe()
+                    mainHandler.postDelayed({
+                        if (isListening) {
+                            runCatching {
+                                initSpeechRecognizer()
+                                startListeningIntent()
+                            }
+                        }
+                    }, 150)
+                    return
+                }
                 if (isListening && error != SpeechRecognizer.ERROR_CLIENT) {
                     mainHandler.postDelayed({
                         if (isListening) {
@@ -317,8 +371,86 @@ class NativeSpeechTranscriber(
         }
     }
 
+    private fun openFreshAudioPipe(): ParcelFileDescriptor? {
+        closeAudioPipe()
+        return try {
+            val fds = ParcelFileDescriptor.createPipe()
+            synchronized(pipeLock) {
+                pipeReadFd = fds[0]
+                pipeOut = ParcelFileDescriptor.AutoCloseOutputStream(fds[1])
+            }
+            fds[0]
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create EXTRA_AUDIO_SOURCE pipe", e)
+            null
+        }
+    }
+
+    private fun closeAudioPipe() {
+        synchronized(pipeLock) {
+            runCatching { pipeOut?.close() }
+            pipeOut = null
+            runCatching { pipeReadFd?.close() }
+            pipeReadFd = null
+        }
+    }
+
+    private fun startPipeWriter() {
+        pipeWriterJob?.cancel()
+        pcmQueue.clear()
+        decimatePhase = 0
+        decimateSum = 0
+        pipeWriterJob = scope.launch(Dispatchers.IO) {
+            while (isActive && isListening) {
+                val chunk = try {
+                    pcmQueue.poll(100, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    break
+                } ?: continue
+
+                val out = synchronized(pipeLock) { pipeOut } ?: continue
+                try {
+                    out.write(chunk)
+                } catch (_: Exception) {
+                    // Broken pipe during SpeechRecognizer utterance restart
+                }
+            }
+        }
+    }
+
     override fun sendAudio(pcm: ByteArray) {
-        // Audio playback to phone speakers removed during microphone recording
+        if (!useExternalAudioPipe || !isListening || pcm.size < 2) return
+        // Decimate 48kHz PCM16-LE -> 16kHz PCM16-LE using 3-tap boxcar average
+        val outSamples = (pcm.size / 2 + decimatePhase) / 3
+        if (outSamples <= 0) return
+        val out = ByteArray(outSamples * 2)
+        var outIdx = 0
+        var i = 0
+        while (i + 1 < pcm.size) {
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val sample = (hi shl 8) or lo
+            decimateSum += sample
+            decimatePhase++
+            if (decimatePhase == 3) {
+                val avg = (decimateSum / 3).coerceIn(-32768, 32767)
+                if (outIdx + 1 < out.size) {
+                    out[outIdx] = (avg and 0xFF).toByte()
+                    out[outIdx + 1] = ((avg shr 8) and 0xFF).toByte()
+                    outIdx += 2
+                }
+                decimateSum = 0
+                decimatePhase = 0
+            }
+            i += 2
+        }
+        if (outIdx > 0) {
+            val payload = if (outIdx == out.size) out else out.copyOf(outIdx)
+            if (!pcmQueue.offer(payload)) {
+                pcmQueue.poll()
+                pcmQueue.offer(payload)
+            }
+        }
     }
 
     override fun commitAudio() {}
@@ -384,6 +516,10 @@ class NativeSpeechTranscriber(
     private fun stopInternal() {
         isListening = false
         _isConnected.value = false
+        pipeWriterJob?.cancel()
+        pipeWriterJob = null
+        pcmQueue.clear()
+        closeAudioPipe()
         destroySpeechRecognizer()
 
         mainHandler.postDelayed({

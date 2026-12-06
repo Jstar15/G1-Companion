@@ -15,8 +15,9 @@ import kotlin.math.tanh
  */
 class SpeechGatedGainController(
     private val targetSpeechDb: Float = -16f,
-    private val maxRiseDbPerSec: Float = 10.0f,
-    private val maxDropDbPerSec: Float = 16.0f
+    private val lockDeadbandDb: Float = 3.5f,
+    private val maxRiseDbPerSec: Float = 2.5f,
+    private val maxDropDbPerSec: Float = 6.0f
 ) {
     @Volatile
     var currentGain: Float = 1.0f
@@ -67,19 +68,26 @@ class SpeechGatedGainController(
             return currentGain
         }
 
-        // Fast-attack / slow-decay envelope (tracks recent speech peaks over ~1.5s without chasing pauses)
+        // Fast-attack / very-slow-decay peak envelope (~4-5s hold) so pauses between words never cause gain wobble
         if (!hasEnvelope) {
             speechPeakEnvelopeDb = postFilterRmsDb
             hasEnvelope = true
         } else {
-            val alpha = if (postFilterRmsDb >= speechPeakEnvelopeDb) 0.45f else 0.08f
+            val alpha = if (postFilterRmsDb >= speechPeakEnvelopeDb) 0.35f else 0.025f
             speechPeakEnvelopeDb += alpha * (postFilterRmsDb - speechPeakEnvelopeDb)
         }
 
         // Measure level AFTER current gain would be applied
         val currentGainDb = 20f * log10(currentGain.coerceAtLeast(0.01f))
         val estimatedOutDb = speechPeakEnvelopeDb + currentGainDb
-        val errorDb = (targetSpeechDb - estimatedOutDb).coerceIn(-18f, 18f)
+        val rawErrorDb = targetSpeechDb - estimatedOutDb
+
+        // Deadband lock zone (±3.5 dB around -16 dBFS): once locked in the sweet spot, hold gain 100% steady!
+        if (abs(rawErrorDb) <= lockDeadbandDb) {
+            return currentGain
+        }
+
+        val errorDb = rawErrorDb.coerceIn(-18f, 18f)
 
         val maxDeltaDb = if (errorDb >= 0f) maxRiseDbPerSec * dt else maxDropDbPerSec * dt
         val stepDb = errorDb.coerceIn(-maxDeltaDb, maxDeltaDb)

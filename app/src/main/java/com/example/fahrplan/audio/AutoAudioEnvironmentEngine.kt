@@ -120,7 +120,7 @@ class AutoAudioEnvironmentEngine(
         mode = AudioEnvironmentMode.QUIET_CLEAR,
         highPassEnabled = false,
         deepFilterEnabled = true,
-        deepFilterStrength = 0.22f,
+        deepFilterStrength = 0.33f,
         rnNoiseEnabled = false
     )
         private set
@@ -139,7 +139,7 @@ class AutoAudioEnvironmentEngine(
             mode = AudioEnvironmentMode.QUIET_CLEAR,
             highPassEnabled = false,
             deepFilterEnabled = true,
-            deepFilterStrength = 0.22f,
+            deepFilterStrength = 0.33f,
             rnNoiseEnabled = false
         )
     }
@@ -198,7 +198,7 @@ class AutoAudioEnvironmentEngine(
                 mode = AudioEnvironmentMode.QUIET_CLEAR,
                 highPassEnabled = false,
                 deepFilterEnabled = true,
-                deepFilterStrength = 0.22f,
+                deepFilterStrength = 0.33f,
                 rnNoiseEnabled = false
             )
             AudioEnvironmentMode.OUTDOOR_NOISE -> {

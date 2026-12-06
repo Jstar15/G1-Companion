@@ -174,52 +174,54 @@ fun LiveTranslationScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Noise Reduction Toggles
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // RNNoise Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(android.R.drawable.stat_notify_chat),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+            // Manual Noise Reduction Toggles (hidden when Auto-Adaptive Audio manages them)
+            if (!isAutoAdaptiveAudio) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // RNNoise Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(android.R.drawable.stat_notify_chat),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Basic Noise Reduction (RNNoise)", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Switch(
+                            checked = isRNNoiseEnabled,
+                            onCheckedChange = { settingsViewModel.setRNNoiseEnabled(it) }
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Basic Noise Reduction (RNNoise)", style = MaterialTheme.typography.bodyLarge)
                     }
-                    Switch(
-                        checked = isRNNoiseEnabled,
-                        onCheckedChange = { settingsViewModel.setRNNoiseEnabled(it) }
-                    )
+
+                    // DeepFilterNet Toggle
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_manage),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Deep Enhancement (Music Removal)", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        Switch(
+                            checked = isDeepFilterEnabled,
+                            onCheckedChange = { settingsViewModel.setDeepFilterEnabled(it) }
+                        )
+                    }
                 }
 
-                // DeepFilterNet Toggle
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_manage),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Deep Enhancement (Music Removal)", style = MaterialTheme.typography.bodyLarge)
-                    }
-                    Switch(
-                        checked = isDeepFilterEnabled,
-                        onCheckedChange = { settingsViewModel.setDeepFilterEnabled(it) }
-                    )
-                }
+                Spacer(modifier = Modifier.height(8.dp))
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // Mic Source Selection
             Row(
@@ -271,6 +273,7 @@ fun LiveTranslationScreen(
                 val isRecordingRaw by liveTranslationViewModel.liveTranscriptionController.isRecordingRawSample.collectAsStateWithLifecycle()
                 val lastSavedRaw by liveTranslationViewModel.liveTranscriptionController.lastRawSampleName.collectAsStateWithLifecycle()
                 val isNativeBypass = whisperModel == "Native (Android)" &&
+                    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU &&
                     liveTranslationSource != MicLoopbackController.AudioSource.GLASSES
                 AutoAudioTelemetryCard(
                     telemetry = audioTelemetry,

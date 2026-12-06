@@ -240,8 +240,9 @@ class LiveTranscriptionService : Service() {
         } else {
             null
         }
-        val isNative = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
-        if (isNative) {
+        val nativeEngine = transcriber as? com.example.fahrplan.transcribe.NativeSpeechTranscriber
+        val isNativeBypass = nativeEngine != null && !nativeEngine.useExternalAudioPipe
+        if (isNativeBypass) {
             Log.i(TAG, "Native SpeechRecognizer active (bt=${btDevice?.productName ?: "none"})")
             val ampJob = serviceScope.launch {
                 transcriber?.amplitude?.collect { amp ->
