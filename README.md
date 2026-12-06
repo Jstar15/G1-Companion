@@ -6,7 +6,7 @@ An experimental Android companion app for the **Even Realities G1** smart glasse
 
 You don't need to build from source to try it out:
 
-👉 **[Download G1-Companion-v1.2.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.2/G1-Companion-v1.2.apk)** *(Android 9+ / API 28+)*
+👉 **[Download G1-Companion-v1.3.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.3/G1-Companion-v1.3.apk)** *(Android 9+ / API 28+)*
 
 - Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
 - If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
@@ -37,9 +37,12 @@ The official G1 app only supports a handful of translation languages and locks y
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
   - Renders a heading-up **136×136 street mini-map** with cached zero-network compass rotation and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
+- **Auto-Adaptive Audio Engine & OBS-Style Dev Telemetry (New in v1.3):**
+  - Toggle **Auto-Adaptive Audio (Beta)** in Settings to automatically monitor raw mic audio via on-device **YAMNet** and tune **DeepFilterNet** (33% Clear Speech baseline, 50–90% Music/Café, 25–50% Outdoor), **RNNoise**, **HPF**, and a **steady deadband Auto-Gain + soft-knee limiter** across **G1 Glasses**, **Phone**, and **Bluetooth** mics.
+  - On **Android 13+**, **Native (Android)** speech streams directly through the processed DSP pipeline via `EXTRA_AUDIO_SOURCE` across all 3 mics.
+  - Enable **Developer Mode** in Settings to display a live OBS-style `RAW`/`OUT` dBFS meter, YAMNet class readout, active filter pills, and one-tap **Raw WAV** benchmark capture.
 - **Quick Shortcuts & Default Microphone Settings:**
-  - Open **Shortcuts** from the dashboard to dynamically map **Left Stem Double-Tap**, **Right Stem Double-Tap**, and **Head-Up Tilt** to **AI Assistant**, **Live Translate**, **Transcribe**, **Cancel All / Reset**, or **Disabled**.
-  - Defaults: **Left Double-Tap → AI Assistant**, **Right Double-Tap → Cancel All / Clear HUD**, **Head-Up Tilt → Live Translate** (all customizable in one tap).
+  - Open **Shortcuts** from the dashboard to map **Head-Up Tilt** to **Live Translate**, **AI Assistant**, **Transcribe**, **Cancel All**, or **Disabled**, and configure **Right Stem Double-Tap** (**Cancel All** / **Disabled**).
   - Pick your **Default Microphone** right in the same screen (**G1 Glasses mic** via `0x0E`/`0xF1`, **Phone mic**, or **Bluetooth headphones/earbuds**) — auto-applies as soon as your glasses connect.
 
 ---
