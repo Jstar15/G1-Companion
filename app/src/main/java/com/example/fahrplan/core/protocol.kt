@@ -328,7 +328,8 @@ class SilentModeRequestPacket(enabled: Boolean) : OutgoingPacket(
     OutgoingPacketType.SILENT_MODE,
     byteArrayOf(
         0x03.toByte(),
-        if (enabled) 0x0C.toByte() else 0x0A.toByte()
+        if (enabled) 0x0C.toByte() else 0x0A.toByte(),
+        0x00.toByte()
     )
 )
 

@@ -49,7 +49,8 @@ class G1Repository(private val application: Application) {
                         found.querySilentMode() // Initial check
                         found.deviceEvents.collect { event ->
                             if (event is G1Event.TouchpadTripleTap) {
-                                Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF")
+                                Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
+                                delay(120L)
                                 found.setSilentMode(false)
                             }
                         }

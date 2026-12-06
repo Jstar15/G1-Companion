@@ -476,12 +476,54 @@ class G1 {
         return sendRightAck(MicControlPacket(enabled))
     }
 
+    /**
+     * Closed-loop FW 1.6.6 session handshake:
+     * Polls WAKE_SYNC (0x39) until both stems report 0x00 (idle/ready), automatically clearing
+     * Silent Mode (0x07 -> 03 0A 00) or busy native transitions (0x06/0x0B -> 0x18 Exit),
+     * then verifies SESSION_INIT (0x50) returns status 0x01 (accepted).
+     */
+    private suspend fun wakeAndInitSession(maxAttempts: Int = 6): Boolean {
+        for (attempt in 1..maxAttempts) {
+            val (lWake, rWake) = bleTxMutex.withLock {
+                val pkt = WakeSyncPacket(wakeSeq++ and 0xFF)
+                val lAck = left.sendRequestForResponse(pkt, 500L)
+                val rAck = right.sendRequestForResponse(pkt, 500L)
+                Pair(lAck, rAck)
+            }
+            val lState = lWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+            val rState = rWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+            Log.d("G1", "wakeAndInitSession[$attempt]: WAKE_SYNC L=0x%02x R=0x%02x".format(lState, rState))
+
+            if (lState == 0x00 && rState == 0x00) {
+                val initAck = bleTxMutex.withLock {
+                    right.sendRequestForResponse(SessionInitPacket(), 450L)
+                }
+                val initStatus = initAck?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+                Log.d("G1", "wakeAndInitSession[$attempt]: SESSION_INIT status=0x%02x".format(initStatus))
+                if (initStatus == 0x01) {
+                    return true
+                }
+            }
+
+            if (lState == 0x07 || rState == 0x07) {
+                Log.i("G1", "wakeAndInitSession[$attempt]: Silent Mode active (0x07) -> forcing OFF")
+                setSilentMode(false)
+            } else {
+                Log.i("G1", "wakeAndInitSession[$attempt]: Glasses busy (L=0x%02x R=0x%02x) -> sending Silent OFF + Exit".format(lState, rState))
+                setSilentMode(false)
+                stopDisplaying()
+            }
+            delay(250L)
+        }
+        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        return sendRightAck(SessionInitPacket())
+    }
+
     // --- 1. Native Split-Pane Translate (0x39 + 0x50 + 0x1C + 0x0F / 0x0D) ---
 
     suspend fun startNativeTranslate(srcLang: Int = 0x02, dstLang: Int = 0x02): Boolean {
         translateSeq = 0
-        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
-        sendRightAck(SessionInitPacket())
+        wakeAndInitSession()
         sendBothSequential(TranslateSetLangPacket(srcLang, dstLang))
         val clearSeq = translateSeq++ and 0xFF
         sendBothSequential(TranslateTopTextPacket(clearSeq, "\r"))
@@ -521,8 +563,7 @@ class G1 {
 
     suspend fun startNativeTranscribe(): Boolean {
         transcribeSeq = 0
-        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
-        sendRightAck(SessionInitPacket())
+        wakeAndInitSession()
         return sendBothSequential(TranscribeControlPacket(transcribeSeq++ and 0xFF, 0x01))
     }
 
@@ -549,6 +590,23 @@ class G1 {
     suspend fun startNativeEvenAI(): Boolean {
         evenAISeq = 0
         evenAIHbSeq = 0
+        // Ensure glasses aren't stuck in Silent Mode (0x07) after a Triple-Tap trigger
+        for (attempt in 1..4) {
+            val (lWake, rWake) = bleTxMutex.withLock {
+                val pkt = WakeSyncPacket(wakeSeq++ and 0xFF)
+                Pair(
+                    left.sendRequestForResponse(pkt, 400L),
+                    right.sendRequestForResponse(pkt, 400L)
+                )
+            }
+            val lState = lWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: 0
+            val rState = rWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: 0
+            if (lState == 0x00 && rState == 0x00) break
+            Log.i("G1", "startNativeEvenAI[$attempt]: clearing glasses state L=0x%02x R=0x%02x".format(lState, rState))
+            setSilentMode(false)
+            if (lState != 0x07 && rState != 0x07) stopDisplaying()
+            delay(250L)
+        }
         sendBothSequential(EvenAIPrepPacket())
         sendBothSequential(EvenAIStatePacket(evenAISeq++ and 0xFF, 0x03)) // Listening
         return true

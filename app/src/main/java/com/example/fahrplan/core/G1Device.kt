@@ -88,10 +88,15 @@ internal class G1Device(
                             }
                         }
                         is DeviceEventPacket -> {
-                            Log.d("G1Device", "Device Event Packet received: ${packet.sub} ${packet.payload}")
-                            packet.toEvent()?.let { event ->
-                                if (!writableDeviceEvents.tryEmit(event)) {
-                                    scope.launch { writableDeviceEvents.emit(event) }
+                            val event = packet.toEvent()
+                            Log.d(
+                                "G1Device",
+                                "Device Event Packet [${scanResult.device.name}]: sub=0x%02x payload=0x%02x -> %s"
+                                    .format(packet.sub, packet.payload, event)
+                            )
+                            event?.let { parsed ->
+                                if (!writableDeviceEvents.tryEmit(parsed)) {
+                                    scope.launch { writableDeviceEvents.emit(parsed) }
                                 }
                             }
                         }

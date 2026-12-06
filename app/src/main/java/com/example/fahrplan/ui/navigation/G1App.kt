@@ -86,7 +86,7 @@ fun G1App(
     LaunchedEffect(Unit) {
         val shortcutMutex = Mutex()
         var lastTriggerMs = 0L
-        var lastHeadUpLaunchMs = 0L
+        var lastHudLaunchMs = 0L
         Log.i("G1Shortcuts", "Shortcut dispatcher active (connected=${repository.isConnected.value})")
 
         suspend fun reassertActiveHud() {
@@ -118,8 +118,10 @@ fun G1App(
                 return@withLock
             }
             lastTriggerMs = now
-            if (trigger == G1ShortcutTrigger.HEAD_UP_TILT && action != G1ShortcutAction.CANCEL_ALL) {
-                lastHeadUpLaunchMs = now
+            if ((trigger == G1ShortcutTrigger.HEAD_UP_TILT || trigger == G1ShortcutTrigger.LEFT_TRIPLE_TAP) &&
+                action != G1ShortcutAction.CANCEL_ALL
+            ) {
+                lastHudLaunchMs = now
             }
 
             fun stopOnlyRunningModes(except: G1ShortcutAction? = null): Boolean {
@@ -147,6 +149,7 @@ fun G1App(
 
             val hudSettleDelayMs = when (trigger) {
                 G1ShortcutTrigger.HEAD_UP_TILT -> 120L
+                G1ShortcutTrigger.LEFT_TRIPLE_TAP -> 450L
                 G1ShortcutTrigger.RIGHT_DOUBLE_TAP -> 220L
             }
 
@@ -195,14 +198,27 @@ fun G1App(
 
         launch {
             repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
+                    if (settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE) {
+                        Log.i("G1Shortcuts", "Left stem event=$event -> $trigger")
+                        dispatchShortcut(trigger)
+                    }
+                }
+            }
+        }
+
+        launch {
+            repository.isConnected.flatMapLatest { connected ->
                 if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
-                    // When lowering head after a Head-Up shortcut, G1's CloseDashboard (0x1F)
-                    // can clear the Left eye — re-assert active HUD on both eyes 150ms later!
-                    val sinceHeadUp = System.currentTimeMillis() - lastHeadUpLaunchMs
-                    if (sinceHeadUp in 1L..6_000L) {
-                        lastHeadUpLaunchMs = 0L
+                    // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
+                    // G1's CloseDashboard (0x1F) can clear the Left eye — re-assert active HUD 150ms later!
+                    val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
+                    if (sinceLaunch in 1L..6_000L) {
+                        lastHudLaunchMs = 0L
                         delay(150L)
                         shortcutMutex.withLock { reassertActiveHud() }
                     }

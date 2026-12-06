@@ -19,6 +19,18 @@ enum class G1ShortcutTrigger(
             G1ShortcutAction.NONE
         )
     ),
+    LEFT_TRIPLE_TAP(
+        title = "Left Stem Triple-Tap",
+        description = "Triple-tap the left temple TouchBar to launch a HUD mode",
+        prefKey = "shortcut_left_triple_tap",
+        defaultAction = G1ShortcutAction.NONE,
+        allowedActions = listOf(
+            G1ShortcutAction.LIVE_TRANSLATE,
+            G1ShortcutAction.AI_ASSISTANT,
+            G1ShortcutAction.TRANSCRIBE,
+            G1ShortcutAction.NONE
+        )
+    ),
     RIGHT_DOUBLE_TAP(
         title = "Right Stem Double-Tap",
         description = "Double-tap the right temple TouchBar to stop active HUD modes",
@@ -51,7 +63,10 @@ enum class G1ShortcutAction(
  * 100% JVM unit-testable.
  */
 object ShortcutTriggerMapper {
-    fun fromLeftEvent(event: G1Event): G1ShortcutTrigger? = null
+    fun fromLeftEvent(event: G1Event): G1ShortcutTrigger? = when (event) {
+        is G1Event.TouchpadTripleTap -> G1ShortcutTrigger.LEFT_TRIPLE_TAP
+        else -> null
+    }
 
     fun fromRightEvent(event: G1Event): G1ShortcutTrigger? = when (event) {
         is G1Event.TouchpadDoubleTap,
