@@ -10,15 +10,15 @@ class ShortcutsConfigTest {
     fun `default actions and allowed options match reliable G1 hardware triggers`() {
         assertEquals(G1ShortcutAction.CANCEL_ALL, G1ShortcutTrigger.RIGHT_DOUBLE_TAP.defaultAction)
         assertEquals(listOf(G1ShortcutAction.CANCEL_ALL, G1ShortcutAction.NONE), G1ShortcutTrigger.RIGHT_DOUBLE_TAP.allowedActions)
-        assertEquals(G1ShortcutAction.NONE, G1ShortcutTrigger.LEFT_TRIPLE_TAP.defaultAction)
+        assertEquals(G1ShortcutAction.AI_ASSISTANT, G1ShortcutTrigger.LEFT_PRESS_HOLD.defaultAction)
         assertEquals(
             listOf(
-                G1ShortcutAction.LIVE_TRANSLATE,
                 G1ShortcutAction.AI_ASSISTANT,
+                G1ShortcutAction.LIVE_TRANSLATE,
                 G1ShortcutAction.TRANSCRIBE,
                 G1ShortcutAction.NONE
             ),
-            G1ShortcutTrigger.LEFT_TRIPLE_TAP.allowedActions
+            G1ShortcutTrigger.LEFT_PRESS_HOLD.allowedActions
         )
         assertEquals(G1ShortcutAction.LIVE_TRANSLATE, G1ShortcutTrigger.HEAD_UP_TILT.defaultAction)
         assertEquals(
@@ -41,9 +41,10 @@ class ShortcutsConfigTest {
 
     @Test
     fun `ShortcutTriggerMapper routes left stem, right stem, and head-up events`() {
-        assertEquals(G1ShortcutTrigger.LEFT_TRIPLE_TAP, ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadTripleTap))
-        assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadDoubleTap))
+        assertEquals(G1ShortcutTrigger.LEFT_PRESS_HOLD, ShortcutTriggerMapper.fromLeftEvent(G1Event.LeftTouchpadReleased))
         assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.LeftTouchpadPressedHeld))
+        assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadDoubleTap))
+        assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadTripleTap))
         assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.OpenDashboard))
 
         assertEquals(G1ShortcutTrigger.RIGHT_DOUBLE_TAP, ShortcutTriggerMapper.fromRightEvent(G1Event.TouchpadDoubleTap))

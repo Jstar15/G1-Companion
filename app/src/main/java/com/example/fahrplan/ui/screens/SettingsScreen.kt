@@ -34,6 +34,7 @@ fun SettingsScreen(
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
     val forceBitmapHud by settingsViewModel.forceBitmapHud.collectAsStateWithLifecycle()
+    val hudTextWidth by settingsViewModel.hudTextWidth.collectAsStateWithLifecycle()
     val isHighPassEnabled by settingsViewModel.isHighPassEnabled.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
@@ -442,6 +443,35 @@ fun SettingsScreen(
                     Switch(
                         checked = forceBitmapHud,
                         onCheckedChange = { settingsViewModel.setForceBitmapHud(it) }
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("HUD Text Width")
+                        Text(
+                            text = "$hudTextWidth chars/line",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Text(
+                        text = "Applies to Translate, Transcribe, and AI Assistant on the glasses (default 33).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Slider(
+                        value = hudTextWidth.toFloat(),
+                        onValueChange = { settingsViewModel.setHudTextWidth(it.toInt()) },
+                        valueRange = 18f..50f,
+                        steps = 31
                     )
                 }
             }

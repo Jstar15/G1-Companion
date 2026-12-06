@@ -270,7 +270,7 @@ private fun ShortcutTriggerCard(
 }
 
 private fun triggerIcon(trigger: G1ShortcutTrigger): ImageVector = when (trigger) {
-    G1ShortcutTrigger.LEFT_TRIPLE_TAP -> Icons.Default.TouchApp
+    G1ShortcutTrigger.LEFT_PRESS_HOLD -> Icons.Default.TouchApp
     G1ShortcutTrigger.RIGHT_DOUBLE_TAP -> Icons.Default.TouchApp
     G1ShortcutTrigger.HEAD_UP_TILT -> Icons.Default.KeyboardArrowUp
 }

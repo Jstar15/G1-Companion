@@ -19,14 +19,14 @@ enum class G1ShortcutTrigger(
             G1ShortcutAction.NONE
         )
     ),
-    LEFT_TRIPLE_TAP(
-        title = "Left Stem Triple-Tap",
-        description = "Triple-tap the left temple TouchBar to launch a HUD mode",
-        prefKey = "shortcut_left_triple_tap",
-        defaultAction = G1ShortcutAction.NONE,
+    LEFT_PRESS_HOLD(
+        title = "Left Stem Press & Hold",
+        description = "Press & hold the left temple TouchBar (hooks native Even AI)",
+        prefKey = "shortcut_left_press_hold",
+        defaultAction = G1ShortcutAction.AI_ASSISTANT,
         allowedActions = listOf(
-            G1ShortcutAction.LIVE_TRANSLATE,
             G1ShortcutAction.AI_ASSISTANT,
+            G1ShortcutAction.LIVE_TRANSLATE,
             G1ShortcutAction.TRANSCRIBE,
             G1ShortcutAction.NONE
         )
@@ -64,7 +64,9 @@ enum class G1ShortcutAction(
  */
 object ShortcutTriggerMapper {
     fun fromLeftEvent(event: G1Event): G1ShortcutTrigger? = when (event) {
-        is G1Event.TouchpadTripleTap -> G1ShortcutTrigger.LEFT_TRIPLE_TAP
+        // Trigger on release (0xF5 0x18) so G1's native hold-release transition finishes
+        // before we launch our HUD + mic, preventing native Even AI from overwriting us.
+        is G1Event.LeftTouchpadReleased -> G1ShortcutTrigger.LEFT_PRESS_HOLD
         else -> null
     }
 

@@ -75,9 +75,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     @Volatile
     var readPaceMultiplier: Float = 1.0f // 0.5x = faster, 1.0x = balanced default, 2.0x = slower
 
+    @Volatile
+    var maxCharsPerLine: Int = DEFAULT_CHARS_PER_LINE // Configurable HUD text width (18..50, default 33)
+
     private val queuedTranslateCount = AtomicInteger(0)
     @Volatile
     private var lastTranslateActivityMs: Long = 0L
+    private val translateHudBuffer = TranslateHudBuffer(maxLines = 3, silenceResetMs = 4500L)
 
     init {
         scope.launch(Dispatchers.Default) {
@@ -260,6 +264,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         desiredTopText = ""
         desiredBottomText = ""
         queuedTranslateCount.set(0)
+        translateHudBuffer.clear()
         lastTranslateActivityMs = System.currentTimeMillis()
         while (pendingTranslations.tryReceive().isSuccess) {}
 
@@ -299,11 +304,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 val phrase = normalizePunctuation(rawPhrase)
                 if (phrase.isEmpty() || phrase == lastBottomText) continue
 
+                var appendedToPage = false
                 val displayed = displayMutex.withLock {
                     if (displayMode != DisplayMode.NATIVE_TRANSLATE) return@withLock false
                     val g1 = connectedG1 ?: return@withLock false
 
                     if (forceBitmapMode || isUnsupportedScript(phrase)) {
+                        translateHudBuffer.clear()
                         val formatted = formatPhraseForBitmap(phrase)
                         val bmp = G1BitmapRenderer.createTextBmp(formatted)
                         if (g1.displayBitmap(bmp)) {
@@ -312,8 +319,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                             true
                         } else false
                     } else {
-                        if (g1.updateTranslateTop(formatForPane(phrase))) {
-                            lastBottomText = phrase
+                        val hudUpdate = translateHudBuffer.push(
+                            newPhrase = phrase,
+                            maxCharsPerLine = maxCharsPerLine
+                        )
+                        appendedToPage = hudUpdate.appended
+                        if (g1.updateTranslateTop(hudUpdate.textToDisplay)) {
+                            lastBottomText = hudUpdate.textToDisplay
                             lastTranslateActivityMs = System.currentTimeMillis()
                             true
                         } else false
@@ -321,7 +333,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
 
                 if (displayed) {
-                    val baseMs = (650L + phrase.length * 22L).coerceIn(800L, 3000L)
+                    val baseMs = if (appendedToPage) {
+                        (700L + phrase.length * 24L).coerceIn(850L, 2600L)
+                    } else {
+                        (750L + phrase.length * 22L).coerceIn(900L, 3000L)
+                    }
                     val backlog = queuedTranslateCount.get()
                     val catchUpScale = when {
                         backlog >= 4 -> 0.50f
@@ -510,7 +526,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
 
                 val isBitmap = forceBitmapMode || isUnsupportedScript(full)
-                val lines = splitIntoLines(full, maxChars = AI_MAX_CHARS_PER_LINE)
+                val lines = splitIntoLines(full, maxChars = maxCharsPerLine)
                 val endLine = (startLine + pageSize).coerceAtMost(lines.size)
                 val windowText = lines.subList(startLine, endLine).joinToString("\n")
                 val hasMoreLines = lines.size > startLine + pageSize
@@ -830,7 +846,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 26f
         }
-        val maxWidth = G1BitmapRenderer.G1_WIDTH.toFloat() - 32f
+        val maxWidth = ((G1BitmapRenderer.G1_WIDTH.toFloat() - 32f) * (maxCharsPerLine.toFloat() / DEFAULT_CHARS_PER_LINE.toFloat()))
+            .coerceIn(220f, G1BitmapRenderer.G1_WIDTH.toFloat() - 16f)
 
         for (word in words) {
             if (currentLine.isEmpty()) {
@@ -875,7 +892,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    private fun splitIntoLines(text: String, maxChars: Int = MAX_CHARS_PER_LINE): List<String> {
+    private fun splitIntoLines(text: String, maxChars: Int = maxCharsPerLine): List<String> {
         val words = text.replace(Regex("\\s+"), " ").trim().split(" ")
         if (words.isEmpty() || words.first().isEmpty()) return emptyList()
 
@@ -914,10 +931,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         return lines
     }
 
-    private companion object {
+    companion object {
+        const val MIN_CHARS_PER_LINE = 18
+        const val MAX_CHARS_PER_LINE_LIMIT = 50
+        const val DEFAULT_CHARS_PER_LINE = 33
         private const val MAX_LINES = 4
-        private const val MAX_CHARS_PER_LINE = 33
-        private const val AI_MAX_CHARS_PER_LINE = 28
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine

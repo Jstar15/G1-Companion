@@ -533,9 +533,11 @@ class G1 {
 
     private fun padForThreeLinePane(text: String): String {
         val normalized = text.replace("\n", "\r").trim('\r')
-        val lineCount = if (normalized.isEmpty()) 0 else normalized.count { it == '\r' } + 1
+        if (normalized.isEmpty()) return " \r \r "
+        val lineCount = normalized.count { it == '\r' } + 1
         val padLines = (3 - lineCount).coerceAtLeast(0)
-        return " \r".repeat(padLines) + normalized
+        // Top-align with trailing ghost lines so Row 1 stays anchored when Row 2/3 append
+        return normalized + "\r ".repeat(padLines)
     }
 
     suspend fun updateTranslatePair(topText: String, bottomText: String): Boolean {

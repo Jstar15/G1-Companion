@@ -120,7 +120,7 @@ fun G1App(
                 return@withLock
             }
             lastTriggerMs = now
-            if ((trigger == G1ShortcutTrigger.HEAD_UP_TILT || trigger == G1ShortcutTrigger.LEFT_TRIPLE_TAP) &&
+            if ((trigger == G1ShortcutTrigger.HEAD_UP_TILT || trigger == G1ShortcutTrigger.LEFT_PRESS_HOLD) &&
                 action != G1ShortcutAction.CANCEL_ALL
             ) {
                 lastHudLaunchMs = now
@@ -151,7 +151,7 @@ fun G1App(
 
             val hudSettleDelayMs = when (trigger) {
                 G1ShortcutTrigger.HEAD_UP_TILT -> 120L
-                G1ShortcutTrigger.LEFT_TRIPLE_TAP -> 450L
+                G1ShortcutTrigger.LEFT_PRESS_HOLD -> 180L
                 G1ShortcutTrigger.RIGHT_DOUBLE_TAP -> 220L
             }
 

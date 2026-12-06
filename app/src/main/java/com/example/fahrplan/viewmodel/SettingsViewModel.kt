@@ -115,6 +115,15 @@ class SettingsViewModel(
     private val _hudReadPace = MutableStateFlow(prefs.getFloat("hud_read_pace", 1.0f))
     val hudReadPace = _hudReadPace.asStateFlow()
 
+    private val _hudTextWidth = MutableStateFlow(
+        prefs.getInt("hud_text_width", com.example.fahrplan.core.G1DisplayManager.DEFAULT_CHARS_PER_LINE)
+            .coerceIn(
+                com.example.fahrplan.core.G1DisplayManager.MIN_CHARS_PER_LINE,
+                com.example.fahrplan.core.G1DisplayManager.MAX_CHARS_PER_LINE_LIMIT
+            )
+    )
+    val hudTextWidth = _hudTextWidth.asStateFlow()
+
     private val _isAdaptiveMicGainEnabled = MutableStateFlow(prefs.getBoolean("adaptive_mic_gain", false))
     val isAdaptiveMicGainEnabled = _isAdaptiveMicGainEnabled.asStateFlow()
 
@@ -199,6 +208,7 @@ class SettingsViewModel(
     init {
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
         repository.displayManager.readPaceMultiplier = _hudReadPace.value
+        repository.displayManager.maxCharsPerLine = _hudTextWidth.value
         refreshBluetoothMics()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
 
@@ -332,6 +342,15 @@ class SettingsViewModel(
         _hudReadPace.value = clamped
         repository.displayManager.readPaceMultiplier = clamped
         prefs.edit().putFloat("hud_read_pace", clamped).apply()
+    }
+    fun setHudTextWidth(charsPerLine: Int) {
+        val clamped = charsPerLine.coerceIn(
+            com.example.fahrplan.core.G1DisplayManager.MIN_CHARS_PER_LINE,
+            com.example.fahrplan.core.G1DisplayManager.MAX_CHARS_PER_LINE_LIMIT
+        )
+        _hudTextWidth.value = clamped
+        repository.displayManager.maxCharsPerLine = clamped
+        prefs.edit().putInt("hud_text_width", clamped).apply()
     }
     fun setAdaptiveMicGainEnabled(enabled: Boolean) {
         _isAdaptiveMicGainEnabled.value = enabled
