@@ -391,40 +391,50 @@ class G1 {
         true
     }
 
-    suspend fun displayBitmap(bmp: ByteArray): Boolean = coroutineScope {
-        suspend fun sendToDevice(device: G1Device, bitmap: ByteArray) {
-            var offset = 0
-            var seq = 0
+    suspend fun displayBitmap(bmp: ByteArray): Boolean = bleTxMutex.withLock {
+        coroutineScope {
+            suspend fun sendToDevice(device: G1Device, bitmap: ByteArray) {
+                var offset = 0
+                var seq = 0
 
-            // 1. Chunk and stream the bytes
-            while (offset < bitmap.size) {
-                val length = minOf(BMP_PACKET_DATA_SIZE, bitmap.size - offset)
-                val chunk = bitmap.copyOfRange(offset, offset + length)
+                // 1. Chunk and stream the bytes
+                while (offset < bitmap.size) {
+                    val length = minOf(BMP_PACKET_DATA_SIZE, bitmap.size - offset)
+                    val chunk = bitmap.copyOfRange(offset, offset + length)
 
-                device.sendRequest(SendBitmapPacket(seq % 256, chunk, seq == 0))
+                    device.sendRequest(SendBitmapPacket(seq % 256, chunk, seq == 0))
 
-                offset += length
-                seq++
+                    offset += length
+                    seq++
 
-                // Extremely important: Give BLE time to transmit so we don't overflow the local TX queue
-                delay(10)
+                    // Extremely important: Give BLE time to transmit so we don't overflow the local TX queue
+                    delay(10)
+                }
+
+                // 2. Transmit the EOF marker and wait for the response packet
+                device.sendRequestForResponse(BitmapEndPacket())
+
+                // 3. Compute and send the CRC payload
+                val crc32 = CRC32()
+                crc32.update(BMP_STORAGE_ADDRESS)
+                crc32.update(bitmap)
+
+                device.sendRequest(BitmapCrcPacket(crc32.value))
             }
 
-            // 2. Transmit the EOF marker and wait for the response packet
-            device.sendRequestForResponse(BitmapEndPacket())
-
-            // 3. Compute and send the CRC payload
-            val crc32 = CRC32()
-            crc32.update(BMP_STORAGE_ADDRESS)
-            crc32.update(bitmap)
-
-            device.sendRequest(BitmapCrcPacket(crc32.value))
+            awaitAll(
+                async { sendToDevice(left, bmp) },
+                async { sendToDevice(right, bmp) }
+            )
         }
 
-        awaitAll(
-            async { sendToDevice(left, bmp) },
-            async { sendToDevice(right, bmp) }
-        )
+        // G1 firmware automatically turns off the right-eye mic (0x0E) when switching to BMP display mode;
+        // re-assert 0x0E 01 immediately so Thai/foreign BMP streaming never kills the G1 mic!
+        if (micWantedEnabled) {
+            delay(80L)
+            val reEnabled = right.sendRequestForResponse(MicControlPacket(true), 350L) != null
+            Log.d("G1", "Re-asserted G1 mic (0x0E 01) after displayBitmap: ok=$reEnabled")
+        }
         true
     }
 
@@ -433,6 +443,7 @@ class G1 {
     // =============================================================================================
 
     private val bleTxMutex = Mutex()
+    @Volatile private var micWantedEnabled = false
     private var wakeSeq = 0
     private var translateSeq = 0
     private var transcribeSeq = 0
@@ -461,6 +472,7 @@ class G1 {
         }
 
     suspend fun setMicEnabled(enabled: Boolean): Boolean {
+        micWantedEnabled = enabled
         return sendRightAck(MicControlPacket(enabled))
     }
 

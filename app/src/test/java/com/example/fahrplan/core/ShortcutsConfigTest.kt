@@ -7,10 +7,11 @@ import org.junit.Test
 class ShortcutsConfigTest {
 
     @Test
-    fun `default actions match expected hardware ergonomics`() {
-        assertEquals(G1ShortcutAction.AI_ASSISTANT, G1ShortcutTrigger.LEFT_DOUBLE_TAP.defaultAction)
+    fun `default actions and allowed options match reliable G1 hardware triggers`() {
         assertEquals(G1ShortcutAction.CANCEL_ALL, G1ShortcutTrigger.RIGHT_DOUBLE_TAP.defaultAction)
+        assertEquals(listOf(G1ShortcutAction.CANCEL_ALL, G1ShortcutAction.NONE), G1ShortcutTrigger.RIGHT_DOUBLE_TAP.allowedActions)
         assertEquals(G1ShortcutAction.LIVE_TRANSLATE, G1ShortcutTrigger.HEAD_UP_TILT.defaultAction)
+        assertEquals(G1ShortcutAction.entries, G1ShortcutTrigger.HEAD_UP_TILT.allowedActions)
     }
 
     @Test
@@ -21,8 +22,8 @@ class ShortcutsConfigTest {
     }
 
     @Test
-    fun `ShortcutTriggerMapper routes left and right stem events accurately`() {
-        assertEquals(G1ShortcutTrigger.LEFT_DOUBLE_TAP, ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadDoubleTap))
+    fun `ShortcutTriggerMapper routes right stem and head-up events and ignores left stem`() {
+        assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.TouchpadDoubleTap))
         assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.LeftTouchpadPressedHeld))
         assertNull(ShortcutTriggerMapper.fromLeftEvent(G1Event.OpenDashboard))
 

@@ -244,7 +244,7 @@ private fun ShortcutTriggerCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                G1ShortcutAction.entries.forEach { action ->
+                trigger.allowedActions.forEach { action ->
                     val isSelected = (action == selectedAction)
                     FilterChip(
                         selected = isSelected,
@@ -270,7 +270,6 @@ private fun ShortcutTriggerCard(
 }
 
 private fun triggerIcon(trigger: G1ShortcutTrigger): ImageVector = when (trigger) {
-    G1ShortcutTrigger.LEFT_DOUBLE_TAP -> Icons.Default.TouchApp
     G1ShortcutTrigger.RIGHT_DOUBLE_TAP -> Icons.Default.TouchApp
     G1ShortcutTrigger.HEAD_UP_TILT -> Icons.Default.KeyboardArrowUp
 }

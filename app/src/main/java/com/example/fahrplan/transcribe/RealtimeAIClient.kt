@@ -168,17 +168,17 @@ class RealtimeAIClient(
 
     override fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
-        cloudSilenceSuppressor.processAudio(pcm) { frame ->
-            val socket = webSocket ?: return@processAudio
-            val resampled = AudioConverter.resample48To24(frame)
-            val audioB64 = Base64.encodeToString(resampled, Base64.NO_WRAP)
-            socket.send(
-                JSONObject()
-                    .put("type", "input_audio_buffer.append")
-                    .put("audio", audioB64)
-                    .toString()
-            )
-        }
+        // Stream directly to OpenAI Realtime server_vad so narrowband Bluetooth HFP/SCO mics
+        // are never dropped by local 48kHz WebRTC VAD.
+        val socket = webSocket ?: return
+        val resampled = AudioConverter.resample48To24(pcm)
+        val audioB64 = Base64.encodeToString(resampled, Base64.NO_WRAP)
+        socket.send(
+            JSONObject()
+                .put("type", "input_audio_buffer.append")
+                .put("audio", audioB64)
+                .toString()
+        )
     }
 
     override fun commitAudio() {

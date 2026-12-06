@@ -48,6 +48,10 @@ fun AIAssistantScreen(
     val statusText by aiViewModel.statusText.collectAsStateWithLifecycle()
     val errorMessage by aiViewModel.errorMessage.collectAsStateWithLifecycle()
 
+    LaunchedEffect(Unit) {
+        settingsViewModel.refreshBluetoothMics()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(

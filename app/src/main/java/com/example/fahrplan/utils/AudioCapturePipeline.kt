@@ -69,7 +69,17 @@ class AudioCapturePipeline(private val context: Context) {
                 isBluetoothMicActive = true
                 Log.i(TAG, "Started legacy Bluetooth SCO for ${target.productName}")
             }
-            if (isBluetoothMicActive) target else null
+            if (isBluetoothMicActive) {
+                // AudioRecord.setPreferredDevice() requires an INPUT (source) AudioDeviceInfo,
+                // whereas availableCommunicationDevices returns OUTPUT (sink) devices on Android 12+.
+                val inputBtDevices = am.getDevices(AudioManager.GET_DEVICES_INPUTS).filter {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                }
+                val inputMatch = inputBtDevices.firstOrNull { it.productName == target.productName }
+                    ?: inputBtDevices.firstOrNull()
+                inputMatch ?: target
+            } else null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to route audio to Bluetooth headphone mic", e)
             stopBluetoothMic()

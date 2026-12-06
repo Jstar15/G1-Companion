@@ -145,6 +145,11 @@ fun G1App(
                 return stoppedAny
             }
 
+            val hudSettleDelayMs = when (trigger) {
+                G1ShortcutTrigger.HEAD_UP_TILT -> 120L
+                G1ShortcutTrigger.RIGHT_DOUBLE_TAP -> 220L
+            }
+
             when (action) {
                 G1ShortcutAction.CANCEL_ALL -> {
                     stopOnlyRunningModes(except = null)
@@ -152,9 +157,9 @@ fun G1App(
                     repository.displayManager.stopNativeMode()
                 }
                 G1ShortcutAction.AI_ASSISTANT -> {
-                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    delay(hudSettleDelayMs)
                     if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
-                        // Re-assert Even AI HUD in case G1 Head-Up Dashboard covered it
+                        // Re-assert Even AI HUD in case G1 firmware cleared/covered it
                         repository.displayManager.startNativeAIMode()
                         return@withLock
                     }
@@ -162,9 +167,9 @@ fun G1App(
                     aiAssistantViewModel.startSession()
                 }
                 G1ShortcutAction.LIVE_TRANSLATE -> {
-                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    delay(hudSettleDelayMs)
                     if (liveTranslationViewModel.liveTranscriptionController.isListening.value) {
-                        // Re-assert Translate HUD in case G1 Head-Up Dashboard covered it
+                        // Re-assert Translate HUD in case G1 firmware cleared/covered it
                         repository.displayManager.startNativeTranslateMode(
                             settingsViewModel.sourceLanguage.value,
                             settingsViewModel.targetLanguage.value
@@ -175,9 +180,9 @@ fun G1App(
                     liveTranslationViewModel.startLiveTranscription()
                 }
                 G1ShortcutAction.TRANSCRIBE -> {
-                    if (trigger == G1ShortcutTrigger.HEAD_UP_TILT) delay(120L)
+                    delay(hudSettleDelayMs)
                     if (liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
-                        // Re-assert Transcribe HUD in case G1 Head-Up Dashboard covered it
+                        // Re-assert Transcribe HUD in case G1 firmware cleared/covered it
                         repository.displayManager.startNativeTranscribeMode()
                         return@withLock
                     }
@@ -188,15 +193,6 @@ fun G1App(
             }
         }
 
-        launch {
-            repository.isConnected.flatMapLatest { connected ->
-                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
-            }.collect { event ->
-                ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
-                    dispatchShortcut(trigger)
-                }
-            }
-        }
         launch {
             repository.isConnected.flatMapLatest { connected ->
                 if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()

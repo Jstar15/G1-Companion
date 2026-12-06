@@ -4,25 +4,22 @@ enum class G1ShortcutTrigger(
     val title: String,
     val description: String,
     val prefKey: String,
-    val defaultAction: G1ShortcutAction
+    val defaultAction: G1ShortcutAction,
+    val allowedActions: List<G1ShortcutAction>
 ) {
-    LEFT_DOUBLE_TAP(
-        title = "Left Stem Double-Tap",
-        description = "Double-tap (or press & hold) the left temple TouchBar",
-        prefKey = "shortcut_left_double_tap",
-        defaultAction = G1ShortcutAction.AI_ASSISTANT
-    ),
-    RIGHT_DOUBLE_TAP(
-        title = "Right Stem Double-Tap",
-        description = "Double-tap (or triple-tap) the right temple TouchBar",
-        prefKey = "shortcut_right_double_tap",
-        defaultAction = G1ShortcutAction.CANCEL_ALL
-    ),
     HEAD_UP_TILT(
         title = "Head-Up Tilt",
         description = "Tilt your head up to trigger on the glasses",
         prefKey = "shortcut_head_up_tilt",
-        defaultAction = G1ShortcutAction.LIVE_TRANSLATE
+        defaultAction = G1ShortcutAction.LIVE_TRANSLATE,
+        allowedActions = G1ShortcutAction.entries
+    ),
+    RIGHT_DOUBLE_TAP(
+        title = "Right Stem Double-Tap",
+        description = "Double-tap the right temple TouchBar to stop active HUD modes",
+        prefKey = "shortcut_right_double_tap",
+        defaultAction = G1ShortcutAction.CANCEL_ALL,
+        allowedActions = listOf(G1ShortcutAction.CANCEL_ALL, G1ShortcutAction.NONE)
     )
 }
 
@@ -45,17 +42,16 @@ enum class G1ShortcutAction(
 }
 
 /**
- * Pure mapping from raw Left/Right G1 hardware events to high-level shortcut triggers.
+ * Pure mapping from raw G1 hardware events to high-level shortcut triggers.
  * 100% JVM unit-testable.
  */
 object ShortcutTriggerMapper {
-    fun fromLeftEvent(event: G1Event): G1ShortcutTrigger? = when (event) {
-        is G1Event.TouchpadDoubleTap -> G1ShortcutTrigger.LEFT_DOUBLE_TAP
-        else -> null
-    }
+    fun fromLeftEvent(event: G1Event): G1ShortcutTrigger? = null
 
     fun fromRightEvent(event: G1Event): G1ShortcutTrigger? = when (event) {
-        is G1Event.TouchpadDoubleTap, is G1Event.TouchpadTripleTap -> G1ShortcutTrigger.RIGHT_DOUBLE_TAP
+        is G1Event.TouchpadDoubleTap,
+        is G1Event.TouchpadTripleTap,
+        is G1Event.TranslateTranscribeDoubleTap -> G1ShortcutTrigger.RIGHT_DOUBLE_TAP
         is G1Event.OpenDashboard -> G1ShortcutTrigger.HEAD_UP_TILT
         else -> null
     }

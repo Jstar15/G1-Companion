@@ -139,10 +139,11 @@ class SettingsViewModel(
 
     private fun loadShortcutActions(): Map<com.example.fahrplan.core.G1ShortcutTrigger, com.example.fahrplan.core.G1ShortcutAction> {
         return com.example.fahrplan.core.G1ShortcutTrigger.entries.associateWith { trigger ->
-            com.example.fahrplan.core.G1ShortcutAction.fromStored(
+            val resolved = com.example.fahrplan.core.G1ShortcutAction.fromStored(
                 prefs.getString(trigger.prefKey, null),
                 trigger.defaultAction
             )
+            if (resolved in trigger.allowedActions) resolved else trigger.defaultAction
         }
     }
 
@@ -357,10 +358,11 @@ class SettingsViewModel(
         trigger: com.example.fahrplan.core.G1ShortcutTrigger,
         action: com.example.fahrplan.core.G1ShortcutAction
     ) {
+        val safeAction = if (action in trigger.allowedActions) action else trigger.defaultAction
         val updated = _shortcutActions.value.toMutableMap()
-        updated[trigger] = action
+        updated[trigger] = safeAction
         _shortcutActions.value = updated
-        prefs.edit().putString(trigger.prefKey, action.name).apply()
+        prefs.edit().putString(trigger.prefKey, safeAction.name).apply()
     }
 
     fun resetShortcutsToDefaults() {
