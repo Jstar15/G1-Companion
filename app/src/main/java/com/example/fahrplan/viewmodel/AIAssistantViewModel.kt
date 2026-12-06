@@ -7,7 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.controller.LiveTranscriptionController
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
+import com.example.fahrplan.navigate.LocationToolService
+import com.example.fahrplan.navigate.PlaceResultFormatter
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.transcribe.AIToolCall
 import com.example.fahrplan.transcribe.RealtimeAIClient
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -35,6 +38,7 @@ class AIAssistantViewModel(
     val selectedModel = _selectedModel.asStateFlow()
 
     private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
+    private val locationToolService = LocationToolService(application)
     val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, aiClient)
 
     private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
@@ -48,6 +52,9 @@ class AIAssistantViewModel(
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()
+
+    private val _toolActions = MutableSharedFlow<AIToolCall>(extraBufferCapacity = 4)
+    val toolActions: SharedFlow<AIToolCall> = _toolActions.asSharedFlow()
 
     private var g1AudioJob: Job? = null
     private var lastTriggerMs: Long = 0L
@@ -143,6 +150,58 @@ class AIAssistantViewModel(
                 repository.displayManager.streamAIResponse(finalText, isFinal = true)
             }
         }
+
+        aiClient.onToolCall = { callId, toolCall ->
+            when (toolCall) {
+                is AIToolCall.FindPlace -> {
+                    _statusText.value = "Searching web for ${toolCall.query} nearby..."
+                    viewModelScope.launch {
+                        val outputJson = locationToolService.searchPlacesWithWeb(
+                            query = toolCall.query,
+                            travelMode = toolCall.mode,
+                            apiKey = settings.apiKey.value
+                        )
+                        Log.i("AIAssistantVM", "find_place('${toolCall.query}') completed")
+                        aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
+                    }
+                }
+                is AIToolCall.StartNavigation -> {
+                    val summary = "Starting ${toolCall.mode} navigation to ${toolCall.destination}..."
+                    _streamingResponse.value = ""
+                    synchronized(messageLock) {
+                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
+                    }
+                    _statusText.value = summary
+                    val ackJson = org.json.JSONObject()
+                        .put("status", "navigation_started")
+                        .put("destination", toolCall.destination)
+                        .put("mode", toolCall.mode)
+                        .toString()
+                    aiClient.sendToolResult(callId, ackJson, triggerResponse = false)
+                    _toolActions.tryEmit(toolCall)
+                }
+                is AIToolCall.OpenLiveTranslation -> {
+                    val summary = "Opening Live Translation..."
+                    _streamingResponse.value = ""
+                    synchronized(messageLock) {
+                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
+                    }
+                    _statusText.value = summary
+                    aiClient.sendToolResult(callId, """{"status":"ok"}""", triggerResponse = false)
+                    _toolActions.tryEmit(toolCall)
+                }
+                is AIToolCall.OpenTranscribe -> {
+                    val summary = "Opening Live Transcribe..."
+                    _streamingResponse.value = ""
+                    synchronized(messageLock) {
+                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
+                    }
+                    _statusText.value = summary
+                    aiClient.sendToolResult(callId, """{"status":"ok"}""", triggerResponse = false)
+                    _toolActions.tryEmit(toolCall)
+                }
+            }
+        }
     }
 
     fun setModel(model: String) {
@@ -161,6 +220,10 @@ class AIAssistantViewModel(
         g1AudioJob?.cancel()
         g1AudioJob = viewModelScope.launch {
             try {
+                // Inject current GPS + neighborhood/city context into Realtime AI instructions
+                aiClient.locationContext = withTimeoutOrNull(800L) {
+                    locationToolService.getCurrentLocationContext()
+                }
                 if (settings.streamToGlasses.value && g1 != null) {
                     repository.displayManager.startNativeAIMode()
                 }

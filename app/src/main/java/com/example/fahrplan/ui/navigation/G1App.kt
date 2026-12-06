@@ -18,6 +18,8 @@ import com.example.fahrplan.core.G1ShortcutAction
 import com.example.fahrplan.core.G1ShortcutTrigger
 import com.example.fahrplan.core.ShortcutTriggerMapper
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.transcribe.AIToolCall
+import com.example.fahrplan.transcribe.AIToolRegistry
 import com.example.fahrplan.ui.screens.DeviceSettingsScreen
 import com.example.fahrplan.ui.screens.SettingsScreen
 import com.example.fahrplan.ui.screens.ShortcutsScreen
@@ -226,6 +228,73 @@ fun G1App(
                 }
                 ShortcutTriggerMapper.fromRightEvent(event)?.let { trigger ->
                     dispatchShortcut(trigger)
+                }
+            }
+        }
+
+        // Execute AI Assistant tool calls (navigation, live translation, transcribe)
+        launch {
+            aiAssistantViewModel.toolActions.collect { toolCall ->
+                shortcutMutex.withLock {
+                    Log.i("G1Shortcuts", "Executing AI tool call: $toolCall")
+                    when (toolCall) {
+                        is AIToolCall.StartNavigation -> {
+                            // Release AI HUD + heartbeat cleanly so G1 Navigate (0x0A) gets uncontested display control
+                            if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
+                                aiAssistantViewModel.stopSession()
+                                delay(250L)
+                            }
+                            if (liveTranslationViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranslationViewModel.stopLiveTranscription()
+                            }
+                            if (liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranscriptionViewModel.stopLiveTranscription()
+                            }
+                            navigateViewModel.startGoogleMapsNavigation(
+                                destination = toolCall.destination,
+                                travelMode = toolCall.mode,
+                                mapsUrl = toolCall.mapsUrl
+                            )
+                        }
+                        is AIToolCall.FindPlace -> Unit // Handled directly inside AIAssistantViewModel
+                        is AIToolCall.OpenLiveTranslation -> {
+                            if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
+                                aiAssistantViewModel.stopSession()
+                                delay(200L)
+                            }
+                            if (liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranscriptionViewModel.stopLiveTranscription()
+                            }
+                            val supported = settingsViewModel.supportedLanguages
+                            AIToolRegistry.resolveLanguageCode(toolCall.sourceLanguage, supported)?.let { src ->
+                                settingsViewModel.setSourceLanguage(src)
+                            }
+                            AIToolRegistry.resolveLanguageCode(toolCall.targetLanguage, supported)?.let { tgt ->
+                                settingsViewModel.setTargetLanguage(tgt)
+                            }
+                            navController.navigate(Screen.LiveTranslation.route) {
+                                launchSingleTop = true
+                            }
+                            if (!liveTranslationViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranslationViewModel.startLiveTranscription()
+                            }
+                        }
+                        is AIToolCall.OpenTranscribe -> {
+                            if (aiAssistantViewModel.liveTranscriptionController.isListening.value) {
+                                aiAssistantViewModel.stopSession()
+                                delay(200L)
+                            }
+                            if (liveTranslationViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranslationViewModel.stopLiveTranscription()
+                            }
+                            navController.navigate(Screen.LiveTranscription.route) {
+                                launchSingleTop = true
+                            }
+                            if (!liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
+                                liveTranscriptionViewModel.startLiveTranscription()
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -42,6 +42,7 @@ class RealtimeAIClient(
     var onAIResponseStart: (() -> Unit)? = null
     var onAIResponseDelta: ((String) -> Unit)? = null
     var onAIResponseDone: ((String) -> Unit)? = null
+    var onToolCall: ((callId: String, toolCall: AIToolCall) -> Unit)? = null
 
     override var onFinalPhrase: ((String) -> Unit)? = null
     override var sourceLanguage: String = "en"
@@ -49,6 +50,7 @@ class RealtimeAIClient(
     override var vadSilenceFrames: Int = 35
     override var isCloudVadEnabled: Boolean = true
     override val shouldBypassNoiseReduction: Boolean = false
+    @Volatile var locationContext: String? = null
 
     override var model: String = "gpt-realtime-2.1-mini"
         set(value) {
@@ -141,16 +143,24 @@ class RealtimeAIClient(
     }
 
     private fun sendSessionUpdate(socket: WebSocket) {
+        val locationLine = locationContext?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""
         val instructions = """
             You are a concise, helpful AI assistant displayed on Even Realities G1 smart glasses.
             Keep answers short, direct, and easy to read on a 4-line heads-up display (1-3 short sentences unless asked for more).
             Use plain ASCII punctuation (no markdown formatting, bullet symbols, or emojis).
             Maintain conversation context across turns.
+            You have tools to query nearby places and launch apps on the glasses:
+            - find_place: look up nearest places, distance, walking/driving ETA, and GPS coordinates WITHOUT opening Maps. Use when the user asks where something is, what's nearest, or how far away it is.
+            - start_navigation: launch Google Maps turn-by-turn navigation ONLY when the user explicitly asks to navigate or take them somewhere (pass full specific place name + street address + city/postcode, mode: walking/driving/bicycling, and optional maps_url).
+            - open_live_translation: open/start live translation (pass source_language and/or target_language if mentioned).
+            - open_transcribe: open/start live captions or transcribe.$locationLine
         """.trimIndent()
 
         val session = JSONObject()
             .put("type", "realtime")
             .put("instructions", instructions)
+            .put("tools", AIToolRegistry.buildToolsJson())
+            .put("tool_choice", "auto")
             .put(
                 "audio",
                 JSONObject().put(
@@ -183,6 +193,23 @@ class RealtimeAIClient(
 
     override fun commitAudio() {
         webSocket?.send(JSONObject().put("type", "input_audio_buffer.commit").toString())
+    }
+
+    fun sendToolResult(callId: String, outputJson: String, triggerResponse: Boolean = false) {
+        if (callId.isBlank()) return
+        val item = JSONObject()
+            .put("type", "function_call_output")
+            .put("call_id", callId)
+            .put("output", outputJson)
+        webSocket?.send(
+            JSONObject()
+                .put("type", "conversation.item.create")
+                .put("item", item)
+                .toString()
+        )
+        if (triggerResponse) {
+            webSocket?.send(JSONObject().put("type", "response.create").toString())
+        }
     }
 
     override fun stop() {
@@ -242,6 +269,16 @@ class RealtimeAIClient(
                     val finalText = json.optString("text").ifBlank { currentResponse.toString() }.trim()
                     if (finalText.isNotEmpty()) {
                         onAIResponseDone?.invoke(finalText)
+                    }
+                }
+                "response.function_call_arguments.done" -> {
+                    val name = json.optString("name", "")
+                    val args = json.optString("arguments", "{}")
+                    val callId = json.optString("call_id", "")
+                    Log.i(TAG, "Tool call received: $name($args)")
+                    val toolCall = AIToolRegistry.parseToolCall(name, args)
+                    if (toolCall != null) {
+                        onToolCall?.invoke(callId, toolCall)
                     }
                 }
                 "error" -> {

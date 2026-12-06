@@ -52,6 +52,7 @@ class NavigateViewModel(
     private val prefs = application.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
     private val tileMiniMapFetcher = TileMiniMapFetcher()
     private val streetRouteFetcher = DestinationRouteFetcher()
+    private val locationToolService = com.example.fahrplan.navigate.LocationToolService(application)
     private val motionFilter = NavigationMotionFilter()
     private val locationManager = application.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -390,6 +391,42 @@ class NavigateViewModel(
             ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(launchIntent)
+    }
+
+    fun startGoogleMapsNavigation(
+        destination: String,
+        travelMode: String = "walking",
+        mapsUrl: String? = null
+    ) {
+        val trimmed = destination.trim()
+        val directUrl = mapsUrl?.trim()?.takeIf { it.startsWith("http", ignoreCase = true) }
+            ?: trimmed.takeIf { it.startsWith("http", ignoreCase = true) }
+        if (trimmed.isEmpty() && directUrl == null) return
+
+        setMapsMirrorEnabled(true)
+        val ctx = getApplication<Application>()
+        val modeCode = com.example.fahrplan.transcribe.AIToolRegistry.toGoogleMapsModeCode(travelMode)
+        val targetUri = if (directUrl != null) {
+            Log.i(TAG, "Launching Google Maps via direct URL: $directUrl")
+            Uri.parse(directUrl)
+        } else {
+            Log.i(TAG, "Launching Google Maps navigation: q='$trimmed', mode=$modeCode")
+            Uri.parse("google.navigation:q=${Uri.encode(trimmed)}&mode=$modeCode")
+        }
+        val navIntent = Intent(Intent.ACTION_VIEW, targetUri).apply {
+            setPackage("com.google.android.apps.maps")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            ctx.startActivity(navIntent)
+            _statusText.value = "Navigating to $trimmed ($travelMode)"
+        } catch (e: Exception) {
+            Log.w(TAG, "Direct Google Maps navigation intent failed, falling back to geo URI", e)
+            val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(trimmed)}")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(fallback)
+        }
     }
 
     fun sendDemoTurn() {
