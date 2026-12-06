@@ -16,6 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "G1App"
 include(":app")
-include(":g1companionv2")
 
 
