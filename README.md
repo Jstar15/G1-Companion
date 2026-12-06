@@ -81,6 +81,21 @@ Feel free to use it as a starting point for your own projects.
 
 ---
 
+## Full Feature List
+
+- **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime) or offline on-device Whisper + NLLB ONNX / Android Native speech; parallel FIFO cloud translation; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts (e.g. Thai).
+- **Top-Aligned 3-Line HUD & Text Width Control** — Smooth top-aligned appending with trailing ghost lines (no line jumping) and a unified **HUD Text Width** slider (`18–50 chars/line`).
+- **On-Device Speaker Change Detection** — Bundled **3D-Speaker CAM++ INT8** ONNX model detects new speakers in real time and starts a fresh HUD page prefixed with `>> `.
+- **Live Transcribe (Captions)** — Low-latency native FW `1.6.6` streaming captions (`0x52` / `0x53`).
+- **Realtime AI Assistant** — Hands-free voice-in → streaming text-out over native Even AI (`0x56`/`0x54`/`0x55`) with live GPS street-address & date context.
+- **AI Voice Tools** — `search_web` (live web facts via OpenAI `web_search_preview` + DuckDuckGo fallback), `find_place` (nearby businesses & ETA), `start_navigation` (launch Google Maps walking/driving/bicycling), `open_live_translation`, and `open_transcribe`.
+- **Google Maps Navigation Mirror** — Turn-by-turn cues from Android notifications (zero API keys), live heading-up **136×136 street mini-map** with thick-route priority, compass rotation, and **488×136 Head-Up Cockpit Card**.
+- **Auto-Adaptive Audio DSP** — On-device **YAMNet** environment classification auto-tuning **DeepFilterNet**, **RNNoise**, **HPF**, and **Auto-Gain + limiter** across G1 Glasses, Phone, and Bluetooth mics, plus Developer Mode OBS-style `RAW`/`OUT` telemetry & WAV capture.
+- **Hardware Shortcuts & Mic Routing** — Map **Left Stem Press & Hold**, **Head-Up Tilt**, and **Right Stem Double-Tap**, plus auto-applying **Default Microphone** selection.
+- **FW `1.6.6` BLE Reliability** — Closed-loop `WAKE_SYNC` (`0x39`) / `SESSION_INIT` (`0x50`) Silent Mode recovery, strict `L → ACK → R → ACK` control flow, and parallel dual-eye BMP streaming.
+
+---
+
 ## License
 
 MIT — see `LICENSE` for details.
