@@ -12,7 +12,12 @@ enum class G1ShortcutTrigger(
         description = "Tilt your head up to trigger on the glasses",
         prefKey = "shortcut_head_up_tilt",
         defaultAction = G1ShortcutAction.LIVE_TRANSLATE,
-        allowedActions = G1ShortcutAction.entries
+        allowedActions = listOf(
+            G1ShortcutAction.LIVE_TRANSLATE,
+            G1ShortcutAction.AI_ASSISTANT,
+            G1ShortcutAction.TRANSCRIBE,
+            G1ShortcutAction.NONE
+        )
     ),
     RIGHT_DOUBLE_TAP(
         title = "Right Stem Double-Tap",

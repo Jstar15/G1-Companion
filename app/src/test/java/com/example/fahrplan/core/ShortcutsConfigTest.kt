@@ -11,7 +11,15 @@ class ShortcutsConfigTest {
         assertEquals(G1ShortcutAction.CANCEL_ALL, G1ShortcutTrigger.RIGHT_DOUBLE_TAP.defaultAction)
         assertEquals(listOf(G1ShortcutAction.CANCEL_ALL, G1ShortcutAction.NONE), G1ShortcutTrigger.RIGHT_DOUBLE_TAP.allowedActions)
         assertEquals(G1ShortcutAction.LIVE_TRANSLATE, G1ShortcutTrigger.HEAD_UP_TILT.defaultAction)
-        assertEquals(G1ShortcutAction.entries, G1ShortcutTrigger.HEAD_UP_TILT.allowedActions)
+        assertEquals(
+            listOf(
+                G1ShortcutAction.LIVE_TRANSLATE,
+                G1ShortcutAction.AI_ASSISTANT,
+                G1ShortcutAction.TRANSCRIBE,
+                G1ShortcutAction.NONE
+            ),
+            G1ShortcutTrigger.HEAD_UP_TILT.allowedActions
+        )
     }
 
     @Test
