@@ -639,8 +639,7 @@ class G1 {
     suspend fun startNativeNavigate(): Boolean {
         navSeq = 0
         navHbSeq = 1
-        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
-        sendRightAck(SessionInitPacket())
+        wakeAndInitSession()
         delay(80)
         val first = sendBothSequential(NavigateStartPacket(navSeq++ and 0xFF), timeoutMs = 800L)
         if (!first) {
