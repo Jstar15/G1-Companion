@@ -10,6 +10,7 @@ You don't need to build from source to try it out:
 
 - Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
 - If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
+- **Device Note:** Currently only tested on a **Google Pixel 7** (Android 16) paired with Even Realities G1 (FW `1.6.6`) — other Android devices should work, but YMMV.
 
 ---
 
