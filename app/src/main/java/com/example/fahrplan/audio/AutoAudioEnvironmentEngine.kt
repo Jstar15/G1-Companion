@@ -16,11 +16,11 @@ data class MicCalibration(
 ) {
     companion object {
         fun forSource(source: MicLoopbackController.AudioSource): MicCalibration = when (source) {
-            // G1 LC3 mic outputs around -55..-60 dBFS raw, so it needs 25x..120x (+28..+41.5 dB)
+            // G1 LC3 mic outputs around -55..-60 dBFS raw; cap at 50x (+34 dB) to avoid LC3 noise-floor distortion
             MicLoopbackController.AudioSource.GLASSES -> MicCalibration(
                 minGain = 1.0f,
-                maxGain = 120.0f,
-                baseGain = 25.0f,
+                maxGain = 50.0f,
+                baseGain = 18.0f,
                 silenceGateDb = -70f
             )
             MicLoopbackController.AudioSource.PHONE -> MicCalibration(

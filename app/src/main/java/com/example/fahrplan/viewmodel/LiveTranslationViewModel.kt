@@ -73,7 +73,8 @@ class LiveTranslationViewModel(
 
     private var g1AudioJob: Job? = null
     private var liveTranscriptionDisplayJob: Job? = null
-    private var lastSentToGlassesId: Long = 0
+    private val sentToGlassesIds = mutableSetOf<Long>()
+    private val sentCorrectedIds = mutableSetOf<Long>()
     private var lastHeadUpTriggerMs: Long = 0L
 
     private val languageIdentifier = LanguageIdentification.getClient()
@@ -179,16 +180,30 @@ class LiveTranslationViewModel(
             .onEach { enabled -> liveTranscriptionController.hardwareAGCEnabled = enabled }
             .launchIn(viewModelScope)
 
+        var lastWhisperModel: String? = null
         settings.whisperModel
             .onEach { model ->
+                val changed = lastWhisperModel != null && lastWhisperModel != model
+                lastWhisperModel = model
                 val engine = if (model.startsWith("Native", ignoreCase = true)) nativeSpeechTranscriber else cloudWhisperTranscriber
                 engine.model = model
                 liveTranscriptionController.transcriber = engine
+                if (changed) {
+                    clearLiveTranscription()
+                }
             }
             .launchIn(viewModelScope)
 
+        var lastTranslateModel: String? = null
         settings.translateModel
-            .onEach { model -> translationEngine.model = model }
+            .onEach { model ->
+                val changed = lastTranslateModel != null && lastTranslateModel != model
+                lastTranslateModel = model
+                translationEngine.model = model
+                if (changed) {
+                    clearLiveTranscription()
+                }
+            }
             .launchIn(viewModelScope)
 
         settings.vadSensitivity
@@ -230,17 +245,16 @@ class LiveTranslationViewModel(
         translationEngine.translatedPhrases
             .onEach { phrases ->
                 if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
-                    val last = phrases.last()
-
-                    if (last.id != lastSentToGlassesId && last.translatedText != "Translating...") {
-                        repository.displayManager.updateTranslateResult(last.translatedText)
-                        lastSentToGlassesId = last.id
-                    }
-
-                    if (phrases.size >= 2) {
-                        val prev = phrases[phrases.size - 2]
-                        if (prev.translatedText.endsWith("(corrected)")) {
-                            repository.displayManager.updateTranslateResult(prev.translatedText)
+                    // Deliver EVERY completed phrase in order — never skip an earlier slow translation
+                    // just because a newer phrase was appended to the end of the list.
+                    for (phrase in phrases) {
+                        if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
+                            repository.displayManager.updateTranslateResult(phrase.translatedText)
+                            sentToGlassesIds.add(phrase.id)
+                        }
+                        if (phrase.translatedText.endsWith("(corrected)") && phrase.id !in sentCorrectedIds) {
+                            repository.displayManager.updateTranslateResult(phrase.translatedText)
+                            sentCorrectedIds.add(phrase.id)
                         }
                     }
                 }
@@ -249,7 +263,13 @@ class LiveTranslationViewModel(
 
     fun startLiveTranscription() {
         stabilizer.clear()
-        lastSentToGlassesId = 0
+        // Mark any existing phrases already on screen as delivered so restarting never replays old history to G1
+        sentToGlassesIds.clear()
+        sentCorrectedIds.clear()
+        for (phrase in translationEngine.translatedPhrases.value) {
+            if (phrase.translatedText != "Translating...") sentToGlassesIds.add(phrase.id)
+            if (phrase.translatedText.endsWith("(corrected)")) sentCorrectedIds.add(phrase.id)
+        }
         activeTranscriber.sourceLanguage = settings.sourceLanguage.value
 
         val g1 = repository.connectedG1
@@ -339,7 +359,8 @@ class LiveTranslationViewModel(
 
     fun clearLiveTranscription() {
         stabilizer.clear()
-        lastSentToGlassesId = 0
+        sentToGlassesIds.clear()
+        sentCorrectedIds.clear()
         cloudWhisperTranscriber.clearLive()
         nativeSpeechTranscriber.clearLive()
         translationEngine.clear()

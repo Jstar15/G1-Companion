@@ -8,6 +8,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -139,7 +142,7 @@ class TranslationEngine(
         }
     }
 
-    private fun processLocalTranslation(request: TranslationRequest) {
+    private suspend fun processLocalTranslation(request: TranslationRequest) {
         if (localTranslator == null) {
             ensureLocalTranslatorInitialized {
                 scope.launch { translationQueue.send(request) }
@@ -147,29 +150,44 @@ class TranslationEngine(
             return
         }
 
-        localTranslator?.translate(
-            request.originalText,
-            CustomLocale(NllbMapping.getCode(request.sourceLang)),
-            CustomLocale(NllbMapping.getCode(request.targetLang)),
-            object : Translator.TranslateListener {
-                override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
-                    if (isFinal) {
-                        translationCache[request.originalText] = translatedText
-                        _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
-                            if (phrase.id == request.phraseId) {
-                                phrase.copy(translatedText = translatedText, confidence = "high")
-                            } else phrase
-                        }
-                        contextBuffer.add("${request.originalText} -> $translatedText")
-                        if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+        // Await completion so the FIFO translationQueue never fires overlapping local NLLB calls
+        withTimeoutOrNull(15_000L) {
+            suspendCancellableCoroutine<Unit> { cont ->
+                var resumed = false
+                fun finish() {
+                    if (!resumed && cont.isActive) {
+                        resumed = true
+                        cont.resume(Unit)
                     }
                 }
 
-                override fun onFailure(reasons: IntArray, value: Long) {
-                    Log.e("TranslationEngine", "Local translation failed: ${reasons.joinToString()}")
-                }
+                localTranslator?.translate(
+                    request.originalText,
+                    CustomLocale(NllbMapping.getCode(request.sourceLang)),
+                    CustomLocale(NllbMapping.getCode(request.targetLang)),
+                    object : Translator.TranslateListener {
+                        override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
+                            if (isFinal) {
+                                translationCache[request.originalText] = translatedText
+                                _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
+                                    if (phrase.id == request.phraseId) {
+                                        phrase.copy(translatedText = translatedText, confidence = "high")
+                                    } else phrase
+                                }
+                                contextBuffer.add("${request.originalText} -> $translatedText")
+                                if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+                                finish()
+                            }
+                        }
+
+                        override fun onFailure(reasons: IntArray, value: Long) {
+                            Log.e("TranslationEngine", "Local translation failed: ${reasons.joinToString()}")
+                            finish()
+                        }
+                    }
+                ) ?: finish()
             }
-        )
+        }
     }
 
     private suspend fun processCloudTranslation(request: TranslationRequest) {
