@@ -126,6 +126,16 @@ class LiveTranscriptionController(
     private val _audioTelemetry = MutableStateFlow<AudioTelemetrySnapshot?>(null)
     val audioTelemetry = _audioTelemetry.asStateFlow()
 
+    private val _isRecordingRawSample = MutableStateFlow(false)
+    val isRecordingRawSample = _isRecordingRawSample.asStateFlow()
+
+    private val _lastRawSampleName = MutableStateFlow<String?>(null)
+    val lastRawSampleName = _lastRawSampleName.asStateFlow()
+
+    fun toggleRawSampleRecording() {
+        audioService?.toggleRawSampleRecording()
+    }
+
     private fun syncConfigToService() {
         val service = audioService ?: return
         service.transcriber = transcriber
@@ -168,6 +178,16 @@ class LiveTranscriptionController(
             scope.launch {
                 audioService?.audioTelemetry?.collect { snap ->
                     _audioTelemetry.value = if (audioService?.transcriber === transcriber) snap else null
+                }
+            }
+            scope.launch {
+                audioService?.isRecordingRawSample?.collect { rec ->
+                    _isRecordingRawSample.value = rec
+                }
+            }
+            scope.launch {
+                audioService?.lastRawSampleName?.collect { name ->
+                    _lastRawSampleName.value = name
                 }
             }
         }

@@ -410,7 +410,14 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Stream Text to HUD")
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Stream to G1 Glasses")
+                        Text(
+                            "Send live translation and transcription text to your G1 HUD.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Switch(
                         checked = streamToGlasses,
                         onCheckedChange = { settingsViewModel.setStreamToGlasses(it) }

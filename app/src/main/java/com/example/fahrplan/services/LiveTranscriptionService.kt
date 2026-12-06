@@ -22,6 +22,7 @@ import com.example.fahrplan.audio.AudioTelemetrySnapshot
 import com.example.fahrplan.audio.AutoAudioEnvironmentEngine
 import com.example.fahrplan.audio.DspTargetProfile
 import com.example.fahrplan.audio.RawAudioSideTap
+import com.example.fahrplan.audio.RawWavRecorder
 import com.example.fahrplan.audio.SpeechGatedGainController
 import com.example.fahrplan.audio.YamnetScores
 import com.example.fahrplan.controller.MicLoopbackController
@@ -74,7 +75,10 @@ class LiveTranscriptionService : Service() {
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
     val audioTelemetry = MutableStateFlow<AudioTelemetrySnapshot?>(null)
+    val isRecordingRawSample = MutableStateFlow(false)
+    val lastRawSampleName = MutableStateFlow<String?>(null)
 
+    private val rawWavRecorder by lazy { RawWavRecorder(applicationContext) }
     private val autoEnvEngine = AutoAudioEnvironmentEngine()
     private val speechGatedAgc = SpeechGatedGainController()
     @Volatile private var latestYamnet = YamnetScores()
@@ -423,6 +427,13 @@ class LiveTranscriptionService : Service() {
         if (autoOn || devOn) {
             sideTap?.offer48kPcm(rawPcm)
         }
+        if (rawWavRecorder.isRecording.value) {
+            rawWavRecorder.offerPcm(rawPcm)
+            if (!rawWavRecorder.isRecording.value) {
+                isRecordingRawSample.value = false
+                lastRawSampleName.value = rawWavRecorder.lastSavedFile.value
+            }
+        }
 
         val profile: DspTargetProfile = if (autoOn) {
             autoEnvEngine.currentProfile
@@ -503,7 +514,23 @@ class LiveTranscriptionService : Service() {
         amplitude.value = max / 32768.0f
     }
 
+    fun toggleRawSampleRecording() {
+        if (rawWavRecorder.isRecording.value) {
+            rawWavRecorder.stop()
+            isRecordingRawSample.value = false
+            lastRawSampleName.value = rawWavRecorder.lastSavedFile.value
+        } else if (isListening.value) {
+            val started = rawWavRecorder.start(activeSource)
+            isRecordingRawSample.value = started
+        }
+    }
+
     fun stopListening() {
+        if (rawWavRecorder.isRecording.value) {
+            rawWavRecorder.stop()
+            isRecordingRawSample.value = false
+            lastRawSampleName.value = rawWavRecorder.lastSavedFile.value
+        }
         if (!isListening.value) return
         isListening.value = false
 

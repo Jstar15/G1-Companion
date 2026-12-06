@@ -14,9 +14,9 @@ import kotlin.math.tanh
  * - Soft-knee limiter above -2 dBFS prevents hard clipping on G1 LC3 or Phone mics.
  */
 class SpeechGatedGainController(
-    private val targetSpeechDb: Float = -18f,
-    private val maxRiseDbPerSec: Float = 8.0f,
-    private val maxDropDbPerSec: Float = 14.0f
+    private val targetSpeechDb: Float = -16f,
+    private val maxRiseDbPerSec: Float = 10.0f,
+    private val maxDropDbPerSec: Float = 16.0f
 ) {
     @Volatile
     var currentGain: Float = 1.0f
@@ -31,16 +31,23 @@ class SpeechGatedGainController(
         private set
 
     private var calibration: MicCalibration = MicCalibration.forSource(MicLoopbackController.AudioSource.PHONE)
+    private var speechPeakEnvelopeDb: Float = -30f
+    private var hasEnvelope: Boolean = false
 
     fun reset(source: MicLoopbackController.AudioSource) {
         calibration = MicCalibration.forSource(source)
         currentGain = calibration.baseGain
+        speechPeakEnvelopeDb = -30f
+        hasEnvelope = false
         lastLimiterActive = false
         lastOverFilterBackoff = false
     }
 
     /**
-     * Updates gain based on pre-filter raw RMS, post-filter RMS, noise floor, and YAMNet speech probability.
+     * Envelope-tracked AGC:
+     * - Freezes only in true silence (rawRmsDb <= -52 dBFS) so room hiss is never pumped.
+     * - Tracks a fast-attack / slow-decay speech peak envelope on post-filter RMS and smoothly
+     *   steers it toward -16 dBFS (works cleanly for quiet, loud, and music-overlaid speech).
      */
     fun updateGain(
         rawRmsDb: Float,
@@ -50,21 +57,28 @@ class SpeechGatedGainController(
         dtSeconds: Float
     ): Float {
         val dt = dtSeconds.coerceIn(0.01f, 0.5f)
-        val rawAboveNoise = rawRmsDb >= (noiseFloorDb + 5f)
-        // Instant 0ms acoustic onset detection so the first syllable is NEVER clipped while waiting for YAMNet!
-        val speechActive = rawAboveNoise && (rawRmsDb >= -40f || speechProb >= 0.25f)
+        val audioActive = rawRmsDb > calibration.silenceGateDb && postFilterRmsDb > (calibration.silenceGateDb - 10f)
 
-        // Dead-audio / over-filter safety check: raw speech is strong, but post-filter crushed it > 20 dB
-        lastOverFilterBackoff = speechActive && rawRmsDb > -32f && (rawRmsDb - postFilterRmsDb) > 20f
+        // Dead-audio / over-filter safety check: raw audio is strong, but post-filter crushed it > 20 dB
+        lastOverFilterBackoff = rawRmsDb > (calibration.silenceGateDb + 20f) && (rawRmsDb - postFilterRmsDb) > 20f
 
-        if (!speechActive) {
-            // Freeze gain during silence or pure background noise!
+        if (!audioActive) {
+            // Freeze gain during true silence!
             return currentGain
+        }
+
+        // Fast-attack / slow-decay envelope (tracks recent speech peaks over ~1.5s without chasing pauses)
+        if (!hasEnvelope) {
+            speechPeakEnvelopeDb = postFilterRmsDb
+            hasEnvelope = true
+        } else {
+            val alpha = if (postFilterRmsDb >= speechPeakEnvelopeDb) 0.45f else 0.08f
+            speechPeakEnvelopeDb += alpha * (postFilterRmsDb - speechPeakEnvelopeDb)
         }
 
         // Measure level AFTER current gain would be applied
         val currentGainDb = 20f * log10(currentGain.coerceAtLeast(0.01f))
-        val estimatedOutDb = postFilterRmsDb + currentGainDb
+        val estimatedOutDb = speechPeakEnvelopeDb + currentGainDb
         val errorDb = (targetSpeechDb - estimatedOutDb).coerceIn(-18f, 18f)
 
         val maxDeltaDb = if (errorDb >= 0f) maxRiseDbPerSec * dt else maxDropDbPerSec * dt

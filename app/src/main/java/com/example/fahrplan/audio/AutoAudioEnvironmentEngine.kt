@@ -11,13 +11,30 @@ enum class AudioEnvironmentMode(val label: String) {
 data class MicCalibration(
     val minGain: Float,
     val maxGain: Float,
-    val baseGain: Float
+    val baseGain: Float,
+    val silenceGateDb: Float
 ) {
     companion object {
         fun forSource(source: MicLoopbackController.AudioSource): MicCalibration = when (source) {
-            MicLoopbackController.AudioSource.GLASSES -> MicCalibration(minGain = 1.0f, maxGain = 12.0f, baseGain = 4.0f)
-            MicLoopbackController.AudioSource.PHONE -> MicCalibration(minGain = 0.8f, maxGain = 6.0f, baseGain = 2.0f)
-            MicLoopbackController.AudioSource.BLUETOOTH -> MicCalibration(minGain = 0.8f, maxGain = 8.0f, baseGain = 2.5f)
+            // G1 LC3 mic outputs around -55..-60 dBFS raw, so it needs 25x..120x (+28..+41.5 dB)
+            MicLoopbackController.AudioSource.GLASSES -> MicCalibration(
+                minGain = 1.0f,
+                maxGain = 120.0f,
+                baseGain = 25.0f,
+                silenceGateDb = -70f
+            )
+            MicLoopbackController.AudioSource.PHONE -> MicCalibration(
+                minGain = 0.5f,
+                maxGain = 12.0f,
+                baseGain = 2.0f,
+                silenceGateDb = -54f
+            )
+            MicLoopbackController.AudioSource.BLUETOOTH -> MicCalibration(
+                minGain = 0.5f,
+                maxGain = 15.0f,
+                baseGain = 2.5f,
+                silenceGateDb = -56f
+            )
         }
     }
 }
@@ -30,8 +47,24 @@ data class YamnetScores(
 ) {
     companion object {
         private val SPEECH_KEYS = listOf("speech", "narration", "conversation", "monologue", "talk", "voice")
-        private val MUSIC_KEYS = listOf("music", "singing", "song", "guitar", "piano", "drum", "pop", "rock", "hip hop", "electronic", "orchestra", "band")
-        private val NOISE_KEYS = listOf("traffic", "vehicle", "car", "engine", "wind", "crowd", "chatter", "applause", "machinery", "drill", "siren", "train", "aircraft", "fan", "hum", "static", "noise", "television")
+        private val MUSIC_KEYS = listOf(
+            "music", "singing", "song", "guitar", "piano", "drum", "pop", "rock", "hip hop",
+            "electronic", "orchestra", "band", "musical instrument", "synthesizer", "keyboard (musical)",
+            "plucked string", "bowed string", "brass", "woodwind", "percussion", "violin", "cello",
+            "bass", "trumpet", "saxophone", "flute", "accordion", "choir", "vocal", "rapping",
+            "humming", "melody", "rhythm", "beat", "jazz", "blues", "classical", "country",
+            "reggae", "metal", "punk", "techno", "house", "disco", "funk", "soul", "opera",
+            "soundtrack", "jingle", "lullaby", "chant", "acoustic", "harp", "banjo", "ukulele",
+            "marimba", "bell", "chime", "radio"
+        )
+        private val NOISE_KEYS = listOf(
+            "traffic", "vehicle", "car", "engine", "wind", "crowd", "chatter", "applause",
+            "machinery", "drill", "siren", "train", "aircraft", "fan", "hum", "static",
+            "noise", "television", "typing", "computer keyboard", "hubbub", "babble",
+            "clapping", "bark", "dog", "dishes", "water", "rain", "thunder", "vacuum",
+            "blender", "hair dryer", "air conditioning", "ventilation", "buzz", "hiss",
+            "construction", "footsteps", "restaurant", "cafe"
+        )
 
         fun fromLabels(labels: List<Pair<String, Float>>): YamnetScores {
             var speech = 0f
@@ -79,7 +112,8 @@ data class AudioTelemetrySnapshot(
  * - Music / Cafe: RNNoise OFF, DeepFilterNet HIGH (50%..90%)
  */
 class AutoAudioEnvironmentEngine(
-    private val hysteresisWindows: Int = 3
+    private val hysteresisWindows: Int = 2,
+    private val releaseWindows: Int = 5
 ) {
     @Volatile
     var currentProfile: DspTargetProfile = DspTargetProfile(
@@ -93,10 +127,14 @@ class AutoAudioEnvironmentEngine(
 
     private var pendingMode: AudioEnvironmentMode? = null
     private var pendingCount: Int = 0
+    private var smoothedMusicProb: Float = 0f
+    private var smoothedNoiseProb: Float = 0f
 
     fun reset() {
         pendingMode = null
         pendingCount = 0
+        smoothedMusicProb = 0f
+        smoothedNoiseProb = 0f
         currentProfile = DspTargetProfile(
             mode = AudioEnvironmentMode.QUIET_CLEAR,
             highPassEnabled = false,
@@ -107,10 +145,32 @@ class AutoAudioEnvironmentEngine(
     }
 
     fun update(yamnet: YamnetScores, noiseFloorDb: Float, overFilterBackoff: Boolean = false): DspTargetProfile {
+        // Fast-attack / slower-decay EMA so talking over background music doesn't wipe out music detection
+        val musicAlpha = if (yamnet.musicProb >= smoothedMusicProb) 0.75f else 0.25f
+        val noiseAlpha = if (yamnet.noiseProb >= smoothedNoiseProb) 0.70f else 0.30f
+        smoothedMusicProb += musicAlpha * (yamnet.musicProb - smoothedMusicProb)
+        smoothedNoiseProb += noiseAlpha * (yamnet.noiseProb - smoothedNoiseProb)
+
+        val effectiveMusic = maxOf(yamnet.musicProb, smoothedMusicProb)
+        val effectiveNoise = maxOf(yamnet.noiseProb, smoothedNoiseProb)
+
+        val musicTrigger = if (currentProfile.mode == AudioEnvironmentMode.MUSIC_CAFE) 0.12f else 0.20f
+        val noiseTrigger = if (currentProfile.mode == AudioEnvironmentMode.OUTDOOR_NOISE) 0.16f else 0.25f
+
         val candidateMode = when {
-            yamnet.musicProb >= 0.35f -> AudioEnvironmentMode.MUSIC_CAFE
-            yamnet.noiseProb >= 0.30f || noiseFloorDb >= -34f -> AudioEnvironmentMode.OUTDOOR_NOISE
+            effectiveMusic >= musicTrigger -> AudioEnvironmentMode.MUSIC_CAFE
+            effectiveNoise >= noiseTrigger || noiseFloorDb >= -34f -> AudioEnvironmentMode.OUTDOOR_NOISE
             else -> AudioEnvironmentMode.QUIET_CLEAR
+        }
+
+        // Fast-attack: strong single hit (>= 0.45) locks in immediately (~0.75s);
+        // Slow-release: dropping back to QUIET_CLEAR waits `releaseWindows` (~3.75s) to prevent flicker.
+        val isStrongAttack = (candidateMode == AudioEnvironmentMode.MUSIC_CAFE && yamnet.musicProb >= 0.45f) ||
+            (candidateMode == AudioEnvironmentMode.OUTDOOR_NOISE && yamnet.noiseProb >= 0.45f)
+        val requiredWindows = when {
+            isStrongAttack -> 1
+            candidateMode == AudioEnvironmentMode.QUIET_CLEAR && currentProfile.mode != AudioEnvironmentMode.QUIET_CLEAR -> releaseWindows
+            else -> hysteresisWindows
         }
 
         val activeMode = if (candidateMode == currentProfile.mode) {
@@ -124,7 +184,7 @@ class AutoAudioEnvironmentEngine(
                 pendingMode = candidateMode
                 pendingCount = 1
             }
-            if (pendingCount >= hysteresisWindows) {
+            if (pendingCount >= requiredWindows) {
                 pendingMode = null
                 pendingCount = 0
                 candidateMode
@@ -142,7 +202,7 @@ class AutoAudioEnvironmentEngine(
                 rnNoiseEnabled = false
             )
             AudioEnvironmentMode.OUTDOOR_NOISE -> {
-                val t = ((yamnet.noiseProb - 0.30f) / 0.50f).coerceIn(0f, 1f)
+                val t = ((effectiveNoise - 0.25f) / 0.50f).coerceIn(0f, 1f)
                 DspTargetProfile(
                     mode = AudioEnvironmentMode.OUTDOOR_NOISE,
                     highPassEnabled = true,
@@ -152,7 +212,7 @@ class AutoAudioEnvironmentEngine(
                 )
             }
             AudioEnvironmentMode.MUSIC_CAFE -> {
-                val t = ((yamnet.musicProb - 0.35f) / 0.55f).coerceIn(0f, 1f)
+                val t = ((effectiveMusic - 0.22f) / 0.55f).coerceIn(0f, 1f)
                 DspTargetProfile(
                     mode = AudioEnvironmentMode.MUSIC_CAFE,
                     highPassEnabled = true,

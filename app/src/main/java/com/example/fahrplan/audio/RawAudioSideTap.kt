@@ -21,20 +21,24 @@ class RawAudioRingBuffer(val capacitySamples16k: Int = 32_000) {
     private var writePos = 0
     private var totalWritten = 0L
     private var decimatorPhase = 0
+    private var decimatorSum = 0f
 
     @Synchronized
     fun offer48kPcm16Le(pcm: ByteArray) {
         var i = 0
         while (i + 1 < pcm.size) {
-            if (decimatorPhase == 0) {
-                val lo = pcm[i].toInt() and 0xFF
-                val hi = pcm[i + 1].toInt()
-                val sample = ((hi shl 8) or lo) / 32768f
-                ring[writePos] = sample
+            val lo = pcm[i].toInt() and 0xFF
+            val hi = pcm[i + 1].toInt()
+            val sample = ((hi shl 8) or lo) / 32768f
+            decimatorSum += sample
+            decimatorPhase++
+            if (decimatorPhase == 3) {
+                ring[writePos] = decimatorSum / 3f
                 writePos = (writePos + 1) % capacitySamples16k
                 totalWritten++
+                decimatorSum = 0f
+                decimatorPhase = 0
             }
-            decimatorPhase = (decimatorPhase + 1) % 3
             i += 2
         }
     }
@@ -57,10 +61,34 @@ class RawAudioRingBuffer(val capacitySamples16k: Int = 32_000) {
         writePos = 0
         totalWritten = 0L
         decimatorPhase = 0
+        decimatorSum = 0f
         ring.fill(0f)
     }
 
     companion object {
+        /**
+         * Normalizes a quiet 16kHz analysis window toward -18 dBFS (max 12x boost)
+         * so YAMNet can hear distant/quiet background music on G1/BT mics, while
+         * leaving true silence (<-58 dBFS) untouched. Never mutates live audio.
+         */
+        fun normalizeForYamnet(samples16k: FloatArray): FloatArray {
+            if (samples16k.isEmpty()) return samples16k
+            var sumSq = 0.0
+            for (v in samples16k) {
+                sumSq += v.toDouble() * v.toDouble()
+            }
+            val rms = sqrt(sumSq / samples16k.size).toFloat()
+            val rmsDb = if (rms <= 1e-5f) -90f else (20.0 * log10(rms.toDouble())).toFloat()
+            if (rmsDb < -70f || rmsDb >= -18f) return samples16k
+            val targetRms = 0.12589f // -18 dBFS
+            val gain = (targetRms / rms).coerceIn(1f, 40f)
+            val out = FloatArray(samples16k.size)
+            for (i in samples16k.indices) {
+                out[i] = (samples16k[i] * gain).coerceIn(-1f, 1f)
+            }
+            return out
+        }
+
         /** Computes the 10th-percentile short-window RMS (dBFS) as a robust noise floor estimate. */
         fun estimateNoiseFloorDb(samples16k: FloatArray, frameLen: Int = 320): Float {
             val frameCount = samples16k.size / frameLen
@@ -96,7 +124,7 @@ class RawAudioSideTap(
     companion object {
         private const val TAG = "RawAudioSideTap"
         private const val YAMNET_WINDOW_16K = 15_600 // 0.975s at 16kHz
-        private const val ANALYSIS_INTERVAL_MS = 1_500L
+        private const val ANALYSIS_INTERVAL_MS = 750L // 50% overlap hop for snappy mode switching
     }
 
     private val ringBuffer = RawAudioRingBuffer(capacitySamples16k = 32_000)
@@ -108,7 +136,7 @@ class RawAudioSideTap(
         ringBuffer.reset()
         analysisJob = scope.launch(Dispatchers.Default) {
             classifier = runCatching {
-                AudioClassifierHelper(context, classificationThreshold = 0.08f, maxResults = 6)
+                AudioClassifierHelper(context, classificationThreshold = 0.04f, maxResults = 12)
             }.onFailure {
                 Log.w(TAG, "YAMNet init failed (continuing with acoustic metrics only): ${it.message}")
             }.getOrNull()
@@ -117,7 +145,8 @@ class RawAudioSideTap(
                 delay(ANALYSIS_INTERVAL_MS)
                 val window = ringBuffer.snapshotLatest(YAMNET_WINDOW_16K) ?: continue
                 val noiseFloorDb = RawAudioRingBuffer.estimateNoiseFloorDb(window)
-                val labels = runCatching { classifier?.classify(window) ?: emptyList() }.getOrDefault(emptyList())
+                val normalized = RawAudioRingBuffer.normalizeForYamnet(window)
+                val labels = runCatching { classifier?.classify(normalized) ?: emptyList() }.getOrDefault(emptyList())
                 val scores = YamnetScores.fromLabels(labels)
                 onAnalysis(scores, noiseFloorDb)
             }

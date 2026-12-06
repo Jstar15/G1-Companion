@@ -44,7 +44,6 @@ fun LiveTranscriptionScreen(
 
     val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
-    val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
     val isConnected by connectionViewModel.isConnected.collectAsStateWithLifecycle()
@@ -135,35 +134,7 @@ fun LiveTranscriptionScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Stream to Glasses Toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = androidx.compose.ui.res.painterResource(android.R.drawable.ic_menu_view),
-                        contentDescription = null,
-                        tint = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Stream to G1 Glasses",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (isConnected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    )
-                }
-                Switch(
-                    checked = streamToGlasses,
-                    onCheckedChange = { settingsViewModel.setStreamToGlasses(it) },
-                    enabled = isConnected
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Noise Reduction Toggles
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,12 +230,17 @@ fun LiveTranscriptionScreen(
 
             // In Developer Mode, show the OBS Audio Telemetry Card in place of the waveform box
             if (developerMode) {
+                val isRecordingRaw by liveTranscriptionViewModel.liveTranscriptionController.isRecordingRawSample.collectAsStateWithLifecycle()
+                val lastSavedRaw by liveTranscriptionViewModel.liveTranscriptionController.lastRawSampleName.collectAsStateWithLifecycle()
                 val isNativeBypass = whisperModel == "Native (Android)" &&
                     liveTranslationSource != MicLoopbackController.AudioSource.GLASSES
                 AutoAudioTelemetryCard(
                     telemetry = audioTelemetry,
                     isAutoEnabled = isAutoAdaptiveAudio,
-                    isNativePhoneBypass = isNativeBypass
+                    isNativePhoneBypass = isNativeBypass,
+                    isRecordingRaw = isRecordingRaw,
+                    lastSavedRawFile = lastSavedRaw,
+                    onToggleRecordRaw = { liveTranscriptionViewModel.liveTranscriptionController.toggleRawSampleRecording() }
                 )
             } else {
                 // Waveform visualizer

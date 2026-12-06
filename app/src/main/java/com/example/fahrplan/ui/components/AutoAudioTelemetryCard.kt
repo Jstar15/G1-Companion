@@ -31,6 +31,9 @@ fun AutoAudioTelemetryCard(
     telemetry: AudioTelemetrySnapshot?,
     isAutoEnabled: Boolean = false,
     isNativePhoneBypass: Boolean = false,
+    isRecordingRaw: Boolean = false,
+    lastSavedRawFile: String? = null,
+    onToggleRecordRaw: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     if (telemetry == null) {
@@ -111,6 +114,26 @@ fun AutoAudioTelemetryCard(
                     if (telemetry.overFilterBackoff) {
                         TelemetryBadge("BACKOFF", Color(0xFFFF5252))
                     }
+                    if (onToggleRecordRaw != null) {
+                        Surface(
+                            onClick = onToggleRecordRaw,
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isRecordingRaw) Color(0xFFFF5252).copy(alpha = 0.25f) else Color(0xFF1F2A38),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isRecordingRaw) Color(0xFFFF5252) else Color(0xFF546E7A)
+                            )
+                        ) {
+                            Text(
+                                text = if (isRecordingRaw) "■ REC" else "● RAW",
+                                color = if (isRecordingRaw) Color(0xFFFF5252) else Color(0xFFCFD8DC),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     TelemetryBadge(micTag, Color(0xFF64B5F6))
                 }
             }
@@ -119,19 +142,22 @@ fun AutoAudioTelemetryCard(
             ObsLevelMeterRow(label = "RAW", db = telemetry.rawRmsDb)
             ObsLevelMeterRow(label = "OUT", db = telemetry.outRmsDb, showTargetTick = true)
 
-            // YAMNet scores + noise floor
+            // YAMNet scores + noise floor + top raw class
+            val topSuffix = if (telemetry.yamnet.topLabel.isNotBlank()) "  •  ${telemetry.yamnet.topLabel}" else ""
             Text(
                 text = String.format(
                     Locale.US,
-                    "Speech %d%%  •  Music %d%%  •  Noise %d%%  •  Floor %.0fdB",
+                    "Sp %d%% • Mus %d%% • Noi %d%% • %.0fdB%s",
                     (telemetry.yamnet.speechProb * 100).toInt(),
                     (telemetry.yamnet.musicProb * 100).toInt(),
                     (telemetry.yamnet.noiseProb * 100).toInt(),
-                    telemetry.noiseFloorDb
+                    telemetry.noiseFloorDb,
+                    topSuffix
                 ),
                 color = Color(0xFFB0BEC5),
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1
             )
 
             // Live Filter Chain Strip (OBS-style)
@@ -155,6 +181,15 @@ fun AutoAudioTelemetryCard(
                 FilterPill(
                     label = String.format(Locale.US, "Gain %.2fx", telemetry.activeGain),
                     active = true
+                )
+            }
+            if (!lastSavedRawFile.isNullOrBlank()) {
+                Text(
+                    text = "Saved: $lastSavedRawFile",
+                    color = Color(0xFF80CBC4),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
                 )
             }
         }
