@@ -82,6 +82,7 @@ dependencies {
     implementation(libs.androidx.icons.extended)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:language-id:17.0.4")
+    implementation("com.google.mlkit:translate:17.0.2")
     // ONNX Runtime
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-extensions-android:0.12.4")

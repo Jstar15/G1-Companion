@@ -11,31 +11,53 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.fahrplan.translator.MlKitLanguageMapper
+import com.example.fahrplan.translator.TranslationPromptBuilder
 import com.example.fahrplan.viewmodel.DownloadStatus
 import com.example.fahrplan.viewmodel.DownloaderViewModel
+import com.example.fahrplan.viewmodel.SettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloaderScreen(
     viewModel: DownloaderViewModel,
+    settingsViewModel: SettingsViewModel,
     onBack: () -> Unit
 ) {
     val statuses by viewModel.downloadStatuses.collectAsState()
     val allDownloaded = statuses.isNotEmpty() && statuses.all { it.isDownloaded }
     val missingCount = statuses.count { !it.isDownloaded }
 
+    val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
+    val targetLanguage by settingsViewModel.targetLanguage.collectAsStateWithLifecycle()
+    val downloadedMlKitLanguages by settingsViewModel.downloadedMlKitLanguages.collectAsStateWithLifecycle()
+    val downloadingMlKitLanguages by settingsViewModel.downloadingMlKitLanguages.collectAsStateWithLifecycle()
+    val mlKitPackError by settingsViewModel.mlKitPackError.collectAsStateWithLifecycle()
+    var showAllMlKitPacks by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        settingsViewModel.refreshMlKitLanguagePacks()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Model Downloader") },
+                title = { Text("Models") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -44,52 +66,236 @@ fun DownloaderScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(16.dp)
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (!allDownloaded) {
-                Button(
-                    onClick = { viewModel.startDownloads() },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(26.dp)
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Download Missing Models ($missingCount)", fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(16.dp))
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            // Section 1: Google Offline (ML Kit) Language Packs
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Google Offline Language Packs (ML Kit)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
                     )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("All models downloaded and ready!", fontWeight = FontWeight.Bold)
-                    }
+                    Text(
+                        text = "Download offline packs (~30 MB each) for Live Translation without internet. Both Source and Target packs are required.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Spacer(Modifier.height(16.dp))
             }
 
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(statuses) { status ->
-                    ModelStatusItem(
-                        status = status,
-                        onDelete = { viewModel.deleteModel(status) }
+            mlKitPackError?.let { packErr ->
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = packErr,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { settingsViewModel.clearMlKitPackError() }) {
+                                Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val activeLangs = listOf(
+                "Source" to sourceLanguage,
+                "Target" to targetLanguage
+            ).distinctBy { it.second.lowercase() }
+
+            items(activeLangs, key = { "active_${it.second}" }) { (role, code) ->
+                val mlCode = MlKitLanguageMapper.toMlKitCode(code)
+                val langName = TranslationPromptBuilder.resolveLanguageName(code)
+                MlKitLanguagePackRow(
+                    label = "$langName ($role)",
+                    isSupported = mlCode != null,
+                    isDownloaded = mlCode != null && mlCode in downloadedMlKitLanguages,
+                    isDownloading = mlCode != null && mlCode in downloadingMlKitLanguages,
+                    onDownload = { settingsViewModel.downloadMlKitLanguagePack(code) },
+                    onDelete = { settingsViewModel.deleteMlKitLanguagePack(code) }
+                )
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = { showAllMlKitPacks = !showAllMlKitPacks },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Manage All Language Packs (${downloadedMlKitLanguages.size} downloaded)")
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = if (showAllMlKitPacks) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null
                     )
+                }
+            }
+
+            if (showAllMlKitPacks) {
+                items(
+                    settingsViewModel.mlKitSupportedLanguages.entries.toList(),
+                    key = { "all_${it.value}" }
+                ) { (name, code) ->
+                    val mlCode = MlKitLanguageMapper.toMlKitCode(code)
+                    MlKitLanguagePackRow(
+                        label = name,
+                        isSupported = mlCode != null,
+                        isDownloaded = mlCode != null && mlCode in downloadedMlKitLanguages,
+                        isDownloading = mlCode != null && mlCode in downloadingMlKitLanguages,
+                        onDownload = { settingsViewModel.downloadMlKitLanguagePack(code) },
+                        onDelete = { settingsViewModel.deleteMlKitLanguagePack(code) }
+                    )
+                }
+            }
+
+            item {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                Text(
+                    text = "Local ONNX Models (NLLB)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            item {
+                if (!allDownloaded) {
+                    Button(
+                        onClick = { viewModel.startDownloads() },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(26.dp)
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download Missing Models ($missingCount)", fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("All ONNX models downloaded and ready!", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            items(statuses) { status ->
+                ModelStatusItem(
+                    status = status,
+                    onDelete = { viewModel.deleteModel(status) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MlKitLanguagePackRow(
+    label: String,
+    isSupported: Boolean,
+    isDownloaded: Boolean,
+    isDownloading: Boolean,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    text = when {
+                        !isSupported -> "Not supported by Google Offline"
+                        isDownloading -> "Downloading..."
+                        isDownloaded -> "Downloaded (ready offline)"
+                        else -> "Not downloaded"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        !isSupported -> MaterialTheme.colorScheme.error
+                        isDownloaded -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+            when {
+                !isSupported -> Unit
+                isDownloading -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+                isDownloaded -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Downloaded",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete language pack",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    FilledTonalButton(
+                        onClick = onDownload,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Download")
+                    }
                 }
             }
         }

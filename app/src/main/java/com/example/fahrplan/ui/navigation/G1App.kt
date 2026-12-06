@@ -395,7 +395,8 @@ fun G1App(
                 settingsViewModel = settingsViewModel,
                 connectionViewModel = connectionViewModel,
                 onBack = { navController.popBackStack() },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToModels = { navController.navigate(Screen.Downloader.route) }
             )
         }
         composable(Screen.LiveTranscription.route) {
@@ -434,6 +435,7 @@ fun G1App(
             val downloaderViewModel: DownloaderViewModel = viewModel(factory = factory)
             DownloaderScreen(
                 viewModel = downloaderViewModel,
+                settingsViewModel = settingsViewModel,
                 onBack = { navController.popBackStack() }
             )
         }

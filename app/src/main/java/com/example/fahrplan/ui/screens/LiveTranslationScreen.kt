@@ -30,7 +30,8 @@ fun LiveTranslationScreen(
     settingsViewModel: SettingsViewModel,
     connectionViewModel: ConnectionViewModel,
     onBack: () -> Unit,
-    onNavigateToSettings: () -> Unit = {}
+    onNavigateToSettings: () -> Unit = {},
+    onNavigateToModels: () -> Unit = {}
 ) {
     val isListening by liveTranslationViewModel.liveTranscriptionController.isListening.collectAsStateWithLifecycle()
     val audioTelemetry by liveTranslationViewModel.liveTranscriptionController.audioTelemetry.collectAsStateWithLifecycle()
@@ -56,6 +57,10 @@ fun LiveTranslationScreen(
     val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
     val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
     val supportedLanguages = settingsViewModel.supportedLanguages
+
+    LaunchedEffect(Unit) {
+        settingsViewModel.refreshMlKitLanguagePacks()
+    }
 
     Scaffold(
         topBar = {
@@ -104,10 +109,13 @@ fun LiveTranslationScreen(
                 }
             }
 
-            // Error Display (API key / translation / whisper / device errors)
+            // Error Display (API key / offline language pack / translation / whisper / device errors)
             val activeError = translationError ?: generalError ?: whisperError
             activeError?.let { error ->
-                val isApiKeyError = error.contains("API key", ignoreCase = true)
+                val isLanguagePackError = error.contains("language pack", ignoreCase = true) ||
+                    error.contains("Open Models", ignoreCase = true)
+                val isApiKeyError = error.contains("API key", ignoreCase = true) ||
+                    error.contains("Open Settings", ignoreCase = true)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
@@ -118,17 +126,17 @@ fun LiveTranslationScreen(
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        if (isApiKeyError) {
+                        if (isLanguagePackError || isApiKeyError) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
-                                    onClick = onNavigateToSettings,
+                                    onClick = if (isLanguagePackError) onNavigateToModels else onNavigateToSettings,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.error,
                                         contentColor = MaterialTheme.colorScheme.onError
                                     )
                                 ) {
-                                    Text("Open Settings")
+                                    Text(if (isLanguagePackError) "Open Models" else "Open Settings")
                                 }
                                 TextButton(onClick = { liveTranslationViewModel.clearError() }) {
                                     Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)

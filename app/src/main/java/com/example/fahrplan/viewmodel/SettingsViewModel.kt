@@ -12,11 +12,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.translator.MlKitLanguageMapper
+import com.example.fahrplan.translator.MlKitTranslationManager
+import com.example.fahrplan.translator.TranslationEngine
 import com.example.fahrplan.utils.AudioCapturePipeline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 
 data class BluetoothMicOption(val id: Int, val name: String)
 
@@ -160,7 +164,12 @@ class SettingsViewModel(
     }
 
     val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5", "Native (Android)")
-    val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", "Local ONNX")
+    val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")
+
+    val mlKitTranslationManager = MlKitTranslationManager()
+    val downloadedMlKitLanguages = mlKitTranslationManager.downloadedLanguages
+    val downloadingMlKitLanguages = mlKitTranslationManager.downloadingLanguages
+    val mlKitPackError = mlKitTranslationManager.packError
 
     val supportedLanguages = mapOf(
         "Arabic" to "ar",
@@ -208,7 +217,12 @@ class SettingsViewModel(
         "Vietnamese" to "vi"
     )
 
+    val mlKitSupportedLanguages: Map<String, String> = supportedLanguages.filterValues {
+        MlKitLanguageMapper.isSupported(it)
+    }
+
     init {
+        refreshMlKitLanguagePacks()
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
         repository.displayManager.readPaceMultiplier = _hudReadPace.value
         repository.displayManager.maxCharsPerLine = _hudTextWidth.value
@@ -430,7 +444,30 @@ class SettingsViewModel(
         prefs.edit().putInt("selected_bt_mic_id", id ?: -1).apply()
     }
 
+    fun refreshMlKitLanguagePacks() {
+        viewModelScope.launch {
+            mlKitTranslationManager.refreshDownloadedModels()
+        }
+    }
+
+    fun downloadMlKitLanguagePack(appLangCode: String) {
+        viewModelScope.launch {
+            mlKitTranslationManager.downloadLanguagePack(appLangCode)
+        }
+    }
+
+    fun deleteMlKitLanguagePack(appLangCode: String) {
+        viewModelScope.launch {
+            mlKitTranslationManager.deleteLanguagePack(appLangCode)
+        }
+    }
+
+    fun clearMlKitPackError() {
+        mlKitTranslationManager.clearPackError()
+    }
+
     override fun onCleared() {
+        mlKitTranslationManager.close()
         try {
             audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         } catch (_: Exception) {}

@@ -36,8 +36,17 @@ data class TranslatedPhrase(
 class TranslationEngine(
     var apiKey: String,
     private val scope: CoroutineScope,
-    private val context: Context
+    private val context: Context,
+    private val mlKitManager: MlKitTranslationManager = MlKitTranslationManager()
 ) {
+    companion object {
+        const val MODEL_GOOGLE_OFFLINE = "Google Offline (ML Kit)"
+
+        fun isLocalOnnxModel(model: String): Boolean = model.startsWith("Local", ignoreCase = true)
+        fun isGoogleOfflineModel(model: String): Boolean = model.startsWith("Google Offline", ignoreCase = true)
+        fun isOfflineModel(model: String): Boolean = isLocalOnnxModel(model) || isGoogleOfflineModel(model)
+    }
+
     private val _isLocalInitializing = MutableStateFlow(false)
     val isLocalInitializing = _isLocalInitializing.asStateFlow()
 
@@ -171,9 +180,9 @@ class TranslationEngine(
         }
         if (alreadyPending) return
 
-        val isLocal = model.startsWith("Local", ignoreCase = true)
-        if (isLocal) {
-            val cacheKey = "${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmedText"
+        val isOffline = isOfflineModel(model)
+        if (isOffline) {
+            val cacheKey = "${model.lowercase()}|${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmedText"
             val cachedResult = localTranslationCache[cacheKey]
             if (cachedResult != null) {
                 _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(
@@ -201,10 +210,58 @@ class TranslationEngine(
     }
 
     private suspend fun processTranslation(request: TranslationRequest) {
-        if (model.startsWith("Local", ignoreCase = true)) {
-            processLocalTranslation(request)
-        } else {
-            processCloudTranslation(request)
+        when {
+            isLocalOnnxModel(model) -> processLocalTranslation(request)
+            isGoogleOfflineModel(model) -> processMlKitTranslation(request)
+            else -> processCloudTranslation(request)
+        }
+    }
+
+    suspend fun checkGoogleOfflineReadiness(sourceLang: String, targetLang: String): String? {
+        return when (val result = mlKitManager.checkPairReadiness(sourceLang, targetLang)) {
+            is MlKitTranslateResult.MissingLanguagePacks -> result.message
+            is MlKitTranslateResult.UnsupportedLanguage -> result.message
+            is MlKitTranslateResult.Failure -> result.message
+            else -> null
+        }
+    }
+
+    private suspend fun processMlKitTranslation(request: TranslationRequest) {
+        if (request.generation != clearGeneration.get()) return
+        val activeModel = model
+        when (val result = mlKitManager.translateOffline(request.originalText, request.sourceLang, request.targetLang)) {
+            is MlKitTranslateResult.Success -> {
+                if (request.generation != clearGeneration.get()) return
+                if (_apiError.value != null) _apiError.value = null
+                val translatedText = result.translatedText
+                val cacheKey = "${activeModel.lowercase()}|${request.sourceLang.lowercase()}|${request.targetLang.lowercase()}|${request.originalText}"
+                localTranslationCache[cacheKey] = translatedText
+                _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
+                    if (phrase.id == request.phraseId) {
+                        phrase.copy(translatedText = translatedText, confidence = "high")
+                    } else phrase
+                }
+                synchronized(contextLock) {
+                    contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
+                    if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+                }
+                Log.d("TranslationEngine", "ML Kit Offline OK [${request.sourceLang}->${request.targetLang}]: '${request.originalText}' => '$translatedText'")
+            }
+            is MlKitTranslateResult.MissingLanguagePacks -> {
+                Log.w("TranslationEngine", result.message)
+                _apiError.value = result.message
+                removePendingPhrase(request.phraseId)
+            }
+            is MlKitTranslateResult.UnsupportedLanguage -> {
+                Log.w("TranslationEngine", result.message)
+                _apiError.value = result.message
+                removePendingPhrase(request.phraseId)
+            }
+            is MlKitTranslateResult.Failure -> {
+                Log.e("TranslationEngine", result.message)
+                _apiError.value = result.message
+                removePendingPhrase(request.phraseId)
+            }
         }
     }
 
@@ -234,7 +291,7 @@ class TranslationEngine(
                     object : Translator.TranslateListener {
                         override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
                             if (isFinal) {
-                                val cacheKey = "${request.sourceLang.lowercase()}|${request.targetLang.lowercase()}|${request.originalText}"
+                                val cacheKey = "${model.lowercase()}|${request.sourceLang.lowercase()}|${request.targetLang.lowercase()}|${request.originalText}"
                                 localTranslationCache[cacheKey] = translatedText
                                 _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                                     if (phrase.id == request.phraseId) {

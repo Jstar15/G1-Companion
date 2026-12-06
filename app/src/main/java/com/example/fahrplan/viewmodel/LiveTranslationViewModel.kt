@@ -46,7 +46,12 @@ class LiveTranslationViewModel(
     private val activeTranscriber: TranscriberEngine
         get() = activeTranscriberFlow.value
 
-    private val translationEngine = TranslationEngine(settings.apiKey.value, viewModelScope, application)
+    private val translationEngine = TranslationEngine(
+        apiKey = settings.apiKey.value,
+        scope = viewModelScope,
+        context = application,
+        mlKitManager = settings.mlKitTranslationManager
+    )
     val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, activeTranscriber)
 
     val whisperError = activeTranscriberFlow.flatMapLatest { it.error }
@@ -217,6 +222,32 @@ class LiveTranslationViewModel(
             }
             .launchIn(viewModelScope)
 
+        combine(
+            settings.translateModel,
+            settings.sourceLanguage,
+            settings.targetLanguage,
+            settings.downloadedMlKitLanguages
+        ) { model, src, tgt, _ ->
+            Triple(model, src, tgt)
+        }.onEach { (model, src, tgt) ->
+            if (TranslationEngine.isGoogleOfflineModel(model)) {
+                val packError = translationEngine.checkGoogleOfflineReadiness(src, tgt)
+                if (packError != null) {
+                    _errorMessage.value = packError
+                } else if (_errorMessage.value?.contains("language pack", ignoreCase = true) == true ||
+                    _errorMessage.value?.contains("Google Offline", ignoreCase = true) == true
+                ) {
+                    _errorMessage.value = null
+                    translationEngine.clearError()
+                }
+            } else if (_errorMessage.value?.contains("language pack", ignoreCase = true) == true ||
+                _errorMessage.value?.contains("Google Offline", ignoreCase = true) == true
+            ) {
+                _errorMessage.value = null
+                translationEngine.clearError()
+            }
+        }.launchIn(viewModelScope)
+
         settings.vadSensitivity
             .onEach { sensitivity -> 
                 cloudWhisperTranscriber.vadSensitivity = sensitivity 
@@ -279,11 +310,31 @@ class LiveTranslationViewModel(
         translationEngine.clearError()
         _errorMessage.value = null
 
-        val needsCloudKey = !settings.translateModel.value.startsWith("Local", ignoreCase = true) ||
+        val currentTranslateModel = settings.translateModel.value
+        val needsCloudKey = !TranslationEngine.isOfflineModel(currentTranslateModel) ||
             !settings.whisperModel.value.startsWith("Native", ignoreCase = true)
         if (needsCloudKey && settings.apiKey.value.isBlank()) {
             _errorMessage.value = "OpenAI API key is missing. Open Settings to add your API key."
             return
+        }
+
+        if (TranslationEngine.isGoogleOfflineModel(currentTranslateModel)) {
+            val src = settings.sourceLanguage.value
+            val tgt = settings.targetLanguage.value
+            val unsupported = com.example.fahrplan.translator.MlKitLanguageMapper.findUnsupportedLanguages(src, tgt)
+            if (unsupported.isNotEmpty()) {
+                _errorMessage.value = com.example.fahrplan.translator.MlKitLanguageMapper.formatUnsupportedError(unsupported)
+                return
+            }
+            val missing = com.example.fahrplan.translator.MlKitLanguageMapper.findMissingDownloadedPacks(
+                src,
+                tgt,
+                settings.downloadedMlKitLanguages.value
+            )
+            if (missing.isNotEmpty()) {
+                _errorMessage.value = com.example.fahrplan.translator.MlKitLanguageMapper.formatMissingPacksError(missing)
+                return
+            }
         }
 
         stabilizer.clear()
