@@ -295,7 +295,8 @@ class NavigateViewModel(
                 destination = found.point,
                 driving = _isDrivingZoom.value
             )
-            rerenderMiniMap()
+            // Send the updated thick-route mini-map FIRST (11 pkts, ~350ms) before the 90-pkt overview card
+            rerenderMiniMapNow()
             updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = true)
         }
     }
@@ -319,29 +320,33 @@ class NavigateViewModel(
     }
 
     private fun rerenderMiniMap() {
+        viewModelScope.launch(Dispatchers.IO) {
+            rerenderMiniMapNow()
+        }
+    }
+
+    private suspend fun rerenderMiniMapNow() {
         val pt = lastGeoPoint ?: return
         val heading = _headingDegrees.value
         val zoom = if (_isDrivingZoom.value) 15 else 16
         val targetBearing = computeCurrentTargetBearing(pt)
         val route = activeRoutePoints
-        viewModelScope.launch(Dispatchers.IO) {
-            val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
-                location = pt,
-                headingDegrees = heading,
-                zoom = zoom,
-                routePoints = route,
-                targetBearingDeg = targetBearing
-            )
-            if (bmp != null) {
-                _miniMapPreview.value = bmp
-                _mapStatus.value = "Live street map (z$zoom)"
-                if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
-                    val rle = MiniMapRenderer.toG1RleBytes(bmp)
-                    repository.displayManager.updateNavigateMiniMap(rle)
-                }
-            } else {
-                _mapStatus.value = "Map tile fetch failed"
+        val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+            location = pt,
+            headingDegrees = heading,
+            zoom = zoom,
+            routePoints = route,
+            targetBearingDeg = targetBearing
+        )
+        if (bmp != null) {
+            _miniMapPreview.value = bmp
+            _mapStatus.value = "Live street map (z$zoom)"
+            if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
+                val rle = MiniMapRenderer.toG1RleBytes(bmp)
+                repository.displayManager.updateNavigateMiniMap(rle)
             }
+        } else {
+            _mapStatus.value = "Map tile fetch failed"
         }
     }
 
