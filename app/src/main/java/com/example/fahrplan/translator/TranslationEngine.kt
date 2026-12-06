@@ -3,13 +3,18 @@ package com.example.fahrplan.translator
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -54,11 +59,20 @@ class TranslationEngine(
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    // Increased context for better natural English
-    private val contextBuffer = mutableListOf<String>()
-    private val maxContextSize = 10
-    
-    private val translationCache = mutableMapOf<String, String>()
+    // Compact rolling context for natural, ASR-error-resilient translations
+    private val contextLock = Any()
+    private val contextBuffer = mutableListOf<ContextTurn>()
+    private val inFlightRawTurns = mutableListOf<Pair<Long, Pair<String, String>>>() // phraseId -> (timingTag, raw)
+    private val maxContextSize = 8
+    private var lastQueuedTimestampMs: Long = 0L
+    private val clearGeneration = AtomicLong(0L)
+
+    // Parallel cloud HTTP calls (up to 3 in-flight) with strict FIFO commit ordering
+    private val cloudConcurrency = Semaphore(3)
+    private val pendingCloudCommits = Channel<Deferred<CloudTranslationOutcome?>>(Channel.UNLIMITED)
+
+    // Static cache used only for Local ONNX (keyed by src|tgt|text); cloud LLM always uses live context
+    private val localTranslationCache = mutableMapOf<String, String>()
 
     private val _translatedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
     val translatedPhrases = _translatedPhrases.asStateFlow()
@@ -69,12 +83,36 @@ class TranslationEngine(
         val originalText: String,
         val phraseId: Long,
         val sourceLang: String,
-        val targetLang: String
+        val targetLang: String,
+        val timingTag: String,
+        val generation: Long
+    )
+
+    private data class CloudTranslationOutcome(
+        val request: TranslationRequest,
+        val translatedText: String,
+        val confidence: String,
+        val correction: String
     )
 
     init {
         if (model.startsWith("Local", ignoreCase = true)) {
             ensureLocalTranslatorInitialized()
+        }
+
+        // Strict FIFO committer: awaits parallel cloud calls in submission order so HUD & context never reorder
+        scope.launch(Dispatchers.Default) {
+            for (deferred in pendingCloudCommits) {
+                val outcome = try {
+                    deferred.await()
+                } catch (e: Exception) {
+                    Log.e("TranslationEngine", "Cloud commit await error", e)
+                    null
+                }
+                if (outcome != null) {
+                    commitCloudOutcome(outcome)
+                }
+            }
         }
 
         scope.launch(Dispatchers.IO) {
@@ -120,17 +158,26 @@ class TranslationEngine(
         }
         if (alreadyPending) return
 
-        val cachedResult = translationCache[trimmedText]
-        if (cachedResult != null) {
-            _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(trimmedText, cachedResult, "high")
-            return
+        val isLocal = model.startsWith("Local", ignoreCase = true)
+        if (isLocal) {
+            val cacheKey = "${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmedText"
+            val cachedResult = localTranslationCache[cacheKey]
+            if (cachedResult != null) {
+                _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(trimmedText, cachedResult, "high")
+                return
+            }
         }
+
+        val nowMs = System.currentTimeMillis()
+        val timingTag = TranslationPromptBuilder.computeTimingTag(lastQueuedTimestampMs, nowMs)
+        lastQueuedTimestampMs = nowMs
 
         val phrase = TranslatedPhrase(trimmedText, "Translating...", "low")
         _translatedPhrases.value = _translatedPhrases.value + phrase
-        
+
+        val gen = clearGeneration.get()
         scope.launch {
-            translationQueue.send(TranslationRequest(trimmedText, phrase.id, sourceLang, targetLang))
+            translationQueue.send(TranslationRequest(trimmedText, phrase.id, sourceLang, targetLang, timingTag, gen))
         }
     }
 
@@ -168,14 +215,17 @@ class TranslationEngine(
                     object : Translator.TranslateListener {
                         override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
                             if (isFinal) {
-                                translationCache[request.originalText] = translatedText
+                                val cacheKey = "${request.sourceLang.lowercase()}|${request.targetLang.lowercase()}|${request.originalText}"
+                                localTranslationCache[cacheKey] = translatedText
                                 _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                                     if (phrase.id == request.phraseId) {
                                         phrase.copy(translatedText = translatedText, confidence = "high")
                                     } else phrase
                                 }
-                                contextBuffer.add("${request.originalText} -> $translatedText")
-                                if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+                                synchronized(contextLock) {
+                                    contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
+                                    if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+                                }
                                 finish()
                             }
                         }
@@ -191,75 +241,233 @@ class TranslationEngine(
     }
 
     private suspend fun processCloudTranslation(request: TranslationRequest) {
-        try {
-            val contextText = if (contextBuffer.isEmpty()) "Start of conversation." 
-                             else contextBuffer.joinToString("\n")
+        if (request.generation != clearGeneration.get()) return
 
-            val systemPrompt = """
-                You are a professional, context-aware live interpreter. 
-                Translate speech from ${request.sourceLang} to ${request.targetLang}.
-                
-                GOALS:
-                1. Provide natural, conversational English. Avoid literal translations that sound robotic.
-                2. Use the provided context to resolve ambiguities (who is speaking, what are they talking about).
-                3. If the current input makes you realize the PREVIOUS translation was wrong, provide a corrected version.
-
-                JSON RESPONSE FORMAT:
-                {
-                  "translation": "Natural English for the current chunk",
-                  "confidence": "high/medium/low",
-                  "correction": "Optional: Updated version of the LAST phrase only if it was wrong. Append ' (corrected)' to it."
-                }
-            """.trimIndent()
-
-            val json = JSONObject()
-                .put("model", model)
-                .put("response_format", JSONObject().put("type", "json_object"))
-                .put("messages", JSONArray().apply {
-                    put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    put(JSONObject().put("role", "user").put("content", "Conversation History:\n$contextText\n\nCurrent input to translate: ${request.originalText}"))
-                })
-
-            val httpRequest = Request.Builder()
-                .url("https://api.openai.com/v1/chat/completions")
-                .addHeader("Authorization", "Bearer $apiKey")
-                .post(json.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-
-            client.newCall(httpRequest).execute().use { response ->
-                val body = response.body?.string() ?: return
-                val result = JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
-                val parsed = JSONObject(result)
-
-                val translatedText = parsed.getString("translation")
-                val confidence = parsed.optString("confidence", "medium")
-                val correction = parsed.optString("correction", "")
-
-                translationCache[request.originalText] = translatedText
-
-                _translatedPhrases.value = _translatedPhrases.value.mapIndexed { index, phrase ->
-                    when {
-                        // Update current phrase
-                        phrase.id == request.phraseId -> 
-                            phrase.copy(translatedText = translatedText, confidence = confidence)
-                        
-                        // Apply correction to the PREVIOUS phrase if provided
-                        correction.isNotEmpty() && index == _translatedPhrases.value.size - 2 ->
-                            phrase.copy(translatedText = correction)
-                            
-                        else -> phrase
-                    }
-                }
-
-                contextBuffer.add("${request.originalText} -> $translatedText")
-                if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+        // Snapshot committed history + any earlier in-flight raw ASR chunks so parallel calls still share context
+        val snapshotHistory: List<ContextTurn> = synchronized(contextLock) {
+            val committed = contextBuffer.toList()
+            val pending = inFlightRawTurns.map { (_, pair) ->
+                ContextTurn(pair.first, pair.second, "(in progress)")
             }
-        } catch (e: Exception) { Log.e("TranslationEngine", "Translation Error", e) }
+            inFlightRawTurns.add(request.phraseId to (request.timingTag to request.originalText))
+            (committed + pending).takeLast(maxContextSize)
+        }
+        val activeModel = model
+        val activeApiKey = apiKey
+
+        // Fire HTTP call immediately in parallel (up to 3 concurrent) and enqueue its Deferred for FIFO commit
+        val deferred: Deferred<CloudTranslationOutcome?> = scope.async(Dispatchers.IO) {
+            try {
+                cloudConcurrency.withPermit {
+                    if (request.generation != clearGeneration.get()) return@withPermit null
+                    executeCloudHttp(request, activeModel, activeApiKey, snapshotHistory)
+                }
+            } catch (e: Exception) {
+                Log.e("TranslationEngine", "Translation Error", e)
+                null
+            } finally {
+                synchronized(contextLock) {
+                    inFlightRawTurns.removeAll { it.first == request.phraseId }
+                }
+            }
+        }
+        pendingCloudCommits.send(deferred)
+    }
+
+    private fun executeCloudHttp(
+        request: TranslationRequest,
+        activeModel: String,
+        activeApiKey: String,
+        snapshotHistory: List<ContextTurn>
+    ): CloudTranslationOutcome? {
+        val json = TranslationPromptBuilder.buildRequestJson(
+            model = activeModel,
+            sourceLang = request.sourceLang,
+            targetLang = request.targetLang,
+            originalText = request.originalText,
+            timingTag = request.timingTag,
+            contextHistory = snapshotHistory
+        )
+
+        val httpRequest = Request.Builder()
+            .url("https://api.openai.com/v1/chat/completions")
+            .addHeader("Authorization", "Bearer $activeApiKey")
+            .post(json.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+
+        client.newCall(httpRequest).execute().use { response ->
+            val body = response.body?.string() ?: return null
+            if (!response.isSuccessful) {
+                Log.e("TranslationEngine", "OpenAI HTTP ${response.code}: $body")
+                return null
+            }
+            val result = JSONObject(body)
+                .getJSONArray("choices")
+                .getJSONObject(0)
+                .getJSONObject("message")
+                .getString("content")
+            val parsed = JSONObject(result)
+
+            val translatedText = parsed.optString("translation", "").trim()
+            if (translatedText.isEmpty()) return null
+            val confidence = parsed.optString("confidence", "medium")
+            val rawCorrection = parsed.optString("correction", "").trim()
+            val correction = if (rawCorrection.isNotEmpty() && !rawCorrection.equals("null", ignoreCase = true)) {
+                if (rawCorrection.endsWith("(corrected)")) rawCorrection else "$rawCorrection (corrected)"
+            } else ""
+
+            Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence]: '${request.originalText}' => '$translatedText'")
+            return CloudTranslationOutcome(request, translatedText, confidence, correction)
+        }
+    }
+
+    private fun commitCloudOutcome(outcome: CloudTranslationOutcome) {
+        if (outcome.request.generation != clearGeneration.get()) return
+        val request = outcome.request
+        val translatedText = outcome.translatedText
+        val confidence = outcome.confidence
+        val correction = outcome.correction
+
+        val currentList = _translatedPhrases.value
+        val targetIdx = currentList.indexOfFirst { it.id == request.phraseId }
+        if (targetIdx < 0) return
+
+        _translatedPhrases.value = currentList.mapIndexed { index, phrase ->
+            when {
+                index == targetIdx ->
+                    phrase.copy(translatedText = translatedText, confidence = confidence)
+
+                // Apply correction to the phrase immediately preceding THIS request (safe under parallel calls!)
+                correction.isNotEmpty() && index == targetIdx - 1 ->
+                    phrase.copy(translatedText = correction)
+
+                else -> phrase
+            }
+        }
+
+        synchronized(contextLock) {
+            if (correction.isNotEmpty() && contextBuffer.isNotEmpty()) {
+                val lastIdx = contextBuffer.lastIndex
+                val cleanCorrection = correction.removeSuffix(" (corrected)").trim()
+                contextBuffer[lastIdx] = contextBuffer[lastIdx].copy(translated = cleanCorrection)
+            }
+            contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
+            if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
+        }
     }
 
     fun clear() {
+        clearGeneration.incrementAndGet()
         _translatedPhrases.value = emptyList()
-        contextBuffer.clear()
-        translationCache.clear()
+        synchronized(contextLock) {
+            contextBuffer.clear()
+            inFlightRawTurns.clear()
+        }
+        localTranslationCache.clear()
+        lastQueuedTimestampMs = 0L
+    }
+}
+
+data class ContextTurn(
+    val timingTag: String,
+    val raw: String,
+    val translated: String
+)
+
+/**
+ * Pure, JVM unit-testable prompt & request builder for context-aware, ASR-error-resilient translation.
+ */
+object TranslationPromptBuilder {
+
+    const val SPEAKER_PAUSE_THRESHOLD_MS = 3500L
+
+    private val languageNames = mapOf(
+        "ar" to "Arabic", "bn" to "Bengali", "my" to "Burmese", "zh" to "Chinese",
+        "cs" to "Czech", "da" to "Danish", "nl" to "Dutch", "en" to "English",
+        "fi" to "Finnish", "fr" to "French", "de" to "German", "el" to "Greek",
+        "gu" to "Gujarati", "he" to "Hebrew", "hi" to "Hindi", "hu" to "Hungarian",
+        "id" to "Indonesian", "it" to "Italian", "ja" to "Japanese", "jp" to "Japanese",
+        "kn" to "Kannada", "km" to "Khmer", "ko" to "Korean", "lo" to "Lao",
+        "ms" to "Malay", "ml" to "Malayalam", "mr" to "Marathi", "ne" to "Nepali",
+        "no" to "Norwegian", "pa" to "Punjabi", "pl" to "Polish", "pt" to "Portuguese",
+        "ro" to "Romanian", "ru" to "Russian", "es" to "Spanish", "sv" to "Swedish",
+        "tl" to "Tagalog", "ta" to "Tamil", "te" to "Telugu", "th" to "Thai",
+        "tr" to "Turkish", "uk" to "Ukrainian", "ur" to "Urdu", "vi" to "Vietnamese"
+    )
+
+    fun resolveLanguageName(codeOrName: String): String {
+        val trimmed = codeOrName.trim()
+        val key = trimmed.lowercase().substringBefore('-').take(2)
+        return languageNames[key] ?: trimmed.ifEmpty { "English" }
+    }
+
+    fun isSameLanguage(sourceLang: String, targetLang: String): Boolean {
+        return resolveLanguageName(sourceLang).equals(resolveLanguageName(targetLang), ignoreCase = true)
+    }
+
+    fun computeTimingTag(previousTimestampMs: Long, currentTimestampMs: Long): String {
+        if (previousTimestampMs <= 0L) return "[start]"
+        val gapMs = (currentTimestampMs - previousTimestampMs).coerceAtLeast(0L)
+        return if (gapMs < SPEAKER_PAUSE_THRESHOLD_MS) {
+            "[cont]"
+        } else {
+            val sec = gapMs / 1000.0
+            String.format(java.util.Locale.US, "[pause %.1fs]", sec)
+        }
+    }
+
+    fun buildSystemPrompt(sourceLang: String, targetLang: String): String {
+        val srcName = resolveLanguageName(sourceLang)
+        val tgtName = resolveLanguageName(targetLang)
+        return if (srcName.equals(tgtName, ignoreCase = true)) {
+            """
+            Live ASR cleanup ($tgtName). Fast, noisy chunks may be mid-sentence with dropped/misheard words; multiple speakers may talk.
+            Tags: [cont]=same speaker; [pause]=new thought/speaker.
+            Rules:
+            1. Restore intended meaning in natural $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
+            2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors ("and", "so", "because obviously") short as-is.
+            3. Fix high-probability phonetic/contextual mishearings using history. Never invent facts/names. On [pause], don't force prior speaker's subject.
+            4. Set "correction" only if LAST output was clearly wrong (append " (corrected)"); else "".
+            JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
+            """.trimIndent()
+        } else {
+            """
+            Live interpreter ($srcName -> $tgtName). Fast, noisy ASR chunks may be mid-sentence (homophones, tonal/phonetic errors, dropped subjects); multiple speakers may talk.
+            Tags: [cont]=same speaker; [pause]=new thought/speaker.
+            Rules:
+            1. Translate naturally into conversational $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
+            2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors short.
+            3. Fix high-probability phonetic/contextual ASR errors using history. Never invent facts/names. On [pause], don't force prior speaker's subject.
+            4. Set "correction" only if LAST translation was clearly wrong (append " (corrected)"); else "".
+            JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
+            """.trimIndent()
+        }
+    }
+
+    fun formatContextHistory(contextHistory: List<ContextTurn>): String {
+        if (contextHistory.isEmpty()) return "Start of conversation."
+        return contextHistory.joinToString("\n") { turn -> "${turn.timingTag} ${turn.raw} => ${turn.translated}" }
+    }
+
+    fun buildRequestJson(
+        model: String,
+        sourceLang: String,
+        targetLang: String,
+        originalText: String,
+        timingTag: String = "[start]",
+        contextHistory: List<ContextTurn> = emptyList()
+    ): JSONObject {
+        val systemPrompt = buildSystemPrompt(sourceLang, targetLang)
+        val contextText = formatContextHistory(contextHistory)
+        val userContent = "History:\n$contextText\n\nCurrent ASR $timingTag: $originalText"
+        return JSONObject()
+            .put("model", model)
+            .put("temperature", 0.2)
+            .put("max_tokens", 200)
+            .put("response_format", JSONObject().put("type", "json_object"))
+            .put("messages", JSONArray().apply {
+                put(JSONObject().put("role", "system").put("content", systemPrompt))
+                put(JSONObject().put("role", "user").put("content", userContent))
+            })
     }
 }
