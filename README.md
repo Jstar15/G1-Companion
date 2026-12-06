@@ -6,7 +6,7 @@ An experimental Android companion app for the **Even Realities G1** smart glasse
 
 You don't need to build from source to try it out:
 
-👉 **[Download G1-Companion-v1.3.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.3/G1-Companion-v1.3.apk)** *(Android 9+ / API 28+)*
+👉 **[Download G1-Companion-v1.4.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.4/G1-Companion-v1.4.apk)** *(Android 9+ / API 28+)*
 
 - Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
 - If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
@@ -31,9 +31,14 @@ The official G1 app only supports a handful of translation languages and locks y
   - Supports **OpenAI cloud models** or **offline on-device models** (Whisper + NLLB ONNX / Android Native speech).
   - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
   - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
-- **Realtime AI Assistant (`0x56` / `0x54` / `0x55`):**
-  - Low-latency voice-in → streaming text-out powered by OpenAI Realtime, rendered natively on the G1 lenses with smooth 1-line-at-a-time teleprompter rolling and configurable HUD reading pace.
+- **Realtime AI Assistant (`0x56` / `0x54` / `0x55`) & Voice Tool Calling (New in v1.4):**
+  - Low-latency voice-in → streaming text-out powered by OpenAI Realtime with automatic live GPS street-address context.
+  - Built-in voice tools: ask for nearby businesses/places (**OpenAI Live Web Search**), launch **Google Maps turn-by-turn navigation** (`walking`/`driving`/`bicycling`), or switch hands-free into **Live Translation** (with target languages) or **Transcribe**.
   - Works hands-free in the background from your pocket.
+- **Smarter Live Translation, Top-Aligned HUD & Neural Speaker Change Detection (New in v1.4):**
+  - ASR-aware context prompt with parallel FIFO cloud calls (up to 3 simultaneous requests), `[cont]`/`[pause]`/`[new speaker]` context tags, and explicit missing/invalid API key prompts.
+  - Smooth top-aligned 3-line HUD appending (zero line jumping) with a unified **HUD Text Width** slider (`18–50 chars/line`) in Settings.
+  - On-device **3D-Speaker CAM++ INT8** neural speaker-change detector starts a fresh HUD page prefixed with `>> ` when a new speaker starts talking.
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
   - Renders a heading-up **136×136 street mini-map** with cached zero-network compass rotation and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
@@ -42,7 +47,7 @@ The official G1 app only supports a handful of translation languages and locks y
   - On **Android 13+**, **Native (Android)** speech streams directly through the processed DSP pipeline via `EXTRA_AUDIO_SOURCE` across all 3 mics.
   - Enable **Developer Mode** in Settings to display a live OBS-style `RAW`/`OUT` dBFS meter, YAMNet class readout, active filter pills, and one-tap **Raw WAV** benchmark capture.
 - **Quick Shortcuts & Default Microphone Settings:**
-  - Open **Shortcuts** from the dashboard to map **Head-Up Tilt** to **Live Translate**, **AI Assistant**, **Transcribe**, **Cancel All**, or **Disabled**, and configure **Right Stem Double-Tap** (**Cancel All** / **Disabled**).
+  - Open **Shortcuts** from the dashboard to map **Left Stem Press & Hold** (default **AI Assistant**), **Head-Up Tilt** (default **Live Translate**), and **Right Stem Double-Tap** (**Cancel All** / **Disabled**).
   - Pick your **Default Microphone** right in the same screen (**G1 Glasses mic** via `0x0E`/`0xF1`, **Phone mic**, or **Bluetooth headphones/earbuds**) — auto-applies as soon as your glasses connect.
 
 ---
