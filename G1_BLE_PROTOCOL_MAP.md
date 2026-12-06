@@ -33,7 +33,7 @@ Byte 2:   totalPkts   — Total packets (0x01 for single packet)
 Byte 3:   pktIdx      — 0-based packet index (0x00)
 Byte 4:   paneFlag    — 0x00 on 0x0F (and clear packets); 0x02 on 0x0D text updates
 Byte 5-6: 0x00 0x00   — Reserved
-Byte 7..: UTF-8 text  — Line breaks use 0x0D ('\r'); bottom-aligned via " \r \r" prefix
+Byte 7..: UTF-8 text  — Line breaks use 0x0D ('\r'); pad with trailing "\r " ghost lines (top-aligned) so Row 1 stays fixed when Row 2–3 append (leading " \r \r" bottom-aligns and causes Row 1 to jump)
 ```
 
 ---
@@ -157,7 +157,7 @@ Example: `1e 1c 00 7c 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
 | `0x37` | L, R | `37` | `37 37 ...` | **Case / Charging / Hardware Status** |
 | `0x3B` | R | `3b` | `3b ...` | **Get Display Settings** (already in v1) |
 | `0x4F` | L | `4f 01 0f` | `4f c9 ...` | **Notification Auto-Display** (already in v1) |
-| `0xF5` | *(RX)* | — | `f5 <event> ...` | **Glasses Events:** `0x02`/`0x03` wear/head-up, `0x0A` status, `0x1E` TouchBar hold, `0x1F` TouchBar release |
+| `0xF5` | *(RX)* | — | `f5 <event> ...` | **Glasses Events:** `0x02`/`0x03` wear/head-up, `0x04` Left triple-tap (Silent Mode toggle), `0x0A` status, `0x17` Left press & hold (Left only), `0x18` Left press & hold released (Left only), `0x1E` TouchBar hold, `0x1F` TouchBar release |
 
 ---
 
@@ -178,3 +178,10 @@ Example: `1e 1c 00 7c 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
    - Following this exact order allows activating the G1 microphone **directly from a UI button** as well as via Head-Up (`0xF5 1E` / `OpenDashboard`).
 6. **Dual-Eye Bitmap Speedup (`0x15` for Unsupported Scripts like Thai):**
    - Unlike text/control packets (which require strict **L → ACK → R → ACK** sequential flow), bulk 1-bit `0x15` BMPs (576×136 = ~9.8KB, 51 packets/eye) stream **2× faster (~1.0s vs ~2.2s)** and stay visually synchronized when Left and Right stems are transmitted **in parallel** (`awaitAll`), matching how the official app streams Navigate/Dashboard bitmaps.
+7. **Closed-Loop `WAKE_SYNC` (`0x39`) & `SESSION_INIT` (`0x50`) Recovery (2026-12-06):**
+   - `0x39` returns device state in `bytes[5]`: `0x00` = idle/ready, `0x07` = Silent Mode active, `0x06`/`0x0B` = busy native transition.
+   - If `0x39` does not return `0x00` (e.g. after Left triple-tap `0xF5 0x04` toggles Silent Mode), `0x50` fails (`R=false` / `bytes[5]=0x02`) and subsequent mode starts (including Navigate `0x0A`) fail on the Right lens. Always clear Silent Mode (`03 0A 00`) / Exit (`0x18`) and poll until `0x39 -> 0x00` and `0x50 -> 0x01` before starting Translate, Transcribe, Teleprompt, or Navigate.
+8. **Left Stem Hardware Shortcuts (FW `1.6.6`):**
+   - Left stem double-tap emits no `0xF5` event while idle; Left triple-tap (`0xF5 0x04`) toggles hardware Silent Mode; Left press & hold emits `0xF5 0x17` (held) and `0xF5 0x18` (released) on the Left lens only. Triggering custom shortcuts on `0xF5 0x18` prevents native Even AI from overwriting the HUD on release.
+9. **Navigate (`0x0A`) Packet Priority:**
+   - Send the 11-packet mini-map (`sub=0x02`, ~350–400ms) **before** the 90-packet Head-Up Overview Card (`sub=0x03`) on route start so the live street mini-map appears immediately instead of queueing behind the overview bitmap.
