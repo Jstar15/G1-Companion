@@ -32,8 +32,8 @@ The official G1 app only supports a handful of translation languages and locks y
   - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
   - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
 - **Realtime AI Assistant (`0x56` / `0x54` / `0x55`) & Voice Tool Calling (New in v1.4):**
-  - Low-latency voice-in → streaming text-out powered by OpenAI Realtime with automatic live GPS street-address context.
-  - Built-in voice tools: ask for nearby businesses/places (**OpenAI Live Web Search**), launch **Google Maps turn-by-turn navigation** (`walking`/`driving`/`bicycling`), or switch hands-free into **Live Translation** (with target languages) or **Transcribe**.
+  - Low-latency voice-in → streaming text-out powered by OpenAI Realtime with automatic live GPS street-address and date context.
+  - Built-in voice tools: **Live Web Fact Search** (`search_web` via OpenAI `web_search_preview` with DuckDuckGo Instant Answer fallback for real-time news, weather, scores, prices, and facts), nearby businesses/places (`find_place`), **Google Maps turn-by-turn navigation** (`walking`/`driving`/`bicycling`), and hands-free switching into **Live Translation** (with target languages) or **Transcribe**.
   - Works hands-free in the background from your pocket.
 - **Smarter Live Translation, Top-Aligned HUD & Neural Speaker Change Detection (New in v1.4):**
   - ASR-aware context prompt with parallel FIFO cloud calls (up to 3 simultaneous requests), `[cont]`/`[pause]`/`[new speaker]` context tags, and explicit missing/invalid API key prompts.
@@ -41,7 +41,7 @@ The official G1 app only supports a handful of translation languages and locks y
   - On-device **3D-Speaker CAM++ INT8** neural speaker-change detector starts a fresh HUD page prefixed with `>> ` when a new speaker starts talking.
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
-  - Renders a heading-up **136×136 street mini-map** with cached zero-network compass rotation and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
+  - Renders a heading-up **136×136 street mini-map** with instant thick-route overlay priority on startup, cached zero-network compass rotation, closed-loop FW `1.6.6` wake/session recovery, and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
 - **Auto-Adaptive Audio Engine & OBS-Style Dev Telemetry (New in v1.3):**
   - Toggle **Auto-Adaptive Audio (Beta)** in Settings to automatically monitor raw mic audio via on-device **YAMNet** and tune **DeepFilterNet** (33% Clear Speech baseline, 50–90% Music/Café, 25–50% Outdoor), **RNNoise**, **HPF**, and a **steady deadband Auto-Gain + soft-knee limiter** across **G1 Glasses**, **Phone**, and **Bluetooth** mics.
   - On **Android 13+**, **Native (Android)** speech streams directly through the processed DSP pipeline via `EXTRA_AUDIO_SOURCE` across all 3 mics.
