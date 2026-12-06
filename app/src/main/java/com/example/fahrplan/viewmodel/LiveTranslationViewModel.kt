@@ -52,6 +52,8 @@ class LiveTranslationViewModel(
     val whisperError = activeTranscriberFlow.flatMapLatest { it.error }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val translationError = translationEngine.apiError
+
     val translatedPhrases = translationEngine.translatedPhrases
 
     val partialTranscript = activeTranscriberFlow.flatMapLatest { it.partialTranscript }
@@ -149,6 +151,10 @@ class LiveTranslationViewModel(
             .onEach { key -> 
                 cloudWhisperTranscriber.apiKey = key
                 translationEngine.apiKey = key
+                if (key.isNotBlank()) {
+                    translationEngine.clearError()
+                    _errorMessage.value = null
+                }
             }
             .launchIn(viewModelScope)
 
@@ -262,6 +268,16 @@ class LiveTranslationViewModel(
     }
 
     fun startLiveTranscription() {
+        translationEngine.clearError()
+        _errorMessage.value = null
+
+        val needsCloudKey = !settings.translateModel.value.startsWith("Local", ignoreCase = true) ||
+            !settings.whisperModel.value.startsWith("Native", ignoreCase = true)
+        if (needsCloudKey && settings.apiKey.value.isBlank()) {
+            _errorMessage.value = "OpenAI API key is missing. Open Settings to add your API key."
+            return
+        }
+
         stabilizer.clear()
         // Mark any existing phrases already on screen as delivered so restarting never replays old history to G1
         sentToGlassesIds.clear()
@@ -341,6 +357,7 @@ class LiveTranslationViewModel(
 
     fun clearError() {
         _errorMessage.value = null
+        translationEngine.clearError()
     }
 
     fun stopLiveTranscription() {

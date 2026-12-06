@@ -40,6 +40,8 @@ fun LiveTranslationScreen(
     val partialTranscript by liveTranslationViewModel.partialTranscript.collectAsStateWithLifecycle("")
     val amplitude by liveTranslationViewModel.liveTranscriptionController.amplitude.collectAsStateWithLifecycle()
     val whisperError by liveTranslationViewModel.whisperError.collectAsStateWithLifecycle()
+    val translationError by liveTranslationViewModel.translationError.collectAsStateWithLifecycle()
+    val generalError by liveTranslationViewModel.errorMessage.collectAsStateWithLifecycle()
     val isLocalModelInitializing by liveTranslationViewModel.isLocalModelInitializing.collectAsStateWithLifecycle()
     val isSpeakingTts by liveTranslationViewModel.isSpeaking.collectAsStateWithLifecycle()
 
@@ -102,18 +104,38 @@ fun LiveTranslationScreen(
                 }
             }
 
-            // Error Display
-            whisperError?.let { error ->
+            // Error Display (API key / translation / whisper / device errors)
+            val activeError = translationError ?: generalError ?: whisperError
+            activeError?.let { error ->
+                val isApiKeyError = error.contains("API key", ignoreCase = true)
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                 ) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (isApiKeyError) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onNavigateToSettings,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) {
+                                    Text("Open Settings")
+                                }
+                                TextButton(onClick = { liveTranslationViewModel.clearError() }) {
+                                    Text("Dismiss", color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

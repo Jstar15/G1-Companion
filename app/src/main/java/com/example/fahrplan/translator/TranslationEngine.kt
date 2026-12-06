@@ -40,6 +40,13 @@ class TranslationEngine(
     private val _isLocalInitializing = MutableStateFlow(false)
     val isLocalInitializing = _isLocalInitializing.asStateFlow()
 
+    private val _apiError = MutableStateFlow<String?>(null)
+    val apiError = _apiError.asStateFlow()
+
+    fun clearError() {
+        _apiError.value = null
+    }
+
     var model: String = "gpt-4o-mini"
         set(value) {
             if (field != value) {
@@ -280,6 +287,13 @@ class TranslationEngine(
         activeApiKey: String,
         snapshotHistory: List<ContextTurn>
     ): CloudTranslationOutcome? {
+        if (activeApiKey.isBlank()) {
+            Log.e("TranslationEngine", "OpenAI API key is missing")
+            _apiError.value = "OpenAI API key is missing. Open Settings to add your API key."
+            removePendingPhrase(request.phraseId)
+            return null
+        }
+
         val json = TranslationPromptBuilder.buildRequestJson(
             model = activeModel,
             sourceLang = request.sourceLang,
@@ -299,8 +313,11 @@ class TranslationEngine(
             val body = response.body?.string() ?: return null
             if (!response.isSuccessful) {
                 Log.e("TranslationEngine", "OpenAI HTTP ${response.code}: $body")
+                _apiError.value = formatHttpError(response.code)
+                removePendingPhrase(request.phraseId)
                 return null
             }
+            if (_apiError.value != null) _apiError.value = null
             val result = JSONObject(body)
                 .getJSONArray("choices")
                 .getJSONObject(0)
@@ -319,6 +336,18 @@ class TranslationEngine(
             Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence]: '${request.originalText}' => '$translatedText'")
             return CloudTranslationOutcome(request, translatedText, confidence, correction)
         }
+    }
+
+    private fun removePendingPhrase(phraseId: Long) {
+        _translatedPhrases.value = _translatedPhrases.value.filterNot {
+            it.id == phraseId && it.translatedText == "Translating..."
+        }
+    }
+
+    private fun formatHttpError(code: Int): String = when (code) {
+        401, 403 -> "Invalid OpenAI API key (HTTP $code). Open Settings to update your API key."
+        429 -> "OpenAI rate limit or quota exceeded (HTTP 429). Check your OpenAI billing/credits."
+        else -> "OpenAI translation failed (HTTP $code). Please check your connection or API settings."
     }
 
     private fun commitCloudOutcome(outcome: CloudTranslationOutcome) {
@@ -359,6 +388,7 @@ class TranslationEngine(
     fun clear() {
         clearGeneration.incrementAndGet()
         _translatedPhrases.value = emptyList()
+        _apiError.value = null
         synchronized(contextLock) {
             contextBuffer.clear()
             inFlightRawTurns.clear()
