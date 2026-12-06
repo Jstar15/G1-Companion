@@ -98,11 +98,13 @@ class LiveTranslationViewModel(
                         return@addOnSuccessListener
                     }
 
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
+                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
                     activeTranscriber.updateLiveText(remainder)
                 }
                 .addOnFailureListener {
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
+                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
                     activeTranscriber.updateLiveText(remainder)
                 }
         },
@@ -117,6 +119,9 @@ class LiveTranslationViewModel(
             .launchIn(viewModelScope)
         settings.developerMode
             .onEach { liveTranscriptionController.telemetryEnabled = it }
+            .launchIn(viewModelScope)
+        settings.isSpeakerChangeDetectionEnabled
+            .onEach { liveTranscriptionController.speakerChangeDetectionEnabled = it }
             .launchIn(viewModelScope)
 
         settings.sourceLanguage
@@ -255,7 +260,10 @@ class LiveTranslationViewModel(
                     // just because a newer phrase was appended to the end of the list.
                     for (phrase in phrases) {
                         if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
-                            repository.displayManager.updateTranslateResult(phrase.translatedText)
+                            repository.displayManager.updateTranslateResult(
+                                phrase.translatedText,
+                                isSpeakerChange = phrase.isSpeakerChange
+                            )
                             sentToGlassesIds.add(phrase.id)
                         }
                         if (phrase.translatedText.endsWith("(corrected)") && phrase.id !in sentCorrectedIds) {

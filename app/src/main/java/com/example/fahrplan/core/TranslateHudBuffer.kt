@@ -29,7 +29,9 @@ class TranslateHudBuffer(
     fun push(
         newPhrase: String,
         maxCharsPerLine: Int,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        forceNewPage: Boolean = false,
+        prefixOnNewPage: String = ""
     ): Update {
         val cleaned = newPhrase.replace(Regex("\\s+"), " ").trim()
         if (cleaned.isEmpty()) {
@@ -37,10 +39,15 @@ class TranslateHudBuffer(
         }
 
         val timedOut = lastUpdateMs > 0L && (nowMs - lastUpdateMs > silenceResetMs)
-        if (currentText.isEmpty() || timedOut) {
-            currentText = cleaned
+        if (forceNewPage || currentText.isEmpty() || timedOut) {
+            val displayBase = if (forceNewPage && prefixOnNewPage.isNotEmpty()) {
+                "$prefixOnNewPage$cleaned"
+            } else {
+                cleaned
+            }
+            currentText = displayBase
             lastUpdateMs = nowMs
-            return Update(formatLines(cleaned, maxCharsPerLine).takeLast(maxLines).joinToString("\n"), appended = false)
+            return Update(formatLines(displayBase, maxCharsPerLine).takeLast(maxLines).joinToString("\n"), appended = false)
         }
 
         val combined = "$currentText $cleaned"

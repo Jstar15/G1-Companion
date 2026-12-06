@@ -35,6 +35,7 @@ fun SettingsScreen(
     val streamToGlasses by settingsViewModel.streamToGlasses.collectAsStateWithLifecycle()
     val forceBitmapHud by settingsViewModel.forceBitmapHud.collectAsStateWithLifecycle()
     val hudTextWidth by settingsViewModel.hudTextWidth.collectAsStateWithLifecycle()
+    val isSpeakerChangeDetectionEnabled by settingsViewModel.isSpeakerChangeDetectionEnabled.collectAsStateWithLifecycle()
     val isHighPassEnabled by settingsViewModel.isHighPassEnabled.collectAsStateWithLifecycle()
     val isRNNoiseEnabled by settingsViewModel.isRNNoiseEnabled.collectAsStateWithLifecycle()
     val isDeepFilterEnabled by settingsViewModel.isDeepFilterEnabled.collectAsStateWithLifecycle()
@@ -472,6 +473,27 @@ fun SettingsScreen(
                         onValueChange = { settingsViewModel.setHudTextWidth(it.toInt()) },
                         valueRange = 18f..50f,
                         steps = 31
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Detect Speaker Changes")
+                        Text(
+                            "On-device voice check starts a fresh HUD page with '>> ' when a new speaker talks.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isSpeakerChangeDetectionEnabled,
+                        onCheckedChange = { settingsViewModel.setSpeakerChangeDetectionEnabled(it) }
                     )
                 }
             }

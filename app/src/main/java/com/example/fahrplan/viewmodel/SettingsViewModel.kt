@@ -130,6 +130,9 @@ class SettingsViewModel(
     private val _isAutoAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("auto_adaptive_audio", false))
     val isAutoAdaptiveAudioEnabled = _isAutoAdaptiveAudioEnabled.asStateFlow()
 
+    private val _isSpeakerChangeDetectionEnabled = MutableStateFlow(prefs.getBoolean("speaker_change_detection", true))
+    val isSpeakerChangeDetectionEnabled = _isSpeakerChangeDetectionEnabled.asStateFlow()
+
     private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
     val apiKey = _apiKey.asStateFlow()
 
@@ -359,6 +362,10 @@ class SettingsViewModel(
     fun setAutoAdaptiveAudioEnabled(enabled: Boolean) {
         _isAutoAdaptiveAudioEnabled.value = enabled
         prefs.edit().putBoolean("auto_adaptive_audio", enabled).apply()
+    }
+    fun setSpeakerChangeDetectionEnabled(enabled: Boolean) {
+        _isSpeakerChangeDetectionEnabled.value = enabled
+        prefs.edit().putBoolean("speaker_change_detection", enabled).apply()
     }
     fun setApiKey(key: String) {
         _apiKey.value = key

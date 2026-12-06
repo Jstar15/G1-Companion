@@ -29,7 +29,8 @@ data class TranslatedPhrase(
     val originalText: String,
     val translatedText: String,
     val confidence: String,
-    val id: Long = System.nanoTime()
+    val id: Long = System.nanoTime(),
+    val isSpeakerChange: Boolean = false
 )
 
 class TranslationEngine(
@@ -156,7 +157,12 @@ class TranslationEngine(
         })
     }
 
-    fun queueTranslation(text: String, sourceLang: String, targetLang: String) {
+    fun queueTranslation(
+        text: String,
+        sourceLang: String,
+        targetLang: String,
+        speakerChanged: Boolean = false
+    ) {
         val trimmedText = text.trim()
         if (trimmedText.isEmpty()) return
 
@@ -170,16 +176,22 @@ class TranslationEngine(
             val cacheKey = "${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmedText"
             val cachedResult = localTranslationCache[cacheKey]
             if (cachedResult != null) {
-                _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(trimmedText, cachedResult, "high")
+                _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(
+                    trimmedText, cachedResult, "high", isSpeakerChange = speakerChanged
+                )
                 return
             }
         }
 
         val nowMs = System.currentTimeMillis()
-        val timingTag = TranslationPromptBuilder.computeTimingTag(lastQueuedTimestampMs, nowMs)
+        val timingTag = if (speakerChanged) {
+            "[new speaker]"
+        } else {
+            TranslationPromptBuilder.computeTimingTag(lastQueuedTimestampMs, nowMs)
+        }
         lastQueuedTimestampMs = nowMs
 
-        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low")
+        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = speakerChanged)
         _translatedPhrases.value = _translatedPhrases.value + phrase
 
         val gen = clearGeneration.get()
@@ -452,7 +464,7 @@ object TranslationPromptBuilder {
         return if (srcName.equals(tgtName, ignoreCase = true)) {
             """
             Live ASR cleanup ($tgtName). Fast, noisy chunks may be mid-sentence with dropped/misheard words; multiple speakers may talk.
-            Tags: [cont]=same speaker; [pause]=new thought/speaker.
+            Tags: [cont]=same speaker; [pause]=pause; [new speaker]=different speaker started.
             Rules:
             1. Restore intended meaning in natural $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
             2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors ("and", "so", "because obviously") short as-is.
@@ -463,7 +475,7 @@ object TranslationPromptBuilder {
         } else {
             """
             Live interpreter ($srcName -> $tgtName). Fast, noisy ASR chunks may be mid-sentence (homophones, tonal/phonetic errors, dropped subjects); multiple speakers may talk.
-            Tags: [cont]=same speaker; [pause]=new thought/speaker.
+            Tags: [cont]=same speaker; [pause]=pause; [new speaker]=different speaker started.
             Rules:
             1. Translate naturally into conversational $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
             2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors short.

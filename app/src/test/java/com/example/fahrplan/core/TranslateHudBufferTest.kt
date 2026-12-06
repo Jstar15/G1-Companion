@@ -48,4 +48,21 @@ class TranslateHudBufferTest {
         assertFalse(afterSilence.appended)
         assertEquals("new topic", afterSilence.textToDisplay)
     }
+
+    @Test
+    fun `forces fresh page with speaker prefix on speaker change`() {
+        val buf = TranslateHudBuffer(maxLines = 3, silenceResetMs = 4500L)
+
+        buf.push("Hello from speaker one", maxCharsPerLine = 33, nowMs = 1_000L)
+        val switched = buf.push(
+            newPhrase = "And now speaker two",
+            maxCharsPerLine = 33,
+            nowMs = 1_800L,
+            forceNewPage = true,
+            prefixOnNewPage = ">> "
+        )
+
+        assertFalse(switched.appended)
+        assertEquals(">> And now speaker two", switched.textToDisplay)
+    }
 }

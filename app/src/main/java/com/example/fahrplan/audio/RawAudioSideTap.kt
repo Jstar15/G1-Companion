@@ -159,6 +159,9 @@ class RawAudioSideTap(
         ringBuffer.offer48kPcm16Le(rawPcm48k)
     }
 
+    /** Thread-safe read-only snapshot of the latest [sampleCount] 16kHz float samples. */
+    fun snapshotLatest(sampleCount: Int): FloatArray? = ringBuffer.snapshotLatest(sampleCount)
+
     fun stop() {
         analysisJob?.cancel()
         analysisJob = null

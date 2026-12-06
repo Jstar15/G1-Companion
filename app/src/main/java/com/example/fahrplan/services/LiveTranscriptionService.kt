@@ -23,6 +23,7 @@ import com.example.fahrplan.audio.AutoAudioEnvironmentEngine
 import com.example.fahrplan.audio.DspTargetProfile
 import com.example.fahrplan.audio.RawAudioSideTap
 import com.example.fahrplan.audio.RawWavRecorder
+import com.example.fahrplan.audio.SpeakerChangeDetector
 import com.example.fahrplan.audio.SpeechGatedGainController
 import com.example.fahrplan.audio.YamnetScores
 import com.example.fahrplan.controller.MicLoopbackController
@@ -71,6 +72,7 @@ class LiveTranscriptionService : Service() {
     var adaptiveMicGainEnabled = false
     @Volatile var autoAdaptiveAudioEnabled = false
     @Volatile var telemetryEnabled = false
+    @Volatile var speakerChangeDetectionEnabled = false
 
     val isListening = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -79,7 +81,10 @@ class LiveTranscriptionService : Service() {
     val lastRawSampleName = MutableStateFlow<String?>(null)
 
     private val rawWavRecorder by lazy { RawWavRecorder(applicationContext) }
+    private val speakerChangeDetector by lazy { SpeakerChangeDetector(applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     private val autoEnvEngine = AutoAudioEnvironmentEngine()
+
+    fun consumePendingSpeakerChange(): Boolean = speakerChangeDetector.consumePendingSpeakerChange()
     private val speechGatedAgc = SpeechGatedGainController()
     @Volatile private var latestYamnet = YamnetScores()
     @Volatile private var latestNoiseFloorDb = -55f
@@ -319,6 +324,7 @@ class LiveTranscriptionService : Service() {
                 }
             } finally {
                 sideTap?.stop()
+                speakerChangeDetector.stop()
                 audioTelemetry.value = null
             }
         } catch (e: Exception) {
@@ -377,6 +383,7 @@ class LiveTranscriptionService : Service() {
                     }
             } finally {
                 sideTap?.stop()
+                speakerChangeDetector.stop()
                 audioTelemetry.value = null
             }
         } catch (e: Exception) {
@@ -404,14 +411,21 @@ class LiveTranscriptionService : Service() {
         latestNoiseFloorDb = -55f
         lastTelemetryEmitMs = 0L
         lastFrameTimeMs = System.currentTimeMillis()
-        if (!autoAdaptiveAudioEnabled && !telemetryEnabled) return null
-        return RawAudioSideTap(this, scope) { yamnet, noiseFloorDb ->
+        if (!autoAdaptiveAudioEnabled && !telemetryEnabled && !speakerChangeDetectionEnabled) return null
+        val tap = RawAudioSideTap(this, scope) { yamnet, noiseFloorDb ->
             latestYamnet = yamnet
             latestNoiseFloorDb = noiseFloorDb
             if (autoAdaptiveAudioEnabled) {
                 autoEnvEngine.update(yamnet, noiseFloorDb, speechGatedAgc.lastOverFilterBackoff)
             }
         }.also { it.start() }
+        speakerChangeDetector.enabled = speakerChangeDetectionEnabled
+        if (speakerChangeDetectionEnabled) {
+            speakerChangeDetector.start(tap)
+        } else {
+            speakerChangeDetector.stop()
+        }
+        return tap
     }
 
     private fun processPcmFrame(
@@ -425,7 +439,8 @@ class LiveTranscriptionService : Service() {
     ): ByteArray {
         val autoOn = autoAdaptiveAudioEnabled
         val devOn = telemetryEnabled
-        if (autoOn || devOn) {
+        val scdOn = speakerChangeDetectionEnabled
+        if (autoOn || devOn || scdOn) {
             sideTap?.offer48kPcm(rawPcm)
         }
         if (rawWavRecorder.isRecording.value) {

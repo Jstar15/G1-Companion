@@ -117,6 +117,18 @@ class LiveTranscriptionController(
             if (audioService?.transcriber === transcriber) audioService?.telemetryEnabled = value
         }
 
+    var speakerChangeDetectionEnabled = false
+        set(value) {
+            field = value
+            if (audioService?.transcriber === transcriber) audioService?.speakerChangeDetectionEnabled = value
+        }
+
+    fun consumePendingSpeakerChange(): Boolean {
+        return if (audioService?.transcriber === transcriber) {
+            audioService?.consumePendingSpeakerChange() ?: false
+        } else false
+    }
+
     private val _isListening = MutableStateFlow(false)
     val isListening = _isListening.asStateFlow()
 
@@ -152,6 +164,7 @@ class LiveTranscriptionController(
         service.adaptiveMicGainEnabled = adaptiveMicGainEnabled
         service.autoAdaptiveAudioEnabled = autoAdaptiveAudioEnabled
         service.telemetryEnabled = telemetryEnabled
+        service.speakerChangeDetectionEnabled = speakerChangeDetectionEnabled
     }
 
     private val connection = object : ServiceConnection {
