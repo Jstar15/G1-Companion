@@ -1,56 +1,42 @@
-# G1 Translation HUD - Development Context
+# G1 Companion — Development Context
 
-This document captures the architecture, linguistic logic, and hardware-specific nuances implemented for the G1 Assistant project. Use this as primary context for future development turns.
+This document captures the current application architecture, AI/translation pipelines, navigation mirroring, and hardware conventions for **G1 Companion (v1.4 / FW `1.6.6`)**.
 
-## 1. Core Architecture: The "Single Source of Truth"
-To prevent text disappearing or flickering during the hand-off from live transcription to final translation, we use a **Unified Phrase Model**.
+## 1. Live Translation Pipeline (`LiveTranslationViewModel` & `TranslationEngine`)
 
-- **Service:** `TranslateService` manages a `MutableStateFlow<List<TranslatedPhrase>>`.
-- **Model:** `TranslatedPhrase` contains `originalText`, `translatedText`, `confidence`, and an `id`.
-- **Atomic Updates:** A phrase starts as a "Translating..." placeholder in the list. When the AI finishes, the list is updated **in-place** by matching the phrase `id`.
-- **UI Hand-off:** In `G1ViewModel`, we ensure the History list is updated *before* the live buffer is cleared, creating a zero-gap transition.
+- **Single Source of Truth:** Phrases are tracked in `StateFlow<List<TranslatedPhrase>>` with atomic in-place updates by phrase `id`. Missing/invalid OpenAI API keys (`401`/`403`/`429` or blank) surface an explicit error card with an **Open Settings** shortcut and remove stuck `"Translating..."` rows.
+- **Speech Engines:** Supports **OpenAI Realtime**, **Android Native** (routed through DSP on Android 13+), and **Offline Whisper ONNX**.
+- **Context-Aware Cloud Translation (`TranslationEngine` & `TranslationPromptBuilder`):**
+  - Up to **3 parallel OpenAI calls** with strict **FIFO commit ordering** so low latency never scrambles sentence order.
+  - Injects rolling context plus timing/diarization tags: `[start]`, `[cont]`, `[pause]` (3.5s gap), and `[new speaker]`.
+  - Anti-hallucination guardrails prevent the model from inventing unspoken sentence endings on trailing connectors.
+- **Offline Translation:** Supports on-device **NLLB ONNX** (downloadable in-app).
+- **On-Device Speaker Change Detection:** Bundled **3D-Speaker CAM++ INT8** (`speaker_campplus_int8.onnx`) + `LogMelFbankExtractor` + `SpeakerChangeTracker` (4-slot LRU ring, RMS/voiced-ratio gated, 2.5s cooldown) flags new speakers for both the translator (`[new speaker]`) and the HUD (`>> ` on a fresh page).
 
-## 2. Linguistic Logic: Stabilized 3-Segment Splitter
-For languages like Thai (which lack standard spaces) and for general conversational stability, we use a "Lagged Buffer" logic.
+## 2. G1 HUD Layout (`G1DisplayManager` & `TranslateHudBuffer`)
 
-- **Trigger:** We wait until the live transcript contains **3 distinct segments** (delimited by spaces or punctuation).
-- **Commit:** We split off the **first 2 segments** for translation.
-- **Remainder (The Stabilizer):** The **3rd segment** remains in the "Live" buffer on the phone.
-- **Benefit:** This ensures that Whisper has "settled" on the text before it is sent to the AI, reducing incorrect translations and single-word summaries caused by mid-sentence changes.
-- **Hard Punctuation:** `[ . ? ! ]` always triggers an immediate commit of everything in the buffer.
+- **Top-Aligned 3-Line Translate HUD:** `TranslateHudBuffer` appends phrases line-by-line across 3 rows (language-agnostic wrapping) and `G1.padForThreeLinePane()` pads unused rows with **trailing `"\r "` ghost lines** so Row 1 stays locked in place without jumping upward.
+- **Unified HUD Text Width:** Single Settings slider (`18–50 chars/line`, default `33`) drives wrapping across Live Translation, Live Transcribe, AI Assistant, and BMP rendering.
+- **Non-Latin Script Support:** Scripts unsupported by the G1 font ROM (such as Thai) automatically render to 1-bit monochrome BMPs (`0x15`) streamed in parallel to both lenses.
 
-## 3. G1 Hardware (HUD) Handling: `G1DisplayManager`
-The G1 glasses have specific display constraints and stability requirements.
+## 3. Realtime AI Assistant & Voice Tool Calling
 
-- **Scrolling HUD:** The display follows a natural scrolling model (4 lines max). New text is appended to the bottom, shifting old text up.
-- **Smart Merging:** If a new piece of text fits within **32 characters** on the *current* last line, it is merged horizontally rather than jumping to a new line.
-- **Reading Time:** Display time is calculated as `600ms base + 25ms per character`.
-- **Auto-Clear:** The HUD automatically clears after **10 seconds** of silence.
-- **Stability:** A minimum **600ms delay** is enforced between Bluetooth updates to ensure G1 stability.
+- **Client (`RealtimeAIClient`):** Streams mic audio to OpenAI Realtime (`gpt-realtime-2.1-mini` / `gpt-realtime-1.5`) with text-only output streamed over native Even AI (`0x56`/`0x54`/`0x55`). Automatically injects live phone GPS street address and today's date (`YYYY-MM-DD`) on session startup.
+- **Voice Tools (`AIToolRegistry`, `WebFactSearchService`, `LocationToolService`):**
+  - `search_web`: Live web fact search via OpenAI `/v1/responses` (`gpt-4o-mini` + `web_search_preview`, `search_context_size: "low"`) with automatic **DuckDuckGo Instant Answer** fallback; strips markdown/URLs to ≤550 chars for crisp G1 HUD replies.
+  - `find_place`: Nearby business/place lookup with walking/driving/bicycling ETA via OpenAI Live Web Search + OSM Nominatim fallback.
+  - `start_navigation`: Cleanly stops the AI session so G1 Navigate (`0x0A`) gets uncontested HUD control, then launches Google Maps turn-by-turn navigation.
+  - `open_live_translation` / `open_transcribe`: Hands-free mode switching (with optional source/target languages).
 
-## 4. AI & API Configuration
-- **Model Selection:** Supports hot-swapping between `gpt-realtime-2.1-mini` (default) and older models.
-- **Optimized Latency:** `output_modalities` is set to `["text"]` only (audio generation disabled).
-- **Turn Detection:** `silence_duration_ms` is set to **350ms** for snappy responses.
-- **Translation Prompt:** Instructed to be **Literal & Fluent**. Supports a `correction` field in JSON to retroactively fix the *previous* phrase if new context changes the meaning.
+## 4. Google Maps Navigation Mirror (`NavigateViewModel`)
 
-## 5. UI Layout
-- **Live Translation:** Primary screen for real-time HUD control. Default source: **Thai**.
-- **Mic Loopback:** Hardware monitor for G1 stem microphones.
-- **Settings:** Configuration for models and hardware overrides.
-- **Auto-Scroll:** The phone UI automatically animates to the latest translation.
+- **Notification Bridge:** Reads official Google Maps Android notifications (zero API keys) for turn icons, distance (metric/imperial/UK yards), street name, and ETA.
+- **Street Mini-Map & Head-Up Cockpit Card:** Fetches local OSM road geometry, renders a heading-up **136×136 street mini-map** (`0x0A sub=0x02`, 11 packets) with cached compass rotation, and sends a **488×136 2-plane Head-Up Cockpit Card** (`sub=0x03`, 90 packets). On route start, the thick-route mini-map is awaited and sent **before** the 90-packet overview card so it appears immediately.
 
-## 6. Core Hardware Integration (G1 SDK)
-The `com.example.fahrplan.core` package handles the low-level BLE communication.
+## 5. Hardware Shortcuts & Audio Settings
 
-- **Dual-Stem Management:** The `G1` class manages two separate `G1Device` instances (Left and Right stems). Both must be connected for full functionality.
-- **Connection Logic:** Scans for devices starting with `DEVICE_NAME_PREFIX`. Connection requires pairing both stems simultaneously via `awaitAll`.
-- **PCM Audio Stream:** Streams 16-bit, 24kHz Mono PCM audio from the right stem microphone.
-- **Packet Protocol:** Uses specialized packets for requests:
-    - `SendTextPacket`: Sends text to the OLED displays.
-    - `MicRequestPacket`: Controls the hardware microphone state.
-    - `ExitRequestPacket`: Clears the display and returns to the home screen.
-- **Interaction:** Exposes `quickNoteEvents` (Flow<Boolean>) for hardware button presses (TouchBar).
+- **Shortcuts (`ShortcutsConfig` / `ShortcutsScreen`):** Map **Left Stem Press & Hold** (`0xF5 0x18`, default **AI Assistant**), **Head-Up Tilt** (default **Live Translate**), and **Right Stem Double-Tap** (**Cancel All** / **Disabled**), plus auto-applying **Default Microphone** selection (G1 Glasses / Phone / Bluetooth).
+- **Auto-Adaptive Audio & Dev Telemetry:** YAMNet auto-tunes DeepFilterNet, RNNoise, HPF, and AGC; Developer Mode displays OBS-style `RAW`/`OUT` dBFS meters and one-tap raw WAV capture.
 
 ---
-*Created on: 2026-08-22*
+*Updated: 2026-12-06 (FW 1.6.6 / v1.4)*
