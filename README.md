@@ -29,7 +29,7 @@ The official G1 app only supports a handful of translation languages and locks y
 ## Key Features
 
 - **Live Translation (40+ Languages) & Live Captions:**
-  - Supports **OpenAI cloud models** or **offline on-device models** (Whisper + NLLB ONNX / Android Native speech).
+  - Choose between **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`), **Native (Android)** offline speech, **`Hybrid (Native + Cloud)`** (free on-device speech in quiet rooms that automatically escalates to Cloud only during sustained street/café/music noise), or downloadable **`Offline Thai (Zipformer ONNX)`** (~150 MB INT8 via the **Models** screen, with automatic Thai source-language locking).
   - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
   - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
 - **Realtime AI Assistant (`0x56` / `0x54` / `0x55`) & Voice Tool Calling (New in v1.4):**
@@ -43,10 +43,12 @@ The official G1 app only supports a handful of translation languages and locks y
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
   - Renders a heading-up **136×136 street mini-map** with instant thick-route overlay priority on startup, cached zero-network compass rotation, closed-loop FW `1.6.6` wake/session recovery, and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
-- **Auto-Adaptive Audio Engine & OBS-Style Dev Telemetry (New in v1.3):**
-  - Toggle **Auto-Adaptive Audio (Beta)** in Settings to automatically monitor raw mic audio via on-device **YAMNet** and tune **DeepFilterNet** (33% Clear Speech baseline, 50–90% Music/Café, 25–50% Outdoor), **RNNoise**, **HPF**, and a **steady deadband Auto-Gain + soft-knee limiter** across **G1 Glasses**, **Phone**, and **Bluetooth** mics.
+- **Neural Adaptive Audio Pipeline (ONNX, `<3.5 ms`) & Developer Audio Lab:**
+  - Toggle **Neural Adaptive Audio (ONNX)** under **Settings → Auto-Adaptive Audio** (with safe fallback to the rule-based engine) to run a custom-trained causal ONNX policy fused with **Silero VAD v5** (`silero_vad.onnx`) and **YAMNet** (`speech / music / noise`) in real time.
+  - Dynamically coordinates pause-locked **DeepFilterNet3**, **Causal Dereverberation** (`<0.3 ms`), **Vocal Presence EQ** (music/café voice isolation), Silero pre-roll gating for Cloud credit savings, and a **speech-gated AGC + soft-knee limiter** across **G1 Glasses**, **Phone**, and **Bluetooth** mics.
+  - Verified on real Pixel 7 hardware: **+7.1% vs Raw / +10.8% vs Rules** on Bluetooth earbuds (**+22.3% on BT busy street**) and **+25.1%** on held-out noisy validation suites.
   - On **Android 13+**, **Native (Android)** speech streams directly through the processed DSP pipeline via `EXTRA_AUDIO_SOURCE` across all 3 mics.
-  - Enable **Developer Mode** in Settings to display a live OBS-style `RAW`/`OUT` dBFS meter, YAMNet class readout, active filter pills, and one-tap **Raw WAV** benchmark capture.
+  - Enable **Developer Mode** in Settings to unlock live OBS-style `RAW`/`OUT` dBFS telemetry, one-tap **Raw WAV** capture, and the visual **Audio Lab** benchmark runner for on-device A/B testing.
 - **Quick Shortcuts & Default Microphone Settings:**
   - Open **Shortcuts** from the dashboard to map **Left Stem Press & Hold** (default **AI Assistant**), **Head-Up Tilt** (default **Live Translate**), and **Right Stem Double-Tap** (**Cancel All** / **Disabled**).
   - Pick your **Default Microphone** right in the same screen (**G1 Glasses mic** via `0x0E`/`0xF1`, **Phone mic**, or **Bluetooth headphones/earbuds**) — auto-applies as soon as your glasses connect.
@@ -84,14 +86,14 @@ Feel free to use it as a starting point for your own projects.
 
 ## Full Feature List
 
-- **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime) or offline on-device Whisper + NLLB ONNX / Android Native speech; parallel FIFO cloud translation; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts (e.g. Thai).
+- **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime), Android Native speech, **`Hybrid (Native + Cloud)`** noise-triggered escalation, downloadable **`Offline Thai (Zipformer ONNX)`** (with automatic Thai source-language lock), and offline NLLB ONNX / ML Kit translation; parallel FIFO cloud calls; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts.
 - **Top-Aligned 3-Line HUD & Text Width Control** — Smooth top-aligned appending with trailing ghost lines (no line jumping) and a unified **HUD Text Width** slider (`18–50 chars/line`).
 - **On-Device Speaker Change Detection** — Bundled **3D-Speaker CAM++ INT8** ONNX model detects new speakers in real time and starts a fresh HUD page prefixed with `>> `.
 - **Live Transcribe (Captions)** — Low-latency native FW `1.6.6` streaming captions (`0x52` / `0x53`).
 - **Realtime AI Assistant** — Hands-free voice-in → streaming text-out over native Even AI (`0x56`/`0x54`/`0x55`) with live GPS street-address & date context.
 - **AI Voice Tools** — `search_web` (live web facts via OpenAI `web_search_preview` + DuckDuckGo fallback), `find_place` (nearby businesses & ETA), `start_navigation` (launch Google Maps walking/driving/bicycling), `open_live_translation`, and `open_transcribe`.
 - **Google Maps Navigation Mirror** — Turn-by-turn cues from Android notifications (zero API keys), live heading-up **136×136 street mini-map** with thick-route priority, compass rotation, and **488×136 Head-Up Cockpit Card**.
-- **Auto-Adaptive Audio DSP** — On-device **YAMNet** environment classification auto-tuning **DeepFilterNet**, **RNNoise**, **HPF**, and **Auto-Gain + limiter** across G1 Glasses, Phone, and Bluetooth mics, plus Developer Mode OBS-style `RAW`/`OUT` telemetry & WAV capture.
+- **Neural Adaptive Audio DSP & Audio Lab** — Custom-trained causal ONNX policy fused with **Silero VAD v5** & **YAMNet** driving pause-locked **DeepFilterNet3**, **Causal Dereverb**, **Vocal Presence EQ**, and **Speech-Gated AGC** across G1 Glasses, Phone, and Bluetooth mics, plus Developer Mode OBS-style `RAW`/`OUT` telemetry, WAV capture, and the on-device **Audio Lab** benchmark runner.
 - **Hardware Shortcuts & Mic Routing** — Map **Left Stem Press & Hold**, **Head-Up Tilt**, and **Right Stem Double-Tap**, plus auto-applying **Default Microphone** selection.
 - **FW `1.6.6` BLE Reliability** — Closed-loop `WAKE_SYNC` (`0x39`) / `SESSION_INIT` (`0x50`) Silent Mode recovery, strict `L → ACK → R → ACK` control flow, and parallel dual-eye BMP streaming.
 
