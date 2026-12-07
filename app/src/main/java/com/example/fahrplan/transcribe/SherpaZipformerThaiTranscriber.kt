@@ -41,7 +41,9 @@ class SherpaZipformerThaiTranscriber(
         private const val VAD_THRESHOLD = 0.45f
         private const val PRE_ROLL_SAMPLES = 4_000        // 250 ms
         private const val SILENCE_HANGOVER_SAMPLES = 5_600 // 350 ms (snappy Thai clause boundary)
-        private const val MIN_UTTERANCE_SAMPLES = 7_200    // 450 ms (blocks short noise blips)
+        private const val MIN_UTTERANCE_SAMPLES = 7_200    // 450 ms total buffered (pre-roll + speech + hangover)
+        private const val MIN_ACTIVE_SPEECH_SAMPLES = 2_880 // 180 ms of actual Silero speech (blocks silence "Hello" hallucinations)
+        private const val MIN_PEAK_SILERO_PROB = 0.60f     // Require confident speech peak before decoding
         private const val MAX_UTTERANCE_SAMPLES = 160_000  // 10.0 s cap (fewer mid-clause cuts on continuous speech)
         private const val MIN_UTTERANCE_RMS = 0.004f       // ~-48 dBFS (rescues soft short phrases diluted by pre-roll/hangover)
     }
@@ -91,6 +93,8 @@ class SherpaZipformerThaiTranscriber(
     private var preRollCount = 0
     private var speechBuffer = FloatArray(MAX_UTTERANCE_SAMPLES + 4_800)
     private var speechLen = 0
+    private var activeSpeechSamples = 0
+    private var maxSileroProb = 0f
     private var inSpeech = false
     private var trailingSilenceSamples = 0
 
@@ -214,6 +218,8 @@ class SherpaZipformerThaiTranscriber(
                     inSpeech = true
                     trailingSilenceSamples = 0
                     speechLen = 0
+                    activeSpeechSamples = samples16k.size
+                    maxSileroProb = prob
                     copyPreRollIntoSpeechLocked()
                     appendSpeechLocked(samples16k)
                 } else {
@@ -222,8 +228,10 @@ class SherpaZipformerThaiTranscriber(
                 null
             } else {
                 appendSpeechLocked(samples16k)
+                if (prob > maxSileroProb) maxSileroProb = prob
                 if (isSpeechFrame) {
                     trailingSilenceSamples = 0
+                    activeSpeechSamples += samples16k.size
                 } else {
                     trailingSilenceSamples += samples16k.size
                 }
@@ -340,6 +348,8 @@ class SherpaZipformerThaiTranscriber(
         preRollPos = 0
         preRollCount = 0
         speechLen = 0
+        activeSpeechSamples = 0
+        maxSileroProb = 0f
         inSpeech = false
         trailingSilenceSamples = 0
     }
@@ -377,7 +387,10 @@ class SherpaZipformerThaiTranscriber(
 
     private fun extractSpeechLocked(): FloatArray? {
         val len = speechLen
-        val out = if (len >= MIN_UTTERANCE_SAMPLES) speechBuffer.copyOf(len) else null
+        val valid = len >= MIN_UTTERANCE_SAMPLES &&
+            activeSpeechSamples >= MIN_ACTIVE_SPEECH_SAMPLES &&
+            maxSileroProb >= MIN_PEAK_SILERO_PROB
+        val out = if (valid) speechBuffer.copyOf(len) else null
         resetSegmentationLocked()
         return out
     }
