@@ -8,8 +8,11 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.util.Log
 import java.io.RandomAccessFile
+import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
+import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.DeepFilterNetHelper
@@ -38,6 +41,7 @@ enum class BenchmarkMode(val cliName: String, val label: String) {
     RNNOISE("rnnoise", "RNNoise + AGC"),
     RULES("rules", "Rules (DF 0.33)"),
     ONNX("onnx", "Neural ONNX"),
+    CLOUD_ONNX("cloud_onnx", "Cloud 2.1 + ONNX"),
     RECORD_MIC("record_mic", "Record Real Mic");
 
     companion object {
@@ -191,8 +195,18 @@ object AudioBenchmarkRunner {
         val totalFrames = (pcm16k.size + FRAME_SAMPLES_16K - 1) / FRAME_SAMPLES_16K
         val totalSec = pcm16k.size / 16_000f
 
-        val transcriber = NativeSpeechTranscriber(scope, context).apply {
-            sourceLanguage = language
+        val isCloud = mode == BenchmarkMode.CLOUD_ONNX
+        val transcriber: TranscriberEngine = if (isCloud) {
+            val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
+            val savedKey = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY
+            CloudWhisperTranscriber(scope, apiKey = savedKey).apply {
+                sourceLanguage = language
+                model = "gpt-realtime-2.1-mini"
+            }
+        } else {
+            NativeSpeechTranscriber(scope, context).apply {
+                sourceLanguage = language
+            }
         }
         val collectedPhrases = mutableListOf<BenchmarkPhrase>()
         val startWallMs = SystemClock.elapsedRealtime()
@@ -225,12 +239,12 @@ object AudioBenchmarkRunner {
         val dereverbFilter = CausalDereverbFilter().apply { reset() }
         val vocalEqFilter = VocalPresenceEqFilter().apply { reset() }
         val rnNoiseHelper = if (mode == BenchmarkMode.RNNOISE) RNNoiseHelper().apply { reset() } else null
-        val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX) DeepFilterNetHelper(context) else null
+        val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) DeepFilterNetHelper(context) else null
         val agc = SpeechGatedGainController().apply { reset(MicLoopbackController.AudioSource.PHONE) }
-        val neuralEngine = if (mode == BenchmarkMode.ONNX) {
+        val neuralEngine = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) {
             NeuralAdaptiveAudioEngine(context).apply { reset(MicLoopbackController.AudioSource.PHONE) }
         } else null
-        val yamnetHelper = if (mode == BenchmarkMode.ONNX) AudioClassifierHelper(context) else null
+        val yamnetHelper = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) AudioClassifierHelper(context) else null
         val yamnetRing = FloatArray(16_000)
         var yamnetRingPos = 0
         var latestYamnet = YamnetScores()
@@ -240,7 +254,7 @@ object AudioBenchmarkRunner {
 
         try {
             transcriber.start()
-            delay(450) // Let SpeechRecognizer bind EXTRA_AUDIO_SOURCE pipe
+            delay(if (isCloud) 1500 else 450) // Let SpeechRecognizer pipe or Cloud WebSocket connect
 
             _state.update {
                 it.copy(
@@ -305,7 +319,7 @@ object AudioBenchmarkRunner {
                         val outPcm = agc.applyGainAndSoftLimit(dfOut, gain)
                         transcriber.sendAudio(outPcm)
                     }
-                    BenchmarkMode.ONNX -> {
+                    BenchmarkMode.ONNX, BenchmarkMode.CLOUD_ONNX -> {
                         val engine = neuralEngine!!
                         // Feed 1.0s rolling window into YAMNet every 10 frames (1.0s) matching RawAudioSideTap
                         if (yamnetHelper != null) {
@@ -354,10 +368,24 @@ object AudioBenchmarkRunner {
                         val outPcm = agc.applyGainAndSoftLimit(dfOut, gain)
                         engine.recordPostFilterFeedback(postDb, agc.lastLimiterActive)
 
-                        // Stream continuously to Google SODA (no hard-zero gate resets)
-                        transcriber.sendAudio(outPcm)
-                        gateOpen = sileroProb >= 0.35f
-                        sentPct = 100f
+                        if (isCloud) {
+                            // Cloud Whisper / gpt-realtime-2.1-mini: skip dead-air WebSocket frames via Silero Pre-Roll Gate!
+                            val chunks = engine.speechGate.process(
+                                pcmFrame = outPcm,
+                                speechProb = sileroProb,
+                                emitSilenceWhenClosed = false
+                            )
+                            for (c in chunks) {
+                                transcriber.sendAudio(c)
+                            }
+                            gateOpen = engine.speechGate.isOpen
+                            sentPct = engine.speechGate.sentRatio * 100f
+                        } else {
+                            // Stream continuously to Google SODA (no hard-zero gate resets)
+                            transcriber.sendAudio(outPcm)
+                            gateOpen = sileroProb >= 0.35f
+                            sentPct = 100f
+                        }
                     }
                     BenchmarkMode.RECORD_MIC -> Unit
                 }
@@ -418,7 +446,7 @@ object AudioBenchmarkRunner {
                 put("durationSec", totalSec)
                 put("sentPct", finalSentPct)
                 put("avgInferMs", avgMs)
-                put("useExternalAudioPipe", transcriber.useExternalAudioPipe)
+                put("useExternalAudioPipe", (transcriber as? NativeSpeechTranscriber)?.useExternalAudioPipe ?: false)
                 put("fullTranscript", fullTranscript)
                 put("phrases", JSONArray().apply {
                     for (p in finalPhrases) {

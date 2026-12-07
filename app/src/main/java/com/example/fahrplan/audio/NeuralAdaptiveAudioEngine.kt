@@ -182,9 +182,9 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                     // 20-feature ONNX policy, switching ONLY during silence pauses for zero SODA jitter.
                     val hasYamnet = yamnet.speechProb > 0f || yamnet.musicProb > 0f || yamnet.noiseProb > 0f
                     val isCleanQuietRoom = hasYamnet &&
-                        yamnet.speechProb >= 0.45f &&
-                        yamnet.musicProb < 0.12f &&
-                        yamnet.noiseProb < 0.12f &&
+                        yamnet.speechProb >= 0.40f &&
+                        yamnet.musicProb < 0.15f &&
+                        yamnet.noiseProb < 0.18f &&
                         rawDb16k > -41f
                     val isMusicScene = hasYamnet && yamnet.musicProb >= 0.25f
                     val isCafeBabble = hasYamnet &&
@@ -193,7 +193,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                         yamnet.musicProb < 0.20f &&
                         rawDb16k > -38f
 
-                    if (frameCount >= 20 && sileroProb < 0.35f) {
+                    val canSwitch = frameCount >= 20 && (sileroProb < 0.35f || (isCleanQuietRoom && sileroProb < 0.65f))
+                    if (canSwitch) {
                         val quantized = when {
                             isCleanQuietRoom -> 0.0f // True bypass preserves crisp Thai consonants (+3.5% on quiet_podcast)
                             isMusicScene -> 0.36f.coerceAtMost(maxDf) // Strip harmonic BGM (+14.9% on music_dialogue)

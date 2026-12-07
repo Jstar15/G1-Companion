@@ -31,9 +31,9 @@ data class MicCalibration(
             )
             MicLoopbackController.AudioSource.BLUETOOTH -> MicCalibration(
                 minGain = 0.5f,
-                maxGain = 15.0f,
-                baseGain = 2.5f,
-                silenceGateDb = -56f
+                maxGain = 24.0f,
+                baseGain = 3.0f,
+                silenceGateDb = -58f
             )
         }
     }
