@@ -42,7 +42,7 @@ class SherpaZipformerThaiTranscriber(
         private const val SILENCE_HANGOVER_SAMPLES = 5_600 // 350 ms (snappy Thai clause boundary)
         private const val MIN_UTTERANCE_SAMPLES = 7_200    // 450 ms (blocks short noise blips)
         private const val MAX_UTTERANCE_SAMPLES = 160_000  // 10.0 s cap (fewer mid-clause cuts on continuous speech)
-        private const val MIN_UTTERANCE_RMS = 0.008f       // ~-42 dBFS (blocks silence hallucinations)
+        private const val MIN_UTTERANCE_RMS = 0.004f       // ~-48 dBFS (rescues soft short phrases diluted by pre-roll/hangover)
     }
 
     override var onFinalPhrase: ((String) -> Unit)? = null
