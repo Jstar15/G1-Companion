@@ -13,7 +13,8 @@ data class NeuralPolicyDecision(
     val targetSpeechDb: Float,
     val sileroSpeechProb: Float,
     val inferMs: Float,
-    val isFallback: Boolean
+    val isFallback: Boolean,
+    val vocalEqMix: Float = 0f
 )
 
 /**
@@ -71,6 +72,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
     private var lastLimiterHitRate = 0f
     private var envDfEma = 0.33f
     private var lockedDf = 0.33f
+    private var lockedVocalEqMix = 0f
     private var frameCount = 0
 
     init {
@@ -102,6 +104,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         lastLimiterHitRate = 0f
         envDfEma = 0.33f
         lockedDf = 0.33f
+        lockedVocalEqMix = 0f
         frameCount = 0
     }
 
@@ -199,6 +202,11 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                         if (kotlin.math.abs(quantized - lockedDf) >= 0.03f) {
                             lockedDf = quantized
                         }
+                        lockedVocalEqMix = when {
+                            isMusicScene -> 0.70f
+                            isCafeBabble -> 0.55f
+                            else -> 0.0f
+                        }
                     }
                     val smoothDf = lockedDf
                     val hpOn = hpProb >= 0.5f
@@ -226,7 +234,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                         targetSpeechDb = targetDb,
                         sileroSpeechProb = sileroProb,
                         inferMs = inferMs,
-                        isFallback = false
+                        isFallback = false,
+                        vocalEqMix = lockedVocalEqMix
                     )
                     lastDecision = decision
                     decision

@@ -26,6 +26,7 @@ import com.example.fahrplan.audio.RawAudioSideTap
 import com.example.fahrplan.audio.RawWavRecorder
 import com.example.fahrplan.audio.SpeakerChangeDetector
 import com.example.fahrplan.audio.SpeechGatedGainController
+import com.example.fahrplan.audio.VocalPresenceEqFilter
 import com.example.fahrplan.audio.YamnetScores
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.utils.AdaptiveGainController
@@ -85,6 +86,7 @@ class LiveTranscriptionService : Service() {
     private val rawWavRecorder by lazy { RawWavRecorder(applicationContext) }
     private val speakerChangeDetector by lazy { SpeakerChangeDetector(applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     private val autoEnvEngine = AutoAudioEnvironmentEngine()
+    private val vocalEqFilter = VocalPresenceEqFilter()
     private var neuralEnvEngine: NeuralAdaptiveAudioEngine? = null
 
     private fun getOrCreateNeuralEngine(): NeuralAdaptiveAudioEngine {
@@ -416,6 +418,7 @@ class LiveTranscriptionService : Service() {
         source: MicLoopbackController.AudioSource
     ): RawAudioSideTap? {
         autoEnvEngine.reset()
+        vocalEqFilter.reset()
         if (autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled) {
             getOrCreateNeuralEngine().reset(source)
         }
@@ -488,9 +491,12 @@ class LiveTranscriptionService : Service() {
         }
 
         val hpfProcessed = if (profile.highPassEnabled) localHighPassFilter.process(rawPcm) else rawPcm
-        val dfProcessed = if (profile.deepFilterEnabled) {
-            runCatching { localDeepFilterHelper.process(hpfProcessed, profile.deepFilterStrength) }.getOrElse { hpfProcessed }
+        val eqProcessed = if (useNeural && neuralDecision!!.vocalEqMix > 0.01f) {
+            vocalEqFilter.process(hpfProcessed, neuralDecision.vocalEqMix)
         } else hpfProcessed
+        val dfProcessed = if (profile.deepFilterEnabled) {
+            runCatching { localDeepFilterHelper.process(eqProcessed, profile.deepFilterStrength) }.getOrElse { eqProcessed }
+        } else eqProcessed
         val noiseFreePcm = if (profile.rnNoiseEnabled && !allowBypassRnNoise) {
             runCatching { localRnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
         } else dfProcessed

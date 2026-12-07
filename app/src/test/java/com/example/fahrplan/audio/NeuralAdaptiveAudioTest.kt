@@ -91,4 +91,36 @@ class NeuralAdaptiveAudioTest {
         assertFalse(gate.isOpen)
         assertTrue(r5.isEmpty())
     }
+
+    @Test
+    fun `vocal presence eq attenuates 80Hz bass rumble while preserving 2kHz speech band`() {
+        val eq = VocalPresenceEqFilter(sampleRate = 48_000.0, presenceGainDb = 3.5)
+
+        fun makeSinePcm(freqHz: Double): ByteArray {
+            val samples = 4800 // 100ms @ 48kHz
+            val pcm = ByteArray(samples * 2)
+            for (i in 0 until samples) {
+                val s = (0.3 * sin(2.0 * PI * freqHz * i / 48_000.0) * 32767.0).toInt().coerceIn(-32768, 32767)
+                pcm[i * 2] = (s and 0xFF).toByte()
+                pcm[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+            }
+            return pcm
+        }
+
+        val bassIn = makeSinePcm(80.0)
+        eq.reset()
+        val bassOut = eq.process(bassIn, mix = 1.0f)
+        assertTrue(
+            "80Hz bass should be strongly attenuated by 200Hz HPF",
+            SpeechGatedGainController.computeRmsDb(bassOut) < SpeechGatedGainController.computeRmsDb(bassIn) - 10f
+        )
+
+        val voiceIn = makeSinePcm(2000.0)
+        eq.reset()
+        val voiceOut = eq.process(voiceIn, mix = 1.0f)
+        assertTrue(
+            "2kHz Thai consonant band should be lifted by presence shelf",
+            SpeechGatedGainController.computeRmsDb(voiceOut) > SpeechGatedGainController.computeRmsDb(voiceIn) + 1.5f
+        )
+    }
 }
