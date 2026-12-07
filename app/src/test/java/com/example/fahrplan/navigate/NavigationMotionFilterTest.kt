@@ -110,4 +110,19 @@ class NavigationMotionFilterTest {
         assertNotNull(walked)
         assertTrue("Walking 25m with speed=0 must still trigger map advance", walked!!.shouldRedraw)
     }
+
+    @Test
+    fun forwardRouteBearingNeverFlipsBackwardsAfterPassingStart() {
+        val route = listOf(
+            GeoPoint(52.9500, -1.1500),
+            GeoPoint(52.9505, -1.1500), // 55m North
+            GeoPoint(52.9510, -1.1500)  // 111m North
+        )
+        // User has walked 60m North (past route[0] by 60m!)
+        val midPos = GeoPoint(52.95055, -1.1500)
+        val fwd = NavigationMotionFilter.computeRouteForwardBearing(midPos, route, lookAheadMeters = 25.0)
+        assertNotNull(fwd)
+        // Must still point North (~0 deg), NEVER 180 deg back toward route[0]!
+        assertTrue("Forward bearing should be ~0 deg (North), got $fwd", NavigationMotionFilter.shortestAngleDelta(fwd!!, 0f) < 5f)
+    }
 }

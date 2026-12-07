@@ -469,13 +469,11 @@ class NavigateViewModel(
 
     private fun computeCurrentTargetBearing(origin: GeoPoint?): Float? {
         if (origin != null) {
-            // Prefer the first route point >= 18m ahead along the actual road so the pointer follows the road!
             val route = activeRoutePoints
             if (route.size >= 2) {
-                val ahead = route.firstOrNull { GeoMath.distanceMeters(origin, it) >= 18.0 } ?: route.last()
-                if (GeoMath.distanceMeters(origin, ahead) >= 5.0) {
-                    return GeoMath.bearingDegrees(origin, ahead)
-                }
+                // Always look 25m FORWARD from the user's snapped position on the route (never backwards!)
+                NavigationMotionFilter.computeRouteForwardBearing(origin, route, lookAheadMeters = 25.0)
+                    ?.let { return it }
             }
             val target = targetStreetPoint
             if (target != null && GeoMath.distanceMeters(origin, target) >= 5.0) {

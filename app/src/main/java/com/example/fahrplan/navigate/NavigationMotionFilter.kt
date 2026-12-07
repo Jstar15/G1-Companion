@@ -25,7 +25,7 @@ class NavigationMotionFilter(
     private val headingDeadbandDeg: Float = 20f,
     private val sustainedTurnHoldMs: Long = 450L,
     private val minRedrawIntervalMs: Long = 1_400L,
-    private val roadSnapMaxMeters: Double = 18.0
+    private val roadSnapMaxMeters: Double = 30.0
 ) {
     private var filteredPos: GeoPoint? = null
     private var lastRenderedPos: GeoPoint? = null
@@ -35,6 +35,10 @@ class NavigationMotionFilter(
 
     private var isCurrentlyMoving: Boolean = false
     private var lastMovingMs: Long = 0L
+
+    // Tracks monotonic forward progress along the active route so GPS bounces never jerk backward
+    private var lastRouteIdentity: Int = 0
+    private var maxRouteProgressMeters: Double = 0.0
 
     // Tracks whether a stationary heading turn has been sustained long enough to be intentional
     private var pendingTurnStartMs: Long = 0L
@@ -48,6 +52,8 @@ class NavigationMotionFilter(
         lastRedrawMs = 0L
         isCurrentlyMoving = false
         lastMovingMs = 0L
+        lastRouteIdentity = 0
+        maxRouteProgressMeters = 0.0
         pendingTurnStartMs = 0L
         pendingTurnHeading = 0f
     }
@@ -60,8 +66,27 @@ class NavigationMotionFilter(
         nowMs: Long,
         routePoints: List<GeoPoint> = emptyList()
     ): MotionState? {
+        val routeId = if (routePoints.size >= 2) {
+            routePoints.size * 31 + routePoints.first().hashCode() + routePoints.last().hashCode()
+        } else 0
+        if (routeId != lastRouteIdentity) {
+            lastRouteIdentity = routeId
+            maxRouteProgressMeters = 0.0
+        }
+
         val snappedFirst = snapToRoute(rawPos, routePoints, roadSnapMaxMeters)
-        val effectiveRaw = snappedFirst?.point ?: rawPos
+        // Reject tiny backward GPS bounces (<15m) along the same route so movement glides smoothly forward like GTA
+        val effectiveRaw = if (snappedFirst != null && filteredPos != null &&
+            snappedFirst.progressMeters < maxRouteProgressMeters &&
+            (maxRouteProgressMeters - snappedFirst.progressMeters) < 15.0
+        ) {
+            filteredPos!!
+        } else {
+            if (snappedFirst != null && snappedFirst.progressMeters > maxRouteProgressMeters) {
+                maxRouteProgressMeters = snappedFirst.progressMeters
+            }
+            snappedFirst?.point ?: rawPos
+        }
 
         val current = filteredPos
         if (current == null) {
@@ -110,16 +135,19 @@ class NavigationMotionFilter(
             filteredPos = snapToRoute(blended, routePoints, roadSnapMaxMeters)?.point ?: blended
         }
 
-        // When actually moving, lock heading to road bearing (if snapped) or GPS travel bearing
+        // When actually moving, lock heading smoothly to forward road bearing (if snapped) or GPS travel bearing
         if (movingNow) {
+            val routeFwd = if (snappedFirst != null) {
+                computeRouteForwardBearing(filteredPos!!, routePoints, lookAheadMeters = 25.0)
+            } else null
             val travelBearing = when {
+                routeFwd != null -> routeFwd
                 bearingDegrees != null && movingBySpeed -> normalizeDeg(bearingDegrees)
                 movedFromFiltered >= 4.0 -> GeoMath.bearingDegrees(current, filteredPos!!)
-                snappedFirst != null -> normalizeDeg(snappedFirst.segmentBearingDeg)
                 else -> null
             }
             if (travelBearing != null) {
-                lockedHeading = blendAngle(lockedHeading, travelBearing, 0.50f)
+                lockedHeading = blendAngle(lockedHeading, travelBearing, 0.45f)
                 pendingTurnStartMs = 0L
             }
         }
@@ -182,7 +210,9 @@ class NavigationMotionFilter(
     data class RouteSnapResult(
         val point: GeoPoint,
         val distanceMeters: Double,
-        val segmentBearingDeg: Float
+        val segmentBearingDeg: Float,
+        val segmentIndex: Int = 0,
+        val progressMeters: Double = 0.0
     )
 
     companion object {
@@ -218,6 +248,9 @@ class NavigationMotionFilter(
             var bestDist = Double.MAX_VALUE
             var bestPt: GeoPoint? = null
             var bestBearing = 0f
+            var bestSegIdx = 0
+            var bestProgress = 0.0
+            var cumDist = 0.0
 
             for (i in 0 until routePoints.size - 1) {
                 val a = routePoints[i]
@@ -229,6 +262,7 @@ class NavigationMotionFilter(
                 val dx = bx - ax
                 val dy = by - ay
                 val lenSq = dx * dx + dy * dy
+                val segLen = kotlin.math.sqrt(lenSq)
                 val t = if (lenSq > 1e-6) ((-ax * dx - ay * dy) / lenSq).coerceIn(0.0, 1.0) else 0.0
                 val px = ax + t * dx
                 val py = ay + t * dy
@@ -240,14 +274,51 @@ class NavigationMotionFilter(
                         lon = a.lon + t * (b.lon - a.lon)
                     )
                     bestBearing = GeoMath.bearingDegrees(a, b)
+                    bestSegIdx = i
+                    bestProgress = cumDist + t * segLen
                 }
+                cumDist += segLen
             }
 
             val snapped = bestPt ?: return null
             return if (bestDist <= maxSnapMeters) {
-                RouteSnapResult(snapped, bestDist, bestBearing)
+                RouteSnapResult(snapped, bestDist, bestBearing, bestSegIdx, bestProgress)
             } else {
                 null
+            }
+        }
+
+        /**
+         * Computes the smooth forward bearing looking [lookAheadMeters] AHEAD along [routePoints]
+         * from the user's snapped position (never looks backward at already-passed route points!).
+         */
+        fun computeRouteForwardBearing(
+            pos: GeoPoint,
+            routePoints: List<GeoPoint>,
+            lookAheadMeters: Double = 25.0
+        ): Float? {
+            val snap = snapToRoute(pos, routePoints, maxSnapMeters = 60.0) ?: return null
+            var remaining = lookAheadMeters
+            var cur = snap.point
+            for (i in (snap.segmentIndex + 1) until routePoints.size) {
+                val next = routePoints[i]
+                val seg = GeoMath.distanceMeters(cur, next)
+                if (seg >= remaining && seg > 1e-3) {
+                    val f = remaining / seg
+                    val target = GeoPoint(
+                        lat = cur.lat + (next.lat - cur.lat) * f,
+                        lon = cur.lon + (next.lon - cur.lon) * f
+                    )
+                    return GeoMath.bearingDegrees(snap.point, target)
+                }
+                remaining -= seg
+                cur = next
+            }
+            val end = routePoints.last()
+            return if (GeoMath.distanceMeters(snap.point, end) >= 3.0) {
+                GeoMath.bearingDegrees(snap.point, end)
+            } else {
+                snap.segmentBearingDeg
             }
         }
     }
