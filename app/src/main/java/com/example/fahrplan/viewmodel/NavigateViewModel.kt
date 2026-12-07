@@ -96,6 +96,7 @@ class NavigateViewModel(
     @Volatile private var targetStreetPoint: GeoPoint? = null
     @Volatile private var explicitDestinationPoint: GeoPoint? = null
     @Volatile private var explicitDestinationSetMs: Long = 0L
+    @Volatile private var pendingDestinationQuery: String? = null
     @Volatile private var activeRoutePoints: List<GeoPoint> = emptyList()
     @Volatile private var lastRenderedFrameKey: String? = null
     @Volatile private var lastHandledCueKey: String? = null
@@ -331,6 +332,11 @@ class NavigateViewModel(
 
         lastGeoPoint = state.position
         _headingDegrees.value = state.headingDegrees
+        val pendingDest = pendingDestinationQuery
+        if (pendingDest != null && explicitDestinationPoint == null) {
+            pendingDestinationQuery = null
+            viewModelScope.launch(Dispatchers.IO) { resolveExplicitDestination(pendingDest) }
+        }
         maybeRerouteIfOffPath(state.position)
         if (state.shouldRedraw) {
             rerenderMiniMap()
@@ -375,29 +381,68 @@ class NavigateViewModel(
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun geocodeWithAndroidLocal(query: String, near: GeoPoint?): GeoPoint? {
+        return try {
+            if (!android.location.Geocoder.isPresent()) return null
+            val geocoder = android.location.Geocoder(getApplication(), java.util.Locale.getDefault())
+            val results = if (near != null) {
+                val d = 0.25
+                geocoder.getFromLocationName(query, 5, near.lat - d, near.lon - d, near.lat + d, near.lon + d)
+            } else {
+                geocoder.getFromLocationName(query, 5)
+            } ?: return null
+            val pts = results.map { GeoPoint(it.latitude, it.longitude) }
+            if (pts.isEmpty()) return null
+            if (near == null) pts.first() else pts.minByOrNull { GeoMath.distanceMeters(near, it) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Android Geocoder failed for '$query': ${e.message}")
+            null
+        }
+    }
+
     private suspend fun resolveExplicitDestination(destQuery: String) {
         val origin = lastGeoPoint
-        val dest = streetRouteFetcher.searchDestination(destQuery, biasNear = origin, boxHalfDeg = 0.25) ?: return
-        explicitDestinationPoint = dest.point
+        if (origin == null) {
+            pendingDestinationQuery = destQuery
+            startMapPreview()
+            return
+        }
+        // Try Android's built-in Play Services Geocoder FIRST (free, zero API keys, knows local Google Maps businesses!)
+        // then fall back to OpenStreetMap Nominatim.
+        val point = geocodeWithAndroidLocal(destQuery, origin)
+            ?: streetRouteFetcher.searchDestination(destQuery, biasNear = origin, boxHalfDeg = 0.25)?.point
+        if (point == null) {
+            Log.w(TAG, "Could not geocode destination '$destQuery'")
+            return
+        }
+        explicitDestinationPoint = point
         explicitDestinationSetMs = System.currentTimeMillis()
-        Log.i(TAG, "Resolved full destination '${dest.name}' (${dest.point.lat}, ${dest.point.lon})")
-        if (origin != null) {
-            val freshRoute = streetRouteFetcher.fetchRoutePolyline(
-                origin = origin,
-                destination = dest.point,
-                driving = _isDrivingZoom.value
-            )
-            if (freshRoute.size >= 2) {
-                activeRoutePoints = freshRoute
-                lastRenderedFrameKey = null
-                rerenderMiniMap()
-            }
+        Log.i(TAG, "Resolved full destination '$destQuery' (${point.lat}, ${point.lon})")
+        val freshRoute = streetRouteFetcher.fetchRoutePolyline(
+            origin = origin,
+            destination = point,
+            driving = _isDrivingZoom.value
+        )
+        if (freshRoute.size >= 2) {
+            activeRoutePoints = freshRoute
+            lastRenderedFrameKey = null
+            Log.i(TAG, "Fetched full route polyline (${freshRoute.size} points) for '$destQuery'")
+            rerenderMiniMap()
         }
     }
 
     private suspend fun resolveTargetStreetGuidanceAsync(cue: NavigationCue) {
         instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
         val origin = lastGeoPoint ?: return
+
+        if (explicitDestinationPoint == null) {
+            val detected = GoogleMapsNavBus.destinationName.value ?: pendingDestinationQuery
+            if (!detected.isNullOrBlank()) {
+                resolveExplicitDestination(detected)
+                return
+            }
+        }
 
         // Only draw a highlighted route when we know the actual final destination (via Accessibility or AI Assistant).
         // Never guess a random single street centroid from a notification — that colors the wrong road!
