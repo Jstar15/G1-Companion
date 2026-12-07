@@ -131,10 +131,10 @@ class SettingsViewModel(
     private val _isAdaptiveMicGainEnabled = MutableStateFlow(prefs.getBoolean("adaptive_mic_gain", false))
     val isAdaptiveMicGainEnabled = _isAdaptiveMicGainEnabled.asStateFlow()
 
-    private val _isAutoAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("auto_adaptive_audio", false))
+    private val _isAutoAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("auto_adaptive_audio", true))
     val isAutoAdaptiveAudioEnabled = _isAutoAdaptiveAudioEnabled.asStateFlow()
 
-    private val _isNeuralAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("neural_adaptive_audio", false))
+    private val _isNeuralAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("neural_adaptive_audio", true))
     val isNeuralAdaptiveAudioEnabled = _isNeuralAdaptiveAudioEnabled.asStateFlow()
 
     private val _isSpeakerChangeDetectionEnabled = MutableStateFlow(prefs.getBoolean("speaker_change_detection", true))
