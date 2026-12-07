@@ -1,0 +1,225 @@
+"""
+Pixel 7 Real-Device Native Android Benchmark Runner (Phase 3).
+
+Pushes trimmed 4-environment Thai WAV benchmarks to the connected Android phone,
+launches the Developer-Mode AudioBenchmarkScreen visibly via ADB Intent so you can
+watch live Silero VAD + ONNX policy telemetry & Native Android Thai transcripts,
+pulls result_<mode>.json, and computes exact Thai CER + sub/del/ins breakdown.
+
+Usage:
+    python audio-lab/run_phone_benchmark.py --set set1 --modes raw rules onnx
+    python audio-lab/run_phone_benchmark.py --set set2 --modes raw rules onnx --run-id v1-silero
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "data"
+LOGS_DIR = ROOT / "logs"
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+
+PKG = "com.example.fahrplan"
+DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/audio_lab"
+
+SETS = {
+    "set1": ("trimmed_set1_train.wav", "trimmed_set1_train.json"),
+    "set2": ("trimmed_set2_val.wav", "trimmed_set2_val.json"),
+}
+
+
+import shutil
+
+
+def find_adb() -> str:
+    found = shutil.which("adb")
+    if found:
+        return found
+    default_win = Path.home() / "AppData/Local/Android/Sdk/platform-tools/adb.exe"
+    if default_win.exists():
+        return str(default_win)
+    return "adb"
+
+
+ADB_BIN = find_adb()
+
+
+def adb(args: list[str], device: str | None = None, check: bool = True) -> subprocess.CompletedProcess:
+    cmd = [ADB_BIN]
+    if device:
+        cmd += ["-s", device]
+    cmd += args
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=check)
+
+
+def norm_thai(s: str) -> str:
+    return "".join(ch for ch in s if not ch.isspace() and ch not in ".,!?\"'()[]{}-–—:;…")
+
+
+def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:
+    r, h = norm_thai(ref), norm_thai(hyp)
+    n, m = len(r), len(h)
+    if n == 0:
+        return (0, 0, m, 0)
+    dp = [[(0, 0, 0, 0)] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        dp[i][0] = (i, 0, i, 0)
+    for j in range(1, m + 1):
+        dp[0][j] = (j, 0, 0, j)
+    for i in range(1, n + 1):
+        ri = r[i - 1]
+        for j in range(1, m + 1):
+            if ri == h[j - 1]:
+                dp[i][j] = dp[i - 1][j - 1]
+            else:
+                sub = dp[i - 1][j - 1]
+                dele = dp[i - 1][j]
+                ins = dp[i][j - 1]
+                best = min(
+                    (sub[0] + 1, sub[1] + 1, sub[2], sub[3]),
+                    (dele[0] + 1, dele[1], dele[2] + 1, dele[3]),
+                    (ins[0] + 1, ins[1], ins[2], ins[3] + 1),
+                    key=lambda t: t[0],
+                )
+                dp[i][j] = best
+    dist, subs, dels, ins_c = dp[n][m]
+    return subs, dels, ins_c, n
+
+
+def get_remote_mtime(remote_path: str, device: str | None) -> str:
+    res = adb(["shell", "stat", "-c", "%Y", remote_path], device=device, check=False)
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def run_mode(wav_name: str, mode: str, lang: str, device: str | None, timeout_sec: int = 300) -> dict:
+    remote_result = f"{DEVICE_DIR}/result_{mode}.json"
+    adb(["shell", "rm", "-f", remote_result], device=device, check=False)
+
+    print(f"\n[PIXEL] Launching {mode.upper()} on {wav_name}...", flush=True)
+    adb([
+        "shell", "am", "start",
+        "-n", f"{PKG}/.MainActivity",
+        "--es", "benchmark_wav", wav_name,
+        "--es", "benchmark_mode", mode,
+        "--es", "benchmark_lang", lang,
+        "--ez", "benchmark_autostart", "true",
+    ], device=device)
+
+    t0 = time.time()
+    while time.time() - t0 < timeout_sec:
+        time.sleep(5)
+        mtime = get_remote_mtime(remote_result, device)
+        if mtime:
+            local_out = LOGS_DIR / f"phone_{Path(wav_name).stem}_{mode}.json"
+            adb(["pull", remote_result, str(local_out)], device=device)
+            return json.loads(local_out.read_text(encoding="utf-8"))
+        elapsed = int(time.time() - t0)
+        print(f"  ... running on Pixel ({elapsed}s)", flush=True)
+
+    raise TimeoutError(f"Timed out waiting for {remote_result} after {timeout_sec}s")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--set", choices=["set1", "set2"], default="set1")
+    parser.add_argument("--wav", default=None, help="Optional custom WAV in audio-lab/data/ (e.g. real_pixel7_mic_set1.wav)")
+    parser.add_argument(
+        "--modes",
+        nargs="+",
+        default=["raw", "rules", "onnx"],
+        choices=["raw", "agc_only", "rnnoise", "rules", "onnx"],
+    )
+    parser.add_argument("--lang", default="th")
+    parser.add_argument("--run-id", default="v1-silero")
+    parser.add_argument("--device", default=None)
+    args = parser.parse_args()
+
+    default_wav, meta_name = SETS[args.set]
+    wav_name = args.wav or default_wav
+    wav_path = DATA_DIR / wav_name
+    meta_path = DATA_DIR / meta_name
+    if not wav_path.exists() or not meta_path.exists():
+        print(f"[ERR] Missing {wav_path} or {meta_path}", file=sys.stderr)
+        sys.exit(1)
+
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    utterances = meta.get("utterances", meta.get("cues", meta.get("transcript", [])))
+    ref_full = " ".join(c["text"] for c in utterances)
+
+    # Ensure device dir exists & push WAV
+    adb(["shell", "mkdir", "-p", DEVICE_DIR], device=args.device)
+    print(f"[ADB] Pushing {wav_name} ({wav_path.stat().st_size / 1e6:.2f} MB) -> {DEVICE_DIR}", flush=True)
+    adb(["push", str(wav_path), f"{DEVICE_DIR}/{wav_name}"], device=args.device)
+
+    # Wake screen
+    adb(["shell", "input", "keyevent", "KEYCODE_WAKEUP"], device=args.device, check=False)
+
+    summary_rows = []
+    for mode in args.modes:
+        result = run_mode(wav_name, mode, args.lang, args.device)
+        hyp = result.get("fullTranscript", "")
+        subs, dels, ins_c, ref_len = edit_ops(ref_full, hyp)
+        cer = (subs + dels + ins_c) / max(ref_len, 1)
+
+        # Per-environment Thai CER using utterance [start, end] vs phrase elapsedSec
+        env_cer = {}
+        phrases = result.get("phrases", [])
+        envs = sorted({u.get("environment", "unknown") for u in utterances})
+        for env in envs:
+            env_utts = [u for u in utterances if u.get("environment", "unknown") == env]
+            env_ref = " ".join(u["text"] for u in env_utts)
+            t_min = min(float(u.get("start", 0.0)) for u in env_utts)
+            t_max = max(float(u.get("end", 9999.0)) for u in env_utts) + 2.5
+            env_hyp = " ".join(p["text"] for p in phrases if t_min <= float(p.get("elapsedSec", 0.0)) <= t_max)
+            es, ed, ei, er = edit_ops(env_ref, env_hyp)
+            env_cer[env] = round(((es + ed + ei) / max(er, 1)) * 100.0, 1)
+
+        row = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "run_id": args.run_id,
+            "set": args.set,
+            "mode": mode,
+            "cer_pct": round(cer * 100.0, 2),
+            "subs": subs,
+            "dels": dels,
+            "ins": ins_c,
+            "ref_chars": ref_len,
+            "env_cer": env_cer,
+            "sent_pct": round(float(result.get("sentPct", 100.0)), 1),
+            "avg_infer_ms": round(float(result.get("avgInferMs", 0.0)), 3),
+            "external_pipe": result.get("useExternalAudioPipe", False),
+            "phrases": len(phrases),
+        }
+        summary_rows.append(row)
+        with (LOGS_DIR / "phone_experiments.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    print("\n================ PIXEL 7 NATIVE ANDROID BENCHMARK ================")
+    print(f"Dataset: {args.set} ({wav_name}) | Run ID: {args.run_id}")
+    print(f"{'Mode':<8} | {'Thai CER':>8} | {'Sub':>4} {'Del':>4} {'Ins':>4} | {'Sent%':>6} | {'Infer ms':>8} | {'Pipe':>5} | {'Phrases':>7}")
+    print("-" * 78)
+    for r in summary_rows:
+        print(
+            f"{r['mode']:<8} | {r['cer_pct']:>7.2f}% | {r['subs']:>4} {r['dels']:>4} {r['ins']:>4} | "
+            f"{r['sent_pct']:>5.1f}% | {r['avg_infer_ms']:>8.3f} | {str(r['external_pipe']):>5} | {r['phrases']:>7}"
+        )
+    if summary_rows and summary_rows[0].get("env_cer"):
+        envs = list(summary_rows[0]["env_cer"].keys())
+        print("\nPer-Environment Thai CER (%):")
+        header = f"{'Mode':<8} | " + " | ".join(f"{e[:14]:>14}" for e in envs)
+        print(header)
+        print("-" * len(header))
+        for r in summary_rows:
+            vals = " | ".join(f"{r['env_cer'].get(e, 0.0):>13.1f}%" for e in envs)
+            print(f"{r['mode']:<8} | {vals}")
+
+
+if __name__ == "__main__":
+    main()

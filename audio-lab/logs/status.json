@@ -1,0 +1,11 @@
+{
+  "phase": "synthetic_oracle",
+  "state": "running",
+  "done": 84,
+  "total": 84,
+  "percent": 100.0,
+  "elapsed_s": 2460.9,
+  "message": "sp4_mixed_woody_04 music@0dB -> hp=0 df=0.25 tgt=-16dB",
+  "best_cer": 0.1,
+  "best_cfg": "hp=0 df=0.25 tgt=-16dB"
+}

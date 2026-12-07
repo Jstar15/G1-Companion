@@ -32,6 +32,7 @@ import com.example.fahrplan.ui.screens.DownloaderScreen
 import com.example.fahrplan.ui.screens.TextTranslationScreen
 import com.example.fahrplan.ui.screens.WelcomeSplashScreen
 import com.example.fahrplan.ui.screens.AIAssistantScreen
+import com.example.fahrplan.ui.screens.AudioBenchmarkScreen
 import com.example.fahrplan.ui.screens.NavigateScreen
 import com.example.fahrplan.viewmodel.AIAssistantViewModel
 import com.example.fahrplan.viewmodel.NavigateViewModel
@@ -67,6 +68,7 @@ sealed class Screen(val route: String) {
     object AIAssistant : Screen("ai_assistant")
     object Navigate : Screen("navigate")
     object Shortcuts : Screen("shortcuts")
+    object AudioBenchmark : Screen("audio_benchmark")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,6 +79,14 @@ fun G1App(
     repository: G1Repository,
 ) {
     val navController = rememberNavController()
+    val pendingBenchmark by com.example.fahrplan.audio.AudioBenchmarkRunner.launchRequest.collectAsState()
+    LaunchedEffect(pendingBenchmark) {
+        if (pendingBenchmark != null) {
+            navController.navigate(Screen.AudioBenchmark.route) {
+                launchSingleTop = true
+            }
+        }
+    }
     // Hoisted ViewModels so hardware shortcuts (AI, Translate, Transcribe, Cancel All) work from anywhere
     val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
     val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
@@ -352,7 +362,8 @@ fun G1App(
                 onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
                 onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) },
                 onNavigateToMaps = { navController.navigate(Screen.Navigate.route) },
-                onNavigateToShortcuts = { navController.navigate(Screen.Shortcuts.route) }
+                onNavigateToShortcuts = { navController.navigate(Screen.Shortcuts.route) },
+                onNavigateToAudioBenchmark = { navController.navigate(Screen.AudioBenchmark.route) }
             )
         }
         composable(Screen.Shortcuts.route) {
@@ -436,6 +447,11 @@ fun G1App(
             DownloaderScreen(
                 viewModel = downloaderViewModel,
                 settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.AudioBenchmark.route) {
+            AudioBenchmarkScreen(
                 onBack = { navController.popBackStack() }
             )
         }

@@ -134,6 +134,9 @@ class SettingsViewModel(
     private val _isAutoAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("auto_adaptive_audio", false))
     val isAutoAdaptiveAudioEnabled = _isAutoAdaptiveAudioEnabled.asStateFlow()
 
+    private val _isNeuralAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("neural_adaptive_audio", false))
+    val isNeuralAdaptiveAudioEnabled = _isNeuralAdaptiveAudioEnabled.asStateFlow()
+
     private val _isSpeakerChangeDetectionEnabled = MutableStateFlow(prefs.getBoolean("speaker_change_detection", true))
     val isSpeakerChangeDetectionEnabled = _isSpeakerChangeDetectionEnabled.asStateFlow()
 
@@ -376,6 +379,10 @@ class SettingsViewModel(
     fun setAutoAdaptiveAudioEnabled(enabled: Boolean) {
         _isAutoAdaptiveAudioEnabled.value = enabled
         prefs.edit().putBoolean("auto_adaptive_audio", enabled).apply()
+    }
+    fun setNeuralAdaptiveAudioEnabled(enabled: Boolean) {
+        _isNeuralAdaptiveAudioEnabled.value = enabled
+        prefs.edit().putBoolean("neural_adaptive_audio", enabled).apply()
     }
     fun setSpeakerChangeDetectionEnabled(enabled: Boolean) {
         _isSpeakerChangeDetectionEnabled.value = enabled

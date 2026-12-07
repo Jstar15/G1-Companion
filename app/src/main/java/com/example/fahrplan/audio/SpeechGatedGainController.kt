@@ -55,10 +55,15 @@ class SpeechGatedGainController(
         postFilterRmsDb: Float,
         noiseFloorDb: Float,
         speechProb: Float,
-        dtSeconds: Float
+        dtSeconds: Float,
+        targetSpeechDbOverride: Float = this.targetSpeechDb,
+        requireSpeechProbGate: Boolean = false,
+        maxRiseDbPerSecOverride: Float = this.maxRiseDbPerSec
     ): Float {
         val dt = dtSeconds.coerceIn(0.01f, 0.5f)
-        val audioActive = rawRmsDb > calibration.silenceGateDb && postFilterRmsDb > (calibration.silenceGateDb - 10f)
+        val energyActive = rawRmsDb > calibration.silenceGateDb && postFilterRmsDb > (calibration.silenceGateDb - 10f)
+        val speechActive = !requireSpeechProbGate || speechProb >= 0.25f
+        val audioActive = energyActive && speechActive
 
         // Dead-audio / over-filter safety check: raw audio is strong, but post-filter crushed it > 20 dB
         lastOverFilterBackoff = rawRmsDb > (calibration.silenceGateDb + 20f) && (rawRmsDb - postFilterRmsDb) > 20f
@@ -73,14 +78,15 @@ class SpeechGatedGainController(
             speechPeakEnvelopeDb = postFilterRmsDb
             hasEnvelope = true
         } else {
-            val alpha = if (postFilterRmsDb >= speechPeakEnvelopeDb) 0.35f else 0.025f
+            val decayAlpha = if (requireSpeechProbGate) 0.08f else 0.025f
+            val alpha = if (postFilterRmsDb >= speechPeakEnvelopeDb) 0.35f else decayAlpha
             speechPeakEnvelopeDb += alpha * (postFilterRmsDb - speechPeakEnvelopeDb)
         }
 
         // Measure level AFTER current gain would be applied
         val currentGainDb = 20f * log10(currentGain.coerceAtLeast(0.01f))
         val estimatedOutDb = speechPeakEnvelopeDb + currentGainDb
-        val rawErrorDb = targetSpeechDb - estimatedOutDb
+        val rawErrorDb = targetSpeechDbOverride - estimatedOutDb
 
         // Deadband lock zone (±3.5 dB around -16 dBFS): once locked in the sweet spot, hold gain 100% steady!
         if (abs(rawErrorDb) <= lockDeadbandDb) {
@@ -89,7 +95,7 @@ class SpeechGatedGainController(
 
         val errorDb = rawErrorDb.coerceIn(-18f, 18f)
 
-        val maxDeltaDb = if (errorDb >= 0f) maxRiseDbPerSec * dt else maxDropDbPerSec * dt
+        val maxDeltaDb = if (errorDb >= 0f) maxRiseDbPerSecOverride * dt else maxDropDbPerSec * dt
         val stepDb = errorDb.coerceIn(-maxDeltaDb, maxDeltaDb)
         val nextGainDb = currentGainDb + stepDb
         val linear = 10.0.pow((nextGainDb / 20.0)).toFloat()

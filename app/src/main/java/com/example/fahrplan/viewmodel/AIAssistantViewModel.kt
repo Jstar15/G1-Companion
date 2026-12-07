@@ -77,6 +77,7 @@ class AIAssistantViewModel(
         settings.audioGain.onEach { liveTranscriptionController.audioGain = it }.launchIn(viewModelScope)
         settings.isAdaptiveMicGainEnabled.onEach { liveTranscriptionController.adaptiveMicGainEnabled = it }.launchIn(viewModelScope)
         settings.isAutoAdaptiveAudioEnabled.onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
+        settings.isNeuralAdaptiveAudioEnabled.onEach { liveTranscriptionController.neuralAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
         settings.developerMode.onEach { liveTranscriptionController.telemetryEnabled = it }.launchIn(viewModelScope)
 
         aiClient.error.onEach { err ->

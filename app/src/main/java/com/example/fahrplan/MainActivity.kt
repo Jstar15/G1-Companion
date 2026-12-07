@@ -1,7 +1,11 @@
 package com.example.fahrplan
 
 import android.app.Application
+import android.content.Intent
 import android.os.Bundle
+import com.example.fahrplan.audio.AudioBenchmarkRunner
+import com.example.fahrplan.audio.BenchmarkLaunchRequest
+import com.example.fahrplan.audio.BenchmarkMode
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -94,6 +98,7 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         SafeProxySelector.install()
+        handleBenchmarkIntent(intent)
 
         val factory = G1ViewModelFactory(application, repository)
         val settingsViewModel = ViewModelProvider(this, factory)[SettingsViewModel::class.java]
@@ -111,5 +116,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleBenchmarkIntent(intent)
+    }
+
+    private fun handleBenchmarkIntent(intent: Intent?) {
+        val wavName = intent?.getStringExtra("benchmark_wav") ?: return
+        val mode = BenchmarkMode.fromCli(intent.getStringExtra("benchmark_mode"))
+        val lang = intent.getStringExtra("benchmark_lang") ?: "th"
+        val durationSec = intent.getIntExtra("benchmark_duration_sec", 122)
+        val autoStart = intent.getBooleanExtra("benchmark_autostart", true)
+        AudioBenchmarkRunner.postLaunchRequest(
+            BenchmarkLaunchRequest(
+                wavName = wavName,
+                mode = mode,
+                language = lang,
+                durationSec = durationSec,
+                autoStart = autoStart
+            )
+        )
     }
 }

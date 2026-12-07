@@ -122,6 +122,9 @@ class LiveTranslationViewModel(
         settings.isAutoAdaptiveAudioEnabled
             .onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }
             .launchIn(viewModelScope)
+        settings.isNeuralAdaptiveAudioEnabled
+            .onEach { liveTranscriptionController.neuralAdaptiveAudioEnabled = it }
+            .launchIn(viewModelScope)
         settings.developerMode
             .onEach { liveTranscriptionController.telemetryEnabled = it }
             .launchIn(viewModelScope)

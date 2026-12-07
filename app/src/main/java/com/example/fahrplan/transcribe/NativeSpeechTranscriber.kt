@@ -349,24 +349,55 @@ class NativeSpeechTranscriber(
 
     private fun handleSpeechResults(bundle: Bundle?, isFinal: Boolean) {
         val matches = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-        if (!matches.isNullOrEmpty()) {
-            val text = matches[0].trim()
-            if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
-                synchronized(transcriptLock) {
-                    val uncommitted = stripCommittedPrefix(text, committedPrefix)
-                    if (isFinal) {
-                        _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
-                            uncommitted,
-                            MAX_PARTIAL_TRANSCRIPT_CHARS
-                        )
-                        committedPrefix = ""
-                    } else {
-                        _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
-                            uncommitted,
-                            MAX_PARTIAL_TRANSCRIPT_CHARS
-                        )
+        if (isFinal) {
+            Log.i(TAG, "onResults(isFinal=true) matches=$matches keys=${bundle?.keySet()}")
+        }
+        val text = matches?.firstOrNull()?.trim().orEmpty()
+        if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
+            synchronized(transcriptLock) {
+                val uncommitted = stripCommittedPrefix(text, committedPrefix)
+                if (isFinal) {
+                    val trimmed = WhisperTranscriptFilter.trimToMaxLength(
+                        uncommitted,
+                        MAX_PARTIAL_TRANSCRIPT_CHARS
+                    )
+                    _partialTranscript.value = trimmed
+                    committedPrefix = ""
+                    if (trimmed.isNotBlank()) {
+                        onFinalPhrase?.invoke(trimmed)
                     }
+                } else {
+                    val prev = _partialTranscript.value.trim()
+                    val next = WhisperTranscriptFilter.trimToMaxLength(
+                        uncommitted,
+                        MAX_PARTIAL_TRANSCRIPT_CHARS
+                    ).trim()
+                    // In AMBIENT_CONTINUOUS mode, SODA starts a fresh partial string after each
+                    // internal pause without calling onResults(). Commit the completed previous
+                    // sentence whenever the new partial jumps to an unrelated utterance.
+                    if (prev.length >= 4 && next.length >= 2) {
+                        val prefixLen = minOf(3, prev.length, next.length)
+                        val samePrefix = prev.regionMatches(0, next, 0, prefixLen, ignoreCase = true)
+                        val containsOverlap = next.contains(prev.take(minOf(6, prev.length)), ignoreCase = true) ||
+                            prev.contains(next.take(minOf(6, next.length)), ignoreCase = true)
+                        if (!samePrefix && !containsOverlap) {
+                            onFinalPhrase?.invoke(prev)
+                        }
+                    }
+                    _partialTranscript.value = next
                 }
+            }
+        } else if (isFinal) {
+            // In AMBIENT_CONTINUOUS/DICTATION_MODE, SODA sometimes delivers all text via onPartialResults
+            // and sends an empty onResults bundle on 30s restart — flush the last partial as final!
+            val fallbackFinal = synchronized(transcriptLock) {
+                val p = _partialTranscript.value.trim()
+                _partialTranscript.value = ""
+                committedPrefix = ""
+                p
+            }
+            if (fallbackFinal.isNotBlank()) {
+                onFinalPhrase?.invoke(fallbackFinal)
             }
         }
     }

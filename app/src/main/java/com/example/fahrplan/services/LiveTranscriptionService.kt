@@ -21,6 +21,7 @@ import com.example.fahrplan.audio.AudioEnvironmentMode
 import com.example.fahrplan.audio.AudioTelemetrySnapshot
 import com.example.fahrplan.audio.AutoAudioEnvironmentEngine
 import com.example.fahrplan.audio.DspTargetProfile
+import com.example.fahrplan.audio.NeuralAdaptiveAudioEngine
 import com.example.fahrplan.audio.RawAudioSideTap
 import com.example.fahrplan.audio.RawWavRecorder
 import com.example.fahrplan.audio.SpeakerChangeDetector
@@ -71,6 +72,7 @@ class LiveTranscriptionService : Service() {
     var audioGain = 3.0f
     var adaptiveMicGainEnabled = false
     @Volatile var autoAdaptiveAudioEnabled = false
+    @Volatile var neuralAdaptiveAudioEnabled = false
     @Volatile var telemetryEnabled = false
     @Volatile var speakerChangeDetectionEnabled = false
 
@@ -83,6 +85,13 @@ class LiveTranscriptionService : Service() {
     private val rawWavRecorder by lazy { RawWavRecorder(applicationContext) }
     private val speakerChangeDetector by lazy { SpeakerChangeDetector(applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     private val autoEnvEngine = AutoAudioEnvironmentEngine()
+    private var neuralEnvEngine: NeuralAdaptiveAudioEngine? = null
+
+    private fun getOrCreateNeuralEngine(): NeuralAdaptiveAudioEngine {
+        return neuralEnvEngine ?: NeuralAdaptiveAudioEngine(applicationContext).also {
+            neuralEnvEngine = it
+        }
+    }
 
     fun consumePendingSpeakerChange(): Boolean = speakerChangeDetector.consumePendingSpeakerChange()
     private val speechGatedAgc = SpeechGatedGainController()
@@ -277,9 +286,10 @@ class LiveTranscriptionService : Service() {
         val localDeepFilterHelper = DeepFilterNetHelper(this)
 
         try {
+            val bypassHwFx = autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled
             record = audioPipeline.createAudioRecord(
-                hardwareNSEnabled = hardwareNSEnabled,
-                hardwareAGCEnabled = hardwareAGCEnabled,
+                hardwareNSEnabled = if (bypassHwFx) false else hardwareNSEnabled,
+                hardwareAGCEnabled = if (bypassHwFx) false else hardwareAGCEnabled,
                 preferredDevice = btDevice,
                 useCommunicationSource = useBluetoothHeadset && btDevice != null
             )
@@ -319,7 +329,7 @@ class LiveTranscriptionService : Service() {
                         allowBypassRnNoise = transcriber?.shouldBypassNoiseReduction ?: false
                     )
 
-                    transcriber?.sendAudio(processedPcm)
+                    dispatchProcessedAudio(processedPcm)
                     calculateAmplitude(processedPcm)
                 }
             } finally {
@@ -378,7 +388,7 @@ class LiveTranscriptionService : Service() {
                             allowBypassRnNoise = false
                         )
 
-                        transcriber?.sendAudio(processedPcm)
+                        dispatchProcessedAudio(processedPcm)
                         calculateAmplitude(processedPcm)
                     }
             } finally {
@@ -406,6 +416,9 @@ class LiveTranscriptionService : Service() {
         source: MicLoopbackController.AudioSource
     ): RawAudioSideTap? {
         autoEnvEngine.reset()
+        if (autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled) {
+            getOrCreateNeuralEngine().reset(source)
+        }
         speechGatedAgc.reset(source)
         latestYamnet = YamnetScores()
         latestNoiseFloorDb = -55f
@@ -451,10 +464,20 @@ class LiveTranscriptionService : Service() {
             }
         }
 
-        val profile: DspTargetProfile = if (autoOn) {
-            autoEnvEngine.currentProfile
-        } else {
-            DspTargetProfile(
+        val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
+        val neuralEngine = if (autoOn && neuralAdaptiveAudioEnabled) getOrCreateNeuralEngine() else null
+        val neuralDecision = if (neuralEngine != null && neuralEngine.isReady && !neuralEngine.hasFailed) {
+            neuralEngine.evaluateFrame(
+                rawPcm48k = rawPcm,
+                maxDeepFilterStrength = if (isNativeSoda) 0.35f else 1.0f
+            )
+        } else null
+        val useNeural = neuralDecision != null && !neuralDecision.isFallback
+
+        val profile: DspTargetProfile = when {
+            useNeural -> neuralDecision!!.profile
+            autoOn -> autoEnvEngine.currentProfile
+            else -> DspTargetProfile(
                 mode = AudioEnvironmentMode.QUIET_CLEAR,
                 highPassEnabled = highPassEnabled,
                 deepFilterEnabled = deepFilterEnabled,
@@ -485,10 +508,16 @@ class LiveTranscriptionService : Service() {
                 rawRmsDb = rawRmsDb,
                 postFilterRmsDb = postFilterRmsDb,
                 noiseFloorDb = latestNoiseFloorDb,
-                speechProb = latestYamnet.speechProb,
-                dtSeconds = dtSec
+                speechProb = if (useNeural) neuralDecision!!.sileroSpeechProb else latestYamnet.speechProb,
+                dtSeconds = dtSec,
+                targetSpeechDbOverride = if (useNeural) neuralDecision!!.targetSpeechDb else -16f,
+                requireSpeechProbGate = useNeural,
+                maxRiseDbPerSecOverride = if (useNeural) 8.0f else 2.5f
             )
             processedPcm = speechGatedAgc.applyGainAndSoftLimit(noiseFreePcm, activeGain)
+            if (useNeural) {
+                neuralEngine?.recordPostFilterFeedback(postFilterRmsDb, speechGatedAgc.lastLimiterActive)
+            }
         } else {
             activeGain = if (adaptiveMicGainEnabled) {
                 adaptiveGainController.update(rawPcm, noiseFreePcm, true)
@@ -517,6 +546,25 @@ class LiveTranscriptionService : Service() {
         }
 
         return processedPcm
+    }
+
+    private fun dispatchProcessedAudio(processedPcm: ByteArray) {
+        val engine = neuralEnvEngine
+        val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
+        // Never hard-zero Google SODA's EXTRA_AUDIO_SOURCE pipe (triggers premature onEndOfSpeech resets).
+        // Reserve hard frame-skipping exclusively for Cloud Whisper / Realtime API cost savings.
+        if (!isNativeSoda && autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled && engine != null && engine.isReady && !engine.hasFailed) {
+            val chunks = engine.speechGate.process(
+                pcmFrame = processedPcm,
+                speechProb = engine.lastDecision.sileroSpeechProb,
+                emitSilenceWhenClosed = false
+            )
+            for (chunk in chunks) {
+                transcriber?.sendAudio(chunk)
+            }
+        } else {
+            transcriber?.sendAudio(processedPcm)
+        }
     }
 
     private fun calculateAmplitude(pcm: ByteArray) {
@@ -565,6 +613,8 @@ class LiveTranscriptionService : Service() {
 
         // ONLY tear down the foreground state here
         demoteFromForeground()
+        neuralEnvEngine?.release()
+        neuralEnvEngine = null
 
         serviceScope.cancel()
     }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
@@ -61,6 +62,7 @@ fun HomeScreen(
     onNavigateToAIAssistant: () -> Unit,
     onNavigateToMaps: () -> Unit,
     onNavigateToShortcuts: () -> Unit,
+    onNavigateToAudioBenchmark: () -> Unit = {},
 ) {
     val connectionState by homeViewModel.connectionState.collectAsState(initial = null)
     val batteryPercentage by homeViewModel.batteryPercentage.collectAsState(initial = null)
@@ -197,6 +199,14 @@ fun HomeScreen(
                             subtitle = "BLE telemetry",
                             icon = Icons.Default.Monitor,
                             onClick = onNavigateToEventMonitor
+                        )
+                    }
+                    item {
+                        HomeMenuButton(
+                            text = "Audio Lab",
+                            subtitle = "ONNX benchmark",
+                            icon = Icons.Default.GraphicEq,
+                            onClick = onNavigateToAudioBenchmark
                         )
                     }
                 }

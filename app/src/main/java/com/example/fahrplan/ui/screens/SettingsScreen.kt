@@ -29,6 +29,7 @@ fun SettingsScreen(
     val audioGain by settingsViewModel.audioGain.collectAsStateWithLifecycle()
     val isAdaptiveMicGainEnabled by settingsViewModel.isAdaptiveMicGainEnabled.collectAsStateWithLifecycle()
     val isAutoAdaptiveAudioEnabled by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsStateWithLifecycle()
+    val isNeuralAdaptiveAudioEnabled by settingsViewModel.isNeuralAdaptiveAudioEnabled.collectAsStateWithLifecycle()
     val apiKey by settingsViewModel.apiKey.collectAsStateWithLifecycle()
     val whisperModel by settingsViewModel.whisperModel.collectAsStateWithLifecycle()
     val translateModel by settingsViewModel.translateModel.collectAsStateWithLifecycle()
@@ -179,6 +180,29 @@ fun SettingsScreen(
                     Switch(
                         checked = isAutoAdaptiveAudioEnabled,
                         onCheckedChange = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            "Neural Adaptive Audio (ONNX)",
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Uses causal ONNX policy + Silero VAD v5 + 400ms pre-roll speech gate. Falls back safely to rule engine if off or unavailable.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isNeuralAdaptiveAudioEnabled,
+                        enabled = isAutoAdaptiveAudioEnabled,
+                        onCheckedChange = { settingsViewModel.setNeuralAdaptiveAudioEnabled(it) }
                     )
                 }
 

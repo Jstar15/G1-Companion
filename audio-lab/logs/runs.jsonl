@@ -1,0 +1,2 @@
+{"label": "baseline_thai_mix_phone_baseline", "cer": 0.5945, "sent_pct": 100.0, "note": "DF=0.33"}
+{"label": "baseline_thai_mix_phone_onnx_silero", "cer": 0.619, "sent_pct": 71.0, "note": "0.332ms/f"}

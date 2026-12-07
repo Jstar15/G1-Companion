@@ -111,6 +111,12 @@ class LiveTranscriptionController(
             if (audioService?.transcriber === transcriber) audioService?.autoAdaptiveAudioEnabled = value
         }
 
+    var neuralAdaptiveAudioEnabled = false
+        set(value) {
+            field = value
+            if (audioService?.transcriber === transcriber) audioService?.neuralAdaptiveAudioEnabled = value
+        }
+
     var telemetryEnabled = false
         set(value) {
             field = value
@@ -163,6 +169,7 @@ class LiveTranscriptionController(
         service.audioGain = audioGain
         service.adaptiveMicGainEnabled = adaptiveMicGainEnabled
         service.autoAdaptiveAudioEnabled = autoAdaptiveAudioEnabled
+        service.neuralAdaptiveAudioEnabled = neuralAdaptiveAudioEnabled
         service.telemetryEnabled = telemetryEnabled
         service.speakerChangeDetectionEnabled = speakerChangeDetectionEnabled
     }

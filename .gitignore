@@ -20,3 +20,10 @@ local.properties
 # Keystore files
 *.jks
 *.keystore
+
+# Audio Lab large media & virtualenvs
+audio-lab/data/
+audio-lab/.venv/
+audio-lab/__pycache__/
+audio-lab/logs/*.npz
+audio-lab/logs/phone_*.json
