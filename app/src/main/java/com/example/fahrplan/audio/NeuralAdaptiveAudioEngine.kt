@@ -71,8 +71,10 @@ class NeuralAdaptiveAudioEngine(context: Context) {
     private var activeSource = MicLoopbackController.AudioSource.PHONE
     private var lastPostFilterRmsDb = -60f
     private var lastLimiterHitRate = 0f
-    private var envDfEma = 0.33f
-    private var lockedDf = 0.33f
+    private var envDfEma = 0.24f
+    private var envDrEma = 0.45f
+    private var envEqEma = 0.0f
+    private var lockedDf = 0.24f
     private var lockedVocalEqMix = 0f
     private var lockedDereverbStrength = 0.45f
     private var frameCount = 0
@@ -104,8 +106,10 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         speechGate.reset()
         lastPostFilterRmsDb = -60f
         lastLimiterHitRate = 0f
-        envDfEma = 0.33f
-        lockedDf = 0.33f
+        envDfEma = 0.24f
+        envDrEma = 0.45f
+        envEqEma = 0.0f
+        lockedDf = 0.24f
         lockedVocalEqMix = 0f
         lockedDereverbStrength = 0.45f
         frameCount = 0
@@ -155,17 +159,24 @@ class NeuralAdaptiveAudioEngine(context: Context) {
             sileroSpeechProb = sileroProb
         )
 
+        // v3d Multi-Knob ONNX Policy input: 20 causal features + 3 YAMNet scene probabilities
+        val features23 = FloatArray(CausalAudioFeatureExtractor.FEATURE_DIM + 3)
+        System.arraycopy(features, 0, features23, 0, features.size)
+        features23[CausalAudioFeatureExtractor.FEATURE_DIM] = yamnet.speechProb.coerceIn(0f, 1f)
+        features23[CausalAudioFeatureExtractor.FEATURE_DIM + 1] = yamnet.musicProb.coerceIn(0f, 1f)
+        features23[CausalAudioFeatureExtractor.FEATURE_DIM + 2] = yamnet.noiseProb.coerceIn(0f, 1f)
+
         return try {
             val tensor = OnnxTensor.createTensor(
                 env,
-                FloatBuffer.wrap(features),
-                longArrayOf(1L, CausalAudioFeatureExtractor.FEATURE_DIM.toLong())
+                FloatBuffer.wrap(features23),
+                longArrayOf(1L, features23.size.toLong())
             )
             try {
                 sess.run(mapOf("audio_features" to tensor)).use { res ->
                     @Suppress("UNCHECKED_CAST")
                     val out = (res[0].value as Array<FloatArray>)[0]
-                    if (out.size < 4 || out.any { !it.isFinite() }) {
+                    if (out.size < 6 || out.any { !it.isFinite() }) {
                         Log.w(TAG, "Non-finite ONNX policy output; activating safe fallback")
                         hasFailed = true
                         return lastDecision.copy(isFallback = true)
@@ -175,48 +186,35 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                     val rawDf = out[0].coerceIn(0f, maxDf)
                     val hpProb = out[1].coerceIn(0f, 1f)
                     val tgtNorm = out[2].coerceIn(0f, 1f)
+                    val rawDr = out[4].coerceIn(0f, 0.85f)
+                    val rawEq = out[5].coerceIn(0f, 0.75f)
 
                     frameCount++
+                    // Smooth 2.0s EMA across learned knobs; snap to discrete quantized bands ONLY during
+                    // speech pauses so Google SODA & Zipformer get 100% zero-drift steady DSP.
                     envDfEma = (ENV_EMA_ALPHA * rawDf + (1f - ENV_EMA_ALPHA) * envDfEma).coerceIn(0f, maxDf)
-                    // v3.0: Fuse YAMNet scene semantics (already computed in RawAudioSideTap) with our
-                    // 20-feature ONNX policy, switching ONLY during silence pauses for zero SODA jitter.
-                    val hasYamnet = yamnet.speechProb > 0f || yamnet.musicProb > 0f || yamnet.noiseProb > 0f
-                    val isCleanQuietRoom = hasYamnet &&
-                        yamnet.speechProb >= 0.40f &&
-                        yamnet.musicProb < 0.15f &&
-                        yamnet.noiseProb < 0.18f &&
-                        rawDb16k > -41f
-                    val isMusicScene = hasYamnet && yamnet.musicProb >= 0.25f
-                    val isCafeBabble = hasYamnet &&
-                        yamnet.speechProb >= 0.35f &&
-                        yamnet.noiseProb >= 0.20f &&
-                        yamnet.musicProb < 0.20f &&
-                        rawDb16k > -38f
+                    envDrEma = (ENV_EMA_ALPHA * rawDr + (1f - ENV_EMA_ALPHA) * envDrEma).coerceIn(0f, 0.85f)
+                    envEqEma = (ENV_EMA_ALPHA * rawEq + (1f - ENV_EMA_ALPHA) * envEqEma).coerceIn(0f, 0.75f)
 
-                    val canSwitch = frameCount >= 20 && (sileroProb < 0.35f || (isCleanQuietRoom && sileroProb < 0.65f))
+                    val isCleanPredicted = envDfEma < 0.08f && envDrEma < 0.12f
+                    val canSwitch = frameCount >= 20 && (sileroProb < 0.35f || (isCleanPredicted && sileroProb < 0.65f))
                     if (canSwitch) {
-                        val quantized = when {
-                            isCleanQuietRoom -> 0.0f // True bypass preserves crisp Thai consonants (+3.5% on quiet_podcast)
-                            isMusicScene -> 0.36f.coerceAtMost(maxDf) // Strip harmonic BGM (+14.9% on music_dialogue)
-                            isCafeBabble -> 0.14f.coerceAtMost(maxDf) // Gentle DF avoids smearing foreground voice
-                            envDfEma < 0.17f -> 0.24f                 // Safe floor prevents hissy distant dropout
-                            envDfEma >= 0.31f -> 0.36f.coerceAtMost(maxDf)
-                            else -> 0.33f.coerceAtMost(maxDf)
+                        lockedDf = when {
+                            envDfEma < 0.08f -> 0.0f
+                            envDfEma < 0.19f -> 0.14f.coerceAtMost(maxDf)
+                            envDfEma < 0.30f -> 0.24f.coerceAtMost(maxDf)
+                            else -> 0.36f.coerceAtMost(maxDf)
                         }
-                        if (kotlin.math.abs(quantized - lockedDf) >= 0.03f) {
-                            lockedDf = quantized
+                        lockedDereverbStrength = when {
+                            envDrEma < 0.12f -> 0.0f
+                            envDrEma < 0.36f -> 0.30f
+                            envDrEma < 0.62f -> 0.45f
+                            else -> 0.80f
                         }
                         lockedVocalEqMix = when {
-                            isMusicScene -> 0.70f
-                            isCafeBabble -> 0.55f
-                            else -> 0.0f
-                        }
-                        // Adaptive causal dereverb: strong (0.80) in echoey cafe/music (+46% cafe_goodhaus),
-                        // gentle (0.45) in street/transit (+3.1% phone street), bypassed (0.0) in clean quiet rooms.
-                        lockedDereverbStrength = when {
-                            isCleanQuietRoom -> 0.0f
-                            isCafeBabble || isMusicScene -> 0.80f
-                            else -> 0.45f
+                            envEqEma < 0.18f -> 0.0f
+                            envEqEma < 0.50f -> 0.45f
+                            else -> 0.55f
                         }
                     }
                     val smoothDf = lockedDf
