@@ -108,6 +108,7 @@ class NavigateViewModel(
     @Volatile private var lastGeoPoint: GeoPoint? = null
     @Volatile private var isLocationActive = false
     @Volatile private var isSimulatingWalk = false
+    @Volatile private var lastRerouteMs = 0L
     private var simWalkJob: Job? = null
     private val mapRenderSignals = Channel<Unit>(Channel.CONFLATED)
 
@@ -290,14 +291,42 @@ class NavigateViewModel(
 
         lastGeoPoint = state.position
         _headingDegrees.value = state.headingDegrees
+        maybeRerouteIfOffPath(state.position)
         if (state.shouldRedraw) {
             rerenderMiniMap()
         }
     }
 
+    private fun maybeRerouteIfOffPath(pos: GeoPoint, force: Boolean = false) {
+        val dest = explicitDestinationPoint ?: return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastRerouteMs < 8_000L) return
+        val onRoute = activeRoutePoints.size >= 2 &&
+            NavigationMotionFilter.snapToRoute(pos, activeRoutePoints, maxSnapMeters = 45.0) != null
+        if (!force && onRoute) return
+
+        lastRerouteMs = now
+        viewModelScope.launch(Dispatchers.IO) {
+            val freshRoute = streetRouteFetcher.fetchRoutePolyline(
+                origin = pos,
+                destination = dest,
+                driving = _isDrivingZoom.value
+            )
+            if (freshRoute.size >= 2) {
+                activeRoutePoints = freshRoute
+                rerenderMiniMap()
+            }
+        }
+    }
+
     fun toggleZoomMode() {
         _isDrivingZoom.value = !_isDrivingZoom.value
-        rerenderMiniMap()
+        val pos = lastGeoPoint
+        if (pos != null && explicitDestinationPoint != null) {
+            maybeRerouteIfOffPath(pos, force = true)
+        } else {
+            rerenderMiniMap()
+        }
     }
 
     private fun resolveTargetStreetGuidance(cue: NavigationCue) {
@@ -310,16 +339,13 @@ class NavigateViewModel(
         instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
         val origin = lastGeoPoint ?: return
 
-        // If we already know the exact final destination (e.g. launched via AI Assistant), keep routing to it!
+        // If we already know the exact final destination (e.g. launched via Navigate bar or AI Assistant),
+        // keep the full multi-road route highlighted and auto-reroute if Google Maps says "Rerouting"!
         val explicitDest = explicitDestinationPoint
         if (explicitDest != null) {
-            if (activeRoutePoints.size < 2) {
-                activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
-                    origin = origin,
-                    destination = explicitDest,
-                    driving = _isDrivingZoom.value
-                )
-                rerenderMiniMap()
+            val isRerouting = cue.rawInstruction.contains("rerouting", ignoreCase = true)
+            if (activeRoutePoints.size < 2 || isRerouting) {
+                maybeRerouteIfOffPath(origin, force = true)
             }
             return
         }

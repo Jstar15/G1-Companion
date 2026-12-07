@@ -65,6 +65,7 @@ fun NavigateScreen(
     val headingDegrees by navigateViewModel.headingDegrees.collectAsState()
     val isDrivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
     val mapStatus by navigateViewModel.mapStatus.collectAsState()
+    var destinationQuery by remember { mutableStateOf("") }
 
     val context = LocalContext.current
     var hasLocationPermission by remember {
@@ -399,6 +400,38 @@ fun NavigateScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Full-Route Destination Search Bar (draws entire multi-road route + auto-reroutes)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = destinationQuery,
+                    onValueChange = { destinationQuery = it },
+                    placeholder = { Text("Destination (full route on mini-map)") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = {
+                        val q = destinationQuery.trim()
+                        if (q.isNotEmpty()) {
+                            navigateViewModel.startGoogleMapsNavigation(
+                                destination = q,
+                                travelMode = if (isDrivingZoom) "driving" else "walking"
+                            )
+                        }
+                    },
+                    enabled = destinationQuery.isNotBlank(),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.height(54.dp)
+                ) {
+                    Text("Go")
                 }
             }
 
