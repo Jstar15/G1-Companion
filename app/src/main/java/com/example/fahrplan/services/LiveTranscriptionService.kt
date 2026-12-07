@@ -440,7 +440,7 @@ class LiveTranscriptionService : Service() {
         }.also { it.start() }
         speakerChangeDetector.enabled = speakerChangeDetectionEnabled
         if (speakerChangeDetectionEnabled) {
-            speakerChangeDetector.start(tap)
+            speakerChangeDetector.start(tap, source)
         } else {
             speakerChangeDetector.stop()
         }

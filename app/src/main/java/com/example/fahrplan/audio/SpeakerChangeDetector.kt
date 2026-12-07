@@ -30,8 +30,10 @@ class SpeakerChangeDetector(
         private const val MODEL_ASSET_NAME = "speaker_campplus_int8.onnx"
         private const val WINDOW_SAMPLES_16K = 19_200 // 1.2 seconds @ 16kHz
         private const val POLL_INTERVAL_MS = 650L
-        private const val MIN_SPEECH_RMS = 0.025f
-        private const val MIN_VOICED_FRAME_RATIO = 0.35f
+        private const val MIN_SPEECH_RMS_PHONE_BT = 0.006f   // ~-44 dBFS (handles quiet conversational phone/BT mics)
+        private const val MIN_SPEECH_RMS_GLASSES = 0.0022f   // ~-53 dBFS (handles Even G1 LC3 temple mic)
+        private const val TARGET_NORM_RMS = 0.125f           // -18 dBFS normalized loudness for CAM++ Fbank
+        private const val MIN_VOICED_FRAME_RATIO = 0.30f
     }
 
     @Volatile var enabled: Boolean = false
@@ -45,11 +47,19 @@ class SpeakerChangeDetector(
     @Volatile private var inputName: String = "x"
     @Volatile private var loadFailed = false
 
-    fun start(rawSideTap: RawAudioSideTap) {
+    fun start(
+        rawSideTap: RawAudioSideTap,
+        source: com.example.fahrplan.controller.MicLoopbackController.AudioSource =
+            com.example.fahrplan.controller.MicLoopbackController.AudioSource.PHONE
+    ) {
         stop()
         tracker.reset()
         pendingChangeFlag.set(false)
         if (!enabled) return
+
+        val isGlasses = source == com.example.fahrplan.controller.MicLoopbackController.AudioSource.GLASSES
+        val minSpeechRms = if (isGlasses) MIN_SPEECH_RMS_GLASSES else MIN_SPEECH_RMS_PHONE_BT
+        val maxPreGain = if (isGlasses) 50.0f else 24.0f
 
         pollJob = scope.launch(Dispatchers.Default) {
             if (!ensureSessionLoaded()) return@launch
@@ -58,9 +68,19 @@ class SpeakerChangeDetector(
                 try {
                     val pcm = rawSideTap.snapshotLatest(WINDOW_SAMPLES_16K) ?: continue
                     val rms = computeRms(pcm)
-                    if (rms < MIN_SPEECH_RMS || voicedFrameRatio(pcm) < MIN_VOICED_FRAME_RATIO) continue
+                    if (rms < minSpeechRms) continue
 
-                    val (numFrames, fbank) = LogMelFbankExtractor.extract(pcm) ?: continue
+                    // Normalize quiet raw mic audio (e.g. G1 -50 dBFS or distant phone -40 dBFS)
+                    // into CAM++'s expected -18 dBFS dynamic range before voiced-frame check & Fbank.
+                    val gain = (TARGET_NORM_RMS / rms).coerceIn(1.0f, maxPreGain)
+                    val normalized = if (gain > 1.05f) {
+                        FloatArray(pcm.size) { idx -> (pcm[idx] * gain).coerceIn(-0.98f, 0.98f) }
+                    } else {
+                        pcm
+                    }
+                    if (voicedFrameRatio(normalized) < MIN_VOICED_FRAME_RATIO) continue
+
+                    val (numFrames, fbank) = LogMelFbankExtractor.extract(normalized) ?: continue
                     val embedding = runInference(numFrames, fbank) ?: continue
                     val decision = tracker.evaluate(embedding)
                     if (decision.speakerChanged) {
