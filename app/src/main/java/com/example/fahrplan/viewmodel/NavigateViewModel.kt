@@ -129,6 +129,10 @@ class NavigateViewModel(
     private val sensorListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+            // When actively navigating along a locked route (or simulating a walk), route/GPS bearing
+            // owns heading — ignore noisy indoor magnetic compass completely so the map NEVER jitters
+            // while stationary and Left/Right turns always match the real road!
+            if (isSimulatingWalk || (_isMirroringActive.value && activeRoutePoints.size >= 2)) return
             SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
             // Prevent gimbal lock when the phone is held upright in hand or in a car mount
             val matrixToUse = if (abs(rotationMatrix[7]) > 0.707f) {
@@ -147,7 +151,7 @@ class NavigateViewModel(
             val smoothDeg = if (smoothedCompassDeg.isNaN()) {
                 rawDeg
             } else {
-                NavigationMotionFilter.blendAngle(smoothedCompassDeg, rawDeg, 0.30f)
+                NavigationMotionFilter.blendAngle(smoothedCompassDeg, rawDeg, 0.25f)
             }
             smoothedCompassDeg = smoothDeg
 
@@ -438,9 +442,15 @@ class NavigateViewModel(
 
     private suspend fun rerenderMiniMapNow() {
         val pt = lastGeoPoint ?: return
-        val heading = _headingDegrees.value
-        val zoom = if (_isDrivingZoom.value) 15 else 16
         val route = activeRoutePoints
+        // When we have an active route, align heading straight along the road ahead so Left/Right
+        // turns always match Google Maps and indoor compass drift never twists or jitters the map!
+        val routeBearing = if (route.size >= 2) computeCurrentTargetBearing(pt) else null
+        val heading = routeBearing ?: _headingDegrees.value
+        if (routeBearing != null) {
+            _headingDegrees.value = routeBearing
+        }
+        val zoom = if (_isDrivingZoom.value) 15 else 16
         // Deduplicate: skip redundant redraws if position (~5m), heading (~10°), zoom, and route haven't changed
         val frameKey = "${(pt.lat * 20_000).toInt()}|${(pt.lon * 20_000).toInt()}|${(heading / 10f).toInt()}|$zoom|${route.size}|${route.lastOrNull()?.lat?.times(10_000)?.toInt() ?: 0}"
         if (frameKey == lastRenderedFrameKey && _miniMapPreview.value != null) return

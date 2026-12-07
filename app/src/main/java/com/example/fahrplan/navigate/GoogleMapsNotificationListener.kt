@@ -88,7 +88,19 @@ class GoogleMapsNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
-        if (sbn.packageName == GOOGLE_MAPS_PACKAGE && (sbn.isOngoing || sbn.notification?.channelId?.contains("foreground", ignoreCase = true) == true)) {
+        if (sbn.packageName != GOOGLE_MAPS_PACKAGE) return
+        val isNavChannel = sbn.notification?.channelId?.contains("foreground", ignoreCase = true) == true
+        if (!isNavChannel) return
+        val stillNavigating = try {
+            activeNotifications?.any {
+                it.packageName == GOOGLE_MAPS_PACKAGE &&
+                    it.isOngoing &&
+                    it.notification?.channelId?.contains("foreground", ignoreCase = true) == true
+            } == true
+        } catch (_: Exception) {
+            false
+        }
+        if (!stillNavigating) {
             Log.i(TAG, "Google Maps navigation ended")
             GoogleMapsNavBus.publishCue(null)
         }

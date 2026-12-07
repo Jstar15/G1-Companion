@@ -260,21 +260,28 @@ class DestinationRouteFetcher {
         destination: GeoPoint,
         driving: Boolean
     ): List<GeoPoint> = withContext(Dispatchers.IO) {
-        // Use overview=full so curves follow actual streets cleanly; try foot/driving without ever
-        // falling back to a fake straight crow-flies line across buildings/wrong roads.
-        val profiles = if (driving) listOf("driving") else listOf("foot", "driving")
-        for (profile in profiles) {
+        // router.project-osrm.org only hosts car routing even on /foot/!
+        // Use OSM's dedicated pedestrian OSRM server (routing.openstreetmap.de/routed-foot) for walking
+        // so footpaths & two-way sidewalks match Google Maps Walking instead of car one-ways.
+        val urls = if (driving) {
+            listOf(
+                "https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson"
+            )
+        } else {
+            listOf(
+                "https://routing.openstreetmap.de/routed-foot/route/v1/foot/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson",
+                "https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson"
+            )
+        }
+        for (url in urls) {
             try {
-                val url = "https://router.project-osrm.org/route/v1/$profile/" +
-                    "${origin.lon},${origin.lat};${destination.lon},${destination.lat}" +
-                    "?overview=full&geometries=geojson"
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", USER_AGENT)
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        Log.w(TAG, "OSRM ($profile) HTTP ${resp.code}")
+                        Log.w(TAG, "OSRM HTTP ${resp.code} for $url")
                     } else {
                         val body = resp.body?.string()
                         if (body != null) {
@@ -285,7 +292,7 @@ class DestinationRouteFetcher {
                     Unit
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "OSRM ($profile) route failed: ${e.message}")
+                Log.w(TAG, "OSRM route failed: ${e.message}")
             }
         }
         emptyList()
