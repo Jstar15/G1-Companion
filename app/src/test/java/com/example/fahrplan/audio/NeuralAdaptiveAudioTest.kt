@@ -153,44 +153,12 @@ class NeuralAdaptiveAudioTest {
     }
 
     @Test
-    fun `hybrid escalation controller escalates on sustained noise and de-escalates on quiet`() {
-        val ctrl = com.example.fahrplan.transcribe.HybridEscalationController(
-            escalateTicksRequired = 3,
-            deescalateTicksRequired = 4
-        )
-        assertEquals(com.example.fahrplan.transcribe.HybridBackend.NATIVE, ctrl.activeBackend)
-
-        // Short 2-tick noise spike must NOT escalate
-        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
-        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
-        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true))
-        assertEquals(com.example.fahrplan.transcribe.HybridBackend.NATIVE, ctrl.activeBackend)
-
-        // 3 consecutive noisy ticks escalate to CLOUD
-        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
-        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
-        assertEquals(
-            com.example.fahrplan.transcribe.HybridBackend.CLOUD,
-            ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true)
-        )
-        assertEquals(com.example.fahrplan.transcribe.HybridBackend.CLOUD, ctrl.activeBackend)
-
-        // 4 consecutive quiet ticks de-escalate back to free NATIVE
-        repeat(3) { assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true)) }
-        assertEquals(
-            com.example.fahrplan.transcribe.HybridBackend.NATIVE,
-            ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true)
-        )
-    }
-
-    @Test
     fun `offline thai zipformer locks source language strictly to thai`() {
         val zipformer = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
         assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(zipformer))
         assertEquals("th", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(zipformer))
 
         assertFalse(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel("Native (Android)"))
-        assertFalse(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel("Hybrid (Native + Cloud)"))
         assertEquals(null, com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel("gpt-realtime-2.1-mini"))
     }
 }

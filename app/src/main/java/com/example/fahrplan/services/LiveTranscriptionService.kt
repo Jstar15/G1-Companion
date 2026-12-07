@@ -430,8 +430,7 @@ class LiveTranscriptionService : Service() {
         latestNoiseFloorDb = -55f
         lastTelemetryEmitMs = 0L
         lastFrameTimeMs = System.currentTimeMillis()
-        val isHybrid = transcriber is com.example.fahrplan.transcribe.HybridSpeechTranscriber
-        if (!autoAdaptiveAudioEnabled && !telemetryEnabled && !speakerChangeDetectionEnabled && !isHybrid) return null
+        if (!autoAdaptiveAudioEnabled && !telemetryEnabled && !speakerChangeDetectionEnabled) return null
         val tap = RawAudioSideTap(this, scope) { yamnet, noiseFloorDb ->
             latestYamnet = yamnet
             latestNoiseFloorDb = noiseFloorDb
@@ -472,8 +471,7 @@ class LiveTranscriptionService : Service() {
         }
 
         val isLocalSafeDfCap = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber ||
-            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber ||
-            (transcriber as? com.example.fahrplan.transcribe.HybridSpeechTranscriber)?.isUsingCloudBackend == false
+            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
         val neuralEngine = if (autoOn && neuralAdaptiveAudioEnabled) getOrCreateNeuralEngine() else null
         val neuralDecision = if (neuralEngine != null && neuralEngine.isReady && !neuralEngine.hasFailed) {
             neuralEngine.evaluateFrame(
@@ -566,16 +564,8 @@ class LiveTranscriptionService : Service() {
 
     private fun dispatchProcessedAudio(processedPcm: ByteArray) {
         val engine = neuralEnvEngine
-        val hybrid = transcriber as? com.example.fahrplan.transcribe.HybridSpeechTranscriber
-        if (hybrid != null) {
-            val isHeavyNoiseOrMusic = latestYamnet.musicProb >= 0.25f ||
-                latestYamnet.noiseProb >= 0.25f ||
-                latestNoiseFloorDb > -44f
-            hybrid.updateAcousticCondition(isHeavyNoiseOrMusic)
-        }
         val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber ||
-            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber ||
-            (hybrid != null && !hybrid.isUsingCloudBackend)
+            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
         val useSileroGate = !isNativeSoda && autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled &&
             engine != null && engine.isReady && !engine.hasFailed
         // Never hard-zero Google SODA's EXTRA_AUDIO_SOURCE pipe (triggers premature onEndOfSpeech resets).

@@ -37,13 +37,9 @@ class LiveTranslationViewModel(
     private val zipformerThaiTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
         viewModelScope, application
     )
-    private val hybridSpeechTranscriber = com.example.fahrplan.transcribe.HybridSpeechTranscriber(
-        viewModelScope, nativeSpeechTranscriber, cloudWhisperTranscriber
-    )
 
     private fun resolveTranscriber(model: String): TranscriberEngine = when {
         model == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER -> zipformerThaiTranscriber
-        model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
         model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
         else -> cloudWhisperTranscriber
     }

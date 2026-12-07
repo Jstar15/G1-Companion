@@ -180,7 +180,6 @@ class SettingsViewModel(
         "gpt-realtime-2.1-mini",
         "gpt-realtime-1.5",
         "Native (Android)",
-        "Hybrid (Native + Cloud)",
         MODEL_OFFLINE_THAI_ZIPFORMER
     )
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")

@@ -29,7 +29,7 @@ The official G1 app only supports a handful of translation languages and locks y
 ## Key Features
 
 - **Live Translation (40+ Languages) & Live Captions:**
-  - Choose between **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`), **Native (Android)** offline speech, **`Hybrid (Native + Cloud)`** (free on-device speech in quiet rooms that automatically escalates to Cloud only during sustained street/café/music noise), or downloadable **`Offline Thai (Zipformer ONNX)`** (~150 MB INT8 via the **Models** screen, with automatic Thai source-language locking).
+  - Choose between **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`), **Native (Android)** offline speech, or downloadable **`Offline Thai (Zipformer ONNX)`** (~150 MB INT8 via the **Models** screen, with automatic Thai source-language locking).
   - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
   - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
 - **Realtime AI Assistant (`0x56` / `0x54` / `0x55`) & Voice Tool Calling (New in v1.4):**
@@ -86,7 +86,7 @@ Feel free to use it as a starting point for your own projects.
 
 ## Full Feature List
 
-- **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime), Android Native speech, **`Hybrid (Native + Cloud)`** noise-triggered escalation, downloadable **`Offline Thai (Zipformer ONNX)`** (with automatic Thai source-language lock), and offline NLLB ONNX / ML Kit translation; parallel FIFO cloud calls; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts.
+- **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime), Android Native speech, downloadable **`Offline Thai (Zipformer ONNX)`** (with automatic Thai source-language lock), and offline NLLB ONNX / ML Kit translation; parallel FIFO cloud calls; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts.
 - **Top-Aligned 3-Line HUD & Text Width Control** — Smooth top-aligned appending with trailing ghost lines (no line jumping) and a unified **HUD Text Width** slider (`18–50 chars/line`).
 - **On-Device Speaker Change Detection** — Bundled **3D-Speaker CAM++ INT8** ONNX model detects new speakers in real time and starts a fresh HUD page prefixed with `>> `.
 - **Live Transcribe (Captions)** — Low-latency native FW `1.6.6` streaming captions (`0x52` / `0x53`).
