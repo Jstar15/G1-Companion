@@ -81,6 +81,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private val queuedTranslateCount = AtomicInteger(0)
     @Volatile
     private var lastTranslateActivityMs: Long = 0L
+    @Volatile
+    private var currentTranslateTargetLang: String = "en"
     private val translateHudBuffer = TranslateHudBuffer(maxLines = 3, silenceResetMs = 4500L)
 
     init {
@@ -259,6 +261,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeHeartbeatJob = null
         nativeRenderJob?.cancel()
         displayMode = DisplayMode.NATIVE_TRANSLATE
+        currentTranslateTargetLang = dstLang
         lastTopText = ""
         lastBottomText = ""
         desiredTopText = ""
@@ -301,7 +304,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             for ((rawPhrase, isSpeakerChange) in pendingTranslations) {
                 queuedTranslateCount.decrementAndGet().coerceAtLeast(0)
                 if (displayMode != DisplayMode.NATIVE_TRANSLATE) break
-                val phrase = normalizePunctuation(rawPhrase)
+                val normalized = normalizePunctuation(rawPhrase)
+                val phrase = if (isLatinTargetLang(currentTranslateTargetLang)) {
+                    stripUnsupportedG1Chars(normalized)
+                } else {
+                    normalized
+                }
                 if (phrase.isEmpty() || (!isSpeakerChange && phrase == lastBottomText)) continue
 
                 var appendedToPage = false
@@ -362,7 +370,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     fun updateTranslateResult(text: String, isSpeakerChange: Boolean = false) {
-        val cleaned = normalizePunctuation(text)
+        val normalized = normalizePunctuation(text)
+        val cleaned = if (isLatinTargetLang(currentTranslateTargetLang)) {
+            stripUnsupportedG1Chars(normalized)
+        } else {
+            normalized
+        }
         if (cleaned.isEmpty() || (!isSpeakerChange && cleaned == desiredBottomText)) return
         desiredBottomText = cleaned
         queuedTranslateCount.incrementAndGet()
@@ -813,6 +826,31 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             .replace("\u2026", "...")
             .replace('\u00A0', ' ')
             .trim()
+    }
+
+    private fun isLatinTargetLang(langCode: String): Boolean {
+        val base = langCode.trim().lowercase().substringBefore('-').take(2)
+        return base in setOf(
+            "en", "es", "fr", "de", "it", "pt", "nl", "sv", "no", "da",
+            "fi", "pl", "cs", "ro", "hu", "tr", "id", "ms", "tl", "vi"
+        )
+    }
+
+    /**
+     * Strips any non-Latin / unsupported G1 font characters (e.g. stray Thai, CJK, Arabic, emojis)
+     * so Latin-target translations never accidentally trigger 1-bit BMP backup mode on the glasses.
+     */
+    private fun stripUnsupportedG1Chars(text: String): String {
+        val sb = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (cp in 0x20..0x024F || cp == '\n'.code) {
+                sb.appendCodePoint(cp)
+            }
+        }
+        return sb.toString().replace(Regex("[ \\t]{2,}"), " ").trim()
     }
 
     private fun isUnsupportedScript(text: String): Boolean {
