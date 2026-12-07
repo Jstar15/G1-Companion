@@ -129,7 +129,9 @@ class SherpaZipformerThaiTranscriber(
                             provider = "cpu",
                             debug = false
                         ),
-                        decodingMethod = "greedy_search"
+                        decodingMethod = "modified_beam_search",
+                        maxActivePaths = 4,
+                        blankPenalty = 0.5f
                     )
                     recognizer = OfflineRecognizer(assetManager = null, config = config)
                     Log.i(TAG, "Initialized Sherpa-ONNX Zipformer Thai from ${modelDir.absolutePath}")
