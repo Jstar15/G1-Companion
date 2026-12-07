@@ -543,7 +543,7 @@ object TranslationPromptBuilder {
             """.trimIndent()
         } else {
             val thaiHint = if (srcName.equals("Thai", ignoreCase = true)) {
-                "Thai: idioms by meaning not literally; ยาย/พี่/น้อง+name is casual (not Grandma); decode mangled English loanwords; keep names; split 2-speaker bursts with \" / \".\n"
+                "Thai: idioms by meaning; ยาย/พี่/น้อง+name is casual (not Grandma); decode loanwords; keep names; split 2-speaker bursts with \" / \".\n"
             } else {
                 ""
             }
@@ -553,8 +553,8 @@ object TranslationPromptBuilder {
             Rules:
             1. Translate idiomatically into conversational $tgtName. Never start with "...".
             2. Repair ASR typos/loanwords from context; infer pronouns & questions; never invent endings.
-            3. Set "correction" to fixed LAST line + " (corrected)" only if clearly wrong; else "".
-            4. Set "new_speaker":true ONLY if context strongly shows a different speaker replied/started; else false.
+            3. Set "correction" to fixed LAST line + " (corrected)" if clearly wrong; else "".
+            4. Set "new_speaker":true on reply/turn switch (Q&A, yes/thanks, politeness flip, or [pause] topic shift); else false.
             ${thaiHint}JSON: {"translation":"...","confidence":"high|medium|low","correction":"","new_speaker":false}
             """.trimIndent()
         }
