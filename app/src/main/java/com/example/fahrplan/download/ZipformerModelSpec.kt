@@ -119,18 +119,19 @@ data class ZipformerModelSpec(
             return allOk
         }
 
-        private fun isWantedInt8File(baseName: String): Boolean {
+        private fun isWantedModelFile(baseName: String): Boolean {
             if (baseName == "tokens.txt") return true
-            if (!baseName.endsWith(".int8.onnx")) return false
-            return baseName.startsWith("encoder") ||
-                baseName.startsWith("decoder") ||
-                baseName.startsWith("joiner")
+            if (!baseName.endsWith(".onnx")) return false
+            // Always prefer INT8 encoder (skip huge ~250-600 MB FP32 encoder)
+            if (baseName.startsWith("encoder")) return baseName.endsWith(".int8.onnx")
+            // Decoder & joiner are tiny (~1-5 MB) and some releases ship FP32 only for them
+            return baseName.startsWith("decoder") || baseName.startsWith("joiner")
         }
 
         /**
-         * Streams a downloaded `.tar.bz2` archive and extracts ONLY the 4 INT8 transducer files
-         * (`encoder*.int8.onnx`, `decoder*.int8.onnx`, `joiner*.int8.onnx`, `tokens.txt`),
-         * skipping large FP32 duplicates and deleting the archive once verified.
+         * Streams a downloaded `.tar.bz2` archive and extracts ONLY the required transducer files
+         * (`encoder*.int8.onnx`, `decoder*.onnx`, `joiner*.onnx`, `tokens.txt`),
+         * skipping huge FP32 encoders and deleting the archive once verified.
          */
         @JvmStatic
         fun extractInt8FromArchive(archiveFile: File, destDir: File): Boolean {
@@ -138,7 +139,6 @@ data class ZipformerModelSpec(
             if (!destDir.exists()) destDir.mkdirs()
 
             val buffer = ByteArray(64 * 1024)
-            var extractedCount = 0
 
             FileInputStream(archiveFile).use { fis ->
                 BufferedInputStream(fis, 64 * 1024).use { bis ->
@@ -148,7 +148,7 @@ data class ZipformerModelSpec(
                                 val entry = tis.nextEntry ?: break
                                 if (entry.isDirectory) continue
                                 val baseName = File(entry.name).name
-                                if (!isWantedInt8File(baseName)) continue
+                                if (!isWantedModelFile(baseName)) continue
 
                                 val outFile = File(destDir, baseName)
                                 FileOutputStream(outFile).use { fos ->
@@ -158,8 +158,6 @@ data class ZipformerModelSpec(
                                         fos.write(buffer, 0, read)
                                     }
                                 }
-                                extractedCount++
-                                if (extractedCount >= 4) break
                             }
                         }
                     }

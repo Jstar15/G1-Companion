@@ -67,13 +67,18 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
             }
 
             SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
-            int nextMissingIndex = downloader.findNextMissingModelIndex();
-            if (nextMissingIndex != -1) {
-                long newDownloadId = downloader.downloadModel(nextMissingIndex);
-                prefs.edit().putLong("currentDownloadId", newDownloadId).apply();
-            } else {
+            if (zipSpec != null) {
+                // Individual Zipformer download completed — don't auto-queue unrelated NLLB models.
                 prefs.edit().remove("currentDownloadId").apply();
-                Log.d(TAG, "ALL MISSING MODELS DOWNLOADED SUCCESSFULLY!");
+            } else {
+                int nextMissingIndex = downloader.findNextMissingModelIndex();
+                if (nextMissingIndex != -1 && ZipformerModelSpec.findByArchiveName(ModelDownloader.DOWNLOAD_NAMES[nextMissingIndex]) == null) {
+                    long newDownloadId = downloader.downloadModel(nextMissingIndex);
+                    prefs.edit().putLong("currentDownloadId", newDownloadId).apply();
+                } else {
+                    prefs.edit().remove("currentDownloadId").apply();
+                    Log.d(TAG, "ALL MISSING MODELS DOWNLOADED SUCCESSFULLY!");
+                }
             }
 
         } catch (IOException e) {
