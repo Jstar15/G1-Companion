@@ -166,11 +166,22 @@ class SettingsViewModel(
         }
     }
 
+    companion object {
+        const val MODEL_OFFLINE_THAI_ZIPFORMER = "Offline Thai (Zipformer ONNX)"
+
+        fun lockedSourceLanguageForModel(model: String): String? =
+            if (model == MODEL_OFFLINE_THAI_ZIPFORMER) "th" else null
+
+        fun isSourceLanguageLockedForModel(model: String): Boolean =
+            lockedSourceLanguageForModel(model) != null
+    }
+
     val whisperModelOptions = listOf(
         "gpt-realtime-2.1-mini",
         "gpt-realtime-1.5",
         "Native (Android)",
-        "Hybrid (Native + Cloud)"
+        "Hybrid (Native + Cloud)",
+        MODEL_OFFLINE_THAI_ZIPFORMER
     )
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")
 
@@ -230,6 +241,12 @@ class SettingsViewModel(
     }
 
     init {
+        lockedSourceLanguageForModel(_whisperModel.value)?.let { locked ->
+            if (_sourceLanguage.value != locked) {
+                _sourceLanguage.value = locked
+                prefs.edit().putString("source_lang", locked).apply()
+            }
+        }
         refreshMlKitLanguagePacks()
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
         repository.displayManager.readPaceMultiplier = _hudReadPace.value
@@ -259,7 +276,8 @@ class SettingsViewModel(
         }.launchIn(viewModelScope)
     }
 
-    fun setSourceLanguage(code: String) { 
+    fun setSourceLanguage(code: String) {
+        if (isSourceLanguageLockedForModel(_whisperModel.value)) return
         _sourceLanguage.value = code 
         prefs.edit().putString("source_lang", code).apply()
     }
@@ -272,6 +290,7 @@ class SettingsViewModel(
         prefs.edit().putString("target_lang", code).apply()
     }
     fun swapLanguages() {
+        if (isSourceLanguageLockedForModel(_whisperModel.value)) return
         val currentSource = _sourceLanguage.value
         val currentTarget = _targetLanguage.value
         _sourceLanguage.value = currentTarget
@@ -336,7 +355,12 @@ class SettingsViewModel(
     }
     fun setWhisperModel(model: String) { 
         _whisperModel.value = model 
-        prefs.edit().putString("whisper_model", model).apply()
+        val editor = prefs.edit().putString("whisper_model", model)
+        lockedSourceLanguageForModel(model)?.let { locked ->
+            _sourceLanguage.value = locked
+            editor.putString("source_lang", locked)
+        }
+        editor.apply()
     }
     fun setTranslateModel(model: String) { 
         _translateModel.value = model 

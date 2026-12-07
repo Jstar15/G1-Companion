@@ -115,13 +115,15 @@ fun LiveTranscriptionScreen(
             }
 
             // Language and Model Selection
+            val isSourceLangLocked = SettingsViewModel.isSourceLanguageLockedForModel(whisperModel)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LanguageDropdown(
-                    label = "Language",
+                    label = if (isSourceLangLocked) "Language (Locked)" else "Language",
                     selectedCode = sourceLanguage,
                     languages = supportedLanguages,
                     onLanguageSelected = { settingsViewModel.setSourceLanguage(it) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enabled = !isSourceLangLocked
                 )
                 LanguageDropdown(
                     label = "Whisper Model",

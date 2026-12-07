@@ -34,16 +34,22 @@ class LiveTranslationViewModel(
 
     private val cloudWhisperTranscriber = CloudWhisperTranscriber(viewModelScope, settings.apiKey.value)
     private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
+    private val zipformerThaiTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
+        viewModelScope, application
+    )
     private val hybridSpeechTranscriber = com.example.fahrplan.transcribe.HybridSpeechTranscriber(
         viewModelScope, nativeSpeechTranscriber, cloudWhisperTranscriber
     )
 
+    private fun resolveTranscriber(model: String): TranscriberEngine = when {
+        model == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER -> zipformerThaiTranscriber
+        model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
+        model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
+        else -> cloudWhisperTranscriber
+    }
+
     private val activeTranscriberFlow = settings.whisperModel.map { model ->
-        when {
-            model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
-            model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
-            else -> cloudWhisperTranscriber
-        }
+        resolveTranscriber(model)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, cloudWhisperTranscriber)
 
     private val activeTranscriber: TranscriberEngine
@@ -207,11 +213,7 @@ class LiveTranslationViewModel(
             .onEach { model ->
                 val changed = lastWhisperModel != null && lastWhisperModel != model
                 lastWhisperModel = model
-                val engine = when {
-                    model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
-                    model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
-                    else -> cloudWhisperTranscriber
-                }
+                val engine = resolveTranscriber(model)
                 engine.model = model
                 liveTranscriptionController.transcriber = engine
                 if (changed) {

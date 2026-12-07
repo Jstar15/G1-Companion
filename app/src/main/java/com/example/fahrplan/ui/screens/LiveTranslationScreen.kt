@@ -148,25 +148,32 @@ fun LiveTranslationScreen(
             }
 
             // Language Selection
+            val isSourceLangLocked = SettingsViewModel.isSourceLanguageLockedForModel(whisperModel)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LanguageDropdown(
-                    label = "Source",
+                    label = if (isSourceLangLocked) "Source (Locked)" else "Source",
                     selectedCode = sourceLanguage,
                     languages = supportedLanguages,
                     onLanguageSelected = { settingsViewModel.setSourceLanguage(it) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    enabled = !isSourceLangLocked
                 )
                 IconButton(
-                    onClick = { settingsViewModel.swapLanguages() }
+                    onClick = { settingsViewModel.swapLanguages() },
+                    enabled = !isSourceLangLocked
                 ) {
                     Icon(
                         Icons.Default.SwapHoriz,
                         contentDescription = "Swap Languages",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (isSourceLangLocked) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
                 LanguageDropdown(

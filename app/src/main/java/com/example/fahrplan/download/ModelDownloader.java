@@ -17,8 +17,7 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_decoder.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_embed_and_lm_head.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
-            "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_detokenizer.onnx",
-            "https://github.com/niedev/RTranslator/releases/download/2.0.0/Whisper_initializer.onnx",
+            ZipformerThaiModelFiles.DOWNLOAD_URL,
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -27,6 +26,8 @@ public class ModelDownloader {
             "NLLB_decoder.onnx",
             "NLLB_embed_and_lm_head.onnx",
             "NLLB_encoder.onnx",
+            // Offline Thai Zipformer ONNX (~150 MB INT8 after extraction)
+            ZipformerThaiModelFiles.ARCHIVE_NAME,
     };
 
     private final DownloadManager downloadManager;
@@ -93,6 +94,9 @@ public class ModelDownloader {
     }
 
     public boolean isModelDownloaded(int index) {
+        if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(DOWNLOAD_NAMES[index])) {
+            return ZipformerThaiModelFiles.isDownloaded(context);
+        }
         File internalFile = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         if (internalFile.exists() && internalFile.length() > 0) {
             return true;
@@ -109,6 +113,9 @@ public class ModelDownloader {
     }
 
     public boolean deleteModel(int index) {
+        if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(DOWNLOAD_NAMES[index])) {
+            return ZipformerThaiModelFiles.deleteAll(context);
+        }
         File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         File tempFile = new File(context.getExternalFilesDir(null), DOWNLOAD_NAMES[index]);
         boolean deletedInternal = !file.exists() || file.delete();

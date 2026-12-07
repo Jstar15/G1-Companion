@@ -471,12 +471,14 @@ class LiveTranscriptionService : Service() {
             }
         }
 
-        val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
+        val isLocalSafeDfCap = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber ||
+            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber ||
+            (transcriber as? com.example.fahrplan.transcribe.HybridSpeechTranscriber)?.isUsingCloudBackend == false
         val neuralEngine = if (autoOn && neuralAdaptiveAudioEnabled) getOrCreateNeuralEngine() else null
         val neuralDecision = if (neuralEngine != null && neuralEngine.isReady && !neuralEngine.hasFailed) {
             neuralEngine.evaluateFrame(
                 rawPcm48k = rawPcm,
-                maxDeepFilterStrength = if (isNativeSoda) 0.42f else 1.0f,
+                maxDeepFilterStrength = if (isLocalSafeDfCap) 0.42f else 1.0f,
                 yamnet = latestYamnet
             )
         } else null
@@ -572,6 +574,7 @@ class LiveTranscriptionService : Service() {
             hybrid.updateAcousticCondition(isHeavyNoiseOrMusic)
         }
         val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber ||
+            transcriber is com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber ||
             (hybrid != null && !hybrid.isUsingCloudBackend)
         val useSileroGate = !isNativeSoda && autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled &&
             engine != null && engine.isReady && !engine.hasFailed

@@ -42,6 +42,7 @@ enum class BenchmarkMode(val cliName: String, val label: String) {
     RULES("rules", "Rules (DF 0.33)"),
     ONNX("onnx", "Neural ONNX"),
     CLOUD_ONNX("cloud_onnx", "Cloud 2.1 + ONNX"),
+    ZIPFORMER_ONNX("zipformer_onnx", "Zipformer Thai + ONNX"),
     RECORD_MIC("record_mic", "Record Real Mic");
 
     companion object {
@@ -196,16 +197,25 @@ object AudioBenchmarkRunner {
         val totalSec = pcm16k.size / 16_000f
 
         val isCloud = mode == BenchmarkMode.CLOUD_ONNX
-        val transcriber: TranscriberEngine = if (isCloud) {
-            val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
-            val savedKey = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY
-            CloudWhisperTranscriber(scope, apiKey = savedKey).apply {
-                sourceLanguage = language
-                model = "gpt-realtime-2.1-mini"
+        val isZipformer = mode == BenchmarkMode.ZIPFORMER_ONNX
+        val transcriber: TranscriberEngine = when {
+            isCloud -> {
+                val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
+                val savedKey = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY
+                CloudWhisperTranscriber(scope, apiKey = savedKey).apply {
+                    sourceLanguage = language
+                    model = "gpt-realtime-2.1-mini"
+                }
             }
-        } else {
-            NativeSpeechTranscriber(scope, context).apply {
-                sourceLanguage = language
+            isZipformer -> {
+                com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(scope, context).apply {
+                    sourceLanguage = "th"
+                }
+            }
+            else -> {
+                NativeSpeechTranscriber(scope, context).apply {
+                    sourceLanguage = language
+                }
             }
         }
         val collectedPhrases = mutableListOf<BenchmarkPhrase>()
@@ -239,12 +249,12 @@ object AudioBenchmarkRunner {
         val dereverbFilter = CausalDereverbFilter().apply { reset() }
         val vocalEqFilter = VocalPresenceEqFilter().apply { reset() }
         val rnNoiseHelper = if (mode == BenchmarkMode.RNNOISE) RNNoiseHelper().apply { reset() } else null
-        val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) DeepFilterNetHelper(context) else null
+        val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) DeepFilterNetHelper(context) else null
         val agc = SpeechGatedGainController().apply { reset(MicLoopbackController.AudioSource.PHONE) }
-        val neuralEngine = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) {
+        val neuralEngine = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) {
             NeuralAdaptiveAudioEngine(context).apply { reset(MicLoopbackController.AudioSource.PHONE) }
         } else null
-        val yamnetHelper = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX) AudioClassifierHelper(context) else null
+        val yamnetHelper = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) AudioClassifierHelper(context) else null
         val yamnetRing = FloatArray(16_000)
         var yamnetRingPos = 0
         var latestYamnet = YamnetScores()
@@ -254,7 +264,7 @@ object AudioBenchmarkRunner {
 
         try {
             transcriber.start()
-            delay(if (isCloud) 1500 else 450) // Let SpeechRecognizer pipe or Cloud WebSocket connect
+            delay(if (isCloud || isZipformer) 1500 else 450) // Let recognizer / Zipformer / Cloud WebSocket initialize
 
             _state.update {
                 it.copy(
@@ -319,7 +329,7 @@ object AudioBenchmarkRunner {
                         val outPcm = agc.applyGainAndSoftLimit(dfOut, gain)
                         transcriber.sendAudio(outPcm)
                     }
-                    BenchmarkMode.ONNX, BenchmarkMode.CLOUD_ONNX -> {
+                    BenchmarkMode.ONNX, BenchmarkMode.CLOUD_ONNX, BenchmarkMode.ZIPFORMER_ONNX -> {
                         val engine = neuralEngine!!
                         // Feed 1.0s rolling window into YAMNet every 10 frames (1.0s) matching RawAudioSideTap
                         if (yamnetHelper != null) {
@@ -428,7 +438,7 @@ object AudioBenchmarkRunner {
             val trailingPartial = transcriber.partialTranscript.value.trim()
             val finalPhrases = synchronized(collectedPhrases) {
                 val list = collectedPhrases.toMutableList()
-                if (trailingPartial.isNotEmpty() && list.none { it.text == trailingPartial }) {
+                if (!isZipformer && trailingPartial.isNotEmpty() && list.none { it.text == trailingPartial }) {
                     val elapsed = (SystemClock.elapsedRealtime() - startWallMs) / 1000f
                     list.add(BenchmarkPhrase(elapsedSec = elapsed, text = trailingPartial))
                 }

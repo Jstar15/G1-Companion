@@ -27,3 +27,4 @@ audio-lab/.venv/
 audio-lab/__pycache__/
 audio-lab/logs/*.npz
 audio-lab/logs/phone_*.json
+audio-lab/tmp_asr_models/

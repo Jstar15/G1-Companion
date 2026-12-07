@@ -29,7 +29,7 @@ def main():
         "--modes",
         nargs="+",
         default=["raw", "rules", "onnx"],
-        choices=["raw", "agc_only", "rnnoise", "rules", "onnx", "cloud_onnx"],
+        choices=["raw", "agc_only", "rnnoise", "rules", "onnx", "cloud_onnx", "zipformer_onnx"],
     )
     parser.add_argument("--lang", default="th")
     parser.add_argument("--run-id", default="per-env")

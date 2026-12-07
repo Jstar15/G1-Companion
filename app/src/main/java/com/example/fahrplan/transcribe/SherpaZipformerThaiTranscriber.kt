@@ -1,0 +1,352 @@
+package com.example.fahrplan.transcribe
+
+import android.content.Context
+import android.util.Log
+import com.example.fahrplan.audio.SileroVadHelper
+import com.example.fahrplan.download.ZipformerThaiModelFiles
+import com.example.fahrplan.utils.WhisperTranscriptFilter
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * 100% on-device Thai speech-to-text engine powered by `sherpa-onnx-zipformer-thai-2024-06-20`
+ * (INT8 ONNX, ~150 MB) segmented by our bundled `silero_vad.onnx` speech detector.
+ *
+ * Accepts 48 kHz 16-bit mono PCM (matching LiveTranscriptionService), downsamples 3:1 to 16 kHz,
+ * segments spoken utterances with pre-roll + silence hangover, and decodes off the audio thread.
+ */
+class SherpaZipformerThaiTranscriber(
+    private val scope: CoroutineScope,
+    private val context: Context
+) : TranscriberEngine {
+
+    companion object {
+        private const val TAG = "ZipformerThai"
+        private const val MAX_PARTIAL_TRANSCRIPT_CHARS = 4_000
+        private const val SAMPLE_RATE_16K = 16_000
+        private const val VAD_THRESHOLD = 0.45f
+        private const val PRE_ROLL_SAMPLES = 4_000        // 250 ms
+        private const val SILENCE_HANGOVER_SAMPLES = 5_600 // 350 ms (snappy Thai clause boundary)
+        private const val MIN_UTTERANCE_SAMPLES = 7_200    // 450 ms (blocks short noise blips)
+        private const val MAX_UTTERANCE_SAMPLES = 112_000  // 7.0 s max HUD latency cap
+        private const val MIN_UTTERANCE_RMS = 0.008f       // ~-42 dBFS (blocks silence hallucinations)
+    }
+
+    override var onFinalPhrase: ((String) -> Unit)? = null
+    override var apiKey: String = ""
+    override var sourceLanguage: String = "th"
+    override var vadSensitivity: String = "NORMAL"
+    override var isCloudVadEnabled: Boolean = false
+    override var model: String = "Offline Thai (Zipformer ONNX)"
+    override var vadSilenceFrames: Int = 45
+    override val shouldBypassNoiseReduction: Boolean = false
+
+    private val _isConnected = MutableStateFlow(false)
+    override val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private val _isLocalInitializing = MutableStateFlow(false)
+    override val isLocalInitializing: StateFlow<Boolean> = _isLocalInitializing.asStateFlow()
+
+    private val _partialTranscript = MutableStateFlow("")
+    override val partialTranscript: StateFlow<String> = _partialTranscript.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    override val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val _amplitude = MutableStateFlow(0f)
+    override val amplitude: StateFlow<Float> = _amplitude.asStateFlow()
+
+    private val stateLock = Any()
+    private val transcriptLock = Any()
+    private val vadLock = Any()
+
+    @Volatile private var recognizer: OfflineRecognizer? = null
+    @Volatile private var isRunning = false
+    private var sileroVad: SileroVadHelper? = null
+    private var decodeChannel: Channel<FloatArray>? = null
+    private var decodeJob: Job? = null
+
+    // Utterance segmentation state (protected by vadLock)
+    private val preRollRing = FloatArray(PRE_ROLL_SAMPLES)
+    private var preRollPos = 0
+    private var preRollCount = 0
+    private var speechBuffer = FloatArray(MAX_UTTERANCE_SAMPLES + 4_800)
+    private var speechLen = 0
+    private var inSpeech = false
+    private var trailingSilenceSamples = 0
+
+    override fun start() {
+        synchronized(stateLock) {
+            if (isRunning) return
+            isRunning = true
+        }
+        _error.value = null
+        _isLocalInitializing.value = true
+
+        val channel = Channel<FloatArray>(capacity = 12)
+        decodeChannel = channel
+
+        decodeJob = scope.launch(Dispatchers.Default) {
+            try {
+                val modelDir = ZipformerThaiModelFiles.resolveModelDir(context)
+                if (modelDir == null) {
+                    _error.value = "Offline Thai (Zipformer ONNX) model not downloaded. Open Models page to download (~150 MB)."
+                    _isLocalInitializing.value = false
+                    _isConnected.value = false
+                    isRunning = false
+                    return@launch
+                }
+
+                if (recognizer == null) {
+                    val config = OfflineRecognizerConfig(
+                        featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_16K, featureDim = 80),
+                        modelConfig = OfflineModelConfig(
+                            transducer = OfflineTransducerModelConfig(
+                                encoder = File(modelDir, ZipformerThaiModelFiles.ENCODER_FILE).absolutePath,
+                                decoder = File(modelDir, ZipformerThaiModelFiles.DECODER_FILE).absolutePath,
+                                joiner = File(modelDir, ZipformerThaiModelFiles.JOINER_FILE).absolutePath
+                            ),
+                            tokens = File(modelDir, ZipformerThaiModelFiles.TOKENS_FILE).absolutePath,
+                            numThreads = 4,
+                            provider = "cpu",
+                            debug = false
+                        ),
+                        decodingMethod = "greedy_search"
+                    )
+                    recognizer = OfflineRecognizer(assetManager = null, config = config)
+                    Log.i(TAG, "Initialized Sherpa-ONNX Zipformer Thai from ${modelDir.absolutePath}")
+                }
+
+                synchronized(vadLock) {
+                    if (sileroVad == null) {
+                        sileroVad = SileroVadHelper(context)
+                    } else {
+                        sileroVad?.reset()
+                    }
+                    resetSegmentationLocked()
+                }
+
+                _isLocalInitializing.value = false
+                _isConnected.value = true
+
+                for (utterance in channel) {
+                    decodeAndEmit(utterance)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Zipformer Thai engine failed", e)
+                _error.value = "Offline Thai engine error: ${e.message}"
+                _isLocalInitializing.value = false
+                _isConnected.value = false
+                isRunning = false
+            }
+        }
+    }
+
+    override fun sendAudio(pcm: ByteArray) {
+        if (!isRunning || !_isConnected.value || pcm.size < 6) return
+
+        // Downsample 48 kHz mono 16-bit PCM -> 16 kHz float32 (3:1 averaging)
+        val totalShorts = pcm.size / 2
+        val outLen = totalShorts / 3
+        if (outLen <= 0) return
+
+        val samples16k = FloatArray(outLen)
+        var peak = 0f
+        for (i in 0 until outLen) {
+            val baseByte = i * 6
+            val s0 = ((pcm[baseByte + 1].toInt() shl 8) or (pcm[baseByte].toInt() and 0xFF)).toShort().toInt()
+            val s1 = ((pcm[baseByte + 3].toInt() shl 8) or (pcm[baseByte + 2].toInt() and 0xFF)).toShort().toInt()
+            val s2 = ((pcm[baseByte + 5].toInt() shl 8) or (pcm[baseByte + 4].toInt() and 0xFF)).toShort().toInt()
+            val v = (s0 + s1 + s2) / (3f * 32768f)
+            samples16k[i] = v
+            val a = abs(v)
+            if (a > peak) peak = a
+        }
+        _amplitude.value = peak
+
+        val utteranceToQueue: FloatArray? = synchronized(vadLock) {
+            val prob = sileroVad?.process16k(samples16k) ?: 1.0f
+            val isSpeechFrame = prob >= VAD_THRESHOLD
+
+            if (!inSpeech) {
+                if (isSpeechFrame) {
+                    inSpeech = true
+                    trailingSilenceSamples = 0
+                    speechLen = 0
+                    copyPreRollIntoSpeechLocked()
+                    appendSpeechLocked(samples16k)
+                } else {
+                    pushPreRollLocked(samples16k)
+                }
+                null
+            } else {
+                appendSpeechLocked(samples16k)
+                if (isSpeechFrame) {
+                    trailingSilenceSamples = 0
+                } else {
+                    trailingSilenceSamples += samples16k.size
+                }
+
+                if (trailingSilenceSamples >= SILENCE_HANGOVER_SAMPLES || speechLen >= MAX_UTTERANCE_SAMPLES) {
+                    extractSpeechLocked()
+                } else {
+                    null
+                }
+            }
+        }
+
+        if (utteranceToQueue != null) {
+            decodeChannel?.trySend(utteranceToQueue)
+        }
+    }
+
+    override fun commitAudio() {
+        val pending: FloatArray? = synchronized(vadLock) {
+            if (inSpeech && speechLen >= MIN_UTTERANCE_SAMPLES) {
+                extractSpeechLocked()
+            } else {
+                resetSegmentationLocked()
+                null
+            }
+        }
+        if (pending != null) {
+            decodeChannel?.trySend(pending)
+        }
+    }
+
+    private fun decodeAndEmit(samples16k: FloatArray) {
+        val rec = recognizer ?: return
+        if (samples16k.size < MIN_UTTERANCE_SAMPLES) return
+        var sumSq = 0.0
+        for (s in samples16k) sumSq += (s * s).toDouble()
+        val rms = kotlin.math.sqrt(sumSq / samples16k.size).toFloat()
+        if (rms < MIN_UTTERANCE_RMS) return
+        val stream = rec.createStream()
+        try {
+            stream.acceptWaveform(samples16k, SAMPLE_RATE_16K)
+            rec.decode(stream)
+            val text = rec.getResult(stream).text.trim()
+            if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
+                appendTranscript(text)
+                onFinalPhrase?.invoke(text)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Decode failed", e)
+        } finally {
+            stream.release()
+        }
+    }
+
+    private fun appendTranscript(text: String) {
+        synchronized(transcriptLock) {
+            val current = _partialTranscript.value
+            val separator = if (current.isEmpty() || current.endsWith(" ")) "" else " "
+            _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
+                current + separator + text,
+                MAX_PARTIAL_TRANSCRIPT_CHARS
+            )
+        }
+    }
+
+    override fun updateLiveText(newText: String) {
+        synchronized(transcriptLock) {
+            _partialTranscript.value = WhisperTranscriptFilter.trimToMaxLength(
+                newText,
+                MAX_PARTIAL_TRANSCRIPT_CHARS
+            )
+        }
+    }
+
+    override fun clearLive() {
+        _partialTranscript.value = ""
+    }
+
+    override fun stop() {
+        synchronized(stateLock) {
+            if (!isRunning) return
+            isRunning = false
+        }
+        commitAudio()
+        decodeChannel?.close()
+        decodeChannel = null
+        _isConnected.value = false
+        _isLocalInitializing.value = false
+        synchronized(vadLock) {
+            resetSegmentationLocked()
+        }
+    }
+
+    override fun release() {
+        stop()
+        decodeJob?.cancel()
+        decodeJob = null
+        synchronized(vadLock) {
+            sileroVad?.release()
+            sileroVad = null
+        }
+        try {
+            recognizer?.release()
+        } catch (_: Exception) {
+        }
+        recognizer = null
+    }
+
+    private fun resetSegmentationLocked() {
+        preRollPos = 0
+        preRollCount = 0
+        speechLen = 0
+        inSpeech = false
+        trailingSilenceSamples = 0
+    }
+
+    private fun pushPreRollLocked(samples: FloatArray) {
+        for (v in samples) {
+            preRollRing[preRollPos] = v
+            preRollPos = (preRollPos + 1) % preRollRing.size
+            if (preRollCount < preRollRing.size) preRollCount++
+        }
+    }
+
+    private fun copyPreRollIntoSpeechLocked() {
+        if (preRollCount <= 0) return
+        val start = (preRollPos - preRollCount + preRollRing.size) % preRollRing.size
+        val firstPart = (preRollRing.size - start).coerceAtMost(preRollCount)
+        System.arraycopy(preRollRing, start, speechBuffer, 0, firstPart)
+        val secondPart = preRollCount - firstPart
+        if (secondPart > 0) {
+            System.arraycopy(preRollRing, 0, speechBuffer, firstPart, secondPart)
+        }
+        speechLen = preRollCount
+        preRollCount = 0
+        preRollPos = 0
+    }
+
+    private fun appendSpeechLocked(samples: FloatArray) {
+        val needed = speechLen + samples.size
+        if (needed > speechBuffer.size) {
+            speechBuffer = speechBuffer.copyOf(needed.coerceAtLeast(speechBuffer.size * 2))
+        }
+        System.arraycopy(samples, 0, speechBuffer, speechLen, samples.size)
+        speechLen += samples.size
+    }
+
+    private fun extractSpeechLocked(): FloatArray? {
+        val len = speechLen
+        val out = if (len >= MIN_UTTERANCE_SAMPLES) speechBuffer.copyOf(len) else null
+        resetSegmentationLocked()
+        return out
+    }
+}

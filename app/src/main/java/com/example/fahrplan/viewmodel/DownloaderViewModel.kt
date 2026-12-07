@@ -44,13 +44,17 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             
             val isDownloaded = downloader.isModelDownloaded(i)
             val sizeLabel = if (isDownloaded) {
-                // Try internal first for size, then external
-                val internalFile = File(getApplication<Application>().filesDir, name)
-                if (internalFile.exists()) {
-                    formatFileSize(internalFile.length())
+                if (name == com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME) {
+                    formatFileSize(com.example.fahrplan.download.ZipformerThaiModelFiles.totalSizeBytes(getApplication()))
                 } else {
-                    val externalFile = File(getApplication<Application>().getExternalFilesDir(null), name)
-                    if (externalFile.exists()) formatFileSize(externalFile.length()) else null
+                    // Try internal first for size, then external
+                    val internalFile = File(getApplication<Application>().filesDir, name)
+                    if (internalFile.exists()) {
+                        formatFileSize(internalFile.length())
+                    } else {
+                        val externalFile = File(getApplication<Application>().getExternalFilesDir(null), name)
+                        if (externalFile.exists()) formatFileSize(externalFile.length()) else null
+                    }
                 }
             } else null
             
@@ -127,6 +131,14 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startDownloads() {
         downloader.startInitialDownload()
+        refreshStatuses()
+    }
+
+    fun downloadSingleModel(status: DownloadStatus) {
+        val index = ModelDownloader.DOWNLOAD_NAMES.indexOf(status.name)
+        if (index == -1 || downloader.isModelDownloaded(index)) return
+        val downloadId = downloader.downloadModel(index)
+        prefs.edit().putLong("currentDownloadId", downloadId).apply()
         refreshStatuses()
     }
 

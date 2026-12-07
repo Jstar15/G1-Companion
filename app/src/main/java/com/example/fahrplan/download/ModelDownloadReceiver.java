@@ -12,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.util.concurrent.Executors;
 
 public class ModelDownloadReceiver extends BroadcastReceiver {
     private static final String TAG = "ModelDownload";
@@ -29,7 +30,15 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
                     int urlIndex = downloader.findDownloadUrlIndex(downloadId);
                     if (urlIndex != -1) {
                         Log.d(TAG, "Download complete for: " + ModelDownloader.DOWNLOAD_NAMES[urlIndex]);
-                        handleCompletedDownload(context, downloader, urlIndex);
+                        PendingResult pendingResult = goAsync();
+                        Context appContext = context.getApplicationContext();
+                        Executors.newSingleThreadExecutor().execute(() -> {
+                            try {
+                                handleCompletedDownload(appContext, new ModelDownloader(appContext), urlIndex);
+                            } finally {
+                                pendingResult.finish();
+                            }
+                        });
                     }
                 } else {
                     Log.e(TAG, "Download failed for ID: " + downloadId);
@@ -39,13 +48,22 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
     }
 
     private void handleCompletedDownload(Context context, ModelDownloader downloader, int urlIndex) {
-        File from = new File(context.getExternalFilesDir(null), ModelDownloader.DOWNLOAD_NAMES[urlIndex]);
-        File to = new File(context.getFilesDir(), ModelDownloader.DOWNLOAD_NAMES[urlIndex]);
+        String fileName = ModelDownloader.DOWNLOAD_NAMES[urlIndex];
+        File from = new File(context.getExternalFilesDir(null), fileName);
 
-        // Move the file from external to internal storage securely
         try {
-            moveFile(from, to);
-            Log.d(TAG, "Successfully moved " + ModelDownloader.DOWNLOAD_NAMES[urlIndex] + " to internal storage.");
+            if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(fileName)) {
+                File destDir = new File(context.getFilesDir(), ZipformerThaiModelFiles.MODEL_DIR_NAME);
+                boolean ok = ZipformerThaiModelFiles.extractInt8FromArchive(from, destDir);
+                if (!ok) {
+                    throw new IOException("Failed to extract Zipformer Thai INT8 files from archive");
+                }
+                Log.d(TAG, "Extracted Zipformer Thai INT8 bundle to " + destDir.getAbsolutePath());
+            } else {
+                File to = new File(context.getFilesDir(), fileName);
+                moveFile(from, to);
+                Log.d(TAG, "Successfully moved " + fileName + " to internal storage.");
+            }
 
             SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
             int nextMissingIndex = downloader.findNextMissingModelIndex();
@@ -58,7 +76,7 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
             }
 
         } catch (IOException e) {
-            Log.e(TAG, "Failed to move file: " + e.getMessage());
+            Log.e(TAG, "Failed to finalize download: " + e.getMessage(), e);
         }
     }
 

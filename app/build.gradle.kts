@@ -55,6 +55,12 @@ android {
         jvmTarget = "17"
     }
 
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libonnxruntime.so"
+        }
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -86,6 +92,9 @@ dependencies {
     // ONNX Runtime
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-extensions-android:0.12.4")
+    // Sherpa-ONNX offline ASR (static-linked ORT avoids libonnxruntime.so conflict)
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
+    implementation("org.apache.commons:commons-compress:1.26.2")
     // Core Module Dependency
     implementation("com.github.gkonovalov.android-vad:webrtc:2.0.6")
     implementation("org.tensorflow:tensorflow-lite-task-audio:0.4.4")

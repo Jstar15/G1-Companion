@@ -40,8 +40,6 @@ fun DownloaderScreen(
     onBack: () -> Unit
 ) {
     val statuses by viewModel.downloadStatuses.collectAsState()
-    val allDownloaded = statuses.isNotEmpty() && statuses.all { it.isDownloaded }
-    val missingCount = statuses.count { !it.isDownloaded }
 
     val sourceLanguage by settingsViewModel.sourceLanguage.collectAsStateWithLifecycle()
     val targetLanguage by settingsViewModel.targetLanguage.collectAsStateWithLifecycle()
@@ -165,6 +163,50 @@ fun DownloaderScreen(
                 }
             }
 
+            val zipformerStatus = statuses.firstOrNull {
+                it.name == com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME
+            }
+            val nllbStatuses = statuses.filter {
+                it.name != com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME
+            }
+            val allNllbDownloaded = nllbStatuses.isNotEmpty() && nllbStatuses.all { it.isDownloaded }
+            val missingNllbCount = nllbStatuses.count { !it.isDownloaded }
+
+            // Section 2: Offline Speech Recognition Models (ONNX)
+            if (zipformerStatus != null) {
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Offline Speech Recognition (ONNX)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Dedicated on-device speech models (~150 MB). Locks source language automatically when selected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                item(key = "offline_asr_zipformer_th") {
+                    val isDownloading = !zipformerStatus.isDownloaded &&
+                        (zipformerStatus.status == DownloadManager.STATUS_RUNNING ||
+                            zipformerStatus.status == DownloadManager.STATUS_PENDING)
+                    MlKitLanguagePackRow(
+                        label = "Offline Thai (Zipformer ONNX)" +
+                            (zipformerStatus.sizeLabel?.let { " · $it" } ?: " · ~150 MB"),
+                        isSupported = true,
+                        isDownloaded = zipformerStatus.isDownloaded,
+                        isDownloading = isDownloading,
+                        onDownload = { viewModel.downloadSingleModel(zipformerStatus) },
+                        onDelete = { viewModel.deleteModel(zipformerStatus) }
+                    )
+                }
+            }
+
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 Text(
@@ -176,7 +218,7 @@ fun DownloaderScreen(
             }
 
             item {
-                if (!allDownloaded) {
+                if (!allNllbDownloaded) {
                     Button(
                         onClick = { viewModel.startDownloads() },
                         modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -184,7 +226,7 @@ fun DownloaderScreen(
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Download Missing Models ($missingCount)", fontWeight = FontWeight.SemiBold)
+                        Text("Download Missing Models ($missingNllbCount)", fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     Card(
@@ -200,13 +242,13 @@ fun DownloaderScreen(
                         ) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("All ONNX models downloaded and ready!", fontWeight = FontWeight.Bold)
+                            Text("All NLLB models downloaded and ready!", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
 
-            items(statuses) { status ->
+            items(nllbStatuses) { status ->
                 ModelStatusItem(
                     status = status,
                     onDelete = { viewModel.deleteModel(status) }
