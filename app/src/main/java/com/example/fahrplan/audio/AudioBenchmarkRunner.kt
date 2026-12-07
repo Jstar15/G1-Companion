@@ -299,7 +299,7 @@ object AudioBenchmarkRunner {
                         val engine = neuralEngine!!
                         val decision = engine.evaluateFrame(
                             rawPcm48k = raw48k,
-                            maxDeepFilterStrength = 0.35f
+                            maxDeepFilterStrength = 0.42f
                         )
                         inferMsSum += decision.inferMs
                         inferCount++
@@ -319,8 +319,8 @@ object AudioBenchmarkRunner {
                             speechProb = sileroProb,
                             dtSeconds = 0.1f,
                             targetSpeechDbOverride = tgtDb,
-                            requireSpeechProbGate = true,
-                            maxRiseDbPerSecOverride = 8.0f
+                            requireSpeechProbGate = false,
+                            maxRiseDbPerSecOverride = 2.5f
                         )
                         val outPcm = agc.applyGainAndSoftLimit(dfOut, gain)
                         engine.recordPostFilterFeedback(postDb, agc.lastLimiterActive)

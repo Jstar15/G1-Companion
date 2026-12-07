@@ -11,7 +11,7 @@ import kotlin.math.sin
 class NeuralAdaptiveAudioTest {
 
     @Test
-    fun `causal feature extractor produces 17 finite features and correct mic one-hot`() {
+    fun `causal feature extractor produces 20 finite features and correct mic one-hot`() {
         val extractor = CausalAudioFeatureExtractor(MicLoopbackController.AudioSource.PHONE)
         val sine1k = FloatArray(1600) { i -> (0.25 * sin(2.0 * PI * 1000.0 * i / 16000.0)).toFloat() }
 
@@ -23,12 +23,15 @@ class NeuralAdaptiveAudioTest {
         )
 
         assertEquals(CausalAudioFeatureExtractor.FEATURE_DIM, feat.size)
-        assertTrue("All 17 features must be finite", feat.all { it.isFinite() })
+        assertTrue("All 20 features must be finite", feat.all { it.isFinite() })
         assertTrue("1kHz tone should dominate 300-3400Hz speech band", feat[4] > 0.85f)
         assertEquals(1f, feat[13], 1e-4f) // PHONE
         assertEquals(0f, feat[14], 1e-4f) // BLUETOOTH
         assertEquals(0f, feat[15], 1e-4f) // GLASSES
         assertEquals(0.82f, feat[16], 1e-4f) // Silero prob
+        assertTrue("Crest factor norm should be in [0, 1]", feat[17] in 0f..1f)
+        assertTrue("EMA RMS norm should be in [0, 1]", feat[18] in 0f..1f)
+        assertTrue("EMA Silero prob should be > 0", feat[19] > 0f)
     }
 
     @Test

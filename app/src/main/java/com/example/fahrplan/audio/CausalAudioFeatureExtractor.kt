@@ -17,7 +17,7 @@ class CausalAudioFeatureExtractor(
     private var micSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
 ) {
     companion object {
-        const val FEATURE_DIM = 17
+        const val FEATURE_DIM = 20
         const val SR_16K = 16_000
         private const val FFT_SIZE = 2048 // Next power-of-two >= 1600 (100ms @ 16kHz)
         private const val HISTORY_SIZE = 30 // 3.0s causal rolling window at 100ms hop
@@ -51,16 +51,19 @@ class CausalAudioFeatureExtractor(
             return out
         }
 
-        fun normToTargetDb(norm: Float): Float = (-20f + norm.coerceIn(0f, 1f) * 8f)
+        /** Maps [0..1] policy output to [-26..-14 dBFS] SODA-safe target speech level. */
+        fun normToTargetDb(norm: Float): Float = (-26f + norm.coerceIn(0f, 1f) * 12f)
     }
 
     private val rmsHistory = FloatArray(HISTORY_SIZE)
     private var historyCount = 0
     private var historyIdx = 0
 
-    var prevDf: Float = 0.33f
-    var prevGainNorm: Float = 0.5f
+    var prevDf: Float = 0.20f
+    var prevGainNorm: Float = 0.50f
     var prevGate: Float = 0.0f
+    private var emaRmsNorm: Float = 0.35f
+    private var emaSilero: Float = 0.0f
 
     // Reusable FFT scratch buffers (zero per-frame heap churn)
     private val fftRe = FloatArray(FFT_SIZE)
@@ -71,9 +74,11 @@ class CausalAudioFeatureExtractor(
         micSource = source
         historyCount = 0
         historyIdx = 0
-        prevDf = 0.33f
-        prevGainNorm = 0.5f
+        prevDf = 0.20f
+        prevGainNorm = 0.50f
         prevGate = 0.0f
+        emaRmsNorm = 0.35f
+        emaSilero = 0.0f
     }
 
     fun extractFrame(
@@ -83,6 +88,14 @@ class CausalAudioFeatureExtractor(
         sileroSpeechProb: Float
     ): FloatArray {
         val rawDb = computeRmsDb(rawFrame16k)
+        var peakAbs = 1e-6f
+        for (s in rawFrame16k) {
+            val a = kotlin.math.abs(s)
+            if (a > peakAbs) peakAbs = a
+        }
+        val peakDb = (20.0 * log10(peakAbs.toDouble())).toFloat().coerceIn(-90f, 0f)
+        val crestNorm = ((peakDb - rawDb) / 30f).coerceIn(0f, 1f)
+
         rmsHistory[historyIdx] = rawDb
         historyIdx = (historyIdx + 1) % HISTORY_SIZE
         if (historyCount < HISTORY_SIZE) historyCount++
@@ -145,8 +158,13 @@ class CausalAudioFeatureExtractor(
         val micBt = if (micSource == MicLoopbackController.AudioSource.BLUETOOTH) 1f else 0f
         val micG1 = if (micSource == MicLoopbackController.AudioSource.GLASSES) 1f else 0f
 
+        val rawNorm = (rawDb + 90f) / 90f
+        val spClamped = sileroSpeechProb.coerceIn(0f, 1f)
+        emaRmsNorm = 0.18f * rawNorm + 0.82f * emaRmsNorm
+        emaSilero = 0.18f * spClamped + 0.82f * emaSilero
+
         return floatArrayOf(
-            (rawDb + 90f) / 90f,
+            rawNorm,
             (noiseFloorDb + 90f) / 90f,
             (snrDb / 40f).coerceIn(-0.5f, 1.5f),
             lowRatio,
@@ -162,7 +180,10 @@ class CausalAudioFeatureExtractor(
             micPhone,
             micBt,
             micG1,
-            sileroSpeechProb.coerceIn(0f, 1f)
+            spClamped,
+            crestNorm,
+            emaRmsNorm,
+            emaSilero
         )
     }
 

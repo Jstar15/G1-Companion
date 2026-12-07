@@ -469,7 +469,7 @@ class LiveTranscriptionService : Service() {
         val neuralDecision = if (neuralEngine != null && neuralEngine.isReady && !neuralEngine.hasFailed) {
             neuralEngine.evaluateFrame(
                 rawPcm48k = rawPcm,
-                maxDeepFilterStrength = if (isNativeSoda) 0.35f else 1.0f
+                maxDeepFilterStrength = if (isNativeSoda) 0.42f else 1.0f
             )
         } else null
         val useNeural = neuralDecision != null && !neuralDecision.isFallback
@@ -511,8 +511,8 @@ class LiveTranscriptionService : Service() {
                 speechProb = if (useNeural) neuralDecision!!.sileroSpeechProb else latestYamnet.speechProb,
                 dtSeconds = dtSec,
                 targetSpeechDbOverride = if (useNeural) neuralDecision!!.targetSpeechDb else -16f,
-                requireSpeechProbGate = useNeural,
-                maxRiseDbPerSecOverride = if (useNeural) 8.0f else 2.5f
+                requireSpeechProbGate = false,
+                maxRiseDbPerSecOverride = 2.5f
             )
             processedPcm = speechGatedAgc.applyGainAndSoftLimit(noiseFreePcm, activeGain)
             if (useNeural) {

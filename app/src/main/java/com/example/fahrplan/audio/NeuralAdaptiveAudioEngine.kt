@@ -26,7 +26,9 @@ class NeuralAdaptiveAudioEngine(context: Context) {
 
     companion object {
         private const val TAG = "NeuralAdaptiveAudio"
-        private const val SMOOTH_ALPHA = 0.45f
+        // Slow 2.0s environment EMA; applied to active DF ONLY during speech pauses
+        // so active Thai utterances get 100% rock-steady zero-modulation audio for Google SODA.
+        private const val ENV_EMA_ALPHA = 0.05f
     }
 
     private val env: OrtEnvironment = OrtEnvironment.getEnvironment()
@@ -67,6 +69,9 @@ class NeuralAdaptiveAudioEngine(context: Context) {
     private var activeSource = MicLoopbackController.AudioSource.PHONE
     private var lastPostFilterRmsDb = -60f
     private var lastLimiterHitRate = 0f
+    private var envDfEma = 0.30f
+    private var lockedDf = 0.30f
+    private var frameCount = 0
 
     init {
         try {
@@ -95,6 +100,9 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         speechGate.reset()
         lastPostFilterRmsDb = -60f
         lastLimiterHitRate = 0f
+        envDfEma = 0.30f
+        lockedDf = 0.30f
+        frameCount = 0
     }
 
     /**
@@ -156,12 +164,18 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                         return lastDecision.copy(isFallback = true)
                     }
 
-                    val rawDf = out[0].coerceIn(0f, maxDeepFilterStrength.coerceIn(0f, 1f))
+                    val maxDf = maxDeepFilterStrength.coerceIn(0f, 1f)
+                    val rawDf = out[0].coerceIn(0f, maxDf)
                     val hpProb = out[1].coerceIn(0f, 1f)
                     val tgtNorm = out[2].coerceIn(0f, 1f)
 
-                    val smoothDf = (SMOOTH_ALPHA * rawDf + (1f - SMOOTH_ALPHA) * featureExtractor.prevDf)
-                        .coerceIn(0f, maxDeepFilterStrength.coerceIn(0f, 1f))
+                    frameCount++
+                    envDfEma = (ENV_EMA_ALPHA * rawDf + (1f - ENV_EMA_ALPHA) * envDfEma).coerceIn(0f, maxDf)
+                    // Lock active DF during speech; update only during pauses (or initial 1.2s warmup)
+                    if (frameCount <= 12 || (sileroProb < 0.40f && kotlin.math.abs(envDfEma - lockedDf) >= 0.04f)) {
+                        lockedDf = envDfEma
+                    }
+                    val smoothDf = lockedDf
                     val hpOn = hpProb >= 0.5f
                     val targetDb = CausalAudioFeatureExtractor.normToTargetDb(tgtNorm)
 
