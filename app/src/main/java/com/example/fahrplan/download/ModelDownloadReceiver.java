@@ -52,13 +52,14 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
         File from = new File(context.getExternalFilesDir(null), fileName);
 
         try {
-            if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(fileName)) {
-                File destDir = new File(context.getFilesDir(), ZipformerThaiModelFiles.MODEL_DIR_NAME);
-                boolean ok = ZipformerThaiModelFiles.extractInt8FromArchive(from, destDir);
+            ZipformerModelSpec zipSpec = ZipformerModelSpec.findByArchiveName(fileName);
+            if (zipSpec != null) {
+                File destDir = new File(context.getFilesDir(), zipSpec.getModelDirName());
+                boolean ok = ZipformerModelSpec.extractInt8FromArchive(from, destDir);
                 if (!ok) {
-                    throw new IOException("Failed to extract Zipformer Thai INT8 files from archive");
+                    throw new IOException("Failed to extract Zipformer INT8 files for " + zipSpec.getModelName());
                 }
-                Log.d(TAG, "Extracted Zipformer Thai INT8 bundle to " + destDir.getAbsolutePath());
+                Log.d(TAG, "Extracted " + zipSpec.getModelName() + " INT8 bundle to " + destDir.getAbsolutePath());
             } else {
                 File to = new File(context.getFilesDir(), fileName);
                 moveFile(from, to);

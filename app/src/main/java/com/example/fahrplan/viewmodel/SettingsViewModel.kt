@@ -167,10 +167,11 @@ class SettingsViewModel(
     }
 
     companion object {
-        const val MODEL_OFFLINE_THAI_ZIPFORMER = "Offline Thai (Zipformer ONNX)"
+        val MODEL_OFFLINE_THAI_ZIPFORMER = com.example.fahrplan.download.ZipformerModelSpec.THAI.modelName
+        val MODEL_OFFLINE_ENGLISH_ZIPFORMER = com.example.fahrplan.download.ZipformerModelSpec.ENGLISH.modelName
 
         fun lockedSourceLanguageForModel(model: String): String? =
-            if (model == MODEL_OFFLINE_THAI_ZIPFORMER) "th" else null
+            com.example.fahrplan.download.ZipformerModelSpec.findByModelName(model)?.languageCode
 
         fun isSourceLanguageLockedForModel(model: String): Boolean =
             lockedSourceLanguageForModel(model) != null
@@ -180,7 +181,8 @@ class SettingsViewModel(
         "gpt-realtime-2.1-mini",
         "gpt-realtime-1.5",
         "Native (Android)",
-        MODEL_OFFLINE_THAI_ZIPFORMER
+        MODEL_OFFLINE_THAI_ZIPFORMER,
+        MODEL_OFFLINE_ENGLISH_ZIPFORMER
     )
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")
 

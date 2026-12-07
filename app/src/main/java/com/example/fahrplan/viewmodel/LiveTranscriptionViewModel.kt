@@ -31,11 +31,15 @@ class LiveTranscriptionViewModel(
     private val cloudWhisperTranscriber = CloudWhisperTranscriber(viewModelScope, settings.apiKey.value)
     private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
     private val zipformerThaiTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
-        viewModelScope, application
+        viewModelScope, application, com.example.fahrplan.download.ZipformerModelSpec.THAI
+    )
+    private val zipformerEnglishTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
+        viewModelScope, application, com.example.fahrplan.download.ZipformerModelSpec.ENGLISH
     )
 
     private fun resolveTranscriber(model: String): TranscriberEngine = when {
         model == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER -> zipformerThaiTranscriber
+        model == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER -> zipformerEnglishTranscriber
         model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
         else -> cloudWhisperTranscriber
     }

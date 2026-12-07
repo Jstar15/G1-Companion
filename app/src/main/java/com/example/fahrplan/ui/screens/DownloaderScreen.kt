@@ -163,17 +163,18 @@ fun DownloaderScreen(
                 }
             }
 
-            val zipformerStatus = statuses.firstOrNull {
-                it.name == com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME
+            val zipformerStatuses = statuses.mapNotNull { st ->
+                val spec = com.example.fahrplan.download.ZipformerModelSpec.findByArchiveName(st.name)
+                if (spec != null) spec to st else null
             }
             val nllbStatuses = statuses.filter {
-                it.name != com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME
+                com.example.fahrplan.download.ZipformerModelSpec.findByArchiveName(it.name) == null
             }
             val allNllbDownloaded = nllbStatuses.isNotEmpty() && nllbStatuses.all { it.isDownloaded }
             val missingNllbCount = nllbStatuses.count { !it.isDownloaded }
 
             // Section 2: Offline Speech Recognition Models (ONNX)
-            if (zipformerStatus != null) {
+            if (zipformerStatuses.isNotEmpty()) {
                 item {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -184,25 +185,25 @@ fun DownloaderScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Dedicated on-device speech models (~150 MB). Locks source language automatically when selected.",
+                            text = "Dedicated on-device speech models. Locks source language automatically when selected.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                item(key = "offline_asr_zipformer_th") {
-                    val isDownloading = !zipformerStatus.isDownloaded &&
-                        (zipformerStatus.status == DownloadManager.STATUS_RUNNING ||
-                            zipformerStatus.status == DownloadManager.STATUS_PENDING)
+                items(zipformerStatuses, key = { "offline_asr_${it.first.languageCode}" }) { (spec, zipStatus) ->
+                    val isDownloading = !zipStatus.isDownloaded &&
+                        (zipStatus.status == DownloadManager.STATUS_RUNNING ||
+                            zipStatus.status == DownloadManager.STATUS_PENDING)
                     MlKitLanguagePackRow(
-                        label = "Offline Thai (Zipformer ONNX)" +
-                            (zipformerStatus.sizeLabel?.let { " · $it" } ?: " · ~150 MB"),
+                        label = spec.modelName +
+                            (zipStatus.sizeLabel?.let { " · $it" } ?: " · ${spec.estimatedSizeLabel}"),
                         isSupported = true,
-                        isDownloaded = zipformerStatus.isDownloaded,
+                        isDownloaded = zipStatus.isDownloaded,
                         isDownloading = isDownloading,
-                        onDownload = { viewModel.downloadSingleModel(zipformerStatus) },
-                        onDelete = { viewModel.deleteModel(zipformerStatus) }
+                        onDownload = { viewModel.downloadSingleModel(zipStatus) },
+                        onDelete = { viewModel.deleteModel(zipStatus) }
                     )
                 }
             }

@@ -17,7 +17,8 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_decoder.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_embed_and_lm_head.onnx",
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
-            ZipformerThaiModelFiles.DOWNLOAD_URL,
+            ZipformerModelSpec.THAI.getDownloadUrl(),
+            ZipformerModelSpec.ENGLISH.getDownloadUrl(),
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -26,8 +27,9 @@ public class ModelDownloader {
             "NLLB_decoder.onnx",
             "NLLB_embed_and_lm_head.onnx",
             "NLLB_encoder.onnx",
-            // Offline Thai Zipformer ONNX (~150 MB INT8 after extraction)
-            ZipformerThaiModelFiles.ARCHIVE_NAME,
+            // Offline Speech Recognition (Zipformer INT8 ONNX)
+            ZipformerModelSpec.THAI.getArchiveName(),
+            ZipformerModelSpec.ENGLISH.getArchiveName(),
     };
 
     private final DownloadManager downloadManager;
@@ -94,8 +96,9 @@ public class ModelDownloader {
     }
 
     public boolean isModelDownloaded(int index) {
-        if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(DOWNLOAD_NAMES[index])) {
-            return ZipformerThaiModelFiles.isDownloaded(context);
+        ZipformerModelSpec zipSpec = ZipformerModelSpec.findByArchiveName(DOWNLOAD_NAMES[index]);
+        if (zipSpec != null) {
+            return ZipformerModelSpec.isDownloaded(context, zipSpec);
         }
         File internalFile = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         if (internalFile.exists() && internalFile.length() > 0) {
@@ -113,8 +116,9 @@ public class ModelDownloader {
     }
 
     public boolean deleteModel(int index) {
-        if (ZipformerThaiModelFiles.ARCHIVE_NAME.equals(DOWNLOAD_NAMES[index])) {
-            return ZipformerThaiModelFiles.deleteAll(context);
+        ZipformerModelSpec zipSpec = ZipformerModelSpec.findByArchiveName(DOWNLOAD_NAMES[index]);
+        if (zipSpec != null) {
+            return ZipformerModelSpec.deleteAll(context, zipSpec);
         }
         File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         File tempFile = new File(context.getExternalFilesDir(null), DOWNLOAD_NAMES[index]);

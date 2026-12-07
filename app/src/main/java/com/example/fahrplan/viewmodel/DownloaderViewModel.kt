@@ -43,9 +43,10 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             val url = ModelDownloader.DOWNLOAD_URLS[i]
             
             val isDownloaded = downloader.isModelDownloaded(i)
+            val zipSpec = com.example.fahrplan.download.ZipformerModelSpec.findByArchiveName(name)
             val sizeLabel = if (isDownloaded) {
-                if (name == com.example.fahrplan.download.ZipformerThaiModelFiles.ARCHIVE_NAME) {
-                    formatFileSize(com.example.fahrplan.download.ZipformerThaiModelFiles.totalSizeBytes(getApplication()))
+                if (zipSpec != null) {
+                    formatFileSize(com.example.fahrplan.download.ZipformerModelSpec.totalSizeBytes(getApplication(), zipSpec))
                 } else {
                     // Try internal first for size, then external
                     val internalFile = File(getApplication<Application>().filesDir, name)

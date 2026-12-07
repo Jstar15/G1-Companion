@@ -3,7 +3,7 @@ package com.example.fahrplan.transcribe
 import android.content.Context
 import android.util.Log
 import com.example.fahrplan.audio.SileroVadHelper
-import com.example.fahrplan.download.ZipformerThaiModelFiles
+import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.utils.WhisperTranscriptFilter
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
@@ -30,7 +30,8 @@ import kotlin.math.abs
  */
 class SherpaZipformerThaiTranscriber(
     private val scope: CoroutineScope,
-    private val context: Context
+    private val context: Context,
+    private val spec: ZipformerModelSpec = ZipformerModelSpec.THAI
 ) : TranscriberEngine {
 
     companion object {
@@ -47,10 +48,10 @@ class SherpaZipformerThaiTranscriber(
 
     override var onFinalPhrase: ((String) -> Unit)? = null
     override var apiKey: String = ""
-    override var sourceLanguage: String = "th"
+    override var sourceLanguage: String = spec.languageCode
     override var vadSensitivity: String = "NORMAL"
     override var isCloudVadEnabled: Boolean = false
-    override var model: String = "Offline Thai (Zipformer ONNX)"
+    override var model: String = spec.modelName
     override var vadSilenceFrames: Int = 45
     override val shouldBypassNoiseReduction: Boolean = false
 
@@ -106,9 +107,9 @@ class SherpaZipformerThaiTranscriber(
 
         decodeJob = scope.launch(Dispatchers.Default) {
             try {
-                val modelDir = ZipformerThaiModelFiles.resolveModelDir(context)
-                if (modelDir == null) {
-                    _error.value = "Offline Thai (Zipformer ONNX) model not downloaded. Open Models page to download (~150 MB)."
+                val bundle = ZipformerModelSpec.resolveBundle(context, spec)
+                if (bundle == null) {
+                    _error.value = "${spec.modelName} model not downloaded. Open Models page to download (${spec.estimatedSizeLabel})."
                     _isLocalInitializing.value = false
                     _isConnected.value = false
                     isRunning = false
@@ -120,11 +121,11 @@ class SherpaZipformerThaiTranscriber(
                         featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_16K, featureDim = 80),
                         modelConfig = OfflineModelConfig(
                             transducer = OfflineTransducerModelConfig(
-                                encoder = File(modelDir, ZipformerThaiModelFiles.ENCODER_FILE).absolutePath,
-                                decoder = File(modelDir, ZipformerThaiModelFiles.DECODER_FILE).absolutePath,
-                                joiner = File(modelDir, ZipformerThaiModelFiles.JOINER_FILE).absolutePath
+                                encoder = bundle.encoder.absolutePath,
+                                decoder = bundle.decoder.absolutePath,
+                                joiner = bundle.joiner.absolutePath
                             ),
-                            tokens = File(modelDir, ZipformerThaiModelFiles.TOKENS_FILE).absolutePath,
+                            tokens = bundle.tokens.absolutePath,
                             numThreads = 4,
                             provider = "cpu",
                             debug = false
@@ -134,7 +135,7 @@ class SherpaZipformerThaiTranscriber(
                         blankPenalty = 0.5f
                     )
                     recognizer = OfflineRecognizer(assetManager = null, config = config)
-                    Log.i(TAG, "Initialized Sherpa-ONNX Zipformer Thai from ${modelDir.absolutePath}")
+                    Log.i(TAG, "Initialized ${spec.modelName} from ${bundle.dir.absolutePath}")
                 }
 
                 synchronized(vadLock) {
@@ -265,7 +266,8 @@ class SherpaZipformerThaiTranscriber(
         try {
             stream.acceptWaveform(samples16k, SAMPLE_RATE_16K)
             rec.decode(stream)
-            val text = rec.getResult(stream).text.replace("\u0e4d\u0e32", "\u0e33").trim()
+            val rawText = rec.getResult(stream).text
+            val text = (if (spec.normalizeThaiSaraAm) rawText.replace("\u0e4d\u0e32", "\u0e33") else rawText).trim()
             if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
                 appendTranscript(text)
                 onFinalPhrase?.invoke(text)

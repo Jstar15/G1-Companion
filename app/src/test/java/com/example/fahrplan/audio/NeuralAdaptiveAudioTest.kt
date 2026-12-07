@@ -153,10 +153,14 @@ class NeuralAdaptiveAudioTest {
     }
 
     @Test
-    fun `offline thai zipformer locks source language strictly to thai`() {
-        val zipformer = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
-        assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(zipformer))
-        assertEquals("th", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(zipformer))
+    fun `offline zipformer models lock source language strictly to their language`() {
+        val thai = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
+        val english = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER
+        assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(thai))
+        assertEquals("th", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(thai))
+
+        assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(english))
+        assertEquals("en", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(english))
 
         assertFalse(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel("Native (Android)"))
         assertEquals(null, com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel("gpt-realtime-2.1-mini"))
