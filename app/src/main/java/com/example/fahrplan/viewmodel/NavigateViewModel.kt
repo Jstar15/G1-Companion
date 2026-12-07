@@ -408,12 +408,14 @@ class NavigateViewModel(
             startMapPreview()
             return
         }
+        _mapStatus.value = "Finding route to $destQuery..."
         // Try Android's built-in Play Services Geocoder FIRST (free, zero API keys, knows local Google Maps businesses!)
         // then fall back to OpenStreetMap Nominatim.
         val point = geocodeWithAndroidLocal(destQuery, origin)
             ?: streetRouteFetcher.searchDestination(destQuery, biasNear = origin, boxHalfDeg = 0.25)?.point
         if (point == null) {
             Log.w(TAG, "Could not geocode destination '$destQuery'")
+            _mapStatus.value = "Route not found for '$destQuery' (street map only)"
             return
         }
         explicitDestinationPoint = point
@@ -429,6 +431,8 @@ class NavigateViewModel(
             lastRenderedFrameKey = null
             Log.i(TAG, "Fetched full route polyline (${freshRoute.size} points) for '$destQuery'")
             rerenderMiniMap()
+        } else {
+            _mapStatus.value = "Route not found for '$destQuery' (street map only)"
         }
     }
 
