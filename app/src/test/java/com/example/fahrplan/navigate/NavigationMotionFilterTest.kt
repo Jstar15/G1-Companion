@@ -55,4 +55,59 @@ class NavigationMotionFilterTest {
         assertNull(filter.onCompassHeading(270f, nowMs = 2_500L))
         assertNull(filter.onCompassHeading(270f, nowMs = 4_500L))
     }
+
+    @Test
+    fun simulatedWalkAdvancesSmoothlyAndSnapsOntoRoadWithoutGettingStuck() {
+        val filter = NavigationMotionFilter()
+        val roadStart = GeoPoint(52.9500, -1.1500)
+        val roadEnd = GeoPoint(52.9512, -1.1500) // ~133m due North
+        val route = listOf(roadStart, roadEnd)
+
+        var redraws = 0
+        var lastLat = roadStart.lat
+        var now = 1_000L
+
+        // Simulate 15 walking steps (~9m/step at 1.2 m/s) with ±5m sideways GPS jitter
+        for (step in 0..14) {
+            val trueLat = roadStart.lat + (roadEnd.lat - roadStart.lat) * (step / 14.0)
+            val sidewaysJitterLon = if (step % 2 == 0) 0.00007 else -0.00007 // ~4.7m east/west
+            val state = filter.onGpsFix(
+                rawPos = GeoPoint(trueLat, -1.1500 + sidewaysJitterLon),
+                accuracyMeters = 18f,
+                speedMps = 1.2f,
+                bearingDegrees = 0f,
+                nowMs = now,
+                routePoints = route
+            )
+            assertNotNull(state)
+            // Must stay snapped directly onto the road centerline (-1.1500)!
+            assertEquals(-1.1500, state!!.position.lon, 0.00001)
+            if (state.shouldRedraw) {
+                redraws++
+                assertTrue("Walk must progress forward, never get stuck", state.position.lat >= lastLat)
+                lastLat = state.position.lat
+            }
+            now += 2_000L
+        }
+
+        // Must have progressed smoothly across the 133m walk (at least 8 smooth updates, never stuck)
+        assertTrue("Expected >= 8 smooth walk redraws, got $redraws", redraws >= 8)
+        assertTrue("Expected final position near roadEnd", GeoMath.distanceMeters(GeoPoint(lastLat, -1.1500), roadEnd) < 15.0)
+    }
+
+    @Test
+    fun stationaryWithCompassTurnsStillAdvancesWhenUserStartsWalkingWithZeroSpeed() {
+        val filter = NavigationMotionFilter()
+        val origin = GeoPoint(52.9500, -1.1500)
+        filter.onGpsFix(origin, accuracyMeters = 10f, speedMps = 0f, bearingDegrees = null, nowMs = 1_000L)
+
+        // Small <8m drift near origin -> no redraw
+        val smallDrift = filter.onGpsFix(GeoPoint(52.95004, -1.1500), accuracyMeters = 10f, speedMps = 0f, bearingDegrees = null, nowMs = 3_000L)
+        assertFalse(smallDrift!!.shouldRedraw)
+
+        // Now user walks 25m North even though Android reported speed=0f (indoor/network provider)
+        val walked = filter.onGpsFix(GeoPoint(52.95023, -1.1500), accuracyMeters = 12f, speedMps = 0f, bearingDegrees = null, nowMs = 6_000L)
+        assertNotNull(walked)
+        assertTrue("Walking 25m with speed=0 must still trigger map advance", walked!!.shouldRedraw)
+    }
 }

@@ -10,19 +10,22 @@ data class MotionState(
 )
 
 /**
- * Smooths noisy GPS + compass readings so the mini-map stays calm and rock-solid:
- * 1. Filters out low-accuracy indoor GPS bounces (> 35m accuracy or < 6m jitter).
- * 2. When moving (>= 1.3 m/s), locks heading to GPS travel bearing (ignores phone tilt/glances).
- * 3. When stationary, ignores brief glances left/right — only rotates when a >= 28 deg turn
- *    is sustained for >= 1.2 seconds.
+ * GTA-style GPS + compass motion filter for calm, road-locked mini-map updates:
+ * 1. Filters out low-accuracy indoor GPS bounces (> 35m accuracy or < 8m jitter near origin).
+ * 2. Optional road-snapping (map-matching) onto the active route polyline within 18m so
+ *    sideways GPS drift never makes the map jump off the street.
+ * 3. Detects real walking (>= 0.9 m/s OR >= 8m cumulative displacement) so the map never gets stuck.
+ * 4. When stationary, ignores brief wrist/hand sway — only rotates when a >= 20 deg turn is
+ *    sustained for >= 450 ms, without resetting position displacement tracking.
  */
 class NavigationMotionFilter(
     private val maxAccuracyMeters: Float = 35f,
-    private val minMoveMeters: Double = 6.0,
-    private val movingSpeedThresholdMps: Float = 2.0f,
-    private val headingDeadbandDeg: Float = 12f,
-    private val sustainedTurnHoldMs: Long = 0L,
-    private val minRedrawIntervalMs: Long = 1_200L
+    private val minMoveMeters: Double = 8.0,
+    private val movingSpeedThresholdMps: Float = 0.9f,
+    private val headingDeadbandDeg: Float = 20f,
+    private val sustainedTurnHoldMs: Long = 450L,
+    private val minRedrawIntervalMs: Long = 1_400L,
+    private val roadSnapMaxMeters: Double = 18.0
 ) {
     private var filteredPos: GeoPoint? = null
     private var lastRenderedPos: GeoPoint? = null
@@ -37,26 +40,44 @@ class NavigationMotionFilter(
     private var pendingTurnStartMs: Long = 0L
     private var pendingTurnHeading: Float = 0f
 
+    fun reset() {
+        filteredPos = null
+        lastRenderedPos = null
+        lockedHeading = 0f
+        lastRenderedHeading = -999f
+        lastRedrawMs = 0L
+        isCurrentlyMoving = false
+        lastMovingMs = 0L
+        pendingTurnStartMs = 0L
+        pendingTurnHeading = 0f
+    }
+
     fun onGpsFix(
         rawPos: GeoPoint,
         accuracyMeters: Float,
         speedMps: Float,
         bearingDegrees: Float?,
-        nowMs: Long
+        nowMs: Long,
+        routePoints: List<GeoPoint> = emptyList()
     ): MotionState? {
+        val snappedFirst = snapToRoute(rawPos, routePoints, roadSnapMaxMeters)
+        val effectiveRaw = snappedFirst?.point ?: rawPos
+
         val current = filteredPos
         if (current == null) {
             // Accept first fix even if coarse so initial map renders immediately
-            filteredPos = rawPos
-            lastRenderedPos = rawPos
+            filteredPos = effectiveRaw
+            lastRenderedPos = effectiveRaw
             if (bearingDegrees != null && speedMps >= movingSpeedThresholdMps) {
                 lockedHeading = normalizeDeg(bearingDegrees)
+            } else if (snappedFirst != null) {
+                lockedHeading = normalizeDeg(snappedFirst.segmentBearingDeg)
             }
             isCurrentlyMoving = speedMps >= movingSpeedThresholdMps
             if (isCurrentlyMoving) lastMovingMs = nowMs
             lastRenderedHeading = lockedHeading
             lastRedrawMs = nowMs
-            return MotionState(rawPos, lockedHeading, isCurrentlyMoving, shouldRedraw = true)
+            return MotionState(effectiveRaw, lockedHeading, isCurrentlyMoving, shouldRedraw = true)
         }
 
         // Ignore poor-accuracy indoor GPS jumps
@@ -64,29 +85,43 @@ class NavigationMotionFilter(
             return null
         }
 
-        val moved = GeoMath.distanceMeters(current, rawPos)
-        val jitterFloor = maxOf(minMoveMeters, accuracyMeters * 0.45)
+        val movedFromFiltered = GeoMath.distanceMeters(current, effectiveRaw)
+        val movedFromRendered = lastRenderedPos?.let { GeoMath.distanceMeters(it, effectiveRaw) } ?: Double.MAX_VALUE
+        // Cap jitter floor at 12m so normal 15-30m phone GPS accuracy never freezes walking updates
+        val jitterFloor = maxOf(minMoveMeters, (accuracyMeters * 0.35).coerceAtMost(12.0))
 
-        val movingNow = speedMps >= movingSpeedThresholdMps
+        val movingBySpeed = speedMps >= movingSpeedThresholdMps
+        val movingByDisplacement = movedFromRendered >= jitterFloor
+        val movingNow = movingBySpeed || movingByDisplacement
+
         if (movingNow) {
             isCurrentlyMoving = true
             lastMovingMs = nowMs
-        } else if (nowMs - lastMovingMs > 4_000L) {
+        } else if (nowMs - lastMovingMs > 3_500L) {
             isCurrentlyMoving = false
         }
 
-        if (moved >= jitterFloor) {
-            val alpha = if (movingNow) 0.72 else 0.35
-            filteredPos = GeoPoint(
-                lat = current.lat + (rawPos.lat - current.lat) * alpha,
-                lon = current.lon + (rawPos.lon - current.lon) * alpha
+        if (movedFromFiltered >= jitterFloor || movingBySpeed && movedFromFiltered >= 3.0) {
+            val alpha = if (movingBySpeed) 0.78 else 0.65
+            val blended = GeoPoint(
+                lat = current.lat + (effectiveRaw.lat - current.lat) * alpha,
+                lon = current.lon + (effectiveRaw.lon - current.lon) * alpha
             )
+            filteredPos = snapToRoute(blended, routePoints, roadSnapMaxMeters)?.point ?: blended
         }
 
-        // When actually moving, trust GPS travel bearing and ignore compass/hand glances
-        if (movingNow && bearingDegrees != null) {
-            lockedHeading = blendAngle(lockedHeading, normalizeDeg(bearingDegrees), 0.45f)
-            pendingTurnStartMs = 0L
+        // When actually moving, lock heading to road bearing (if snapped) or GPS travel bearing
+        if (movingNow) {
+            val travelBearing = when {
+                bearingDegrees != null && movingBySpeed -> normalizeDeg(bearingDegrees)
+                movedFromFiltered >= 4.0 -> GeoMath.bearingDegrees(current, filteredPos!!)
+                snappedFirst != null -> normalizeDeg(snappedFirst.segmentBearingDeg)
+                else -> null
+            }
+            if (travelBearing != null) {
+                lockedHeading = blendAngle(lockedHeading, travelBearing, 0.50f)
+                pendingTurnStartMs = 0L
+            }
         }
 
         val pos = filteredPos!!
@@ -106,7 +141,7 @@ class NavigationMotionFilter(
 
     fun onCompassHeading(rawHeadingDeg: Float, nowMs: Long): MotionState? {
         val pos = filteredPos ?: return null
-        // While walking/driving, GPS travel bearing owns heading — ignore compass jitter completely
+        // While walking/driving, GPS/road bearing owns heading — ignore compass jitter completely
         if (isCurrentlyMoving) {
             pendingTurnStartMs = 0L
             return null
@@ -139,10 +174,16 @@ class NavigationMotionFilter(
         lockedHeading = norm
         pendingTurnStartMs = 0L
         lastRenderedHeading = lockedHeading
-        lastRenderedPos = pos
+        // Do NOT overwrite lastRenderedPos here so walking displacement is never lost!
         lastRedrawMs = nowMs
         return MotionState(pos, lockedHeading, isMoving = false, shouldRedraw = true)
     }
+
+    data class RouteSnapResult(
+        val point: GeoPoint,
+        val distanceMeters: Double,
+        val segmentBearingDeg: Float
+    )
 
     companion object {
         fun normalizeDeg(deg: Float): Float = ((deg % 360f) + 360f) % 360f
@@ -158,6 +199,56 @@ class NavigationMotionFilter(
             if (diff > 180f) diff -= 360f
             if (diff < -180f) diff += 360f
             return normalizeDeg(from + diff * alpha)
+        }
+
+        /**
+         * Projects [pos] onto the closest segment of [routePoints] using local flat-earth meters.
+         * Returns null if no route is active or [pos] is farther than [maxSnapMeters] from the road.
+         */
+        fun snapToRoute(
+            pos: GeoPoint,
+            routePoints: List<GeoPoint>,
+            maxSnapMeters: Double = 18.0
+        ): RouteSnapResult? {
+            if (routePoints.size < 2) return null
+            val cosLat = kotlin.math.cos(Math.toRadians(pos.lat)).coerceAtLeast(0.01)
+            val mPerDegLat = 111_320.0
+            val mPerDegLon = 111_320.0 * cosLat
+
+            var bestDist = Double.MAX_VALUE
+            var bestPt: GeoPoint? = null
+            var bestBearing = 0f
+
+            for (i in 0 until routePoints.size - 1) {
+                val a = routePoints[i]
+                val b = routePoints[i + 1]
+                val ax = (a.lon - pos.lon) * mPerDegLon
+                val ay = (a.lat - pos.lat) * mPerDegLat
+                val bx = (b.lon - pos.lon) * mPerDegLon
+                val by = (b.lat - pos.lat) * mPerDegLat
+                val dx = bx - ax
+                val dy = by - ay
+                val lenSq = dx * dx + dy * dy
+                val t = if (lenSq > 1e-6) ((-ax * dx - ay * dy) / lenSq).coerceIn(0.0, 1.0) else 0.0
+                val px = ax + t * dx
+                val py = ay + t * dy
+                val dist = kotlin.math.hypot(px, py)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestPt = GeoPoint(
+                        lat = a.lat + t * (b.lat - a.lat),
+                        lon = a.lon + t * (b.lon - a.lon)
+                    )
+                    bestBearing = GeoMath.bearingDegrees(a, b)
+                }
+            }
+
+            val snapped = bestPt ?: return null
+            return if (bestDist <= maxSnapMeters) {
+                RouteSnapResult(snapped, bestDist, bestBearing)
+            } else {
+                null
+            }
         }
     }
 }

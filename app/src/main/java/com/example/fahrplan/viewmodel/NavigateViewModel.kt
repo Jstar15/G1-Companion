@@ -33,11 +33,15 @@ import com.example.fahrplan.navigate.NavigationMotionFilter
 import com.example.fahrplan.navigate.TileMiniMapFetcher
 import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 class NavigateViewModel(
@@ -101,8 +105,10 @@ class NavigateViewModel(
     val mapStatus: StateFlow<String> = _mapStatus.asStateFlow()
 
     @Volatile private var lastGeoPoint: GeoPoint? = null
-    @Volatile private var lastOverviewSentMs: Long = 0L
-    private var isLocationActive = false
+    @Volatile private var isLocationActive = false
+    @Volatile private var isSimulatingWalk = false
+    private var simWalkJob: Job? = null
+    private val mapRenderSignals = Channel<Unit>(Channel.CONFLATED)
 
     private val rotationMatrix = FloatArray(9)
     private val remappedMatrix = FloatArray(9)
@@ -149,7 +155,12 @@ class NavigateViewModel(
     }
 
     init {
-        updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = false)
+        // Single conflated worker guarantees only one mini-map render + BLE send runs at a time (zero BLE pileups)
+        viewModelScope.launch(Dispatchers.IO) {
+            for (signal in mapRenderSignals) {
+                rerenderMiniMapNow()
+            }
+        }
         viewModelScope.launch {
             combine(
                 _isMapsMirrorEnabled,
@@ -188,7 +199,8 @@ class NavigateViewModel(
             return
         }
 
-        if (!repository.displayManager.isNavigateModeActive()) {
+        val justStarted = !repository.displayManager.isNavigateModeActive()
+        if (justStarted) {
             Log.i(TAG, "Starting native 0x0A Navigate HUD for Google Maps")
             lastHeadUpCueKey = null
             startMapPreview()
@@ -197,8 +209,13 @@ class NavigateViewModel(
         _isMirroringActive.value = true
         _statusText.value = "Mirroring Google Maps to G1"
         repository.displayManager.updateNavigateTurn(cue)
-        resolveTargetStreetGuidance(cue)
-        updateHeadUpSummaryCard(cue, forceSend = false)
+        // Top view (90-packet Head-Up overview card) intentionally omitted for instant startup & smooth BLE
+        if (justStarted) {
+            // Wait briefly for target road polyline before sending first mini-map frame so the road is visible
+            withTimeoutOrNull(1_800L) { resolveTargetStreetGuidanceAsync(cue) }
+        } else {
+            resolveTargetStreetGuidance(cue)
+        }
         rerenderMiniMap()
     }
 
@@ -254,6 +271,7 @@ class NavigateViewModel(
     }
 
     private fun onLocationUpdate(location: Location) {
+        if (isSimulatingWalk) return
         val raw = GeoPoint(location.latitude, location.longitude)
         val bearing = if (location.hasBearing()) location.bearing else null
         val state = motionFilter.onGpsFix(
@@ -261,7 +279,8 @@ class NavigateViewModel(
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else 20f,
             speedMps = if (location.hasSpeed()) location.speed else 0f,
             bearingDegrees = bearing,
-            nowMs = System.currentTimeMillis()
+            nowMs = System.currentTimeMillis(),
+            routePoints = activeRoutePoints
         ) ?: return
 
         lastGeoPoint = state.position
@@ -274,10 +293,15 @@ class NavigateViewModel(
     fun toggleZoomMode() {
         _isDrivingZoom.value = !_isDrivingZoom.value
         rerenderMiniMap()
-        updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = true)
     }
 
     private fun resolveTargetStreetGuidance(cue: NavigationCue) {
+        viewModelScope.launch(Dispatchers.IO) {
+            resolveTargetStreetGuidanceAsync(cue)
+        }
+    }
+
+    private suspend fun resolveTargetStreetGuidanceAsync(cue: NavigationCue) {
         instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
         val street = cue.streetName.trim()
         if (street.isEmpty() || street.equals("Continue", ignoreCase = true)) return
@@ -285,20 +309,16 @@ class NavigateViewModel(
         val origin = lastGeoPoint ?: return
 
         lastResolvedStreet = street
-        viewModelScope.launch(Dispatchers.IO) {
-            val found = streetRouteFetcher.searchDestination(street, biasNear = origin) ?: return@launch
-            // Sanity check: only accept target street within 5 km of current GPS location
-            if (GeoMath.distanceMeters(origin, found.point) > 5_000.0) return@launch
-            targetStreetPoint = found.point
-            activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
-                origin = origin,
-                destination = found.point,
-                driving = _isDrivingZoom.value
-            )
-            // Send the updated thick-route mini-map FIRST (11 pkts, ~350ms) before the 90-pkt overview card
-            rerenderMiniMapNow()
-            updateHeadUpSummaryCard(GoogleMapsNavBus.currentCue.value, forceSend = true)
-        }
+        val found = streetRouteFetcher.searchDestination(street, biasNear = origin) ?: return
+        // Sanity check: only accept target street within 5 km of current GPS location
+        if (GeoMath.distanceMeters(origin, found.point) > 5_000.0) return
+        targetStreetPoint = found.point
+        activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
+            origin = origin,
+            destination = found.point,
+            driving = _isDrivingZoom.value
+        )
+        rerenderMiniMap()
     }
 
     private fun computeCurrentTargetBearing(origin: GeoPoint?): Float? {
@@ -320,9 +340,7 @@ class NavigateViewModel(
     }
 
     private fun rerenderMiniMap() {
-        viewModelScope.launch(Dispatchers.IO) {
-            rerenderMiniMapNow()
-        }
+        mapRenderSignals.trySend(Unit)
     }
 
     private suspend fun rerenderMiniMapNow() {
@@ -346,33 +364,7 @@ class NavigateViewModel(
                 repository.displayManager.updateNavigateMiniMap(rle)
             }
         } else {
-            _mapStatus.value = "Map tile fetch failed"
-        }
-    }
-
-    private fun updateHeadUpSummaryCard(cue: NavigationCue?, forceSend: Boolean) {
-        val heading = _headingDegrees.value
-        val driving = _isDrivingZoom.value
-        val targetBearing = computeCurrentTargetBearing(lastGeoPoint)
-        // Only update the 90-chunk Head-Up Card when the actual Google Maps turn/street/ETA or mode changes
-        val cueKey = (cue?.let {
-            "${it.turnIcon.name}|${it.distanceValue}|${it.distanceUnit.name}|${it.streetName}|${it.etaText}|${it.remainingDistanceText}"
-        } ?: "IDLE") + "|$driving"
-        if (!forceSend && cueKey == lastHeadUpCueKey && _overviewMapPreview.value != null) return
-
-        viewModelScope.launch(Dispatchers.Default) {
-            val card = HeadUpNavCardRenderer.render(
-                cue = cue,
-                headingDegrees = heading,
-                targetBearingDeg = targetBearing,
-                isDriving = driving
-            )
-            _overviewMapPreview.value = card.previewBitmap
-            if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
-                lastHeadUpCueKey = cueKey
-                lastHeadUpSentMs = System.currentTimeMillis()
-                repository.displayManager.updateNavigateOverview(card.g1Bytes)
-            }
+            _mapStatus.value = "Waiting for road tiles..."
         }
     }
 
@@ -435,32 +427,84 @@ class NavigateViewModel(
     }
 
     fun sendDemoTurn() {
-        viewModelScope.launch {
+        simWalkJob?.cancel()
+        simWalkJob = viewModelScope.launch {
             if (!repository.isConnected.value) {
                 _statusText.value = "Connect glasses first to test"
                 return@launch
             }
+            val startPt = lastGeoPoint ?: GeoPoint(52.9548, -1.1581) // Fallback Nottingham center
+            val demoRoute = listOf(
+                startPt,
+                GeoPoint(startPt.lat + 0.0005, startPt.lon + 0.0001),
+                GeoPoint(startPt.lat + 0.0010, startPt.lon + 0.0002),
+                GeoPoint(startPt.lat + 0.0014, startPt.lon + 0.0008),
+                GeoPoint(startPt.lat + 0.0016, startPt.lon + 0.0015)
+            )
+            activeRoutePoints = demoRoute
+            motionFilter.reset()
+            isSimulatingWalk = true
+
             val demoCue = NavigationCue(
                 turnIcon = G1TurnIcon.TURN_RIGHT,
                 distanceValue = 150,
                 distanceUnit = G1DistanceUnit.METERS,
-                streetName = "Perry Road",
-                etaText = "12 min",
-                remainingDistanceText = "1.4 km",
-                rawInstruction = "150 m · Turn right onto Perry Road"
+                streetName = "Simulated Walk",
+                etaText = "4 min",
+                remainingDistanceText = "220 m",
+                rawInstruction = "150 m · Turn right"
             )
             if (!repository.displayManager.isNavigateModeActive()) {
                 repository.displayManager.startNativeNavigateMode()
             }
             _isMirroringActive.value = true
-            _statusText.value = "Sent demo turn to G1 (0x0A)"
+            _statusText.value = "Simulating GTA walk on G1 (0x0A)..."
             repository.displayManager.updateNavigateTurn(demoCue)
-            rerenderMiniMap()
-            updateHeadUpSummaryCard(demoCue, forceSend = true)
+
+            // Walk smoothly along the demo route with realistic GPS jitter to test road-snapping & smooth updates
+            var simTimeMs = System.currentTimeMillis()
+            val steps = 16
+            for (step in 0..steps) {
+                val segF = step.toDouble() / steps * (demoRoute.size - 1)
+                val segIdx = segF.toInt().coerceAtMost(demoRoute.size - 2)
+                val frac = segF - segIdx
+                val a = demoRoute[segIdx]
+                val b = demoRoute[segIdx + 1]
+                val jitterLon = if (step % 2 == 0) 0.00004 else -0.00004 // ~3m sideways GPS noise
+                val rawPos = GeoPoint(
+                    lat = a.lat + (b.lat - a.lat) * frac,
+                    lon = a.lon + (b.lon - a.lon) * frac + jitterLon
+                )
+                val segBearing = GeoMath.bearingDegrees(a, b)
+                val state = motionFilter.onGpsFix(
+                    rawPos = rawPos,
+                    accuracyMeters = 10f,
+                    speedMps = 1.3f,
+                    bearingDegrees = segBearing,
+                    nowMs = simTimeMs,
+                    routePoints = demoRoute
+                )
+                if (state != null) {
+                    lastGeoPoint = state.position
+                    _headingDegrees.value = state.headingDegrees
+                    if (state.shouldRedraw) {
+                        rerenderMiniMap()
+                    }
+                }
+                val remM = ((steps - step) * 14).coerceAtLeast(10)
+                repository.displayManager.updateNavigateTurn(demoCue.copy(distanceValue = remM))
+                delay(1_600L)
+                simTimeMs += 1_600L
+            }
+            isSimulatingWalk = false
+            _statusText.value = "Simulated walk finished"
         }
     }
 
     fun stopDemoOrMirror() {
+        simWalkJob?.cancel()
+        simWalkJob = null
+        isSimulatingWalk = false
         if (repository.displayManager.isNavigateModeActive()) {
             repository.displayManager.stopNativeMode()
         }

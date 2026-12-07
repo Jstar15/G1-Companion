@@ -99,7 +99,9 @@ class TileMiniMapFetcher {
         val tiles = coroutineScope {
             coords.map { coord -> async { coord to fetchTile(coord) } }.awaitAll()
         }
-        if (tiles.none { it.second != null }) return null
+        // Require the center tile (where the user actually is) so we never render an empty black void
+        val centerLoaded = tiles.any { it.first == key && it.second != null }
+        if (!centerLoaded) return null
 
         val gridSize = SlippyTileMath.TILE_SIZE * 3
         val stitched = Bitmap.createBitmap(gridSize, gridSize, Bitmap.Config.ARGB_8888)
@@ -170,8 +172,18 @@ class TileMiniMapFetcher {
         }
         // Keep surrounding background roads thin & crisp so the bold target route stands out unmistakably!
         val cleaned = MiniMapMath.cleanRoadMask(rawMask, size, size)
+        var roadPixelCount = 0
         for (i in pixels.indices) {
-            pixels[i] = if (cleaned[i]) foregroundColor else Color.BLACK
+            if (cleaned[i]) {
+                roadPixelCount++
+                pixels[i] = foregroundColor
+            } else {
+                pixels[i] = Color.BLACK
+            }
+        }
+        // Do not send an empty/unrendered map to glasses until actual road geometry is visible
+        if (roadPixelCount < 35 && routePoints.size < 2) {
+            return@withContext null
         }
         rotated.setPixels(pixels, 0, size, 0, 0, size, size)
 
