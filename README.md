@@ -59,7 +59,9 @@ The official G1 app only supports a handful of translation languages and locks y
 
 ## On-Device Audio, Offline ASR & Translation Benchmarks
 
-Achieved **100% local on-device transcription** (primarily trained and tuned for **Thai** via `Offline Thai Zipformer ONNX`, plus **English** Zipformer and 40+ languages via Android Native SODA), paired with a custom-trained **12.1 KB `v3d` Neural Adaptive Audio ONNX** policy (`< 3.5 ms/frame`). Experimental Pixel 7 hardware benchmarks hit **87.1%** on fresh noisy speech (**95.7%** short phrases), **77.1%** on hard stress (**+26.3% vs raw**), and **~81–89% usable end-to-end comprehension** on real Thai broadcast drama audio with `gpt-4.1-mini`.
+Achieved **100% local on-device transcription** (primarily trained and tuned for **Thai** via `Offline Thai Zipformer ONNX`, plus **English** Zipformer and 40+ languages via Android Native SODA), paired with a custom-trained **12.1 KB `v3d` Neural Adaptive Audio ONNX** DSP policy (`< 3.5 ms/frame`). Experimental Pixel 7 hardware benchmarks hit **87.1%** on fresh noisy speech (**95.7%** short phrases), **77.1%** on hard stress (**+26.3% vs raw**), and **~81–89% usable end-to-end comprehension** on real Thai broadcast drama audio.
+
+> **Best Results for Thai:** Pair **`Offline Thai (Zipformer ONNX)`** (downloadable in the **Models** screen) with **`gpt-4.1-mini`** for translation and **Auto-Adaptive Audio + Neural Adaptive Audio (ONNX)** enabled in Settings (both ON by default).
 
 👉 **[AUDIO_TRANSLATION_PIPELINE.md](./AUDIO_TRANSLATION_PIPELINE.md)** *(architecture, training techniques, and full Pixel 7 benchmark numbers)*
 
