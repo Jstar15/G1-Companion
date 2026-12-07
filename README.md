@@ -37,10 +37,10 @@ The official G1 app only supports a handful of translation languages and locks y
   - Low-latency voice-in → streaming text-out powered by OpenAI Realtime with automatic live GPS street-address and date context.
   - Built-in voice tools: **Live Web Fact Search** (`search_web` via OpenAI `web_search_preview` with DuckDuckGo Instant Answer fallback for real-time news, weather, scores, prices, and facts), nearby businesses/places (`find_place`), **Google Maps turn-by-turn navigation** (`walking`/`driving`/`bicycling`), and hands-free switching into **Live Translation** (with target languages) or **Transcribe**.
   - Works hands-free in the background from your pocket.
-- **Smarter Live Translation, Top-Aligned HUD & Neural Speaker Change Detection (New in v1.4):**
-  - ASR-aware context prompt with parallel FIFO cloud calls (up to 3 simultaneous requests), `[cont]`/`[pause]`/`[new speaker]` context tags, and explicit missing/invalid API key prompts.
+- **Smarter Live Translation, Top-Aligned HUD & Context Speaker-Turn Detection:**
+  - ASR-aware context prompt (`<900` chars) with parallel FIFO cloud calls (up to 3 simultaneous requests), `[cont]`/`[pause]`/`[new speaker]` context tags, and explicit missing/invalid API key prompts.
   - Smooth top-aligned 3-line HUD appending (zero line jumping) with a unified **HUD Text Width** slider (`18–50 chars/line`) in Settings.
-  - On-device **3D-Speaker CAM++ INT8** neural speaker-change detector starts a fresh HUD page prefixed with `>> ` and shows a `>>` badge in the phone UI when a new speaker starts talking.
+  - **Context-driven speaker-turn detection:** GPT infers genuine speaker changes from 8-turn conversation context (`new_speaker`) and automatically opens a fresh HUD page prefixed with `>> ` (plus a `>>` badge in the phone UI) with zero extra audio-model overhead.
   - Hardware shortcuts automatically ignore spurious in-case / not-worn and paired L+R `0xF5-00` firmware idle-exit events so glasses in the charging case never interrupt phone-mic recording.
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
@@ -54,6 +54,14 @@ The official G1 app only supports a handful of translation languages and locks y
 - **Quick Shortcuts & Default Microphone Settings:**
   - Open **Shortcuts** from the dashboard to map **Left Stem Press & Hold** (default **AI Assistant**), **Head-Up Tilt** (default **Live Translate**), and **Right Stem Double-Tap** (**Cancel All** / **Disabled**).
   - Pick your **Default Microphone** right in the same screen (**G1 Glasses mic** via `0x0E`/`0xF1`, **Phone mic**, or **Bluetooth headphones/earbuds**) — auto-applies as soon as your glasses connect.
+
+---
+
+## On-Device Audio, Offline ASR & Translation Benchmarks
+
+Achieved **100% local on-device transcription** (primarily trained and tuned for **Thai** via `Offline Thai Zipformer ONNX`, plus **English** Zipformer and 40+ languages via Android Native SODA), paired with a custom-trained **12.1 KB `v3d` Neural Adaptive Audio ONNX** policy (`< 3.5 ms/frame`). Experimental Pixel 7 hardware benchmarks hit **87.1%** on fresh noisy speech (**95.7%** short phrases), **77.1%** on hard stress (**+26.3% vs raw**), and **~81–89% usable end-to-end comprehension** on real Thai broadcast drama audio with `gpt-4.1-mini`.
+
+👉 **[AUDIO_TRANSLATION_PIPELINE.md](./AUDIO_TRANSLATION_PIPELINE.md)** *(architecture, training techniques, and full Pixel 7 benchmark numbers)*
 
 ---
 
@@ -90,7 +98,7 @@ Feel free to use it as a starting point for your own projects.
 
 - **Live Translation (40+ Languages)** — OpenAI cloud (`gpt-4o-mini` / Realtime), Android Native speech, downloadable **`Offline Thai (Zipformer ONNX)`** (with automatic Thai source-language lock), and offline NLLB ONNX / ML Kit translation; parallel FIFO cloud calls; `[cont]`/`[pause]`/`[new speaker]` context tags; automatic 1-bit BMP rendering for non-Latin scripts.
 - **Top-Aligned 3-Line HUD & Text Width Control** — Smooth top-aligned appending with trailing ghost lines (no line jumping) and a unified **HUD Text Width** slider (`18–50 chars/line`).
-- **On-Device Speaker Change Detection** — Bundled **3D-Speaker CAM++ INT8** ONNX model detects new speakers in real time and starts a fresh HUD page prefixed with `>> `.
+- **Context Speaker-Turn Detection** — GPT infers speaker switches from 8-turn conversation context (`new_speaker`) to start a fresh HUD page prefixed with `>> ` and show a `>>` badge in the phone UI.
 - **Live Transcribe (Captions)** — Low-latency native FW `1.6.6` streaming captions (`0x52` / `0x53`).
 - **Realtime AI Assistant** — Hands-free voice-in → streaming text-out over native Even AI (`0x56`/`0x54`/`0x55`) with live GPS street-address & date context.
 - **AI Voice Tools** — `search_web` (live web facts via OpenAI `web_search_preview` + DuckDuckGo fallback), `find_place` (nearby businesses & ETA), `start_navigation` (launch Google Maps walking/driving/bicycling), `open_live_translation`, and `open_transcribe`.
