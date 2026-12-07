@@ -99,7 +99,29 @@ fun G1App(
         val shortcutMutex = Mutex()
         var lastTriggerMs = 0L
         var lastHudLaunchMs = 0L
+        var glassesIdleOrInCase = false
+        var lastLeftDoubleTapMs = 0L
         Log.i("G1Shortcuts", "Shortcut dispatcher active (connected=${repository.isConnected.value})")
+
+        fun updateWearOrCaseState(event: com.example.fahrplan.core.G1Event): Boolean {
+            when (event) {
+                is com.example.fahrplan.core.G1Event.NotWorn,
+                is com.example.fahrplan.core.G1Event.InCaseLidOpen,
+                is com.example.fahrplan.core.G1Event.InCaseLidClosedCharging -> {
+                    glassesIdleOrInCase = true
+                    return true
+                }
+                is com.example.fahrplan.core.G1Event.GlassesSideCharging -> {
+                    glassesIdleOrInCase = event.isCharging
+                    return true
+                }
+                is com.example.fahrplan.core.G1Event.Worn -> {
+                    glassesIdleOrInCase = false
+                    return true
+                }
+                else -> return false
+            }
+        }
 
         suspend fun reassertActiveHud() {
             when {
@@ -212,6 +234,14 @@ fun G1App(
             repository.isConnected.flatMapLatest { connected ->
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
+                if (updateWearOrCaseState(event)) return@collect
+                if (event is com.example.fahrplan.core.G1Event.TouchpadDoubleTap) {
+                    lastLeftDoubleTapMs = System.currentTimeMillis()
+                }
+                if (glassesIdleOrInCase) {
+                    Log.d("G1Shortcuts", "Ignored Left event=$event (glasses not worn / in case)")
+                    return@collect
+                }
                 ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
                     if (settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE) {
                         Log.i("G1Shortcuts", "Left stem event=$event -> $trigger")
@@ -225,6 +255,20 @@ fun G1App(
             repository.isConnected.flatMapLatest { connected ->
                 if (connected) repository.connectedG1?.rightDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
+                if (updateWearOrCaseState(event)) return@collect
+                if (glassesIdleOrInCase) {
+                    Log.d("G1Shortcuts", "Ignored Right event=$event (glasses not worn / in case)")
+                    return@collect
+                }
+                if (event is com.example.fahrplan.core.G1Event.TouchpadDoubleTap) {
+                    // G1 firmware sends paired L (0xF5 0x00) + R (0xF5 0x00) ~1s apart on idle/display-sleep
+                    // when sitting in the case; ignore so it never kills phone-mic recording!
+                    val sinceLeft = System.currentTimeMillis() - lastLeftDoubleTapMs
+                    if (sinceLeft in 0L..2_500L) {
+                        Log.i("G1Shortcuts", "Ignored paired L+R 0xF5-00 firmware idle-exit (${sinceLeft}ms after L)")
+                        return@collect
+                    }
+                }
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
                     // G1's CloseDashboard (0x1F) can clear the Left eye — re-assert active HUD 150ms later!
