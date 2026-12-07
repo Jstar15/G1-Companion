@@ -196,22 +196,33 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                     envDrEma = (ENV_EMA_ALPHA * rawDr + (1f - ENV_EMA_ALPHA) * envDrEma).coerceIn(0f, 0.85f)
                     envEqEma = (ENV_EMA_ALPHA * rawEq + (1f - ENV_EMA_ALPHA) * envEqEma).coerceIn(0f, 0.75f)
 
-                    val isCleanPredicted = envDfEma < 0.08f && envDrEma < 0.12f
+                    val hasYamnet = yamnet.speechProb > 0f || yamnet.musicProb > 0f || yamnet.noiseProb > 0f
+                    val isCleanQuietRoom = hasYamnet &&
+                        yamnet.speechProb >= 0.40f &&
+                        yamnet.musicProb < 0.15f &&
+                        yamnet.noiseProb < 0.18f &&
+                        rawDb16k > -41f
+                    val isMusicScene = hasYamnet && yamnet.musicProb >= 0.25f
+
+                    val isCleanPredicted = isCleanQuietRoom && envDfEma < 0.08f && envDrEma < 0.12f
                     val canSwitch = frameCount >= 20 && (sileroProb < 0.35f || (isCleanPredicted && sileroProb < 0.65f))
                     if (canSwitch) {
                         lockedDf = when {
-                            envDfEma < 0.08f -> 0.0f
-                            envDfEma < 0.19f -> 0.14f.coerceAtMost(maxDf)
-                            envDfEma < 0.30f -> 0.24f.coerceAtMost(maxDf)
+                            isCleanPredicted -> 0.0f
+                            isMusicScene -> 0.36f.coerceAtMost(maxDf)
+                            envDfEma < 0.19f && hasYamnet && yamnet.speechProb >= 0.35f && yamnet.noiseProb >= 0.20f -> 0.14f.coerceAtMost(maxDf)
+                            envDfEma < 0.30f -> 0.24f.coerceAtMost(maxDf) // Safe floor prevents band-limited BT/hissy dropout
                             else -> 0.36f.coerceAtMost(maxDf)
                         }
                         lockedDereverbStrength = when {
-                            envDrEma < 0.12f -> 0.0f
-                            envDrEma < 0.36f -> 0.30f
+                            isCleanPredicted -> 0.0f
+                            envDrEma < 0.36f && isMusicScene -> 0.30f
                             envDrEma < 0.62f -> 0.45f
                             else -> 0.80f
                         }
                         lockedVocalEqMix = when {
+                            isCleanPredicted -> 0.0f
+                            isMusicScene -> maxOf(0.45f, if (envEqEma >= 0.50f) 0.55f else 0.45f)
                             envEqEma < 0.18f -> 0.0f
                             envEqEma < 0.50f -> 0.45f
                             else -> 0.55f
