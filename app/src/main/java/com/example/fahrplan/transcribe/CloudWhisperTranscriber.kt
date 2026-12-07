@@ -4,7 +4,6 @@ import android.util.Base64
 import android.util.Log
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
-import com.example.fahrplan.utils.CloudSilenceSuppressor
 import com.example.fahrplan.utils.WhisperTranscriptFilter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,18 +32,8 @@ class CloudWhisperTranscriber(
     override var onFinalPhrase: ((String) -> Unit)? = null
 
     override var vadSensitivity: String = initialVadSensitivity
-        set(value) {
-            if (field != value) {
-                field = value
-                cloudSilenceSuppressor.vadSensitivityMode = value
-            }
-        }
 
     override var isCloudVadEnabled: Boolean = true
-        set(value) {
-            field = value
-            cloudSilenceSuppressor.isEnabled = value
-        }
 
     override var model: String = "gpt-realtime-2.1-mini"
         set(value) {
@@ -64,8 +53,6 @@ class CloudWhisperTranscriber(
 
     private val stateLock = Any()
     private val transcriptLock = Any()
-
-    private val cloudSilenceSuppressor = CloudSilenceSuppressor(vadSensitivity).apply { isEnabled = isCloudVadEnabled }
 
     @Volatile
     private var lifecycleGeneration = 0
@@ -276,7 +263,7 @@ class CloudWhisperTranscriber(
 
     override fun sendAudio(pcm: ByteArray) {
         if (!_isConnected.value || pcm.isEmpty()) return
-        cloudSilenceSuppressor.processAudio(pcm, ::sendRealtimeAudioFrame)
+        sendRealtimeAudioFrame(pcm)
     }
 
     private fun sendRealtimeAudioFrame(pcm: ByteArray) {
@@ -354,12 +341,9 @@ class CloudWhisperTranscriber(
 
         socketToClose?.close(1000, "Stopped")
         _isConnected.value = false
-
-        cloudSilenceSuppressor.reset()
     }
 
     override fun release() {
         stop()
-        cloudSilenceSuppressor.close()
     }
 }

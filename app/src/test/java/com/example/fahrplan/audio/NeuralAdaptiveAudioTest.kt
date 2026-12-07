@@ -151,4 +151,35 @@ class NeuralAdaptiveAudioTest {
         val tailDiffDb = SpeechGatedGainController.computeRmsDb(tailOut) - SpeechGatedGainController.computeRmsDb(tail)
         assertTrue("Reverb tail should be softly attenuated (diff=$tailDiffDb dB)", tailDiffDb in -6.5f..-2.0f)
     }
+
+    @Test
+    fun `hybrid escalation controller escalates on sustained noise and de-escalates on quiet`() {
+        val ctrl = com.example.fahrplan.transcribe.HybridEscalationController(
+            escalateTicksRequired = 3,
+            deescalateTicksRequired = 4
+        )
+        assertEquals(com.example.fahrplan.transcribe.HybridBackend.NATIVE, ctrl.activeBackend)
+
+        // Short 2-tick noise spike must NOT escalate
+        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
+        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
+        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true))
+        assertEquals(com.example.fahrplan.transcribe.HybridBackend.NATIVE, ctrl.activeBackend)
+
+        // 3 consecutive noisy ticks escalate to CLOUD
+        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
+        assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true))
+        assertEquals(
+            com.example.fahrplan.transcribe.HybridBackend.CLOUD,
+            ctrl.update(isHeavyNoiseOrMusic = true, hasCloudKey = true)
+        )
+        assertEquals(com.example.fahrplan.transcribe.HybridBackend.CLOUD, ctrl.activeBackend)
+
+        // 4 consecutive quiet ticks de-escalate back to free NATIVE
+        repeat(3) { assertEquals(null, ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true)) }
+        assertEquals(
+            com.example.fahrplan.transcribe.HybridBackend.NATIVE,
+            ctrl.update(isHeavyNoiseOrMusic = false, hasCloudKey = true)
+        )
+    }
 }

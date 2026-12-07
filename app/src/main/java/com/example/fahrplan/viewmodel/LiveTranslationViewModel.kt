@@ -34,12 +34,15 @@ class LiveTranslationViewModel(
 
     private val cloudWhisperTranscriber = CloudWhisperTranscriber(viewModelScope, settings.apiKey.value)
     private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
+    private val hybridSpeechTranscriber = com.example.fahrplan.transcribe.HybridSpeechTranscriber(
+        viewModelScope, nativeSpeechTranscriber, cloudWhisperTranscriber
+    )
 
     private val activeTranscriberFlow = settings.whisperModel.map { model ->
-        if (model.startsWith("Native", ignoreCase = true)) {
-            nativeSpeechTranscriber
-        } else {
-            cloudWhisperTranscriber
+        when {
+            model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
+            model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
+            else -> cloudWhisperTranscriber
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, cloudWhisperTranscriber)
 
@@ -204,7 +207,11 @@ class LiveTranslationViewModel(
             .onEach { model ->
                 val changed = lastWhisperModel != null && lastWhisperModel != model
                 lastWhisperModel = model
-                val engine = if (model.startsWith("Native", ignoreCase = true)) nativeSpeechTranscriber else cloudWhisperTranscriber
+                val engine = when {
+                    model.startsWith("Hybrid", ignoreCase = true) -> hybridSpeechTranscriber
+                    model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
+                    else -> cloudWhisperTranscriber
+                }
                 engine.model = model
                 liveTranscriptionController.transcriber = engine
                 if (changed) {

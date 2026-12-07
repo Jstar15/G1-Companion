@@ -166,7 +166,12 @@ class SettingsViewModel(
         }
     }
 
-    val whisperModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5", "Native (Android)")
+    val whisperModelOptions = listOf(
+        "gpt-realtime-2.1-mini",
+        "gpt-realtime-1.5",
+        "Native (Android)",
+        "Hybrid (Native + Cloud)"
+    )
     val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")
 
     val mlKitTranslationManager = MlKitTranslationManager()

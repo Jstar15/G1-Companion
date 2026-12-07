@@ -430,7 +430,8 @@ class LiveTranscriptionService : Service() {
         latestNoiseFloorDb = -55f
         lastTelemetryEmitMs = 0L
         lastFrameTimeMs = System.currentTimeMillis()
-        if (!autoAdaptiveAudioEnabled && !telemetryEnabled && !speakerChangeDetectionEnabled) return null
+        val isHybrid = transcriber is com.example.fahrplan.transcribe.HybridSpeechTranscriber
+        if (!autoAdaptiveAudioEnabled && !telemetryEnabled && !speakerChangeDetectionEnabled && !isHybrid) return null
         val tap = RawAudioSideTap(this, scope) { yamnet, noiseFloorDb ->
             latestYamnet = yamnet
             latestNoiseFloorDb = noiseFloorDb
@@ -563,11 +564,21 @@ class LiveTranscriptionService : Service() {
 
     private fun dispatchProcessedAudio(processedPcm: ByteArray) {
         val engine = neuralEnvEngine
-        val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber
+        val hybrid = transcriber as? com.example.fahrplan.transcribe.HybridSpeechTranscriber
+        if (hybrid != null) {
+            val isHeavyNoiseOrMusic = latestYamnet.musicProb >= 0.25f ||
+                latestYamnet.noiseProb >= 0.25f ||
+                latestNoiseFloorDb > -44f
+            hybrid.updateAcousticCondition(isHeavyNoiseOrMusic)
+        }
+        val isNativeSoda = transcriber is com.example.fahrplan.transcribe.NativeSpeechTranscriber ||
+            (hybrid != null && !hybrid.isUsingCloudBackend)
+        val useSileroGate = !isNativeSoda && autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled &&
+            engine != null && engine.isReady && !engine.hasFailed
         // Never hard-zero Google SODA's EXTRA_AUDIO_SOURCE pipe (triggers premature onEndOfSpeech resets).
         // Reserve hard frame-skipping exclusively for Cloud Whisper / Realtime API cost savings.
-        if (!isNativeSoda && autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled && engine != null && engine.isReady && !engine.hasFailed) {
-            val chunks = engine.speechGate.process(
+        if (useSileroGate) {
+            val chunks = engine!!.speechGate.process(
                 pcmFrame = processedPcm,
                 speechProb = engine.lastDecision.sileroSpeechProb,
                 emitSilenceWhenClosed = false
