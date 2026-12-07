@@ -41,7 +41,7 @@ class SherpaZipformerThaiTranscriber(
         private const val PRE_ROLL_SAMPLES = 4_000        // 250 ms
         private const val SILENCE_HANGOVER_SAMPLES = 5_600 // 350 ms (snappy Thai clause boundary)
         private const val MIN_UTTERANCE_SAMPLES = 7_200    // 450 ms (blocks short noise blips)
-        private const val MAX_UTTERANCE_SAMPLES = 112_000  // 7.0 s max HUD latency cap
+        private const val MAX_UTTERANCE_SAMPLES = 160_000  // 10.0 s cap (fewer mid-clause cuts on continuous speech)
         private const val MIN_UTTERANCE_RMS = 0.008f       // ~-42 dBFS (blocks silence hallucinations)
     }
 
