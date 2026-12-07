@@ -81,10 +81,10 @@ class SettingsViewModel(
     private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 35))
     val vadSilenceFrames = _vadSilenceFrames.asStateFlow()
 
-    private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "gpt-realtime-2.1-mini") ?: "gpt-realtime-2.1-mini")
+    private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "Native (Android)") ?: "Native (Android)")
     val whisperModel = _whisperModel.asStateFlow()
 
-    private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "gpt-4o-mini") ?: "gpt-4o-mini")
+    private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "Local ONNX") ?: "Local ONNX")
     val translateModel = _translateModel.asStateFlow()
 
     private val _audioSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
@@ -178,13 +178,18 @@ class SettingsViewModel(
     }
 
     val whisperModelOptions = listOf(
-        "gpt-realtime-2.1-mini",
-        "gpt-realtime-1.5",
         "Native (Android)",
         MODEL_OFFLINE_THAI_ZIPFORMER,
-        MODEL_OFFLINE_ENGLISH_ZIPFORMER
+        MODEL_OFFLINE_ENGLISH_ZIPFORMER,
+        "gpt-realtime-2.1-mini",
+        "gpt-realtime-1.5"
     )
-    val translateModelOptions = listOf("gpt-4o-mini", "gpt-4o", TranslationEngine.MODEL_GOOGLE_OFFLINE, "Local ONNX")
+    val translateModelOptions = listOf(
+        "Local ONNX",
+        TranslationEngine.MODEL_GOOGLE_OFFLINE,
+        "gpt-4o-mini",
+        "gpt-4o"
+    )
 
     val mlKitTranslationManager = MlKitTranslationManager()
     val downloadedMlKitLanguages = mlKitTranslationManager.downloadedLanguages
