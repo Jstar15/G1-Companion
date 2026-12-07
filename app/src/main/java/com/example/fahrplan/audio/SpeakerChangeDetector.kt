@@ -50,7 +50,8 @@ class SpeakerChangeDetector(
     fun start(
         rawSideTap: RawAudioSideTap,
         source: com.example.fahrplan.controller.MicLoopbackController.AudioSource =
-            com.example.fahrplan.controller.MicLoopbackController.AudioSource.PHONE
+            com.example.fahrplan.controller.MicLoopbackController.AudioSource.PHONE,
+        isSpeechActiveProvider: () -> Boolean = { true }
     ) {
         stop()
         tracker.reset()
@@ -66,6 +67,7 @@ class SpeakerChangeDetector(
             while (isActive && enabled) {
                 delay(POLL_INTERVAL_MS)
                 try {
+                    if (!isSpeechActiveProvider()) continue
                     val pcm = rawSideTap.snapshotLatest(WINDOW_SAMPLES_16K) ?: continue
                     val rms = computeRms(pcm)
                     if (rms < minSpeechRms) continue

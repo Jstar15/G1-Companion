@@ -9,11 +9,11 @@ import kotlin.math.sqrt
  */
 class SpeakerChangeTracker(
     private val maxSpeakers: Int = 4,
-    private val sameSpeakerThreshold: Float = 0.42f,
-    private val strongChangeThreshold: Float = 0.18f,
-    private val returningSpeakerThreshold: Float = 0.46f,
+    private val sameSpeakerThreshold: Float = 0.45f,
+    private val strongChangeThreshold: Float = 0.25f,
+    private val returningSpeakerThreshold: Float = 0.48f,
     private val emaAlpha: Float = 0.15f,
-    private val minSwitchCooldownMs: Long = 2500L
+    private val minSwitchCooldownMs: Long = 1500L
 ) {
     data class Decision(
         val speakerChanged: Boolean,

@@ -101,6 +101,7 @@ class LiveTranscriptionService : Service() {
     private val speechGatedAgc = SpeechGatedGainController()
     @Volatile private var latestYamnet = YamnetScores()
     @Volatile private var latestNoiseFloorDb = -55f
+    @Volatile private var lastSpeechDetectedMs = 0L
     @Volatile private var lastTelemetryEmitMs = 0L
     @Volatile private var lastFrameTimeMs = 0L
 
@@ -440,7 +441,9 @@ class LiveTranscriptionService : Service() {
         }.also { it.start() }
         speakerChangeDetector.enabled = speakerChangeDetectionEnabled
         if (speakerChangeDetectionEnabled) {
-            speakerChangeDetector.start(tap, source)
+            speakerChangeDetector.start(tap, source) {
+                (System.currentTimeMillis() - lastSpeechDetectedMs) <= 1_000L
+            }
         } else {
             speakerChangeDetector.stop()
         }
@@ -509,6 +512,10 @@ class LiveTranscriptionService : Service() {
         } else dfProcessed
 
         val nowMs = System.currentTimeMillis()
+        val speechProbNow = if (useNeural) neuralDecision!!.sileroSpeechProb else latestYamnet.speechProb
+        if (speechProbNow >= 0.45f || latestYamnet.speechProb >= 0.40f) {
+            lastSpeechDetectedMs = nowMs
+        }
         val dtSec = ((nowMs - lastFrameTimeMs).coerceIn(10L, 250L)) / 1000f
         lastFrameTimeMs = nowMs
 
