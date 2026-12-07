@@ -9,7 +9,7 @@ You don't need to build from source to try it out:
 👉 **[Download G1-Companion-v1.4.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.4/G1-Companion-v1.4.apk)** *(Android 9+ / API 28+)*
 
 - Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
-- If you want to use **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-4o-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
+- If you want to use **OpenAI cloud models** (`gpt-4.1-mini` recommended, `gpt-5-mini`, `gpt-4o-mini`, `gpt-realtime-2.1-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
 - **Device Note:** Currently only tested on a **Google Pixel 7** (Android 16) paired with Even Realities G1 (FW `1.6.6`) — other Android devices should work, but YMMV.
 
 ---
@@ -29,7 +29,8 @@ The official G1 app only supports a handful of translation languages and locks y
 ## Key Features
 
 - **Live Translation (40+ Languages) & Live Captions:**
-  - Choose between **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`), **Native (Android)** offline speech, or downloadable **`Offline Thai (Zipformer ONNX)`** (~150 MB INT8 via the **Models** screen, with automatic Thai source-language locking).
+  - Choose between **Native (Android)** offline speech, downloadable **`Offline Thai (Zipformer ONNX)`** & **`Offline English (Zipformer ONNX)`** (INT8 via the **Models** screen), or **OpenAI cloud models** (`gpt-realtime-2.1-mini`, `gpt-realtime-1.5`).
+  - Cloud translation supports **`gpt-4.1-mini`** (recommended — fast ~1.0s & 3× better on colloquial Thai idioms/ASR repair), **`gpt-5-mini`**, `gpt-4o-mini`, and `gpt-4o`, plus offline **Local ONNX** & **Google Offline (ML Kit)**.
   - Latin scripts stream natively to the lenses over FW `1.6.6` Translate (`0x0F`) and Transcribe (`0x52`/`0x53`).
   - Non-Latin scripts not in the G1 font ROM (like Thai) automatically fall back to 1-bit monochrome BMP rendering (`0x15`) streamed to both eyes in parallel.
 - **Realtime AI Assistant (`0x56` / `0x54` / `0x55`) & Voice Tool Calling (New in v1.4):**
@@ -39,7 +40,8 @@ The official G1 app only supports a handful of translation languages and locks y
 - **Smarter Live Translation, Top-Aligned HUD & Neural Speaker Change Detection (New in v1.4):**
   - ASR-aware context prompt with parallel FIFO cloud calls (up to 3 simultaneous requests), `[cont]`/`[pause]`/`[new speaker]` context tags, and explicit missing/invalid API key prompts.
   - Smooth top-aligned 3-line HUD appending (zero line jumping) with a unified **HUD Text Width** slider (`18–50 chars/line`) in Settings.
-  - On-device **3D-Speaker CAM++ INT8** neural speaker-change detector starts a fresh HUD page prefixed with `>> ` when a new speaker starts talking.
+  - On-device **3D-Speaker CAM++ INT8** neural speaker-change detector starts a fresh HUD page prefixed with `>> ` and shows a `>>` badge in the phone UI when a new speaker starts talking.
+  - Hardware shortcuts automatically ignore spurious in-case / not-worn and paired L+R `0xF5-00` firmware idle-exit events so glasses in the charging case never interrupt phone-mic recording.
 - **Google Maps Mirror & Live Mini-Map (`0x0A`):**
   - Piggybacks on official Google Maps Android notifications (zero API keys) for turn-by-turn directions, UK yards/imperial/metric, and ETA.
   - Renders a heading-up **136×136 street mini-map** with instant thick-route overlay priority on startup, cached zero-network compass rotation, closed-loop FW `1.6.6` wake/session recovery, and a **488×136 2-plane Head-Up Cockpit Card** when you tilt your head up.
@@ -96,6 +98,12 @@ Feel free to use it as a starting point for your own projects.
 - **Neural Adaptive Audio DSP & Audio Lab** — Custom-trained causal ONNX policy fused with **Silero VAD v5** & **YAMNet** driving pause-locked **DeepFilterNet3**, **Causal Dereverb**, **Vocal Presence EQ**, and **Speech-Gated AGC** across G1 Glasses, Phone, and Bluetooth mics, plus Developer Mode OBS-style `RAW`/`OUT` telemetry, WAV capture, and the on-device **Audio Lab** benchmark runner.
 - **Hardware Shortcuts & Mic Routing** — Map **Left Stem Press & Hold**, **Head-Up Tilt**, and **Right Stem Double-Tap**, plus auto-applying **Default Microphone** selection.
 - **FW `1.6.6` BLE Reliability** — Closed-loop `WAKE_SYNC` (`0x39`) / `SESSION_INIT` (`0x50`) Silent Mode recovery, strict `L → ACK → R → ACK` control flow, and parallel dual-eye BMP streaming.
+
+---
+
+## To-Do / Known Issues
+
+- **Fix map mini-map jittery rendering on G1 glasses** (smooth compass/heading-up rotation & frame updates on the 136×136 mini-map).
 
 ---
 
