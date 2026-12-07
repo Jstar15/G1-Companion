@@ -20,6 +20,7 @@ import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.audio.AudioEnvironmentMode
 import com.example.fahrplan.audio.AudioTelemetrySnapshot
 import com.example.fahrplan.audio.AutoAudioEnvironmentEngine
+import com.example.fahrplan.audio.CausalDereverbFilter
 import com.example.fahrplan.audio.DspTargetProfile
 import com.example.fahrplan.audio.NeuralAdaptiveAudioEngine
 import com.example.fahrplan.audio.RawAudioSideTap
@@ -86,6 +87,7 @@ class LiveTranscriptionService : Service() {
     private val rawWavRecorder by lazy { RawWavRecorder(applicationContext) }
     private val speakerChangeDetector by lazy { SpeakerChangeDetector(applicationContext, CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     private val autoEnvEngine = AutoAudioEnvironmentEngine()
+    private val dereverbFilter = CausalDereverbFilter()
     private val vocalEqFilter = VocalPresenceEqFilter()
     private var neuralEnvEngine: NeuralAdaptiveAudioEngine? = null
 
@@ -418,6 +420,7 @@ class LiveTranscriptionService : Service() {
         source: MicLoopbackController.AudioSource
     ): RawAudioSideTap? {
         autoEnvEngine.reset()
+        dereverbFilter.reset()
         vocalEqFilter.reset()
         if (autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled) {
             getOrCreateNeuralEngine().reset(source)
@@ -491,9 +494,12 @@ class LiveTranscriptionService : Service() {
         }
 
         val hpfProcessed = if (profile.highPassEnabled) localHighPassFilter.process(rawPcm) else rawPcm
-        val eqProcessed = if (useNeural && neuralDecision!!.vocalEqMix > 0.01f) {
-            vocalEqFilter.process(hpfProcessed, neuralDecision.vocalEqMix)
+        val dryProcessed = if (useNeural && neuralDecision!!.dereverbStrength > 0.01f) {
+            dereverbFilter.process(hpfProcessed, strength = neuralDecision.dereverbStrength)
         } else hpfProcessed
+        val eqProcessed = if (useNeural && neuralDecision!!.vocalEqMix > 0.01f) {
+            vocalEqFilter.process(dryProcessed, neuralDecision.vocalEqMix)
+        } else dryProcessed
         val dfProcessed = if (profile.deepFilterEnabled) {
             runCatching { localDeepFilterHelper.process(eqProcessed, profile.deepFilterStrength) }.getOrElse { eqProcessed }
         } else eqProcessed

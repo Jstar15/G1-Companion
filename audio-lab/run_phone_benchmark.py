@@ -60,7 +60,8 @@ def adb(args: list[str], device: str | None = None, check: bool = True) -> subpr
 
 
 def norm_thai(s: str) -> str:
-    return "".join(ch for ch in s if not ch.isspace() and ch not in ".,!?\"'()[]{}-–—:;…")
+    """Keep strictly Thai Unicode characters (U+0E00..U+0E7F) so English/Cyrillic/digit noise never skews Thai accuracy %."""
+    return "".join(ch for ch in s if "\u0e00" <= ch <= "\u0e7f")
 
 
 def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:

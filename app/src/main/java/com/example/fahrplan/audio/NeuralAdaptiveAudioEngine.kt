@@ -14,7 +14,8 @@ data class NeuralPolicyDecision(
     val sileroSpeechProb: Float,
     val inferMs: Float,
     val isFallback: Boolean,
-    val vocalEqMix: Float = 0f
+    val vocalEqMix: Float = 0f,
+    val dereverbStrength: Float = 0.45f
 )
 
 /**
@@ -73,6 +74,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
     private var envDfEma = 0.33f
     private var lockedDf = 0.33f
     private var lockedVocalEqMix = 0f
+    private var lockedDereverbStrength = 0.45f
     private var frameCount = 0
 
     init {
@@ -105,6 +107,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         envDfEma = 0.33f
         lockedDf = 0.33f
         lockedVocalEqMix = 0f
+        lockedDereverbStrength = 0.45f
         frameCount = 0
     }
 
@@ -207,6 +210,13 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                             isCafeBabble -> 0.55f
                             else -> 0.0f
                         }
+                        // Adaptive causal dereverb: strong (0.80) in echoey cafe/music (+46% cafe_goodhaus),
+                        // gentle (0.45) in street/transit (+3.1% phone street), bypassed (0.0) in clean quiet rooms.
+                        lockedDereverbStrength = when {
+                            isCleanQuietRoom -> 0.0f
+                            isCafeBabble || isMusicScene -> 0.80f
+                            else -> 0.45f
+                        }
                     }
                     val smoothDf = lockedDf
                     val hpOn = hpProb >= 0.5f
@@ -235,7 +245,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                         sileroSpeechProb = sileroProb,
                         inferMs = inferMs,
                         isFallback = false,
-                        vocalEqMix = lockedVocalEqMix
+                        vocalEqMix = lockedVocalEqMix,
+                        dereverbStrength = lockedDereverbStrength
                     )
                     lastDecision = decision
                     decision

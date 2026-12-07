@@ -20,10 +20,14 @@ RAW_DIR.mkdir(parents=True, exist_ok=True)
 SR = 16_000
 
 CLIPS = [
-    ("hard_drama_ch3",     "HVY5TyZcARA", "00:25", 30),
-    ("hard_drama_scene2",  "x4N2Yc7nce8", "01:10", 30),
-    ("hard_cafe_goodhaus", "JDMYl1iXXPY", "01:20", 30),
-    ("hard_cafe_voodoo",   "t7MAlrHON30", "01:00", 30),
+    ("hard_drama_ch3",       "HVY5TyZcARA", "00:25", 30),
+    ("hard_drama_scene2",    "x4N2Yc7nce8", "01:10", 30),
+    ("hard_drama_scene3",    "x4N2Yc7nce8", "04:15", 30),
+    ("hard_drama_matilda",   "2rxu0yZCfNc", "01:30", 30),
+    ("hard_cafe_goodhaus",   "JDMYl1iXXPY", "01:20", 30),
+    ("hard_cafe_bkk_vlog",   "HKJ_Ph00RBs", "02:30", 30),
+    ("hard_cafe_afterrain",  "hcreDunyME4", "00:35", 30),
+    ("hard_cafe_voodoo",     "t7MAlrHON30", "01:00", 30),
 ]
 
 
@@ -39,7 +43,7 @@ def download_clip(name: str, vid: str, start: str, dur: int) -> Path | None:
             "-o", str(tmp_m4a),
             f"https://www.youtube.com/watch?v={vid}",
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if res.returncode != 0 or not tmp_m4a.exists():
             print(f"[SKIP] {name} ({vid}): download failed", flush=True)
             return None
@@ -77,8 +81,9 @@ def main():
         src_for_gold = str(raw_path if raw_path.exists() else wav_path)
         segs, _ = model.transcribe(src_for_gold, language="th", vad_filter=True)
         text = " ".join(s.text.strip() for s in segs if s.text.strip()).strip()
-        if len(text) < 20:
-            print(f"[SKIP] {name}: too little Thai speech ({len(text)} chars)", flush=True)
+        thai_only_len = sum(1 for ch in text if "\u0e00" <= ch <= "\u0e7f")
+        if thai_only_len < 40:
+            print(f"[SKIP] {name}: too little pure Thai speech ({thai_only_len} Thai chars)", flush=True)
             continue
         manifest["envs"][name] = {
             "wav": wav_path.name,

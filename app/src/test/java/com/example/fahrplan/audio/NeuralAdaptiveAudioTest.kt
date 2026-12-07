@@ -123,4 +123,32 @@ class NeuralAdaptiveAudioTest {
             SpeechGatedGainController.computeRmsDb(voiceOut) > SpeechGatedGainController.computeRmsDb(voiceIn) + 1.5f
         )
     }
+
+    @Test
+    fun `causal dereverb preserves direct syllable onset while softly attenuating decaying reverb tail`() {
+        val dereverb = CausalDereverbFilter(minTailGain = 0.50f)
+        fun makeTone(amp: Double): ByteArray {
+            val samples = 4800 // 100 ms @ 48 kHz
+            val pcm = ByteArray(samples * 2)
+            for (i in 0 until samples) {
+                val s = (amp * sin(2.0 * PI * 1000.0 * i / 48_000.0) * 32767.0).toInt().coerceIn(-32768, 32767)
+                pcm[i * 2] = (s and 0xFF).toByte()
+                pcm[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+            }
+            return pcm
+        }
+
+        // Direct loud syllable burst (300 ms) should stay near 0 dB change
+        val burst = makeTone(0.40)
+        var burstOut = burst
+        repeat(3) { burstOut = dereverb.process(burst, strength = 1.0f) }
+        val burstDiffDb = SpeechGatedGainController.computeRmsDb(burstOut) - SpeechGatedGainController.computeRmsDb(burst)
+        assertTrue("Direct syllable should not be attenuated (diff=$burstDiffDb dB)", burstDiffDb > -1.0f)
+
+        // Immediately following quiet decaying tail (0.04 amp) should be softly attenuated (-2..-6.5 dB, never zeroed!)
+        val tail = makeTone(0.04)
+        val tailOut = dereverb.process(tail, strength = 1.0f)
+        val tailDiffDb = SpeechGatedGainController.computeRmsDb(tailOut) - SpeechGatedGainController.computeRmsDb(tail)
+        assertTrue("Reverb tail should be softly attenuated (diff=$tailDiffDb dB)", tailDiffDb in -6.5f..-2.0f)
+    }
 }

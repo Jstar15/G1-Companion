@@ -222,6 +222,7 @@ object AudioBenchmarkRunner {
         }
 
         val highPassFilter = HighPassFilter().apply { reset() }
+        val dereverbFilter = CausalDereverbFilter().apply { reset() }
         val vocalEqFilter = VocalPresenceEqFilter().apply { reset() }
         val rnNoiseHelper = if (mode == BenchmarkMode.RNNOISE) RNNoiseHelper().apply { reset() } else null
         val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX) DeepFilterNetHelper(context) else null
@@ -333,7 +334,10 @@ object AudioBenchmarkRunner {
                         tgtDb = decision.targetSpeechDb
 
                         val hpf = if (hpOn) highPassFilter.process(raw48k) else raw48k
-                        val eqOut = if (decision.vocalEqMix > 0.01f) vocalEqFilter.process(hpf, decision.vocalEqMix) else hpf
+                        val dryOut = if (decision.dereverbStrength > 0.01f) {
+                            dereverbFilter.process(hpf, strength = decision.dereverbStrength)
+                        } else hpf
+                        val eqOut = if (decision.vocalEqMix > 0.01f) vocalEqFilter.process(dryOut, decision.vocalEqMix) else dryOut
                         val dfOut = if (dfStr >= 0.05f) deepFilter?.process(eqOut, dfStr) ?: eqOut else eqOut
                         val rawDb = SpeechGatedGainController.computeRmsDb(raw48k)
                         val postDb = SpeechGatedGainController.computeRmsDb(dfOut)
