@@ -10,10 +10,10 @@ import kotlin.math.sqrt
 class SpeakerChangeTracker(
     private val maxSpeakers: Int = 4,
     private val sameSpeakerThreshold: Float = 0.40f,
-    private val strongChangeThreshold: Float = 0.24f,
-    private val returningSpeakerThreshold: Float = 0.40f,
+    private val strongChangeThreshold: Float = 0.16f,
+    private val returningSpeakerThreshold: Float = 0.43f,
     private val emaAlpha: Float = 0.15f,
-    private val minSwitchCooldownMs: Long = 1400L
+    private val minSwitchCooldownMs: Long = 2000L
 ) {
     data class Decision(
         val speakerChanged: Boolean,
@@ -77,7 +77,7 @@ class SpeakerChangeTracker(
                 bestOtherIdx = i
             }
         }
-        if (bestOtherIdx >= 0 && bestOtherSim >= returningSpeakerThreshold && bestOtherSim > simToActive + 0.08f) {
+        if (bestOtherIdx >= 0 && bestOtherSim >= returningSpeakerThreshold && bestOtherSim > simToActive + 0.10f) {
             activeSlotIndex = bestOtherIdx
             val target = slots[activeSlotIndex]
             target.centroid = l2Normalize(emaBlend(target.centroid, normEmb, emaAlpha))
@@ -87,9 +87,9 @@ class SpeakerChangeTracker(
             return Decision(speakerChanged = true, activeSpeakerSlot = target.id, similarityToActive = simToActive)
         }
 
-        // 3. New speaker: fire immediately on strong voice shift (<0.24) or 2 consecutive low-sim coherent windows (>=0.30)
+        // 3. New speaker: fire immediately on strong voice shift (<0.16) or 2 consecutive low-sim coherent windows (>=0.36)
         val prevCandidate = pendingCandidate
-        val confirmedBySecondWindow = prevCandidate != null && cosineSimilarity(prevCandidate, normEmb) >= 0.30f
+        val confirmedBySecondWindow = prevCandidate != null && cosineSimilarity(prevCandidate, normEmb) >= 0.36f
         if (simToActive < strongChangeThreshold || confirmedBySecondWindow) {
             val newCentroid = if (confirmedBySecondWindow && prevCandidate != null) {
                 l2Normalize(emaBlend(prevCandidate, normEmb, 0.5f))
