@@ -69,8 +69,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
     private var activeSource = MicLoopbackController.AudioSource.PHONE
     private var lastPostFilterRmsDb = -60f
     private var lastLimiterHitRate = 0f
-    private var envDfEma = 0.30f
-    private var lockedDf = 0.30f
+    private var envDfEma = 0.33f
+    private var lockedDf = 0.33f
     private var frameCount = 0
 
     init {
@@ -100,8 +100,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         speechGate.reset()
         lastPostFilterRmsDb = -60f
         lastLimiterHitRate = 0f
-        envDfEma = 0.30f
-        lockedDf = 0.30f
+        envDfEma = 0.33f
+        lockedDf = 0.33f
         frameCount = 0
     }
 
@@ -171,13 +171,21 @@ class NeuralAdaptiveAudioEngine(context: Context) {
 
                     frameCount++
                     envDfEma = (ENV_EMA_ALPHA * rawDf + (1f - ENV_EMA_ALPHA) * envDfEma).coerceIn(0f, maxDf)
-                    // Lock active DF during speech; update only during pauses (or initial 1.2s warmup)
-                    if (frameCount <= 12 || (sileroProb < 0.40f && kotlin.math.abs(envDfEma - lockedDf) >= 0.04f)) {
-                        lockedDf = envDfEma
+                    // Zero-jitter quantized 3-band switching: hold rock-steady 0.33f during initial 2.0s
+                    // observation and active speech; switch ONLY during silence pauses into SODA-proven bands.
+                    if (frameCount >= 25 && sileroProb < 0.30f) {
+                        val quantized = when {
+                            envDfEma < 0.17f -> 0.14f   // True clean room / cafe babble only
+                            envDfEma >= 0.31f -> 0.35f.coerceAtMost(maxDf) // Music + dialogue
+                            else -> 0.33f.coerceAtMost(maxDf)              // Distant / street / transit
+                        }
+                        if (kotlin.math.abs(quantized - lockedDf) >= 0.03f) {
+                            lockedDf = quantized
+                        }
                     }
                     val smoothDf = lockedDf
                     val hpOn = hpProb >= 0.5f
-                    val targetDb = CausalAudioFeatureExtractor.normToTargetDb(tgtNorm)
+                    val targetDb = -16.0f
 
                     featureExtractor.prevDf = smoothDf
                     featureExtractor.prevGainNorm = tgtNorm
