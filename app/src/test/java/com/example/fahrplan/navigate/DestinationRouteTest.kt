@@ -76,6 +76,36 @@ class DestinationRouteTest {
     }
 
     @Test
+    fun `parseNominatimBest picks closest street aligned with heading over distant duplicate`() {
+        val origin = GeoPoint(52.9500, -1.1500)
+        val json = """
+            [
+              {
+                "lat": "52.9700",
+                "lon": "-1.1500",
+                "name": "High Street",
+                "display_name": "High Street, Far Town"
+              },
+              {
+                "lat": "52.9485",
+                "lon": "-1.1500",
+                "name": "High Street",
+                "display_name": "High Street, South"
+              },
+              {
+                "lat": "52.9515",
+                "lon": "-1.1500",
+                "name": "High Street",
+                "display_name": "High Street, North"
+              }
+            ]
+        """.trimIndent()
+        val best = DestinationJsonParser.parseNominatimBest(json, near = origin, preferredBearingDeg = 0f)
+        assertNotNull(best)
+        assertEquals(52.9515, best!!.point.lat, 1e-4)
+    }
+
+    @Test
     fun `parseOsrmRoute decodes lon-lat geojson coordinates into GeoPoints`() {
         val json = """
             {

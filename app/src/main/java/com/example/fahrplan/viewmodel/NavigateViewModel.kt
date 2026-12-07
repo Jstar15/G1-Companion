@@ -89,6 +89,7 @@ class NavigateViewModel(
     @Volatile private var lastHeadUpSentMs: Long = 0L
     @Volatile private var lastResolvedStreet: String? = null
     @Volatile private var targetStreetPoint: GeoPoint? = null
+    @Volatile private var explicitDestinationPoint: GeoPoint? = null
     @Volatile private var activeRoutePoints: List<GeoPoint> = emptyList()
     @Volatile private var instructionCardinalBearing: Float? = null
 
@@ -195,6 +196,10 @@ class NavigateViewModel(
                 repository.displayManager.stopNativeMode()
                 _isMirroringActive.value = false
             }
+            activeRoutePoints = emptyList()
+            targetStreetPoint = null
+            lastResolvedStreet = null
+            explicitDestinationPoint = null
             _statusText.value = "Ready — start navigation in Google Maps"
             return
         }
@@ -303,15 +308,47 @@ class NavigateViewModel(
 
     private suspend fun resolveTargetStreetGuidanceAsync(cue: NavigationCue) {
         instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
+        val origin = lastGeoPoint ?: return
+
+        // If we already know the exact final destination (e.g. launched via AI Assistant), keep routing to it!
+        val explicitDest = explicitDestinationPoint
+        if (explicitDest != null) {
+            if (activeRoutePoints.size < 2) {
+                activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
+                    origin = origin,
+                    destination = explicitDest,
+                    driving = _isDrivingZoom.value
+                )
+                rerenderMiniMap()
+            }
+            return
+        }
+
         val street = cue.streetName.trim()
         if (street.isEmpty() || street.equals("Continue", ignoreCase = true)) return
         if (street.equals(lastResolvedStreet, ignoreCase = true) && targetStreetPoint != null) return
-        val origin = lastGeoPoint ?: return
 
         lastResolvedStreet = street
-        val found = streetRouteFetcher.searchDestination(street, biasNear = origin) ?: return
-        // Sanity check: only accept target street within 5 km of current GPS location
-        if (GeoMath.distanceMeters(origin, found.point) > 5_000.0) return
+        val found = streetRouteFetcher.searchDestination(
+            query = street,
+            biasNear = origin,
+            boxHalfDeg = 0.025, // ~2.5 km tight local box so duplicate street names elsewhere are never picked
+            bounded = true,
+            preferredBearingDeg = instructionCardinalBearing
+        )
+        if (found == null) {
+            targetStreetPoint = null
+            activeRoutePoints = emptyList()
+            return
+        }
+        val cueDistMeters = cueDistanceToMeters(cue.distanceValue, cue.distanceUnit)
+        val maxAllowedDist = maxOf(cueDistMeters * 3.0, 900.0).coerceAtMost(2_500.0)
+        if (GeoMath.distanceMeters(origin, found.point) > maxAllowedDist) {
+            Log.d(TAG, "Rejected distant street match '${found.name}' (${GeoMath.distanceMeters(origin, found.point).toInt()}m > ${maxAllowedDist.toInt()}m)")
+            targetStreetPoint = null
+            activeRoutePoints = emptyList()
+            return
+        }
         targetStreetPoint = found.point
         activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
             origin = origin,
@@ -319,6 +356,13 @@ class NavigateViewModel(
             driving = _isDrivingZoom.value
         )
         rerenderMiniMap()
+    }
+
+    private fun cueDistanceToMeters(value: Int, unit: G1DistanceUnit): Double = when (unit) {
+        G1DistanceUnit.METERS -> value.toDouble()
+        G1DistanceUnit.KILOMETERS -> value * 1_000.0
+        G1DistanceUnit.FEET -> value * 0.3048
+        G1DistanceUnit.MILES -> value * 1_609.34
     }
 
     private fun computeCurrentTargetBearing(origin: GeoPoint?): Float? {
@@ -401,6 +445,24 @@ class NavigateViewModel(
         if (trimmed.isEmpty() && directUrl == null) return
 
         setMapsMirrorEnabled(true)
+        _isDrivingZoom.value = travelMode.equals("driving", ignoreCase = true)
+        if (trimmed.isNotEmpty() && directUrl == null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val origin = lastGeoPoint
+                val dest = streetRouteFetcher.searchDestination(trimmed, biasNear = origin, boxHalfDeg = 0.25)
+                if (dest != null) {
+                    explicitDestinationPoint = dest.point
+                    if (origin != null) {
+                        activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
+                            origin = origin,
+                            destination = dest.point,
+                            driving = _isDrivingZoom.value
+                        )
+                        rerenderMiniMap()
+                    }
+                }
+            }
+        }
         val ctx = getApplication<Application>()
         val modeCode = com.example.fahrplan.transcribe.AIToolRegistry.toGoogleMapsModeCode(travelMode)
         val targetUri = if (directUrl != null) {
@@ -505,6 +567,10 @@ class NavigateViewModel(
         simWalkJob?.cancel()
         simWalkJob = null
         isSimulatingWalk = false
+        activeRoutePoints = emptyList()
+        targetStreetPoint = null
+        lastResolvedStreet = null
+        explicitDestinationPoint = null
         if (repository.displayManager.isNavigateModeActive()) {
             repository.displayManager.stopNativeMode()
         }

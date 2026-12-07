@@ -139,17 +139,47 @@ object OverviewBoundsMath {
  * Pure JSON parsers for Nominatim geocoding & OSRM route geometry — 100% JVM unit-testable.
  */
 object DestinationJsonParser {
-    fun parseNominatimFirst(json: String): DestinationInfo? {
+    fun parseNominatimFirst(json: String): DestinationInfo? =
+        parseNominatimBest(json, near = null, preferredBearingDeg = null)
+
+    /**
+     * Parses all Nominatim candidates and selects the closest road/place to [near].
+     * When [preferredBearingDeg] is known (e.g. "Head north on ..."), prefers candidates
+     * aligned with that heading over a duplicate street name in the opposite direction.
+     */
+    fun parseNominatimBest(
+        json: String,
+        near: GeoPoint?,
+        preferredBearingDeg: Float? = null
+    ): DestinationInfo? {
         val arr = JSONArray(json)
         if (arr.length() == 0) return null
-        val obj = arr.getJSONObject(0)
-        val lat = obj.optString("lat").toDoubleOrNull() ?: return null
-        val lon = obj.optString("lon").toDoubleOrNull() ?: return null
-        val display = obj.optString("display_name", "")
-        val shortName = obj.optString("name", "").ifBlank {
-            display.split(",").take(2).joinToString(",").trim()
-        }.ifBlank { "Destination" }
-        return DestinationInfo(shortName, GeoPoint(lat, lon))
+        val candidates = ArrayList<DestinationInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+            val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+            val display = obj.optString("display_name", "")
+            val shortName = obj.optString("name", "").ifBlank {
+                display.split(",").take(2).joinToString(",").trim()
+            }.ifBlank { "Destination" }
+            candidates.add(DestinationInfo(shortName, GeoPoint(lat, lon)))
+        }
+        if (candidates.isEmpty()) return null
+        if (near == null) return candidates.first()
+
+        return candidates.minByOrNull { cand ->
+            val dist = GeoMath.distanceMeters(near, cand.point)
+            val bearingPenalty = if (preferredBearingDeg != null && dist > 15.0) {
+                val bearing = GeoMath.bearingDegrees(near, cand.point)
+                val delta = NavigationMotionFilter.shortestAngleDelta(bearing, preferredBearingDeg)
+                // Mild penalty (up to +350m equivalent) if candidate is behind the stated direction
+                (delta / 180.0) * 350.0
+            } else {
+                0.0
+            }
+            dist + bearingPenalty
+        }
     }
 
     fun parseOsrmRoute(json: String): List<GeoPoint> {
@@ -189,18 +219,24 @@ class DestinationRouteFetcher {
         }
     }
 
-    suspend fun searchDestination(query: String, biasNear: GeoPoint?): DestinationInfo? = withContext(Dispatchers.IO) {
+    suspend fun searchDestination(
+        query: String,
+        biasNear: GeoPoint?,
+        boxHalfDeg: Double = 0.25,
+        bounded: Boolean = false,
+        preferredBearingDeg: Float? = null
+    ): DestinationInfo? = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext null
         try {
             val encoded = URLEncoder.encode(trimmed, "UTF-8")
             val biasParam = if (biasNear != null) {
-                val d = 0.25 // ~25km local bias box
-                "&viewbox=${biasNear.lon - d},${biasNear.lat + d},${biasNear.lon + d},${biasNear.lat - d}"
+                val boundedParam = if (bounded) "&bounded=1" else ""
+                "&viewbox=${biasNear.lon - boxHalfDeg},${biasNear.lat + boxHalfDeg},${biasNear.lon + boxHalfDeg},${biasNear.lat - boxHalfDeg}$boundedParam"
             } else {
                 ""
             }
-            val url = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1$biasParam"
+            val url = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=8$biasParam"
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -211,7 +247,7 @@ class DestinationRouteFetcher {
                     return@withContext null
                 }
                 val body = resp.body?.string() ?: return@withContext null
-                DestinationJsonParser.parseNominatimFirst(body)
+                DestinationJsonParser.parseNominatimBest(body, biasNear, preferredBearingDeg)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Destination search failed: ${e.message}")
@@ -224,27 +260,34 @@ class DestinationRouteFetcher {
         destination: GeoPoint,
         driving: Boolean
     ): List<GeoPoint> = withContext(Dispatchers.IO) {
-        try {
-            val profile = if (driving) "driving" else "foot"
-            val url = "https://router.project-osrm.org/route/v1/$profile/" +
-                "${origin.lon},${origin.lat};${destination.lon},${destination.lat}" +
-                "?overview=simplified&geometries=geojson"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .build()
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    Log.w(TAG, "OSRM HTTP ${resp.code}")
-                    return@withContext listOf(origin, destination)
+        // Use overview=full so curves follow actual streets cleanly; try foot/driving without ever
+        // falling back to a fake straight crow-flies line across buildings/wrong roads.
+        val profiles = if (driving) listOf("driving") else listOf("foot", "driving")
+        for (profile in profiles) {
+            try {
+                val url = "https://router.project-osrm.org/route/v1/$profile/" +
+                    "${origin.lon},${origin.lat};${destination.lon},${destination.lat}" +
+                    "?overview=full&geometries=geojson"
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.w(TAG, "OSRM ($profile) HTTP ${resp.code}")
+                    } else {
+                        val body = resp.body?.string()
+                        if (body != null) {
+                            val pts = DestinationJsonParser.parseOsrmRoute(body)
+                            if (pts.size >= 2) return@withContext pts
+                        }
+                    }
+                    Unit
                 }
-                val body = resp.body?.string() ?: return@withContext listOf(origin, destination)
-                val pts = DestinationJsonParser.parseOsrmRoute(body)
-                if (pts.size >= 2) pts else listOf(origin, destination)
+            } catch (e: Exception) {
+                Log.w(TAG, "OSRM ($profile) route failed: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "OSRM route failed, using direct line: ${e.message}")
-            listOf(origin, destination)
         }
+        emptyList()
     }
 }
