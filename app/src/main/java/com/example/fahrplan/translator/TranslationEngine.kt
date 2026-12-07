@@ -67,6 +67,8 @@ class TranslationEngine(
             }
         }
 
+    @Volatile var isSpeakerChangeEnabled: Boolean = true
+
     private var localTranslator: Translator? = null
     private var isLocalTranslatorInitializing = false
 
@@ -109,7 +111,8 @@ class TranslationEngine(
         val request: TranslationRequest,
         val translatedText: String,
         val confidence: String,
-        val correction: String
+        val correction: String,
+        val newSpeaker: Boolean = false
     )
 
     init {
@@ -397,13 +400,14 @@ class TranslationEngine(
             val translatedText = parsed.optString("translation", "").trim()
             if (translatedText.isEmpty()) return null
             val confidence = parsed.optString("confidence", "medium")
+            val newSpeaker = parsed.optBoolean("new_speaker", false)
             val rawCorrection = parsed.optString("correction", "").trim()
             val correction = if (rawCorrection.isNotEmpty() && !rawCorrection.equals("null", ignoreCase = true)) {
                 if (rawCorrection.endsWith("(corrected)")) rawCorrection else "$rawCorrection (corrected)"
             } else ""
 
-            Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence]: '${request.originalText}' => '$translatedText'")
-            return CloudTranslationOutcome(request, translatedText, confidence, correction)
+            Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence newSpk=$newSpeaker]: '${request.originalText}' => '$translatedText'")
+            return CloudTranslationOutcome(request, translatedText, confidence, correction, newSpeaker)
         }
     }
 
@@ -431,10 +435,17 @@ class TranslationEngine(
         val targetIdx = currentList.indexOfFirst { it.id == request.phraseId }
         if (targetIdx < 0) return
 
+        val isFirstPhrase = (targetIdx == 0)
+        val speakerChanged = !isFirstPhrase && isSpeakerChangeEnabled && (outcome.newSpeaker || currentList[targetIdx].isSpeakerChange)
+
         _translatedPhrases.value = currentList.mapIndexed { index, phrase ->
             when {
                 index == targetIdx ->
-                    phrase.copy(translatedText = translatedText, confidence = confidence)
+                    phrase.copy(
+                        translatedText = translatedText,
+                        confidence = confidence,
+                        isSpeakerChange = speakerChanged
+                    )
 
                 // Apply correction to the phrase immediately preceding THIS request (safe under parallel calls!)
                 correction.isNotEmpty() && index == targetIdx - 1 ->
@@ -449,7 +460,8 @@ class TranslationEngine(
                 val lastIdx = contextBuffer.lastIndex
                 contextBuffer[lastIdx] = contextBuffer[lastIdx].copy(translated = cleanCorrection)
             }
-            contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
+            val effectiveTag = if (speakerChanged) "[new speaker]" else request.timingTag
+            contextBuffer.add(ContextTurn(effectiveTag, request.originalText, translatedText))
             if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
         }
     }
@@ -520,29 +532,30 @@ object TranslationPromptBuilder {
         val tgtName = resolveLanguageName(targetLang)
         return if (srcName.equals(tgtName, ignoreCase = true)) {
             """
-            Live ASR cleanup ($tgtName). Fast, noisy chunks may be mid-sentence with dropped/misheard words; multiple speakers may talk.
-            Tags: [cont]=same speaker; [pause]=pause; [new speaker]=different speaker started.
+            Live ASR cleanup ($tgtName). Noisy chunks may be mid-sentence; multiple speakers may talk.
+            Tags: [cont]=same; [pause]=pause; [new speaker]=switch.
             Rules:
-            1. Restore intended meaning in natural $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
-            2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors ("and", "so", "because obviously") short as-is.
-            3. Fix high-probability phonetic/contextual mishearings using history. Never invent facts/names. On [pause], don't force prior speaker's subject.
-            4. Set "correction" only if LAST output was clearly wrong (append " (corrected)"); else "".
-            JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
+            1. Restore natural $tgtName. Never start with "...".
+            2. NEVER finish or predict unspoken words at the end of a fragment.
+            3. Fix high-probability phonetic/contextual mishearings using history. Set "correction" to fixed LAST line + " (corrected)" only if clearly wrong; else "".
+            4. Set "new_speaker":true ONLY if context strongly shows a different person replied/started; else false.
+            JSON: {"translation":"...","confidence":"high|medium|low","correction":"","new_speaker":false}
             """.trimIndent()
         } else {
             val thaiHint = if (srcName.equals("Thai", ignoreCase = true)) {
-                "Thai: translate idioms/slang (insults, toasts, checks) by meaning not literally; ยาย/พี่/น้อง+name is casual (not Grandma); decode mangled English loanwords; keep names; split 2-speaker replies with \" / \".\n"
+                "Thai: idioms by meaning not literally; ยาย/พี่/น้อง+name is casual (not Grandma); decode mangled English loanwords; keep names; split 2-speaker bursts with \" / \".\n"
             } else {
                 ""
             }
             """
-            Live interpreter ($srcName -> $tgtName) for noisy ASR (tonal/phonetic errors, loanwords, homophones, dropped subjects).
+            Live interpreter ($srcName -> $tgtName), noisy ASR (tonal/phonetic errors, loanwords, dropped subjects).
             Tags: [cont]=same; [pause]=pause; [new speaker]=switch.
             Rules:
             1. Translate idiomatically into conversational $tgtName. Never start with "...".
-            2. Repair ASR typos/loanwords from context; infer dropped pronouns & rhetorical questions.
-            3. Keep fragments brief; never invent endings. Set "correction" to fixed LAST line + " (corrected)" only if clearly wrong; else "".
-            ${thaiHint}JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
+            2. Repair ASR typos/loanwords from context; infer pronouns & questions; never invent endings.
+            3. Set "correction" to fixed LAST line + " (corrected)" only if clearly wrong; else "".
+            4. Set "new_speaker":true ONLY if context strongly shows a different speaker replied/started; else false.
+            ${thaiHint}JSON: {"translation":"...","confidence":"high|medium|low","correction":"","new_speaker":false}
             """.trimIndent()
         }
     }

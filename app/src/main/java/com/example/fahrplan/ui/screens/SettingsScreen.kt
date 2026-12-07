@@ -510,7 +510,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text("Detect Speaker Changes")
                         Text(
-                            "On-device voice check starts a fresh HUD page with '>> ' when a new speaker talks.",
+                            "AI context detects when a different speaker starts and opens a fresh HUD page with '>> '.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

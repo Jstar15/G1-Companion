@@ -112,13 +112,11 @@ class LiveTranslationViewModel(
                         return@addOnSuccessListener
                     }
 
-                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
                     activeTranscriber.updateLiveText(remainder)
                 }
                 .addOnFailureListener {
-                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
                     activeTranscriber.updateLiveText(remainder)
                 }
         },
@@ -138,7 +136,7 @@ class LiveTranslationViewModel(
             .onEach { liveTranscriptionController.telemetryEnabled = it }
             .launchIn(viewModelScope)
         settings.isSpeakerChangeDetectionEnabled
-            .onEach { liveTranscriptionController.speakerChangeDetectionEnabled = it }
+            .onEach { translationEngine.isSpeakerChangeEnabled = it }
             .launchIn(viewModelScope)
 
         settings.sourceLanguage
@@ -453,7 +451,6 @@ class LiveTranslationViewModel(
         nativeSpeechTranscriber.clearLive()
         zipformerThaiTranscriber.clearLive()
         zipformerEnglishTranscriber.clearLive()
-        liveTranscriptionController.resetSessionSpeakers()
         translationEngine.clear()
         repository.displayManager.clear()
     }
