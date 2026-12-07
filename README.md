@@ -6,7 +6,7 @@ An experimental Android companion app for the **Even Realities G1** smart glasse
 
 You don't need to build from source to try it out:
 
-👉 **[Download G1-Companion-v1.4.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.4/G1-Companion-v1.4.apk)** *(Android 9+ / API 28+)*
+👉 **[Download G1-Companion-v1.5.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.5/G1-Companion-v1.5.apk)** *(Android 9+ / API 28+)*
 
 - Works out of the box with **Android Native speech**, **Local ONNX models** (downloadable inside the app), and **Google Maps Navigation Mirror** (zero API keys required).
 - If you want to use **OpenAI cloud models** (`gpt-4.1-mini` recommended, `gpt-5-mini`, `gpt-4o-mini`, `gpt-realtime-2.1-mini`, Realtime **AI Assistant**, etc.), just paste your **OpenAI API key directly in Settings** inside the app — no `.env` or config files needed.
@@ -101,9 +101,12 @@ Feel free to use it as a starting point for your own projects.
 
 ---
 
-## To-Do / Known Issues
+## What's New in v1.5
 
-- **Fix map mini-map jittery rendering on G1 glasses** (smooth compass/heading-up rotation & frame updates on the 136×136 mini-map).
+- **Offline Thai & English Zipformer ONNX ASR:** Downloadable on-device INT8 models (`~3.3 ms/frame`) with `v3d` **Neural Adaptive Audio (ONNX)** now enabled by default on fresh installs.
+- **Upgraded Cloud Translation (`gpt-4.1-mini` & `gpt-5-mini`):** Added `gpt-4.1-mini` (recommended) and `gpt-5-mini` with a token-lean Thai spoken-ASR prompt lens and zero leading `...` clutter.
+- **GTA-Style Smooth Mini-Map (`0x0A`):** Auto-reads your Google Maps destination via a scoped Accessibility Service (zero API keys), highlights the full multi-road pedestrian/driving route via free OpenStreetMap/OSRM, locks smoothly onto the route rails (30m snap, forward-only anti-bounce, zero stationary jitter), and auto-reroutes if you go off-path.
+- **Reliability Polish:** Calibrated `>>` speaker-change indicator (HUD + phone UI badge), in-case G1 shortcut guard (glasses in charging case never interrupt phone-mic sessions), and portrait orientation lock.
 
 ---
 
