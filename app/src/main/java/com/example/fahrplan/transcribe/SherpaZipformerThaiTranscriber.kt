@@ -79,6 +79,11 @@ class SherpaZipformerThaiTranscriber(
     private var decodeChannel: Channel<FloatArray>? = null
     private var decodeJob: Job? = null
 
+    // Pre-init PCM buffer so speech spoken during the ~2-4s ONNX model load is never lost
+    private val initBufferLock = Any()
+    private val pendingInitFrames = ArrayDeque<ByteArray>()
+    private val maxPendingInitFrames = 50 // ~5.0s @ 100ms/frame
+
     // Utterance segmentation state (protected by vadLock)
     private val preRollRing = FloatArray(PRE_ROLL_SAMPLES)
     private var preRollPos = 0
@@ -142,6 +147,17 @@ class SherpaZipformerThaiTranscriber(
                 _isLocalInitializing.value = false
                 _isConnected.value = true
 
+                // Replay any audio buffered while ONNX model was loading
+                val buffered = synchronized(initBufferLock) {
+                    val copy = pendingInitFrames.toList()
+                    pendingInitFrames.clear()
+                    copy
+                }
+                for (frame in buffered) {
+                    if (!isRunning) break
+                    sendAudio(frame)
+                }
+
                 for (utterance in channel) {
                     decodeAndEmit(utterance)
                 }
@@ -156,7 +172,16 @@ class SherpaZipformerThaiTranscriber(
     }
 
     override fun sendAudio(pcm: ByteArray) {
-        if (!isRunning || !_isConnected.value || pcm.size < 6) return
+        if (!isRunning || pcm.size < 6) return
+        if (!_isConnected.value) {
+            synchronized(initBufferLock) {
+                if (pendingInitFrames.size >= maxPendingInitFrames) {
+                    pendingInitFrames.removeFirst()
+                }
+                pendingInitFrames.addLast(pcm.copyOf())
+            }
+            return
+        }
 
         // Downsample 48 kHz mono 16-bit PCM -> 16 kHz float32 (3:1 averaging)
         val totalShorts = pcm.size / 2
@@ -284,6 +309,9 @@ class SherpaZipformerThaiTranscriber(
         decodeChannel = null
         _isConnected.value = false
         _isLocalInitializing.value = false
+        synchronized(initBufferLock) {
+            pendingInitFrames.clear()
+        }
         synchronized(vadLock) {
             resetSegmentationLocked()
         }

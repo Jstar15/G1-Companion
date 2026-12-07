@@ -60,8 +60,9 @@ def adb(args: list[str], device: str | None = None, check: bool = True) -> subpr
 
 
 def norm_thai(s: str) -> str:
-    """Keep strictly Thai Unicode characters (U+0E00..U+0E7F) so English/Cyrillic/digit noise never skews Thai accuracy %."""
-    return "".join(ch for ch in s if "\u0e00" <= ch <= "\u0e7f")
+    """Keep strictly Thai letters/vowels/tone marks (excluding Thai digits ๐-๙ to match stripped Arabic 0-9) and normalize decomposed Sara Am (\\u0e4d\\u0e32 -> \\u0e33)."""
+    s = s.replace("\u0e4d\u0e32", "\u0e33")
+    return "".join(ch for ch in s if "\u0e00" <= ch <= "\u0e7f" and not ("\u0e50" <= ch <= "\u0e59"))
 
 
 def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:

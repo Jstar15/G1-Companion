@@ -264,7 +264,14 @@ object AudioBenchmarkRunner {
 
         try {
             transcriber.start()
-            delay(if (isCloud || isZipformer) 1500 else 450) // Let recognizer / Zipformer / Cloud WebSocket initialize
+            if (isZipformer) {
+                val initDeadline = SystemClock.elapsedRealtime() + 12_000L
+                while (!transcriber.isConnected.value && SystemClock.elapsedRealtime() < initDeadline) {
+                    delay(100)
+                }
+            } else {
+                delay(if (isCloud) 1500 else 450)
+            }
 
             _state.update {
                 it.copy(
