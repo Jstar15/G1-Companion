@@ -424,7 +424,8 @@ class TranslationEngine(
         val request = outcome.request
         val translatedText = outcome.translatedText
         val confidence = outcome.confidence
-        val correction = outcome.correction
+        val cleanCorrection = outcome.correction.replace("(corrected)", "", ignoreCase = true).trim()
+        val correction = if (cleanCorrection.length >= 2) outcome.correction.trim() else ""
 
         val currentList = _translatedPhrases.value
         val targetIdx = currentList.indexOfFirst { it.id == request.phraseId }
@@ -446,7 +447,6 @@ class TranslationEngine(
         synchronized(contextLock) {
             if (correction.isNotEmpty() && contextBuffer.isNotEmpty()) {
                 val lastIdx = contextBuffer.lastIndex
-                val cleanCorrection = correction.removeSuffix(" (corrected)").trim()
                 contextBuffer[lastIdx] = contextBuffer[lastIdx].copy(translated = cleanCorrection)
             }
             contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
@@ -530,15 +530,19 @@ object TranslationPromptBuilder {
             JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
             """.trimIndent()
         } else {
+            val thaiHint = if (srcName.equals("Thai", ignoreCase = true)) {
+                "Thai: translate idioms/slang (insults, toasts, checks) by meaning not literally; ยาย/พี่/น้อง+name is casual (not Grandma); decode mangled English loanwords; keep names; split 2-speaker replies with \" / \".\n"
+            } else {
+                ""
+            }
             """
-            Live interpreter ($srcName -> $tgtName). Fast, noisy ASR chunks may be mid-sentence (homophones, tonal/phonetic errors, dropped subjects); multiple speakers may talk.
-            Tags: [cont]=same speaker; [pause]=pause; [new speaker]=different speaker started.
+            Live interpreter ($srcName -> $tgtName) for noisy ASR (tonal/phonetic errors, loanwords, homophones, dropped subjects).
+            Tags: [cont]=same; [pause]=pause; [new speaker]=switch.
             Rules:
-            1. Translate naturally into conversational $tgtName. On [cont], bridge obvious missing grammar words BEFORE/BETWEEN words to flow from the prior line (avoid leading/trailing "...").
-            2. NEVER finish or predict unspoken words at the end of a fragment—keep short connectors short.
-            3. Fix high-probability phonetic/contextual ASR errors using history. Never invent facts/names. On [pause], don't force prior speaker's subject.
-            4. Set "correction" only if LAST translation was clearly wrong (append " (corrected)"); else "".
-            JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
+            1. Translate idiomatically into conversational $tgtName. Never start with "...".
+            2. Repair ASR typos/loanwords from context; infer dropped pronouns & rhetorical questions.
+            3. Keep fragments brief; never invent endings. Set "correction" to fixed LAST line + " (corrected)" only if clearly wrong; else "".
+            ${thaiHint}JSON: {"translation":"...","confidence":"high|medium|low","correction":""}
             """.trimIndent()
         }
     }
@@ -559,10 +563,18 @@ object TranslationPromptBuilder {
         val systemPrompt = buildSystemPrompt(sourceLang, targetLang)
         val contextText = formatContextHistory(contextHistory)
         val userContent = "History:\n$contextText\n\nCurrent ASR $timingTag: $originalText"
+        val isGpt5 = model.startsWith("gpt-5", ignoreCase = true)
         return JSONObject()
             .put("model", model)
-            .put("temperature", 0.2)
-            .put("max_tokens", 200)
+            .apply {
+                if (isGpt5) {
+                    put("max_completion_tokens", 250)
+                    put("reasoning_effort", "minimal")
+                } else {
+                    put("temperature", 0.2)
+                    put("max_tokens", 200)
+                }
+            }
             .put("response_format", JSONObject().put("type", "json_object"))
             .put("messages", JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", systemPrompt))

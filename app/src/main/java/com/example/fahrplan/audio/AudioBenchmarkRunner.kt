@@ -115,6 +115,9 @@ object AudioBenchmarkRunner {
     @Volatile
     var repositoryProvider: (() -> com.example.fahrplan.repository.G1Repository?)? = null
 
+    @Volatile
+    var apiKeyProvider: (() -> String)? = null
+
     fun postLaunchRequest(request: BenchmarkLaunchRequest) {
         _launchRequest.value = request
     }
@@ -763,5 +766,114 @@ object AudioBenchmarkRunner {
             out[o++] = ((c shr 8) and 0xFF).toByte()
         }
         return out
+    }
+
+    /**
+     * Drives the app's real [com.example.fahrplan.translator.TranslationEngine] using the user's
+     * saved API key in Settings over a JSON batch of captured scenes/phrases.
+     */
+    fun runTranslateBatch(
+        context: Context,
+        inputFileName: String,
+        model: String = "gpt-4o-mini"
+    ) {
+        val appCtx = context.applicationContext
+        runJob?.cancel()
+        runJob = scope.launch {
+            val outFile = File(audioLabDir(appCtx), "e2e_translate_result.json")
+            try {
+                val apiKey = apiKeyProvider?.invoke()?.trim().orEmpty()
+                if (apiKey.isBlank()) {
+                    throw IllegalStateException("OpenAI API key is blank in app Settings")
+                }
+                val inFile = File(audioLabDir(appCtx), inputFileName)
+                require(inFile.exists()) { "Translate input not found: ${inFile.absolutePath}" }
+                val rootIn = JSONObject(inFile.readText(Charsets.UTF_8))
+                val scenesIn = rootIn.getJSONArray("scenes")
+
+                val engine = com.example.fahrplan.translator.TranslationEngine(
+                    apiKey = apiKey,
+                    scope = scope,
+                    context = appCtx
+                ).apply { this.model = model }
+
+                val scenesOut = JSONArray()
+                for (sIdx in 0 until scenesIn.length()) {
+                    val sceneObj = scenesIn.getJSONObject(sIdx)
+                    val sceneId = sceneObj.getString("id")
+                    val srcLang = sceneObj.optString("sourceLang", "th")
+                    val tgtLang = sceneObj.optString("targetLang", "en")
+                    val phrasesIn = sceneObj.getJSONArray("phrases")
+
+                    engine.clear()
+                    val latenciesMs = mutableListOf<Long>()
+                    val rawInitial = mutableListOf<String>()
+
+                    for (pIdx in 0 until phrasesIn.length()) {
+                        val pObj = phrasesIn.getJSONObject(pIdx)
+                        val text = pObj.getString("text").trim()
+                        if (text.isEmpty()) continue
+                        val beforeCount = engine.translatedPhrases.value.size
+                        val t0 = System.currentTimeMillis()
+                        engine.queueTranslation(text, srcLang, tgtLang)
+                        // Wait for this phrase to commit (or timeout after 25s)
+                        val deadline = t0 + 25_000L
+                        while (System.currentTimeMillis() < deadline) {
+                            val list = engine.translatedPhrases.value
+                            if (list.size > beforeCount && list[beforeCount].translatedText != "Translating...") {
+                                break
+                            }
+                            delay(50L)
+                        }
+                        val elapsedMs = System.currentTimeMillis() - t0
+                        latenciesMs.add(elapsedMs)
+                        val latest = engine.translatedPhrases.value.getOrNull(beforeCount)
+                        rawInitial.add(latest?.translatedText ?: "(timeout)")
+                    }
+
+                    // Capture final list (including any retroactive corrections from subsequent turns)
+                    val finalList = engine.translatedPhrases.value
+                    val phrasesOut = JSONArray()
+                    for (i in finalList.indices) {
+                        val item = finalList[i]
+                        val origObj = phrasesIn.optJSONObject(i)
+                        val initial = rawInitial.getOrNull(i) ?: item.translatedText
+                        phrasesOut.put(JSONObject().apply {
+                            put("elapsedSec", origObj?.optDouble("elapsedSec", 0.0) ?: 0.0)
+                            put("originalText", item.originalText)
+                            put("initialTranslation", initial)
+                            put("finalTranslation", item.translatedText)
+                            put("wasCorrected", initial != item.translatedText)
+                            put("confidence", item.confidence)
+                            put("latencyMs", latenciesMs.getOrNull(i) ?: 0L)
+                        })
+                    }
+
+                    scenesOut.put(JSONObject().apply {
+                        put("id", sceneId)
+                        put("phraseCount", finalList.size)
+                        put("avgLatencyMs", if (latenciesMs.isNotEmpty()) latenciesMs.average() else 0.0)
+                        put("apiError", engine.apiError.value ?: JSONObject.NULL)
+                        put("phrases", phrasesOut)
+                    })
+                    Log.i(TAG, "E2E_TRANSLATE scene=$sceneId phrases=${finalList.size} avgMs=${if (latenciesMs.isNotEmpty()) latenciesMs.average().toInt() else 0}")
+                }
+
+                val report = JSONObject().apply {
+                    put("model", model)
+                    put("completedAtMs", System.currentTimeMillis())
+                    put("scenes", scenesOut)
+                }
+                outFile.writeText(report.toString(2), Charsets.UTF_8)
+                Log.i(TAG, "E2E_TRANSLATE_DONE path=${outFile.absolutePath}")
+            } catch (e: Exception) {
+                Log.e(TAG, "E2E_TRANSLATE_ERROR: ${e.message}", e)
+                val errObj = JSONObject().apply {
+                    put("error", e.message ?: "unknown")
+                    put("completedAtMs", System.currentTimeMillis())
+                }
+                runCatching { outFile.writeText(errObj.toString(2), Charsets.UTF_8) }
+            }
+        }
     }
 }

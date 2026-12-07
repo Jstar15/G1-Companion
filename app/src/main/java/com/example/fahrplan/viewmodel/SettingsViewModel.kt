@@ -187,6 +187,8 @@ class SettingsViewModel(
     val translateModelOptions = listOf(
         "Local ONNX",
         TranslationEngine.MODEL_GOOGLE_OFFLINE,
+        "gpt-4.1-mini",
+        "gpt-5-mini",
         "gpt-4o-mini",
         "gpt-4o"
     )

@@ -100,11 +100,12 @@ class MainActivity : ComponentActivity() {
         SafeProxySelector.install()
         AudioBenchmarkRunner.glassesProvider = { repository.connectedG1 }
         AudioBenchmarkRunner.repositoryProvider = { repository }
-        handleBenchmarkIntent(intent)
 
         val factory = G1ViewModelFactory(application, repository)
         val settingsViewModel = ViewModelProvider(this, factory)[SettingsViewModel::class.java]
         factory.setSettingsViewModel(settingsViewModel)
+        AudioBenchmarkRunner.apiKeyProvider = { settingsViewModel.apiKey.value }
+        handleBenchmarkIntent(intent)
 
         setContent {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
@@ -126,6 +127,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleBenchmarkIntent(intent: Intent?) {
+        val translateJson = intent?.getStringExtra("benchmark_translate_json")
+        if (!translateJson.isNullOrBlank()) {
+            intent.removeExtra("benchmark_translate_json")
+            val model = intent.getStringExtra("benchmark_translate_model") ?: "gpt-4o-mini"
+            AudioBenchmarkRunner.runTranslateBatch(applicationContext, translateJson, model)
+            return
+        }
         val wavName = intent?.getStringExtra("benchmark_wav") ?: return
         val mode = BenchmarkMode.fromCli(intent.getStringExtra("benchmark_mode"))
         val lang = intent.getStringExtra("benchmark_lang") ?: "th"
