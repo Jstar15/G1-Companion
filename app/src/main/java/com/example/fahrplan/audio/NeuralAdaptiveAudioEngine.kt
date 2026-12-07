@@ -175,8 +175,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                     // observation and active speech; switch ONLY during silence pauses into SODA-proven bands.
                     if (frameCount >= 25 && sileroProb < 0.30f) {
                         val quantized = when {
-                            envDfEma < 0.17f -> 0.14f   // True clean room / cafe babble only
-                            envDfEma >= 0.31f -> 0.35f.coerceAtMost(maxDf) // Music + dialogue
+                            envDfEma < 0.17f -> 0.24f   // Clean room / cafe babble (safe floor prevents hiss dropout)
+                            envDfEma >= 0.31f -> 0.36f.coerceAtMost(maxDf) // Music + dialogue
                             else -> 0.33f.coerceAtMost(maxDf)              // Distant / street / transit
                         }
                         if (kotlin.math.abs(quantized - lockedDf) >= 0.03f) {
