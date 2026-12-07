@@ -46,6 +46,14 @@ class SherpaZipformerThaiTranscriber(
         private const val MIN_PEAK_SILERO_PROB = 0.60f     // Require confident speech peak before decoding
         private const val MAX_UTTERANCE_SAMPLES = 160_000  // 10.0 s cap (fewer mid-clause cuts on continuous speech)
         private const val MIN_UTTERANCE_RMS = 0.004f       // ~-48 dBFS (rescues soft short phrases diluted by pre-roll/hangover)
+        // Zipformer-Thai's top prior hallucinations on drama BGM / ambient murmur:
+        // only allow these lone phrases when Silero confidence & loudness are unmistakably real speech.
+        private val THAI_HALLUCINATION_PRIORS = setOf(
+            "สวัสดีครับ", "สวัสดีค่ะ", "สวัสดี", "อืม", "เอ่อ", "อ่า"
+        )
+        private const val HALLUCINATION_GUARD_MIN_RMS = 0.025f        // ~-32 dBFS post-AGC
+        private const val HALLUCINATION_GUARD_MIN_SILERO = 0.85f
+        private const val HALLUCINATION_GUARD_MIN_ACTIVE_SAMPLES = 4_000 // 250 ms active speech
     }
 
     override var onFinalPhrase: ((String) -> Unit)? = null
@@ -76,10 +84,16 @@ class SherpaZipformerThaiTranscriber(
     private val transcriptLock = Any()
     private val vadLock = Any()
 
+    private data class QueuedUtterance(
+        val samples16k: FloatArray,
+        val activeSpeechSamples: Int,
+        val maxSileroProb: Float
+    )
+
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var isRunning = false
     private var sileroVad: SileroVadHelper? = null
-    private var decodeChannel: Channel<FloatArray>? = null
+    private var decodeChannel: Channel<QueuedUtterance>? = null
     private var decodeJob: Job? = null
 
     // Pre-init PCM buffer so speech spoken during the ~2-4s ONNX model load is never lost
@@ -106,7 +120,7 @@ class SherpaZipformerThaiTranscriber(
         _error.value = null
         _isLocalInitializing.value = true
 
-        val channel = Channel<FloatArray>(capacity = 12)
+        val channel = Channel<QueuedUtterance>(capacity = 12)
         decodeChannel = channel
 
         decodeJob = scope.launch(Dispatchers.Default) {
@@ -209,7 +223,7 @@ class SherpaZipformerThaiTranscriber(
         }
         _amplitude.value = peak
 
-        val utteranceToQueue: FloatArray? = synchronized(vadLock) {
+        val utteranceToQueue: QueuedUtterance? = synchronized(vadLock) {
             val prob = sileroVad?.process16k(samples16k) ?: 1.0f
             val isSpeechFrame = prob >= VAD_THRESHOLD
 
@@ -250,7 +264,7 @@ class SherpaZipformerThaiTranscriber(
     }
 
     override fun commitAudio() {
-        val pending: FloatArray? = synchronized(vadLock) {
+        val pending: QueuedUtterance? = synchronized(vadLock) {
             if (inSpeech && speechLen >= MIN_UTTERANCE_SAMPLES) {
                 extractSpeechLocked()
             } else {
@@ -263,8 +277,9 @@ class SherpaZipformerThaiTranscriber(
         }
     }
 
-    private fun decodeAndEmit(samples16k: FloatArray) {
+    private fun decodeAndEmit(utterance: QueuedUtterance) {
         val rec = recognizer ?: return
+        val samples16k = utterance.samples16k
         if (samples16k.size < MIN_UTTERANCE_SAMPLES) return
         var sumSq = 0.0
         for (s in samples16k) sumSq += (s * s).toDouble()
@@ -276,6 +291,18 @@ class SherpaZipformerThaiTranscriber(
             rec.decode(stream)
             val rawText = rec.getResult(stream).text
             val text = (if (spec.normalizeThaiSaraAm) rawText.replace("\u0e4d\u0e32", "\u0e33") else rawText).trim()
+            if (text in THAI_HALLUCINATION_PRIORS &&
+                (rms < HALLUCINATION_GUARD_MIN_RMS ||
+                    utterance.maxSileroProb < HALLUCINATION_GUARD_MIN_SILERO ||
+                    utterance.activeSpeechSamples < HALLUCINATION_GUARD_MIN_ACTIVE_SAMPLES)
+            ) {
+                Log.d(
+                    TAG,
+                    "Dropped low-confidence prior '$text' (rms=%.4f, silero=%.2f, activeMs=%d)"
+                        .format(rms, utterance.maxSileroProb, utterance.activeSpeechSamples / 16)
+                )
+                return
+            }
             if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
                 appendTranscript(text)
                 onFinalPhrase?.invoke(text)
@@ -385,12 +412,18 @@ class SherpaZipformerThaiTranscriber(
         speechLen += samples.size
     }
 
-    private fun extractSpeechLocked(): FloatArray? {
+    private fun extractSpeechLocked(): QueuedUtterance? {
         val len = speechLen
         val valid = len >= MIN_UTTERANCE_SAMPLES &&
             activeSpeechSamples >= MIN_ACTIVE_SPEECH_SAMPLES &&
             maxSileroProb >= MIN_PEAK_SILERO_PROB
-        val out = if (valid) speechBuffer.copyOf(len) else null
+        val out = if (valid) {
+            QueuedUtterance(
+                samples16k = speechBuffer.copyOf(len),
+                activeSpeechSamples = activeSpeechSamples,
+                maxSileroProb = maxSileroProb
+            )
+        } else null
         resetSegmentationLocked()
         return out
     }
