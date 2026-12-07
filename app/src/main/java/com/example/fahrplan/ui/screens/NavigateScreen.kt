@@ -57,6 +57,7 @@ fun NavigateScreen(
     val isMapsMirrorEnabled by navigateViewModel.isMapsMirrorEnabled.collectAsState()
     val isConnected by navigateViewModel.isConnected.collectAsState()
     val hasNotificationAccess by navigateViewModel.hasNotificationAccess.collectAsState()
+    val hasAccessibilityAccess by navigateViewModel.hasAccessibilityAccess.collectAsState()
     val isMirroringActive by navigateViewModel.isMirroringActive.collectAsState()
     val currentCue by navigateViewModel.currentCue.collectAsState()
     val statusText by navigateViewModel.statusText.collectAsState()
@@ -66,7 +67,6 @@ fun NavigateScreen(
     val isDrivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
     val mapStatus by navigateViewModel.mapStatus.collectAsState()
     val isRedrawingMap by navigateViewModel.isRedrawingMap.collectAsState()
-    var destinationQuery by remember { mutableStateOf("") }
 
     val context = LocalContext.current
     var hasLocationPermission by remember {
@@ -411,35 +411,34 @@ fun NavigateScreen(
                 }
             }
 
-            // Full-Route Destination Search Bar (draws entire multi-road route + auto-reroutes)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = destinationQuery,
-                    onValueChange = { destinationQuery = it },
-                    placeholder = { Text("Destination (full route on mini-map)") },
-                    singleLine = true,
+            // Conditional Accessibility permission card (only shown until enabled — reads full destination directly from Google Maps)
+            if (!hasAccessibilityAccess) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = {
-                        val q = destinationQuery.trim()
-                        if (q.isNotEmpty()) {
-                            navigateViewModel.startGoogleMapsNavigation(
-                                destination = q,
-                                travelMode = if (isDrivingZoom) "driving" else "walking"
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Auto Full-Route Highlighting",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Enable G1 Maps Reader in Accessibility to auto-highlight your full Google Maps route (zero API keys).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    },
-                    enabled = destinationQuery.isNotBlank(),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(54.dp)
-                ) {
-                    Text("Go")
+                        OutlinedButton(onClick = { navigateViewModel.openAccessibilitySettings() }) {
+                            Text("Enable")
+                        }
+                    }
                 }
             }
 

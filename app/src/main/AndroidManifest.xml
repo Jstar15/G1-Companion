@@ -62,6 +62,19 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name=".navigate.GoogleMapsAccessibilityService"
+            android:label="G1 Maps Full Route Reader"
+            android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/google_maps_accessibility_config" />
+        </service>
+
         <receiver
             android:name=".download.ModelDownloadReceiver"
             android:exported="true">

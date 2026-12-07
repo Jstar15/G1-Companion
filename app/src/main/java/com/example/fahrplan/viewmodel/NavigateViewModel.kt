@@ -71,6 +71,11 @@ class NavigateViewModel(
     private val _hasNotificationAccess = MutableStateFlow(GoogleMapsNavBus.isNotificationAccessEnabled(application))
     val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
 
+    private val _hasAccessibilityAccess = MutableStateFlow(
+        com.example.fahrplan.navigate.GoogleMapsAccessibilityService.isEnabled(application)
+    )
+    val hasAccessibilityAccess: StateFlow<Boolean> = _hasAccessibilityAccess.asStateFlow()
+
     private val _isMirroringActive = MutableStateFlow(false)
     val isMirroringActive: StateFlow<Boolean> = _isMirroringActive.asStateFlow()
 
@@ -174,6 +179,14 @@ class NavigateViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             for (signal in mapRenderSignals) {
                 rerenderMiniMapNow()
+            }
+        }
+        // Automatically resolve full multi-road route whenever Accessibility reads the destination in Google Maps
+        viewModelScope.launch(Dispatchers.IO) {
+            GoogleMapsNavBus.destinationName.collect { destName ->
+                if (!destName.isNullOrBlank()) {
+                    resolveExplicitDestination(destName)
+                }
             }
         }
         viewModelScope.launch {
@@ -362,12 +375,32 @@ class NavigateViewModel(
         }
     }
 
+    private suspend fun resolveExplicitDestination(destQuery: String) {
+        val origin = lastGeoPoint
+        val dest = streetRouteFetcher.searchDestination(destQuery, biasNear = origin, boxHalfDeg = 0.25) ?: return
+        explicitDestinationPoint = dest.point
+        explicitDestinationSetMs = System.currentTimeMillis()
+        Log.i(TAG, "Resolved full destination '${dest.name}' (${dest.point.lat}, ${dest.point.lon})")
+        if (origin != null) {
+            val freshRoute = streetRouteFetcher.fetchRoutePolyline(
+                origin = origin,
+                destination = dest.point,
+                driving = _isDrivingZoom.value
+            )
+            if (freshRoute.size >= 2) {
+                activeRoutePoints = freshRoute
+                lastRenderedFrameKey = null
+                rerenderMiniMap()
+            }
+        }
+    }
+
     private suspend fun resolveTargetStreetGuidanceAsync(cue: NavigationCue) {
         instructionCardinalBearing = GeoMath.parseCardinalBearing(cue.rawInstruction)
         val origin = lastGeoPoint ?: return
 
-        // If we already know the exact final destination (e.g. launched via Navigate bar or AI Assistant),
-        // keep the full multi-road route highlighted and auto-reroute if Google Maps says "Rerouting"!
+        // Only draw a highlighted route when we know the actual final destination (via Accessibility or AI Assistant).
+        // Never guess a random single street centroid from a notification — that colors the wrong road!
         val explicitDest = explicitDestinationPoint
         if (explicitDest != null) {
             val isRerouting = cue.rawInstruction.contains("rerouting", ignoreCase = true)
@@ -376,39 +409,6 @@ class NavigateViewModel(
             }
             return
         }
-
-        val street = cue.streetName.trim()
-        if (street.isEmpty() || street.equals("Continue", ignoreCase = true)) return
-        if (street.equals(lastResolvedStreet, ignoreCase = true) && targetStreetPoint != null) return
-
-        lastResolvedStreet = street
-        val found = streetRouteFetcher.searchDestination(
-            query = street,
-            biasNear = origin,
-            boxHalfDeg = 0.025, // ~2.5 km tight local box so duplicate street names elsewhere are never picked
-            bounded = true,
-            preferredBearingDeg = instructionCardinalBearing
-        )
-        if (found == null) {
-            targetStreetPoint = null
-            activeRoutePoints = emptyList()
-            return
-        }
-        val cueDistMeters = cueDistanceToMeters(cue.distanceValue, cue.distanceUnit)
-        val maxAllowedDist = maxOf(cueDistMeters * 3.0, 900.0).coerceAtMost(2_500.0)
-        if (GeoMath.distanceMeters(origin, found.point) > maxAllowedDist) {
-            Log.d(TAG, "Rejected distant street match '${found.name}' (${GeoMath.distanceMeters(origin, found.point).toInt()}m > ${maxAllowedDist.toInt()}m)")
-            targetStreetPoint = null
-            activeRoutePoints = emptyList()
-            return
-        }
-        targetStreetPoint = found.point
-        activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
-            origin = origin,
-            destination = found.point,
-            driving = _isDrivingZoom.value
-        )
-        rerenderMiniMap()
     }
 
     private fun cueDistanceToMeters(value: Int, unit: G1DistanceUnit): Double = when (unit) {
@@ -493,10 +493,15 @@ class NavigateViewModel(
 
     fun refreshNotificationAccess() {
         _hasNotificationAccess.value = GoogleMapsNavBus.isNotificationAccessEnabled(getApplication())
+        _hasAccessibilityAccess.value = com.example.fahrplan.navigate.GoogleMapsAccessibilityService.isEnabled(getApplication())
     }
 
     fun openNotificationAccessSettings() {
         GoogleMapsNavBus.openNotificationAccessSettings(getApplication())
+    }
+
+    fun openAccessibilitySettings() {
+        com.example.fahrplan.navigate.GoogleMapsAccessibilityService.openSettings(getApplication())
     }
 
     fun openGoogleMaps() {

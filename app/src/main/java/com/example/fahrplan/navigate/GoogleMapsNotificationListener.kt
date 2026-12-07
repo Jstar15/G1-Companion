@@ -28,8 +28,15 @@ object GoogleMapsNavBus {
     private val _isListenerConnected = MutableStateFlow(false)
     val isListenerConnected: StateFlow<Boolean> = _isListenerConnected.asStateFlow()
 
+    private val _destinationName = MutableStateFlow<String?>(null)
+    val destinationName: StateFlow<String?> = _destinationName.asStateFlow()
+
     fun publishCue(cue: NavigationCue?) {
         _currentCue.value = cue
+    }
+
+    fun publishDestination(name: String?) {
+        _destinationName.value = name?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun setListenerConnected(connected: Boolean) {
