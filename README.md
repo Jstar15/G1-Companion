@@ -33,12 +33,21 @@ An experimental, open-source Android companion app for the **Even Realities G1**
   - **Context Speaker-Turn Detection:** GPT infers genuine speaker switches from 8-turn conversation context (`new_speaker`) and starts a fresh HUD page prefixed with `>> ` (plus a `>>` badge in the phone UI).
   - **Clean Font Protection:** Automatically strips stray non-Latin characters when translating to English/Latin languages so native text streaming never drops into BMP backup mode; non-Latin target scripts (e.g. Thai) automatically render via parallel dual-eye 1-bit BMP (`0x15`).
 
-### 2. Neural Adaptive Audio DSP (`v3d` ONNX, `< 3.5 ms`)
+### 2. Neural Adaptive Audio DSP (`v3d` ONNX, `< 3.5 ms`) & Real-Hardware Benchmarks
 - Custom-trained **12.1 KB 6-knob causal ONNX policy** fused with **Silero VAD v5** and **YAMNet** (`speech / music / noise`), enabled by default across **G1 Glasses**, **Phone**, and **Bluetooth** mics.
 - Coordinates pause-locked **DeepFilterNet3**, **Causal Dereverberation**, **Vocal Presence EQ**, and **Speech-Gated AGC** (with clean-room bypass so quiet rooms stay untouched).
 - **Developer Mode** unlocks live OBS-style `RAW`/`OUT` dBFS telemetry, raw WAV capture, and the on-device **Audio Lab** benchmark runner.
 
-👉 **[AUDIO_TRANSLATION_PIPELINE.md](./AUDIO_TRANSLATION_PIPELINE.md)** — *Full architecture, training techniques, and Pixel 7 hardware benchmark numbers (**87.1%** Set 4 fresh, **77.1%** hard stress / **+26.3% vs raw**, **~81–89%** usable E2E Thai drama comprehension).*
+#### Verified Pixel 7 Hardware Benchmarks (Offline Thai Zipformer ONNX + `v3d` Neural DSP)
+| Benchmark | Result | Evidence / Test Basis |
+|---|---|---|
+| **Clean & Moderate Noise ASR (Set 4)** | **87.1%** *(95.7% short phrases)* | Zero-bleed Pixel 7 hardware playback vs 83.1% raw |
+| **Hard Stress ASR (Music, Street, Reverb)** | **77.1%** *(+26.3% vs raw)* | Pixel 7 hard-stress suite vs 50.8% raw audio |
+| **Bluetooth Earbuds (Busy Street)** | **+22.3% vs raw** | Held-out BT noisy street validation on Pixel 7 |
+| **End-to-End Thai Drama → English (`gpt-4.1-mini`)** | **80.8% usable** *(88.9% clear dialogue)* | 3 real GMMTV Thai drama scenes (4.5 min, **99 official human EN subtitle cues**) |
+| **Latency & Cost** | **3.3 ms/frame ASR · ~1.1s E2E** | 100% local on-device ASR + `gpt-4.1-mini` (~$0.05/hr) |
+
+👉 **[AUDIO_TRANSLATION_PIPELINE.md](./AUDIO_TRANSLATION_PIPELINE.md)** — *Full architecture, training techniques, and detailed Pixel 7 benchmark breakdown.*
 
 ### 3. GTA-Style Google Maps Navigation Mirror (`0x0A`)
 - **Zero API Keys, Zero Re-Typing:** Piggybacks on Google Maps Android notifications for turn-by-turn cues + a privacy-scoped Accessibility Service (restricted strictly to `com.google.android.apps.maps`) that reads your destination and highlights the **entire multi-road pedestrian/driving route** via free OpenStreetMap/OSRM.
