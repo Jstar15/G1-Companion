@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
         val mode = BenchmarkMode.fromCli(intent.getStringExtra("benchmark_mode"))
         val lang = intent.getStringExtra("benchmark_lang") ?: "th"
         val durationSec = intent.getIntExtra("benchmark_duration_sec", 122)
+        val micSource = intent.getStringExtra("benchmark_source") ?: "phone"
         val autoStart = intent.getBooleanExtra("benchmark_autostart", true)
         AudioBenchmarkRunner.postLaunchRequest(
             BenchmarkLaunchRequest(
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
                 mode = mode,
                 language = lang,
                 durationSec = durationSec,
+                micSource = micSource,
                 autoStart = autoStart
             )
         )

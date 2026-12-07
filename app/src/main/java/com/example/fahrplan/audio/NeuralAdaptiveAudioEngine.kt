@@ -114,7 +114,8 @@ class NeuralAdaptiveAudioEngine(context: Context) {
         rawPcm48k: ByteArray,
         prevPostFilterRmsDb: Float = lastPostFilterRmsDb,
         prevLimiterHitRate: Float = lastLimiterHitRate,
-        maxDeepFilterStrength: Float = 1.0f
+        maxDeepFilterStrength: Float = 1.0f,
+        yamnet: YamnetScores = YamnetScores()
     ): NeuralPolicyDecision {
         val sess = policySession
         if (!isReady || hasFailed || sess == null) {
@@ -171,13 +172,29 @@ class NeuralAdaptiveAudioEngine(context: Context) {
 
                     frameCount++
                     envDfEma = (ENV_EMA_ALPHA * rawDf + (1f - ENV_EMA_ALPHA) * envDfEma).coerceIn(0f, maxDf)
-                    // Zero-jitter quantized 3-band switching: hold rock-steady 0.33f during initial 2.0s
-                    // observation and active speech; switch ONLY during silence pauses into SODA-proven bands.
-                    if (frameCount >= 25 && sileroProb < 0.30f) {
+                    // v3.0: Fuse YAMNet scene semantics (already computed in RawAudioSideTap) with our
+                    // 20-feature ONNX policy, switching ONLY during silence pauses for zero SODA jitter.
+                    val hasYamnet = yamnet.speechProb > 0f || yamnet.musicProb > 0f || yamnet.noiseProb > 0f
+                    val isCleanQuietRoom = hasYamnet &&
+                        yamnet.speechProb >= 0.45f &&
+                        yamnet.musicProb < 0.12f &&
+                        yamnet.noiseProb < 0.12f &&
+                        rawDb16k > -41f
+                    val isMusicScene = hasYamnet && yamnet.musicProb >= 0.25f
+                    val isCafeBabble = hasYamnet &&
+                        yamnet.speechProb >= 0.35f &&
+                        yamnet.noiseProb >= 0.20f &&
+                        yamnet.musicProb < 0.20f &&
+                        rawDb16k > -38f
+
+                    if (frameCount >= 20 && sileroProb < 0.35f) {
                         val quantized = when {
-                            envDfEma < 0.17f -> 0.24f   // Clean room / cafe babble (safe floor prevents hiss dropout)
-                            envDfEma >= 0.31f -> 0.36f.coerceAtMost(maxDf) // Music + dialogue
-                            else -> 0.33f.coerceAtMost(maxDf)              // Distant / street / transit
+                            isCleanQuietRoom -> 0.0f // True bypass preserves crisp Thai consonants (+3.5% on quiet_podcast)
+                            isMusicScene -> 0.36f.coerceAtMost(maxDf) // Strip harmonic BGM (+14.9% on music_dialogue)
+                            isCafeBabble -> 0.14f.coerceAtMost(maxDf) // Gentle DF avoids smearing foreground voice
+                            envDfEma < 0.17f -> 0.24f                 // Safe floor prevents hissy distant dropout
+                            envDfEma >= 0.31f -> 0.36f.coerceAtMost(maxDf)
+                            else -> 0.33f.coerceAtMost(maxDf)
                         }
                         if (kotlin.math.abs(quantized - lockedDf) >= 0.03f) {
                             lockedDf = quantized

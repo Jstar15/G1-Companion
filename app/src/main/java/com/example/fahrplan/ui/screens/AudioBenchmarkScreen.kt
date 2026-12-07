@@ -51,7 +51,7 @@ fun AudioBenchmarkScreen(
         selectedMode = req.mode
         AudioBenchmarkRunner.consumeLaunchRequest()
         if (req.autoStart) {
-            AudioBenchmarkRunner.start(context, req.wavName, req.mode, req.language, req.durationSec)
+            AudioBenchmarkRunner.start(context, req.wavName, req.mode, req.language, req.durationSec, req.micSource)
         }
     }
 

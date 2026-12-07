@@ -56,6 +56,7 @@ def wav_duration_sec(path: Path) -> float:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--set", choices=["set1", "set2"], default="set1")
+    parser.add_argument("--source", choices=["phone", "bluetooth"], default="phone")
     parser.add_argument("--out", default="real_pixel7_mic_set1.wav")
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
@@ -73,31 +74,30 @@ def main():
     adb(["shell", "rm", "-f", remote_wav], device=args.device, check=False)
     adb(["shell", "input", "keyevent", "KEYCODE_WAKEUP"], device=args.device, check=False)
 
-    print(f"[PIXEL] Starting {rec_sec}s raw mic recording -> {args.out}...", flush=True)
+    print(f"[PIXEL] Starting {rec_sec}s {args.source.upper()} mic recording -> {args.out}...", flush=True)
     adb([
         "shell", "am", "start",
         "-n", f"{PKG}/.MainActivity",
         "--es", "benchmark_wav", args.out,
         "--es", "benchmark_mode", "record_mic",
+        "--es", "benchmark_source", args.source,
         "--ei", "benchmark_duration_sec", str(rec_sec),
         "--ez", "benchmark_autostart", "true",
     ], device=args.device)
 
-    time.sleep(1.5)
+    time.sleep(2.0)
     print(f"[PC SPEAKER] Playing {src_wav.name} ({dur:.1f}s)...", flush=True)
     ps_cmd = f"$p = New-Object System.Media.SoundPlayer '{src_wav}'; $p.PlaySync()"
     subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd], check=True)
-    print("[PC SPEAKER] Playback finished. Waiting for Pixel to finalize WAV...", flush=True)
-
-    # Wait for file to be finalized
-    for _ in range(15):
-        time.sleep(1.5)
-        res = adb(["shell", "stat", "-c", "%s", remote_wav], device=args.device, check=False)
-        if res.returncode == 0 and res.stdout.strip().isdigit() and int(res.stdout.strip()) > 100_000:
-            break
+    print("[PC SPEAKER] Playback finished. Waiting for Pixel to finalize RIFF header...", flush=True)
+    time.sleep(5.0)
 
     local_out = DATA_DIR / args.out
-    adb(["pull", remote_wav, str(local_out)], device=args.device)
+    for _ in range(10):
+        adb(["pull", remote_wav, str(local_out)], device=args.device)
+        if local_out.exists() and local_out.read_bytes()[:4] == b"RIFF":
+            break
+        time.sleep(1.5)
 
     with wave.open(str(local_out), "rb") as w:
         raw = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0

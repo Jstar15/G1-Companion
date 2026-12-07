@@ -469,7 +469,8 @@ class LiveTranscriptionService : Service() {
         val neuralDecision = if (neuralEngine != null && neuralEngine.isReady && !neuralEngine.hasFailed) {
             neuralEngine.evaluateFrame(
                 rawPcm48k = rawPcm,
-                maxDeepFilterStrength = if (isNativeSoda) 0.42f else 1.0f
+                maxDeepFilterStrength = if (isNativeSoda) 0.42f else 1.0f,
+                yamnet = latestYamnet
             )
         } else null
         val useNeural = neuralDecision != null && !neuralDecision.isFallback

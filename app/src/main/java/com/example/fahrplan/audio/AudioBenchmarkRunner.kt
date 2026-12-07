@@ -10,6 +10,8 @@ import android.util.Log
 import java.io.RandomAccessFile
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
+import com.example.fahrplan.utils.AudioCapturePipeline
+import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.DeepFilterNetHelper
 import com.example.fahrplan.utils.HighPassFilter
 import com.example.fahrplan.utils.RNNoiseHelper
@@ -49,6 +51,7 @@ data class BenchmarkLaunchRequest(
     val mode: BenchmarkMode,
     val language: String = "th",
     val durationSec: Int = 122,
+    val micSource: String = "phone",
     val autoStart: Boolean = true,
     val requestId: Long = System.currentTimeMillis()
 )
@@ -126,20 +129,21 @@ object AudioBenchmarkRunner {
         wavName: String,
         mode: BenchmarkMode,
         language: String = "th",
-        durationSec: Int = 122
+        durationSec: Int = 122,
+        micSource: String = "phone"
     ) {
         runJob?.cancel()
         val appContext = context.applicationContext
         if (mode == BenchmarkMode.RECORD_MIC) {
             _state.value = AudioBenchmarkUiState(
                 isRunning = true,
-                status = "Recording real Pixel mic ($durationSec s) -> $wavName",
+                status = "Recording ${micSource.uppercase()} mic ($durationSec s) -> $wavName",
                 wavName = wavName,
                 mode = mode,
                 totalSec = durationSec.toFloat()
             )
             runJob = scope.launch {
-                recordRealMicWav(appContext, File(audioLabDir(appContext), wavName), durationSec)
+                recordRealMicWav(appContext, File(audioLabDir(appContext), wavName), durationSec, micSource)
             }
             return
         }
@@ -224,6 +228,10 @@ object AudioBenchmarkRunner {
         val neuralEngine = if (mode == BenchmarkMode.ONNX) {
             NeuralAdaptiveAudioEngine(context).apply { reset(MicLoopbackController.AudioSource.PHONE) }
         } else null
+        val yamnetHelper = if (mode == BenchmarkMode.ONNX) AudioClassifierHelper(context) else null
+        val yamnetRing = FloatArray(16_000)
+        var yamnetRingPos = 0
+        var latestYamnet = YamnetScores()
 
         var inferMsSum = 0.0
         var inferCount = 0
@@ -297,9 +305,24 @@ object AudioBenchmarkRunner {
                     }
                     BenchmarkMode.ONNX -> {
                         val engine = neuralEngine!!
+                        // Feed 1.0s rolling window into YAMNet every 10 frames (1.0s) matching RawAudioSideTap
+                        if (yamnetHelper != null) {
+                            for (i in 0 until FRAME_SAMPLES_16K) {
+                                yamnetRing[yamnetRingPos] = frame16k[i] / 32768f
+                                yamnetRingPos = (yamnetRingPos + 1) % yamnetRing.size
+                            }
+                            if (frameIdx >= 9 && frameIdx % 10 == 9) {
+                                val ordered = FloatArray(yamnetRing.size)
+                                val tail = yamnetRing.size - yamnetRingPos
+                                System.arraycopy(yamnetRing, yamnetRingPos, ordered, 0, tail)
+                                System.arraycopy(yamnetRing, 0, ordered, tail, yamnetRingPos)
+                                latestYamnet = YamnetScores.fromLabels(yamnetHelper.classify(ordered))
+                            }
+                        }
                         val decision = engine.evaluateFrame(
                             rawPcm48k = raw48k,
-                            maxDeepFilterStrength = 0.42f
+                            maxDeepFilterStrength = 0.42f,
+                            yamnet = latestYamnet
                         )
                         inferMsSum += decision.inferMs
                         inferCount++
@@ -424,16 +447,32 @@ object AudioBenchmarkRunner {
             runCatching { rnNoiseHelper?.release() }
             runCatching { deepFilter?.release() }
             runCatching { neuralEngine?.release() }
+            runCatching { yamnetHelper?.release() }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun recordRealMicWav(context: Context, outFile: File, durationSec: Int) {
+    private fun recordRealMicWav(context: Context, outFile: File, durationSec: Int, micSource: String = "phone") {
         val sr = 16_000
+        val useBt = micSource.equals("bluetooth", ignoreCase = true)
+        val pipeline = if (useBt) AudioCapturePipeline(context) else null
+        val btDevice = if (useBt) pipeline?.startBluetoothMic() else null
+        if (useBt && btDevice == null) {
+            _state.update {
+                it.copy(
+                    isRunning = false,
+                    status = "No Bluetooth earbud mic found",
+                    error = "Connect your Bluetooth earbuds to Pixel 7 first, then retry."
+                )
+            }
+            return
+        }
+        val sourceLabel = if (useBt) "BT (${btDevice?.productName ?: "Earbuds"})" else "Phone Mic"
+        val audioSource = if (useBt) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
         val minBuf = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val bufSize = (minBuf * 2).coerceAtLeast(3200)
         val record = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
+            audioSource,
             sr,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
@@ -442,7 +481,12 @@ object AudioBenchmarkRunner {
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             _state.update { it.copy(isRunning = false, status = "Mic init failed", error = "AudioRecord not initialized") }
             record.release()
+            pipeline?.stopBluetoothMic()
             return
+        }
+        if (btDevice != null) {
+            val routed = record.setPreferredDevice(btDevice)
+            Log.i(TAG, "recordRealMicWav setPreferredDevice(${btDevice.productName}) -> $routed")
         }
         val targetBytes = sr.toLong() * 2L * durationSec.toLong()
         var written = 0L
@@ -465,7 +509,7 @@ object AudioBenchmarkRunner {
                             progress = (written.toFloat() / targetBytes.toFloat()).coerceIn(0f, 1f),
                             elapsedSec = sec,
                             targetDb = rms,
-                            status = "Recording Real Mic (${"%.1f".format(sec)}s / ${durationSec}s | ${"%.1f".format(rms)} dBFS)"
+                            status = "Recording $sourceLabel (${"%.1f".format(sec)}s / ${durationSec}s | ${"%.1f".format(rms)} dBFS)"
                         )
                     }
                 }
@@ -502,6 +546,7 @@ object AudioBenchmarkRunner {
         } finally {
             runCatching { record.stop() }
             runCatching { record.release() }
+            runCatching { pipeline?.stopBluetoothMic() }
             runCatching { raf.close() }
         }
     }
