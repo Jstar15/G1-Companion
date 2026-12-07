@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         SafeProxySelector.install()
+        AudioBenchmarkRunner.glassesProvider = { repository.connectedG1 }
+        AudioBenchmarkRunner.repositoryProvider = { repository }
         handleBenchmarkIntent(intent)
 
         val factory = G1ViewModelFactory(application, repository)

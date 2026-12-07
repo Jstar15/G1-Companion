@@ -100,17 +100,18 @@ def get_remote_mtime(remote_path: str, device: str | None) -> str:
     return res.stdout.strip() if res.returncode == 0 else ""
 
 
-def run_mode(wav_name: str, mode: str, lang: str, device: str | None, timeout_sec: int = 300) -> dict:
+def run_mode(wav_name: str, mode: str, lang: str, device: str | None, timeout_sec: int = 300, mic_source: str = "phone") -> dict:
     remote_result = f"{DEVICE_DIR}/result_{mode}.json"
     adb(["shell", "rm", "-f", remote_result], device=device, check=False)
 
-    print(f"\n[PIXEL] Launching {mode.upper()} on {wav_name}...", flush=True)
+    print(f"\n[PIXEL] Launching {mode.upper()} ({mic_source.upper()}) on {wav_name}...", flush=True)
     adb([
         "shell", "am", "start",
         "-n", f"{PKG}/.MainActivity",
         "--es", "benchmark_wav", wav_name,
         "--es", "benchmark_mode", mode,
         "--es", "benchmark_lang", lang,
+        "--es", "benchmark_source", mic_source,
         "--ez", "benchmark_autostart", "true",
     ], device=device)
 

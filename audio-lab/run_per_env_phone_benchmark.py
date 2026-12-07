@@ -32,6 +32,7 @@ def main():
         choices=["raw", "agc_only", "rnnoise", "rules", "onnx", "cloud_onnx", "zipformer_onnx"],
     )
     parser.add_argument("--lang", default="th")
+    parser.add_argument("--source", choices=["phone", "bluetooth", "glasses"], default="phone")
     parser.add_argument("--run-id", default="per-env")
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
@@ -57,7 +58,7 @@ def main():
         tot_s = tot_d = tot_i = tot_ref = 0
         infer_vals = []
         for env_name, info in envs.items():
-            res = run_mode(info["wav"], mode, args.lang, args.device, timeout_sec=180)
+            res = run_mode(info["wav"], mode, args.lang, args.device, timeout_sec=180, mic_source=args.source)
             hyp = res.get("fullTranscript", "")
             ref = info["text"]
             s, d, ins_c, rlen = edit_ops(ref, hyp)

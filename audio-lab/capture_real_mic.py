@@ -56,12 +56,13 @@ def wav_duration_sec(path: Path) -> float:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--set", choices=["set1", "set2"], default="set1")
-    parser.add_argument("--source", choices=["phone", "bluetooth"], default="phone")
+    parser.add_argument("--wav", default=None, help="Optional custom WAV filename inside audio-lab/data/")
+    parser.add_argument("--source", choices=["phone", "bluetooth", "glasses"], default="phone")
     parser.add_argument("--out", default="real_pixel7_mic_set1.wav")
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
 
-    src_wav = DATA_DIR / SETS[args.set]
+    src_wav = DATA_DIR / (args.wav if args.wav else SETS[args.set])
     if not src_wav.exists():
         print(f"[ERR] Missing {src_wav}", file=sys.stderr)
         sys.exit(1)

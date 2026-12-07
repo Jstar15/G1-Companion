@@ -109,6 +109,12 @@ object AudioBenchmarkRunner {
 
     private var runJob: Job? = null
 
+    @Volatile
+    var glassesProvider: (() -> com.example.fahrplan.core.G1?)? = null
+
+    @Volatile
+    var repositoryProvider: (() -> com.example.fahrplan.repository.G1Repository?)? = null
+
     fun postLaunchRequest(request: BenchmarkLaunchRequest) {
         _launchRequest.value = request
     }
@@ -148,7 +154,12 @@ object AudioBenchmarkRunner {
                 totalSec = durationSec.toFloat()
             )
             runJob = scope.launch {
-                recordRealMicWav(appContext, File(audioLabDir(appContext), wavName), durationSec, micSource)
+                val outFile = File(audioLabDir(appContext), wavName)
+                if (micSource.equals("glasses", ignoreCase = true)) {
+                    recordGlassesMicWav(outFile, durationSec)
+                } else {
+                    recordRealMicWav(appContext, outFile, durationSec, micSource)
+                }
             }
             return
         }
@@ -175,7 +186,7 @@ object AudioBenchmarkRunner {
         )
 
         runJob = scope.launch {
-            executeBenchmark(appContext, wavFile, mode, language)
+            executeBenchmark(appContext, wavFile, mode, language, micSource)
         }
     }
 
@@ -183,7 +194,8 @@ object AudioBenchmarkRunner {
         context: Context,
         wavFile: File,
         mode: BenchmarkMode,
-        language: String
+        language: String,
+        micSource: String = "phone"
     ) {
         val pcm16k = try {
             readWav16kMonoShorts(wavFile)
@@ -250,15 +262,21 @@ object AudioBenchmarkRunner {
         val vocalEqFilter = VocalPresenceEqFilter().apply { reset() }
         val rnNoiseHelper = if (mode == BenchmarkMode.RNNOISE) RNNoiseHelper().apply { reset() } else null
         val deepFilter = if (mode == BenchmarkMode.RULES || mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) DeepFilterNetHelper(context) else null
-        val agc = SpeechGatedGainController().apply { reset(MicLoopbackController.AudioSource.PHONE) }
+        val audioSourceEnum = when {
+            micSource.equals("glasses", ignoreCase = true) -> MicLoopbackController.AudioSource.GLASSES
+            micSource.equals("bluetooth", ignoreCase = true) -> MicLoopbackController.AudioSource.BLUETOOTH
+            else -> MicLoopbackController.AudioSource.PHONE
+        }
+        val agc = SpeechGatedGainController().apply { reset(audioSourceEnum) }
         val neuralEngine = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) {
-            NeuralAdaptiveAudioEngine(context).apply { reset(MicLoopbackController.AudioSource.PHONE) }
+            NeuralAdaptiveAudioEngine(context).apply { reset(audioSourceEnum) }
         } else null
         val yamnetHelper = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) AudioClassifierHelper(context) else null
         val yamnetRing = FloatArray(16_000)
         var yamnetRingPos = 0
         var latestYamnet = YamnetScores()
 
+        val noiseFloorForAgc = if (audioSourceEnum == MicLoopbackController.AudioSource.GLASSES) -65f else -55f
         var inferMsSum = 0.0
         var inferCount = 0
 
@@ -375,7 +393,7 @@ object AudioBenchmarkRunner {
                         gain = agc.updateGain(
                             rawRmsDb = rawDb,
                             postFilterRmsDb = postDb,
-                            noiseFloorDb = -55f,
+                            noiseFloorDb = noiseFloorForAgc,
                             speechProb = sileroProb,
                             dtSeconds = 0.1f,
                             targetSpeechDbOverride = tgtDb,
@@ -598,6 +616,105 @@ object AudioBenchmarkRunner {
             runCatching { record.stop() }
             runCatching { record.release() }
             runCatching { pipeline?.stopBluetoothMic() }
+            runCatching { raf.close() }
+        }
+    }
+
+    private suspend fun recordGlassesMicWav(outFile: File, durationSec: Int) {
+        val g1 = glassesProvider?.invoke()
+        if (g1 == null) {
+            _state.update {
+                it.copy(
+                    isRunning = false,
+                    status = "Even G1 Glasses not connected",
+                    error = "Connect your Even Realities G1 glasses in the app first, then retry."
+                )
+            }
+            return
+        }
+        val sr = 16_000
+        val repo = repositoryProvider?.invoke()
+        val targetBytes = sr.toLong() * 2L * durationSec.toLong()
+        var written = 0L
+        var decoderState = 0L
+        val raf = RandomAccessFile(outFile, "rw")
+        try {
+            raf.setLength(0)
+            raf.write(ByteArray(44))
+            decoderState = com.example.fahrplan.cpp.Cpp.createLC3Decoder(sr)
+            g1.setMicrophoneHeadLift(true)
+            repo?.displayManager?.startNativeTranscribeMode()
+            g1.setMicEnabled(true)
+            val startWallMs = SystemClock.elapsedRealtime()
+            val maxWallMs = (durationSec + 4) * 1000L
+
+            kotlinx.coroutines.withTimeoutOrNull(maxWallMs) {
+                g1.micData.collect { encodedData ->
+                    if (written >= targetBytes || runJob?.isActive != true || (SystemClock.elapsedRealtime() - startWallMs) >= maxWallMs) {
+                        throw kotlinx.coroutines.CancellationException("Glasses recording target reached")
+                    }
+                    val pcm = com.example.fahrplan.cpp.Cpp.decodeLC3(decoderState, encodedData, sr)
+                    if (pcm != null && pcm.isNotEmpty()) {
+                        val valid = pcm.size - (pcm.size % 2)
+                        if (valid > 0) {
+                            raf.write(pcm, 0, valid)
+                            written += valid
+                            val rms = SpeechGatedGainController.computeRmsDb(if (valid == pcm.size) pcm else pcm.copyOf(valid))
+                            val sec = written / (sr * 2f)
+                            _state.update {
+                                it.copy(
+                                    progress = (written.toFloat() / targetBytes.toFloat()).coerceIn(0f, 1f),
+                                    elapsedSec = sec,
+                                    targetDb = rms,
+                                    status = "Recording G1 Glasses (${"%.1f".format(sec)}s / ${durationSec}s | ${"%.1f".format(rms)} dBFS)"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            // Normal completion
+        } catch (e: Exception) {
+            Log.e(TAG, "G1 Glasses mic recording error", e)
+            _state.update { it.copy(isRunning = false, status = "G1 mic error", error = e.message) }
+        } finally {
+            runCatching { g1.setMicEnabled(false) }
+            runCatching { g1.setMicrophoneHeadLift(false) }
+            runCatching { repo?.displayManager?.stopNativeMode() }
+            if (decoderState != 0L) {
+                runCatching { com.example.fahrplan.cpp.Cpp.destroyLC3Decoder(decoderState) }
+            }
+            if (written > 0L) {
+                val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+                    put("RIFF".toByteArray(Charsets.US_ASCII))
+                    putInt((written + 36).toInt())
+                    put("WAVE".toByteArray(Charsets.US_ASCII))
+                    put("fmt ".toByteArray(Charsets.US_ASCII))
+                    putInt(16)
+                    putShort(1)
+                    putShort(1)
+                    putInt(sr)
+                    putInt(sr * 2)
+                    putShort(2)
+                    putShort(16)
+                    put("data".toByteArray(Charsets.US_ASCII))
+                    putInt(written.toInt())
+                }
+                runCatching {
+                    raf.seek(0)
+                    raf.write(header.array())
+                }
+                _state.update {
+                    it.copy(
+                        isRunning = false,
+                        progress = 1f,
+                        status = "Saved G1 Glasses WAV: ${outFile.name} (${written / 1024} KB)",
+                        lastResultPath = outFile.absolutePath
+                    )
+                }
+                Log.i(TAG, "Saved G1 glasses WAV: ${outFile.absolutePath} ($written bytes)")
+            }
             runCatching { raf.close() }
         }
     }
