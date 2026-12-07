@@ -98,6 +98,8 @@ class LiveTranscriptionService : Service() {
     }
 
     fun consumePendingSpeakerChange(): Boolean = speakerChangeDetector.consumePendingSpeakerChange()
+    fun consumePendingSpeakerTag(): String? = speakerChangeDetector.consumePendingSpeakerTag()
+    fun resetSessionSpeakers() = speakerChangeDetector.resetSessionSpeakers()
     private val speechGatedAgc = SpeechGatedGainController()
     @Volatile private var latestYamnet = YamnetScores()
     @Volatile private var latestNoiseFloorDb = -55f

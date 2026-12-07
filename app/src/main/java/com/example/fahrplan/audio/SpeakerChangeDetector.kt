@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.nio.FloatBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 
 /**
@@ -40,6 +41,7 @@ class SpeakerChangeDetector(
 
     private val tracker = SpeakerChangeTracker()
     private val pendingChangeFlag = AtomicBoolean(false)
+    private val pendingSpeakerTag = AtomicReference<String?>(null)
     private var pollJob: Job? = null
 
     @Volatile private var ortEnv: OrtEnvironment? = null
@@ -53,9 +55,7 @@ class SpeakerChangeDetector(
             com.example.fahrplan.controller.MicLoopbackController.AudioSource.PHONE,
         isSpeechActiveProvider: () -> Boolean = { true }
     ) {
-        stop()
-        tracker.reset()
-        pendingChangeFlag.set(false)
+        stop(resetTracker = false)
         if (!enabled) return
 
         val isGlasses = source == com.example.fahrplan.controller.MicLoopbackController.AudioSource.GLASSES
@@ -84,19 +84,21 @@ class SpeakerChangeDetector(
 
                     val (numFrames, fbank) = LogMelFbankExtractor.extract(normalized) ?: continue
                     val embedding = runInference(numFrames, fbank) ?: continue
-                    val decision = tracker.evaluate(embedding)
+                    val pitchHz = SpeakerChangeTracker.estimateMedianPitchHz(normalized)
+                    val decision = tracker.evaluate(embedding, pitchHz = pitchHz)
                     if (decision.speakerChanged) {
                         pendingChangeFlag.set(true)
+                        pendingSpeakerTag.set(decision.speakerLabel)
                         Log.i(
                             TAG,
-                            "SPEAKER CHANGED -> slot=${decision.activeSpeakerSlot} (sim=%.3f, rms=%.3f)"
-                                .format(decision.similarityToActive, rms)
+                            "SPEAKER CHANGED -> ${decision.speakerLabel} (slot=${decision.activeSpeakerSlot}, sim=%.3f, f0=%.0fHz)"
+                                .format(decision.similarityToActive, pitchHz)
                         )
                     } else {
                         Log.d(
                             TAG,
-                            "Same speaker slot=${decision.activeSpeakerSlot} (sim=%.3f)"
-                                .format(decision.similarityToActive)
+                            "Same speaker ${decision.speakerLabel} (sim=%.3f, f0=%.0fHz)"
+                                .format(decision.similarityToActive, pitchHz)
                         )
                     }
                 } catch (e: Exception) {
@@ -106,15 +108,29 @@ class SpeakerChangeDetector(
         }
     }
 
-    fun stop() {
+    fun stop(resetTracker: Boolean = false) {
         pollJob?.cancel()
         pollJob = null
         pendingChangeFlag.set(false)
+        pendingSpeakerTag.set(null)
+        if (resetTracker) tracker.reset()
+    }
+
+    /** Clears all remembered speaker profiles (call only when the user clears the conversation). */
+    fun resetSessionSpeakers() {
+        pendingChangeFlag.set(false)
+        pendingSpeakerTag.set(null)
         tracker.reset()
     }
 
     /** Atomically reads and clears the pending speaker-change flag when a transcript chunk commits. */
     fun consumePendingSpeakerChange(): Boolean = pendingChangeFlag.getAndSet(false)
+
+    /** Atomically reads and clears the new speaker tag (e.g. "W1", "M2", "S1") when a switch occurs. */
+    fun consumePendingSpeakerTag(): String? {
+        pendingChangeFlag.set(false)
+        return pendingSpeakerTag.getAndSet(null)
+    }
 
     fun release() {
         stop()

@@ -63,4 +63,36 @@ class SpeakerChangeTrackerTest {
         assertTrue(d4.speakerChanged)
         assertEquals(4, d4.activeSpeakerSlot)
     }
+
+    @Test
+    fun `SpeakerChangeTracker assigns rolling M1 W1 W2 labels from F0 pitch and preserves identity`() {
+        val tracker = SpeakerChangeTracker(maxSpeakers = 8)
+        val maleVoice = FloatArray(64) { if (it < 16) 1f else 0f }
+        val woman1 = FloatArray(64) { if (it in 16..31) 1f else 0f }
+        val woman2 = FloatArray(64) { if (it in 32..47) 1f else 0f }
+
+        // Verify F0 estimator on synthetic 120 Hz (male) and 220 Hz (female) waves
+        val malePcm = FloatArray(19_200) { i -> (0.4 * sin(2.0 * PI * 120.0 * i / 16_000.0)).toFloat() }
+        val femalePcm = FloatArray(19_200) { i -> (0.4 * sin(2.0 * PI * 220.0 * i / 16_000.0)).toFloat() }
+        val f0Male = SpeakerChangeTracker.estimateMedianPitchHz(malePcm)
+        val f0Female = SpeakerChangeTracker.estimateMedianPitchHz(femalePcm)
+        assertTrue("Expected male F0 ~120Hz, got $f0Male", f0Male in 105f..140f)
+        assertTrue("Expected female F0 ~220Hz, got $f0Female", f0Female in 200f..245f)
+
+        val d1 = tracker.evaluate(maleVoice, nowMs = 1_000L, pitchHz = f0Male)
+        assertEquals("M1", d1.speakerLabel)
+
+        val d2 = tracker.evaluate(woman1, nowMs = 3_000L, pitchHz = f0Female)
+        assertTrue(d2.speakerChanged)
+        assertEquals("W1", d2.speakerLabel)
+
+        val d3 = tracker.evaluate(woman2, nowMs = 5_000L, pitchHz = 230f)
+        assertTrue(d3.speakerChanged)
+        assertEquals("W2", d3.speakerLabel)
+
+        // Returning to Woman 1 keeps her original W1 label
+        val d4 = tracker.evaluate(woman1, nowMs = 7_500L, pitchHz = f0Female)
+        assertTrue(d4.speakerChanged)
+        assertEquals("W1", d4.speakerLabel)
+    }
 }

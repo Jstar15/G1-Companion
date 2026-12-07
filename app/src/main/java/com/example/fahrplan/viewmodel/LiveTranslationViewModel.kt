@@ -112,13 +112,13 @@ class LiveTranslationViewModel(
                         return@addOnSuccessListener
                     }
 
-                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
+                    val speakerTag = liveTranscriptionController.consumePendingSpeakerTag()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerTag != null, speakerTag)
                     activeTranscriber.updateLiveText(remainder)
                 }
                 .addOnFailureListener {
-                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
+                    val speakerTag = liveTranscriptionController.consumePendingSpeakerTag()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerTag != null, speakerTag)
                     activeTranscriber.updateLiveText(remainder)
                 }
         },
@@ -305,7 +305,8 @@ class LiveTranslationViewModel(
                         if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
                             repository.displayManager.updateTranslateResult(
                                 phrase.translatedText,
-                                isSpeakerChange = phrase.isSpeakerChange
+                                isSpeakerChange = phrase.isSpeakerChange,
+                                speakerTag = phrase.speakerTag
                             )
                             sentToGlassesIds.add(phrase.id)
                         }
@@ -451,6 +452,9 @@ class LiveTranslationViewModel(
         sentCorrectedIds.clear()
         cloudWhisperTranscriber.clearLive()
         nativeSpeechTranscriber.clearLive()
+        zipformerThaiTranscriber.clearLive()
+        zipformerEnglishTranscriber.clearLive()
+        liveTranscriptionController.resetSessionSpeakers()
         translationEngine.clear()
         repository.displayManager.clear()
     }
