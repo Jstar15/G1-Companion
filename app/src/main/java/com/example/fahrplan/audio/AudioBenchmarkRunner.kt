@@ -380,7 +380,7 @@ object AudioBenchmarkRunner {
                             dtSeconds = 0.1f,
                             targetSpeechDbOverride = tgtDb,
                             requireSpeechProbGate = false,
-                            maxRiseDbPerSecOverride = 2.5f
+                            maxRiseDbPerSecOverride = 15.0f
                         )
                         val outPcm = agc.applyGainAndSoftLimit(dfOut, gain)
                         engine.recordPostFilterFeedback(postDb, agc.lastLimiterActive)

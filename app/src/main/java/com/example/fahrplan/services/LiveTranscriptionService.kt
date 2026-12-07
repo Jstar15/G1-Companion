@@ -528,7 +528,7 @@ class LiveTranscriptionService : Service() {
                 dtSeconds = dtSec,
                 targetSpeechDbOverride = if (useNeural) neuralDecision!!.targetSpeechDb else -16f,
                 requireSpeechProbGate = false,
-                maxRiseDbPerSecOverride = 2.5f
+                maxRiseDbPerSecOverride = 15.0f
             )
             processedPcm = speechGatedAgc.applyGainAndSoftLimit(noiseFreePcm, activeGain)
             if (useNeural) {
