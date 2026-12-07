@@ -630,18 +630,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         val isFirstTurn = (lastNavCue == null)
                         lastNavCue = cue
                         if (isFirstTurn) {
-                            // Row-aligned 136x136 RLE mini-map (17 bytes/row x 136 rows = 2,312 bytes)
-                            // Draws a clean vertical road line down the center so we verify mini-map rendering immediately.
-                            val rle = ByteArray(136 * 6)
-                            for (row in 0 until 136) {
-                                val off = row * 6
-                                rle[off] = 0x08; rle[off + 1] = 0x00
-                                rle[off + 2] = 0x01; rle[off + 3] = 0xFF.toByte()
-                                rle[off + 4] = 0x08; rle[off + 5] = 0x00
-                            }
-                            g1.sendNavigateMiniMap(rle)
-                            // Official FW 1.6.6 expects the full 488x272/8 = 16,592-byte Overview Map (90 chunks, 0x5A)
-                            // on route start to dismiss "Your route is being generated..."
+                            // Official FW 1.6.6 requires a 16,592-byte Overview plane once on route start
+                            // to dismiss "Your route is being generated..."; send blank so top view stays clean.
+                            // Do NOT send a fake vertical mini-map line — wait for the real rendered street map.
                             g1.sendNavigateOverview(ByteArray(16592))
                         }
                     }

@@ -65,6 +65,7 @@ fun NavigateScreen(
     val headingDegrees by navigateViewModel.headingDegrees.collectAsState()
     val isDrivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
     val mapStatus by navigateViewModel.mapStatus.collectAsState()
+    val isRedrawingMap by navigateViewModel.isRedrawingMap.collectAsState()
     var destinationQuery by remember { mutableStateOf("") }
 
     val context = LocalContext.current
@@ -322,6 +323,13 @@ fun NavigateScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = mapStatus,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isRedrawingMap) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isRedrawingMap) Color(0xFFFFB300) else Color(0xFF2EFF7A)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
                             FilterChip(
                                 selected = isDrivingZoom,
                                 onClick = { navigateViewModel.toggleZoomMode() },

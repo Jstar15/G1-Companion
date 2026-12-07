@@ -90,7 +90,10 @@ class NavigateViewModel(
     @Volatile private var lastResolvedStreet: String? = null
     @Volatile private var targetStreetPoint: GeoPoint? = null
     @Volatile private var explicitDestinationPoint: GeoPoint? = null
+    @Volatile private var explicitDestinationSetMs: Long = 0L
     @Volatile private var activeRoutePoints: List<GeoPoint> = emptyList()
+    @Volatile private var lastRenderedFrameKey: String? = null
+    @Volatile private var lastHandledCueKey: String? = null
     @Volatile private var instructionCardinalBearing: Float? = null
 
     private val _roadCount = MutableStateFlow(0)
@@ -104,6 +107,12 @@ class NavigateViewModel(
 
     private val _mapStatus = MutableStateFlow("Acquiring GPS...")
     val mapStatus: StateFlow<String> = _mapStatus.asStateFlow()
+
+    private val _isRedrawingMap = MutableStateFlow(false)
+    val isRedrawingMap: StateFlow<Boolean> = _isRedrawingMap.asStateFlow()
+
+    private val _mapRedrawCount = MutableStateFlow(0)
+    val mapRedrawCount: StateFlow<Int> = _mapRedrawCount.asStateFlow()
 
     @Volatile private var lastGeoPoint: GeoPoint? = null
     @Volatile private var isLocationActive = false
@@ -197,10 +206,17 @@ class NavigateViewModel(
                 repository.displayManager.stopNativeMode()
                 _isMirroringActive.value = false
             }
-            activeRoutePoints = emptyList()
-            targetStreetPoint = null
-            lastResolvedStreet = null
-            explicitDestinationPoint = null
+            lastHandledCueKey = null
+            lastRenderedFrameKey = null
+            // Preserve explicitDestinationPoint during the 15s Google Maps launch handoff
+            // (Google Maps briefly removes its old notification before posting the new route).
+            val launchAgeMs = System.currentTimeMillis() - explicitDestinationSetMs
+            if (explicitDestinationPoint == null || launchAgeMs > 15_000L) {
+                activeRoutePoints = emptyList()
+                targetStreetPoint = null
+                lastResolvedStreet = null
+                explicitDestinationPoint = null
+            }
             _statusText.value = "Ready — start navigation in Google Maps"
             return
         }
@@ -209,20 +225,27 @@ class NavigateViewModel(
         if (justStarted) {
             Log.i(TAG, "Starting native 0x0A Navigate HUD for Google Maps")
             lastHeadUpCueKey = null
+            lastRenderedFrameKey = null
+            _mapRedrawCount.value = 0
             startMapPreview()
             repository.displayManager.startNativeNavigateMode()
         }
         _isMirroringActive.value = true
         _statusText.value = "Mirroring Google Maps to G1"
+
+        val cueKey = "${cue.turnIcon}|${cue.distanceValue}|${cue.distanceUnit}|${cue.streetName}|${cue.etaText}"
+        val cueChanged = justStarted || cueKey != lastHandledCueKey
+        lastHandledCueKey = cueKey
+        if (!cueChanged) return
+
         repository.displayManager.updateNavigateTurn(cue)
-        // Top view (90-packet Head-Up overview card) intentionally omitted for instant startup & smooth BLE
         if (justStarted) {
-            // Wait briefly for target road polyline before sending first mini-map frame so the road is visible
-            withTimeoutOrNull(1_800L) { resolveTargetStreetGuidanceAsync(cue) }
+            // Wait briefly for target road / full destination route before sending the first mini-map frame
+            withTimeoutOrNull(2_000L) { resolveTargetStreetGuidanceAsync(cue) }
+            rerenderMiniMap()
         } else {
             resolveTargetStreetGuidance(cue)
         }
-        rerenderMiniMap()
     }
 
     @SuppressLint("MissingPermission")
@@ -417,24 +440,38 @@ class NavigateViewModel(
         val pt = lastGeoPoint ?: return
         val heading = _headingDegrees.value
         val zoom = if (_isDrivingZoom.value) 15 else 16
-        val targetBearing = computeCurrentTargetBearing(pt)
         val route = activeRoutePoints
-        val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
-            location = pt,
-            headingDegrees = heading,
-            zoom = zoom,
-            routePoints = route,
-            targetBearingDeg = targetBearing
-        )
-        if (bmp != null) {
-            _miniMapPreview.value = bmp
-            _mapStatus.value = "Live street map (z$zoom)"
-            if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
-                val rle = MiniMapRenderer.toG1RleBytes(bmp)
-                repository.displayManager.updateNavigateMiniMap(rle)
+        // Deduplicate: skip redundant redraws if position (~5m), heading (~10°), zoom, and route haven't changed
+        val frameKey = "${(pt.lat * 20_000).toInt()}|${(pt.lon * 20_000).toInt()}|${(heading / 10f).toInt()}|$zoom|${route.size}|${route.lastOrNull()?.lat?.times(10_000)?.toInt() ?: 0}"
+        if (frameKey == lastRenderedFrameKey && _miniMapPreview.value != null) return
+
+        _isRedrawingMap.value = true
+        _mapStatus.value = "Redrawing mini-map..."
+        try {
+            val targetBearing = computeCurrentTargetBearing(pt)
+            val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = zoom,
+                routePoints = route,
+                targetBearingDeg = targetBearing
+            )
+            if (bmp != null) {
+                lastRenderedFrameKey = frameKey
+                _miniMapPreview.value = bmp
+                val count = _mapRedrawCount.value + 1
+                _mapRedrawCount.value = count
+                val routeTag = if (route.size >= 2) " · route locked" else ""
+                _mapStatus.value = "Steady (z$zoom · $count redraw${if (count == 1) "" else "s"}$routeTag)"
+                if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
+                    val rle = MiniMapRenderer.toG1RleBytes(bmp)
+                    repository.displayManager.updateNavigateMiniMap(rle)
+                }
+            } else {
+                _mapStatus.value = "Waiting for road tiles..."
             }
-        } else {
-            _mapStatus.value = "Waiting for road tiles..."
+        } finally {
+            _isRedrawingMap.value = false
         }
     }
 
@@ -472,18 +509,24 @@ class NavigateViewModel(
 
         setMapsMirrorEnabled(true)
         _isDrivingZoom.value = travelMode.equals("driving", ignoreCase = true)
+        explicitDestinationSetMs = System.currentTimeMillis()
+        lastResolvedStreet = null
+        targetStreetPoint = null
+        activeRoutePoints = emptyList()
         if (trimmed.isNotEmpty() && directUrl == null) {
             viewModelScope.launch(Dispatchers.IO) {
                 val origin = lastGeoPoint
                 val dest = streetRouteFetcher.searchDestination(trimmed, biasNear = origin, boxHalfDeg = 0.25)
                 if (dest != null) {
                     explicitDestinationPoint = dest.point
+                    explicitDestinationSetMs = System.currentTimeMillis()
                     if (origin != null) {
                         activeRoutePoints = streetRouteFetcher.fetchRoutePolyline(
                             origin = origin,
                             destination = dest.point,
                             driving = _isDrivingZoom.value
                         )
+                        lastRenderedFrameKey = null
                         rerenderMiniMap()
                     }
                 }
