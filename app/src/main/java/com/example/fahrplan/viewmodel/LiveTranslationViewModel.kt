@@ -112,13 +112,13 @@ class LiveTranslationViewModel(
                         return@addOnSuccessListener
                     }
 
-                    val speakerTag = liveTranscriptionController.consumePendingSpeakerTag()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerTag != null, speakerTag)
+                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
                     activeTranscriber.updateLiveText(remainder)
                 }
                 .addOnFailureListener {
-                    val speakerTag = liveTranscriptionController.consumePendingSpeakerTag()
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerTag != null, speakerTag)
+                    val speakerChanged = liveTranscriptionController.consumePendingSpeakerChange()
+                    translationEngine.queueTranslation(chunk, sourceLang, targetLang, speakerChanged)
                     activeTranscriber.updateLiveText(remainder)
                 }
         },
@@ -305,8 +305,7 @@ class LiveTranslationViewModel(
                         if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
                             repository.displayManager.updateTranslateResult(
                                 phrase.translatedText,
-                                isSpeakerChange = phrase.isSpeakerChange,
-                                speakerTag = phrase.speakerTag
+                                isSpeakerChange = phrase.isSpeakerChange
                             )
                             sentToGlassesIds.add(phrase.id)
                         }

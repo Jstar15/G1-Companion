@@ -30,8 +30,7 @@ data class TranslatedPhrase(
     val translatedText: String,
     val confidence: String,
     val id: Long = System.nanoTime(),
-    val isSpeakerChange: Boolean = false,
-    val speakerTag: String? = null
+    val isSpeakerChange: Boolean = false
 )
 
 class TranslationEngine(
@@ -171,8 +170,7 @@ class TranslationEngine(
         text: String,
         sourceLang: String,
         targetLang: String,
-        speakerChanged: Boolean = false,
-        speakerTag: String? = null
+        speakerChanged: Boolean = false
     ) {
         val trimmedText = text.trim()
         if (trimmedText.isEmpty()) return
@@ -188,7 +186,7 @@ class TranslationEngine(
             val cachedResult = localTranslationCache[cacheKey]
             if (cachedResult != null) {
                 _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(
-                    trimmedText, cachedResult, "high", isSpeakerChange = speakerChanged, speakerTag = speakerTag
+                    trimmedText, cachedResult, "high", isSpeakerChange = speakerChanged
                 )
                 return
             }
@@ -196,15 +194,13 @@ class TranslationEngine(
 
         val nowMs = System.currentTimeMillis()
         val timingTag = if (speakerChanged) {
-            if (!speakerTag.isNullOrBlank()) "[new speaker $speakerTag]" else "[new speaker]"
+            "[new speaker]"
         } else {
             TranslationPromptBuilder.computeTimingTag(lastQueuedTimestampMs, nowMs)
         }
         lastQueuedTimestampMs = nowMs
 
-        val phrase = TranslatedPhrase(
-            trimmedText, "Translating...", "low", isSpeakerChange = speakerChanged, speakerTag = speakerTag
-        )
+        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = speakerChanged)
         _translatedPhrases.value = _translatedPhrases.value + phrase
 
         val gen = clearGeneration.get()

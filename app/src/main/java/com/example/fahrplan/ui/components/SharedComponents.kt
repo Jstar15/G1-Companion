@@ -138,13 +138,12 @@ fun PhraseItem(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 if (phrase.isSpeakerChange) {
-                    val tagText = phrase.speakerTag?.takeIf { it.isNotBlank() } ?: ">>"
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
-                            text = tagText,
+                            text = ">>",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -135,12 +135,6 @@ class LiveTranscriptionController(
         } else false
     }
 
-    fun consumePendingSpeakerTag(): String? {
-        return if (audioService?.transcriber === transcriber) {
-            audioService?.consumePendingSpeakerTag()
-        } else null
-    }
-
     fun resetSessionSpeakers() {
         if (audioService?.transcriber === transcriber) {
             audioService?.resetSessionSpeakers()

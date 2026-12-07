@@ -42,7 +42,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private var transcribeInitialized: Boolean = false
     private var lastTranscribePair: Pair<String, String>? = null
     private val pendingTranscribe = Channel<Pair<String, String>>(Channel.CONFLATED)
-    private val pendingTranslations = Channel<Triple<String, Boolean, String?>>(Channel.UNLIMITED)
+    private val pendingTranslations = Channel<Pair<String, Boolean>>(Channel.UNLIMITED)
     private var lastAIText: String = ""
     @Volatile private var aiLatestFullText: String = ""
     @Volatile private var aiResponseComplete: Boolean = false
@@ -298,15 +298,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
         nativeRenderJob = scope.launch(Dispatchers.Default) {
             // FIFO reading-pace queue with smart catch-up so translations flow smoothly without falling behind
-            for ((rawPhrase, isSpeakerChange, speakerTag) in pendingTranslations) {
+            for ((rawPhrase, isSpeakerChange) in pendingTranslations) {
                 queuedTranslateCount.decrementAndGet().coerceAtLeast(0)
                 if (displayMode != DisplayMode.NATIVE_TRANSLATE) break
                 val phrase = normalizePunctuation(rawPhrase)
                 if (phrase.isEmpty() || (!isSpeakerChange && phrase == lastBottomText)) continue
-
-                val tagPrefix = if (isSpeakerChange) {
-                    if (!speakerTag.isNullOrBlank()) "$speakerTag: " else ">> "
-                } else ""
 
                 var appendedToPage = false
                 val displayed = displayMutex.withLock {
@@ -315,7 +311,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                     if (forceBitmapMode || isUnsupportedScript(phrase)) {
                         translateHudBuffer.clear()
-                        val displayPhrase = "$tagPrefix$phrase"
+                        val displayPhrase = if (isSpeakerChange) ">> $phrase" else phrase
                         val formatted = formatPhraseForBitmap(displayPhrase)
                         val bmp = G1BitmapRenderer.createTextBmp(formatted)
                         if (g1.displayBitmap(bmp)) {
@@ -328,7 +324,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                             newPhrase = phrase,
                             maxCharsPerLine = maxCharsPerLine,
                             forceNewPage = isSpeakerChange,
-                            prefixOnNewPage = tagPrefix
+                            prefixOnNewPage = if (isSpeakerChange) ">> " else ""
                         )
                         appendedToPage = hudUpdate.appended
                         if (g1.updateTranslateTop(hudUpdate.textToDisplay)) {
@@ -365,12 +361,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         desiredTopText = cleaned
     }
 
-    fun updateTranslateResult(text: String, isSpeakerChange: Boolean = false, speakerTag: String? = null) {
+    fun updateTranslateResult(text: String, isSpeakerChange: Boolean = false) {
         val cleaned = normalizePunctuation(text)
         if (cleaned.isEmpty() || (!isSpeakerChange && cleaned == desiredBottomText)) return
         desiredBottomText = cleaned
         queuedTranslateCount.incrementAndGet()
-        pendingTranslations.trySend(Triple(cleaned, isSpeakerChange, speakerTag))
+        pendingTranslations.trySend(cleaned to isSpeakerChange)
     }
 
     suspend fun startNativeTranscribeMode() {
