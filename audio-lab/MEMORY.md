@@ -48,6 +48,7 @@ Update this file at the end of every KEEP or DISCARD experiment so future agents
 - **Mid-Syllable `DF` Modulation Hurts Google SODA**: Changing `dfStrength` continuously during speech (`alpha=0.12..0.45`) creates subtle comb-filtering / noise-floor pumping that degrades SODA by `3–5%`. Lock `dfStrength` 100% constant during active speech and switch only during pauses (`sileroProb < 0.30`) into quantized bands (`0.24 / 0.33 / 0.36`).
 - **RNNoise Hurts Real Street Speech on Pixel 7**: RNNoise dropped `real_env_busy_street` from `25.4% -> 10.4%` (`-15%`). DeepFilterNet3 (`0.24..0.36`) is decisively better for Thai SODA.
 - **Quiet-Speech Headroom**: Real-world Pixel 7 mic speech at 1–2 m sits around `-39..-44 dBFS`; `PHONE` `MicCalibration` needs `maxGain=24x, baseGain=3x, silenceGateDb=-58` and a `0.24f` DF floor so quiet hissy speech (`distant_soft`, `quiet_podcast_2`) is never dropped.
+- **GTCRN (`gtcrn_simple.onnx`, 523 KB) Stage 1 A/B Verdict (DISCARD)**: Tested native 16 kHz streaming GTCRN (`s=0.50` & `s=1.00`) + HPF/AGC directly on Pixel 7 SODA (pure-Thai scorer). Beat `RAW` on BT earbuds (`37.54%` vs `35.16%`), but lost decisively to our `v3.6` DF3+Dereverb+VocalEQ Champion on **both** BT earbuds (`42.28%` vs `37.54%`; BT `busy_street` `46.6%` vs `37.4%`) and Set 3 (`53.35%` vs `50.98%`; `s=1.00` collapsed `cafe_crowd` to `11.1%`). Keep DeepFilterNet3; do not integrate GTCRN.
 
 ---
 
