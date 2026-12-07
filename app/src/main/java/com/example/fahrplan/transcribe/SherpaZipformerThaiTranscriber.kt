@@ -265,7 +265,7 @@ class SherpaZipformerThaiTranscriber(
         try {
             stream.acceptWaveform(samples16k, SAMPLE_RATE_16K)
             rec.decode(stream)
-            val text = rec.getResult(stream).text.trim()
+            val text = rec.getResult(stream).text.replace("\u0e4d\u0e32", "\u0e33").trim()
             if (text.isNotEmpty() && WhisperTranscriptFilter.isUseful(text)) {
                 appendTranscript(text)
                 onFinalPhrase?.invoke(text)
