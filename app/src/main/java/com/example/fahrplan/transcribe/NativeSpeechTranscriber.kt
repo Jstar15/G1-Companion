@@ -55,6 +55,8 @@ class NativeSpeechTranscriber(
         }
 
     @Volatile private var pipeRejectedByDevice = false
+    /** Consecutive onError restarts, used for backoff; reset whenever the recognizer produces text. */
+    @Volatile private var consecutiveErrorRestarts = 0
 
     /** Android 13+ (API 33+) supports feeding processed 16kHz PCM directly via EXTRA_AUDIO_SOURCE pipe. */
     val useExternalAudioPipe: Boolean
@@ -291,7 +293,14 @@ class NativeSpeechTranscriber(
                     }, 150)
                     return
                 }
-                if (isListening && error != SpeechRecognizer.ERROR_CLIENT) {
+                if (isListening) {
+                    // ERROR_CLIENT used to be skipped entirely, leaving a dead recognizer while
+                    // isListening stayed true: transcription stopped silently and the UI still
+                    // showed "listening". Restart for every error, with a short exponential
+                    // backoff so a permanently broken recognizer cannot spin at 10 Hz.
+                    val delayMs = (100L shl consecutiveErrorRestarts.coerceAtMost(4)).coerceAtMost(2_000L)
+                    consecutiveErrorRestarts++
+                    Log.i(TAG, "Restarting SpeechRecognizer in ${delayMs}ms (error=$error, attempt=$consecutiveErrorRestarts)")
                     mainHandler.postDelayed({
                         if (isListening) {
                             try {
@@ -300,11 +309,12 @@ class NativeSpeechTranscriber(
                                 Log.e(TAG, "Error restarting SpeechRecognizer", e)
                             }
                         }
-                    }, 100)
+                    }, delayMs)
                 }
             }
 
             override fun onResults(results: Bundle?) {
+                consecutiveErrorRestarts = 0
                 handleSpeechResults(results, isFinal = true)
                 if (isListening) {
                     mainHandler.postDelayed({
@@ -320,6 +330,7 @@ class NativeSpeechTranscriber(
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
+                consecutiveErrorRestarts = 0
                 handleSpeechResults(partialResults, isFinal = false)
             }
 

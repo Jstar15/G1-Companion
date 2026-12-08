@@ -243,12 +243,23 @@ class LiveTranscriptionController(
     }
 
     fun release() {
-        stopListening()
+        // LiveTranscriptionService is shared by the AI Assistant, Live Translate and Transcribe
+        // controllers. Only the controller that currently owns the active transcriber may tear it
+        // down - otherwise clearing a different mode's ViewModel killed an unrelated live session.
+        val ownsService = audioService?.transcriber === transcriber
+        if (ownsService) {
+            stopListening()
+        } else {
+            _isListening.value = false
+            _amplitude.value = 0f
+        }
         if (isBound) {
-            context.unbindService(connection)
+            runCatching { context.unbindService(connection) }
             isBound = false
         }
-        context.stopService(Intent(context, LiveTranscriptionService::class.java))
+        if (ownsService) {
+            context.stopService(Intent(context, LiveTranscriptionService::class.java))
+        }
         transcriber?.release()
     }
 }

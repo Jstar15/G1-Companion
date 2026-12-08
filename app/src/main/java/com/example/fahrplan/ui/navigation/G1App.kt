@@ -158,6 +158,18 @@ fun G1App(
                 lastHudLaunchMs = now
             }
 
+            // A running TRANSCRIBE session must only end via CANCEL_ALL (the right double-tap
+            // default) or the in-app Stop button. Head-Up Tilt and Left Press-Hold default to
+            // starting *other* modes and used to silently kill an active transcription through
+            // stopOnlyRunningModes() - so ignore them while TRANSCRIBE is listening.
+            if (action != G1ShortcutAction.CANCEL_ALL &&
+                action != G1ShortcutAction.TRANSCRIBE &&
+                liveTranscriptionViewModel.liveTranscriptionController.isListening.value
+            ) {
+                Log.i("G1Shortcuts", "Ignored $trigger ($action) while TRANSCRIBE is active")
+                return@withLock
+            }
+
             fun stopOnlyRunningModes(except: G1ShortcutAction? = null): Boolean {
                 var stoppedAny = false
                 if (except != G1ShortcutAction.AI_ASSISTANT &&

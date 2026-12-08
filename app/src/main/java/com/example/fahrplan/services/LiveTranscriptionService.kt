@@ -57,6 +57,9 @@ class LiveTranscriptionService : Service() {
         private const val ENCODING = AudioFormat.ENCODING_PCM_16BIT
         private const val NOTIFICATION_ID = 102 // Different ID from AudioRecorderService
         private const val CHANNEL_ID = "LiveTranscriptionChannel"
+
+        /** ~1 s of consecutive failed reads before we give up on a dead AudioRecord (10 ms apart). */
+        private const val MAX_CONSECUTIVE_READ_ERRORS = 100
     }
 
     // Passed in via binding
@@ -112,8 +115,12 @@ class LiveTranscriptionService : Service() {
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
-                Log.i(TAG, "Audio focus lost permanently. Stopping transcription.")
-                stopListening()
+                // A recorder does not need audio focus to capture, so another app claiming focus
+                // must NOT end a live session. This used to call stopListening() unconditionally,
+                // which killed phone-mic transcription whenever anything else grabbed focus
+                // (calls, assistant, navigation prompts, Even AI speech through the glasses).
+                // Only the user stops transcription now.
+                Log.i(TAG, "Audio focus lost permanently; ignoring and keeping transcription active.")
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -312,10 +319,33 @@ class LiveTranscriptionService : Service() {
             Log.i(TAG, "Live phone microphone started, streaming to Cloud Whisper...")
 
             try {
+                var consecutiveReadErrors = 0
                 while (isListening.value && coroutineScope.isActive) {
                     val bytesRead = record.read(readBuffer, 0, readBuffer.size, AudioRecord.READ_BLOCKING)
 
-                    if (bytesRead <= 0) continue
+                    if (bytesRead <= 0) {
+                        // A negative code means the AudioRecord was invalidated (route torn down by a
+                        // Bluetooth/G1 connect or SCO renegotiation). The old code just `continue`d,
+                        // which spun forever on a dead record: audio went silent while the UI still
+                        // claimed to be listening. Fail honestly instead of starving silently.
+                        if (bytesRead < 0) {
+                            consecutiveReadErrors++
+                            if (consecutiveReadErrors == 1) {
+                                Log.e(
+                                    TAG,
+                                    "AudioRecord.read error code=$bytesRead " +
+                                        "(deadObject=${bytesRead == AudioRecord.ERROR_DEAD_OBJECT})"
+                                )
+                            }
+                            if (consecutiveReadErrors >= MAX_CONSECUTIVE_READ_ERRORS) {
+                                Log.e(TAG, "AudioRecord stalled after $consecutiveReadErrors errors; stopping capture")
+                                break
+                            }
+                            Thread.sleep(10L)
+                        }
+                        continue
+                    }
+                    consecutiveReadErrors = 0
                     val validBytes = bytesRead - (bytesRead % 2)
                     if (validBytes <= 0) continue
 
@@ -598,6 +628,8 @@ class LiveTranscriptionService : Service() {
     }
 
     fun stopListening() {
+        // Temporarily instrumented to identify what stops a phone-mic session (see STOP_CALLER tag).
+        Log.i(TAG, "STOP_CALLER stopListening() invoked", Throwable("stopListening caller"))
         if (rawWavRecorder.isRecording.value) {
             rawWavRecorder.stop()
             isRecordingRawSample.value = false
