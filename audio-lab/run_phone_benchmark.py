@@ -134,10 +134,22 @@ def main():
     parser.add_argument("--set", choices=["set1", "set2"], default="set1")
     parser.add_argument("--wav", default=None, help="Optional custom WAV in audio-lab/data/ (e.g. real_pixel7_mic_set1.wav)")
     parser.add_argument(
+        "--meta",
+        default=None,
+        help="Optional custom metadata JSON in audio-lab/data/ (utterances[].text/start/end/environment). "
+             "Defaults to the trimmed metadata for --set.",
+    )
+    parser.add_argument(
         "--modes",
         nargs="+",
         default=["raw", "rules", "onnx"],
-        choices=["raw", "agc_only", "rnnoise", "rules", "onnx", "cloud_onnx"],
+        choices=["raw", "agc_only", "rnnoise", "rules", "onnx", "cloud_onnx", "zipformer_onnx"],
+    )
+    parser.add_argument(
+        "--source",
+        default="phone",
+        choices=["phone", "bluetooth", "glasses"],
+        help="Which MicCalibration profile the AGC should use for this run (does not change capture).",
     )
     parser.add_argument("--lang", default="th")
     parser.add_argument("--run-id", default="v1-silero")
@@ -147,7 +159,7 @@ def main():
     default_wav, meta_name = SETS[args.set]
     wav_name = args.wav or default_wav
     wav_path = DATA_DIR / wav_name
-    meta_path = DATA_DIR / meta_name
+    meta_path = DATA_DIR / (args.meta or meta_name)
     if not wav_path.exists() or not meta_path.exists():
         print(f"[ERR] Missing {wav_path} or {meta_path}", file=sys.stderr)
         sys.exit(1)
@@ -166,7 +178,7 @@ def main():
 
     summary_rows = []
     for mode in args.modes:
-        result = run_mode(wav_name, mode, args.lang, args.device)
+        result = run_mode(wav_name, mode, args.lang, args.device, mic_source=args.source)
         hyp = result.get("fullTranscript", "")
         subs, dels, ins_c, ref_len = edit_ops(ref_full, hyp)
         cer = (subs + dels + ins_c) / max(ref_len, 1)

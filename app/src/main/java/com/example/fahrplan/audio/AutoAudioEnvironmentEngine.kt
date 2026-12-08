@@ -15,25 +15,37 @@ data class MicCalibration(
     val silenceGateDb: Float
 ) {
     companion object {
+        // Ceiling maths: target is -16 dBFS, so maxGain only sets how quiet a source we can still
+        // serve. 64x = +36 dB, enough to bring -52 dBFS speech to -16 dBFS. Previously PHONE/BT
+        // capped at 24x (+27.6 dB), which made -50 dBFS speech mathematically unreachable
+        // (best case -22.4 dBFS) - that was the "too soft on weaker mics" bug.
+        // baseGain only matters for the very first frame now; the AGC snaps to the measured level
+        // on speech onset (see SpeechGatedGainController), so it must stay safe against transients.
+        //
+        // silenceGateDb is a HARD FLOOR on the controller: below it the gain freezes completely.
+        // Pixel 7 on-device ladder (audio-lab quiet_short_phrases probe) showed a step change in
+        // Thai CER from 4.26% -> 13.48% once speech p90 fell to ~-60 dBFS, because -58 froze the
+        // AGC. The gate now sits ~6 dB below the quietest usable speech instead of on top of it.
         fun forSource(source: MicLoopbackController.AudioSource): MicCalibration = when (source) {
-            // G1 LC3 mic outputs around -55..-60 dBFS raw; cap at 50x (+34 dB) to avoid LC3 noise-floor distortion
+            // G1 LC3 mic outputs around -55..-62 dBFS raw; 64x (+36 dB) lifts -55 dBFS speech to
+            // -19 dBFS while staying clear of audible LC3 noise-floor hiss.
             MicLoopbackController.AudioSource.GLASSES -> MicCalibration(
                 minGain = 1.0f,
-                maxGain = 50.0f,
+                maxGain = 64.0f,
                 baseGain = 18.0f,
-                silenceGateDb = -70f
+                silenceGateDb = -72f
             )
             MicLoopbackController.AudioSource.PHONE -> MicCalibration(
                 minGain = 0.5f,
-                maxGain = 24.0f,
+                maxGain = 64.0f,
                 baseGain = 3.0f,
-                silenceGateDb = -58f
+                silenceGateDb = -64f
             )
             MicLoopbackController.AudioSource.BLUETOOTH -> MicCalibration(
                 minGain = 0.5f,
-                maxGain = 24.0f,
+                maxGain = 64.0f,
                 baseGain = 3.0f,
-                silenceGateDb = -58f
+                silenceGateDb = -64f
             )
         }
     }
