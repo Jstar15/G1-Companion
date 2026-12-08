@@ -128,27 +128,36 @@ class RawAudioSideTap(
     }
 
     private val ringBuffer = RawAudioRingBuffer(capacitySamples16k = 32_000)
-    private var classifier: AudioClassifierHelper? = null
+    @Volatile private var classifier: AudioClassifierHelper? = null
     private var analysisJob: Job? = null
 
     fun start() {
         if (analysisJob != null) return
         ringBuffer.reset()
         analysisJob = scope.launch(Dispatchers.Default) {
-            classifier = runCatching {
+            val helper = runCatching {
                 AudioClassifierHelper(context, classificationThreshold = 0.04f, maxResults = 12)
             }.onFailure {
                 Log.w(TAG, "YAMNet init failed (continuing with acoustic metrics only): ${it.message}")
             }.getOrNull()
-
-            while (isActive) {
-                delay(ANALYSIS_INTERVAL_MS)
-                val window = ringBuffer.snapshotLatest(YAMNET_WINDOW_16K) ?: continue
-                val noiseFloorDb = RawAudioRingBuffer.estimateNoiseFloorDb(window)
-                val normalized = RawAudioRingBuffer.normalizeForYamnet(window)
-                val labels = runCatching { classifier?.classify(normalized) ?: emptyList() }.getOrDefault(emptyList())
-                val scores = YamnetScores.fromLabels(labels)
-                onAnalysis(scores, noiseFloorDb)
+            classifier = helper
+            try {
+                while (isActive) {
+                    delay(ANALYSIS_INTERVAL_MS)
+                    val window = ringBuffer.snapshotLatest(YAMNET_WINDOW_16K) ?: continue
+                    val noiseFloorDb = RawAudioRingBuffer.estimateNoiseFloorDb(window)
+                    val normalized = RawAudioRingBuffer.normalizeForYamnet(window)
+                    val labels = runCatching { helper?.classify(normalized) ?: emptyList() }.getOrDefault(emptyList())
+                    val scores = YamnetScores.fromLabels(labels)
+                    onAnalysis(scores, noiseFloorDb)
+                }
+            } finally {
+                // Release on THIS worker thread, after the loop has actually exited. Closing the
+                // TFLite interpreter from another thread while classify() is executing inside the
+                // JNI layer is a use-after-close: it crashed the whole app with
+                // SIGSEGV in libtask_audio_jni.so (AudioClassifier_classifyNative, fault 0x840).
+                runCatching { helper?.release() }
+                if (classifier === helper) classifier = null
             }
         }
     }
@@ -163,10 +172,11 @@ class RawAudioSideTap(
     fun snapshotLatest(sampleCount: Int): FloatArray? = ringBuffer.snapshotLatest(sampleCount)
 
     fun stop() {
+        // Never release the classifier here: the analysis coroutine owns it and closes it in its
+        // own finally block once the in-flight classify() call has returned. Cancelling is
+        // cooperative, so the worker exits at its next suspension point, then releases safely.
         analysisJob?.cancel()
         analysisJob = null
-        runCatching { classifier?.release() }
-        classifier = null
         ringBuffer.reset()
     }
 }

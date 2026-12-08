@@ -158,15 +158,18 @@ fun G1App(
                 lastHudLaunchMs = now
             }
 
-            // A running TRANSCRIBE session must only end via CANCEL_ALL (the right double-tap
-            // default) or the in-app Stop button. Head-Up Tilt and Left Press-Hold default to
-            // starting *other* modes and used to silently kill an active transcription through
-            // stopOnlyRunningModes() - so ignore them while TRANSCRIBE is listening.
-            if (action != G1ShortcutAction.CANCEL_ALL &&
-                action != G1ShortcutAction.TRANSCRIBE &&
-                liveTranscriptionViewModel.liveTranscriptionController.isListening.value
-            ) {
-                Log.i("G1Shortcuts", "Ignored $trigger ($action) while TRANSCRIBE is active")
+            // Any running session must only end via CANCEL_ALL (the right double-tap default) or the
+            // in-app Stop button. Head-Up Tilt and Left Press-Hold fire during normal use and used to
+            // kill a live session through stopOnlyRunningModes(): device logs showed a stem event
+            // stopping Live Translation mid-session. Ignore any other action while a mode is running.
+            val activeMode = when {
+                aiAssistantViewModel.liveTranscriptionController.isListening.value -> G1ShortcutAction.AI_ASSISTANT
+                liveTranslationViewModel.liveTranscriptionController.isListening.value -> G1ShortcutAction.LIVE_TRANSLATE
+                liveTranscriptionViewModel.liveTranscriptionController.isListening.value -> G1ShortcutAction.TRANSCRIBE
+                else -> null
+            }
+            if (activeMode != null && action != G1ShortcutAction.CANCEL_ALL && action != activeMode) {
+                Log.i("G1Shortcuts", "Ignored $trigger ($action) while $activeMode is active")
                 return@withLock
             }
 

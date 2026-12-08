@@ -12,6 +12,8 @@ class AudioClassifierHelper(
     val maxResults: Int = 3
 ) {
     private var classifier: AudioClassifier? = null
+    private val lock = Any()
+    @Volatile private var closed = false
 
     init {
         initClassifier()
@@ -32,10 +34,16 @@ class AudioClassifierHelper(
         }
     }
 
-    fun classify(pcm: FloatArray): List<Pair<String, Float>> {
+    /**
+     * Serialised against [release]. The TFLite Task AudioClassifier is not thread-safe, and calling
+     * classify() after close() dereferences a freed native handle (SIGSEGV inside
+     * libtask_audio_jni.so). Holding this lock means a close can never land mid-classify.
+     */
+    fun classify(pcm: FloatArray): List<Pair<String, Float>> = synchronized(lock) {
+        if (closed) return emptyList()
         val currentClassifier = classifier ?: return emptyList()
 
-        return try {
+        try {
             val tensorAudio = currentClassifier.createInputTensorAudio()
             tensorAudio.load(pcm)
             
@@ -55,8 +63,11 @@ class AudioClassifierHelper(
     }
 
     fun release() {
-        classifier?.close()
-        classifier = null
+        synchronized(lock) {
+            closed = true
+            classifier?.close()
+            classifier = null
+        }
     }
 
     companion object {
