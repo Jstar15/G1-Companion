@@ -52,6 +52,24 @@ fixing this — but it changes AGC behaviour, so it needs its own benchmark rung
 Do not repurpose it for the new knobs. Append at 6/7, keep 3 as the telemetry slot, so existing
 parity tests and any older model still load with `out.size == 6 → 8` tolerance.
 
+### B4 — the Python segmenter mirror has no hallucination guard
+`pc_sweep_zipformer.py` mirrors the Kotlin segmenter but omits `HALLUCINATION_GUARD_MIN_RMS = 0.025f`
+(~-32 dBFS post-AGC, `SherpaZipformerThaiTranscriber.kt:54`, applied at `:295`), and its default
+`min_utt_rms` is `0.008` where Kotlin ships `0.004f` (`:48`). Measured on `cafe_crowd`: all four
+segments decode at **-36.5 dBFS**, i.e. the device would discard every one of them while the PC
+oracle scores them at 50.4% CER. **Any PC label is therefore optimistic relative to the device, and
+the bias is largest in the quiet environments this plan targets.** Mirror both guards before
+generating labels, or the net learns to move hangover to compensate for a threshold the device
+applies after the fact.
+
+### B5 — `cafe_crowd` is not an endpointing problem (do not label `out[7]` on it)
+`diag_endpointing.py` on `cafe_crowd` (28.75 s): 4 candidates, **0 dropped short, 0 dropped quiet,
+98.3% of the clip delivered to the decoder**, and hangover `250 / 350 / 550 / 700` ms scores
+`52.1 / 50.4 / 59.8 / 59.8`% CER — the shipped 350 ms is already the optimum. Coverage is not the
+constraint; the decoder under-emits inside heavily overlapped chatter (10 s of audio → 15–18 chars).
+Its 142 deletions come from the B4 guard plus decoder loss, not segmentation. Treat it as a Phase 0
+gain/ladder rung, not a training target.
+
 ---
 
 ## 3. Target architecture
@@ -88,7 +106,7 @@ All existing numbers predate `silenceGateDb` -58 → -64 and `maxGain` 24x → 6
 
 ```powershell
 python audio-lab/build_quiet_ladder.py --levels 0 6 12 18 24 27 30 36
-python audio-lab/run_phone_benchmark.py --wav quiet_trimmed_set1_train_m36.wav --mode onnx
+python audio-lab/run_phone_benchmark.py --set set1 --wav quiet_set1_m36.wav --modes onnx --run-id ladder-m36
 ```
 
 Run the ladder for `raw`, `rules`, `onnx` at m00/m18/m24/m27/m30/m36. Record the flat region and the
@@ -155,7 +173,10 @@ Labels for the two new knobs come from a **solver**, not from a human table:
    function and many settings tie.
 3. Assign that label to the frames the net can actually see at decision time (causal only).
 
-Cost: 14 utterances × ~22 regimes ≈ 308 clips × 7 hangovers ≈ 2 150 Zipformer decodes ≈ 45–60 min CPU.
+Cost (measured, not estimated): `eval_offline_thai_asr.py` reports **RTF 0.033x** on this CPU box
+(`set3`, INT8 Zipformer), so 308 clips × 7 hangovers ≈ 2 150 decodes ≈ **4 min of decode plus
+~14 min wall-clock** including feature work — not the 45–60 min originally assumed. Caching by
+recipe hash still pays, but a full label sweep is cheap enough to re-run per generation.
 Overnight and cached by recipe hash is comfortably enough.
 
 ---

@@ -33,8 +33,14 @@ RTF 0.3x → ~13 min. At RTF 1.0x → ~43 min. Both fit in one night; only the s
 
 ## Stage B — Dataset (regimes + level ladder)
 
-Extend the regime table in `train_v3_multiknob_policy.py::build_dataset()` (currently bottoms out at
-`-49 dBFS`, while the new AGC corridor is roughly **−52 … −64**).
+Add the new regimes **without editing the shared `train_v3_multiknob_policy.py`** — import
+`build_dataset`'s helpers into the new `audio-lab/endpointing_dataset.py` and extend there, matching
+how Stage D redefines the head rather than editing it. (Earlier wording said "extend the shared
+table"; that contradicts Stage D and risks a merge conflict with any other agent working in
+`audio-lab/`.)
+
+The current regime table bottoms out at `-49 dBFS`, while the new AGC corridor is roughly
+**−52 … −64**.
 
 | Add | `sp_db` | Bed / SNR | Purpose |
 |---|---|---|---|
@@ -72,11 +78,18 @@ for clip in training_corpus:
 Four decisions that make or break the labels:
 
 1. **Score with Zipformer, not Whisper** — the solver must optimise the engine you ship.
-2. **Top-k mean, not argmax.** Thai CER is a step function of decoder decisions; dozens of settings
+2. **Mirror the device guards first.** `segment_audio` must apply `min_utt_rms = 0.004`
+   and `HALLUCINATION_GUARD_MIN_RMS = 0.025` (see PLAN.md B4). Measured on `cafe_crowd`: all four
+   segments decode at −36.5 dBFS, so without the guard the PC oracle scores 50.4% CER on audio the
+   device discards entirely.
+3. **Exclude `cafe_crowd` from hangover labels** (PLAN.md B5): 98.3% coverage, zero drops, and
+   350 ms is already the optimum (52.1 / **50.4** / 59.8 / 59.8% CER at 250 / 350 / 550 / 700 ms).
+   It cannot teach `out[7]` anything.
+4. **Top-k mean, not argmax.** Thai CER is a step function of decoder decisions; dozens of settings
    tie at the same integer error count. Distilling the argmax teaches label noise.
-3. **Assign labels only at pause frames** (`sileroProb < 0.35`). Outside a pause the hangover choice
+5. **Assign labels only at pause frames** (`sileroProb < 0.35`). Outside a pause the hangover choice
    changes nothing, so training on those frames is 90% noise. Mask the loss there.
-4. **Ties break toward the shorter hangover** — never pay latency for an equal CER.
+6. **Ties break toward the shorter hangover** — never pay latency for an equal CER.
 
 Labels for `out[6]` (flush delay) are **pinned to the current rule** this pass: normalise 900 ms →
 `0.5`. There is no cheap way to supervise a transcript stabiliser from CER; see Phase 4. Pinning it
