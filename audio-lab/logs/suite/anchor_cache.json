@@ -1111,5 +1111,334 @@
     "D": 6,
     "I": 0,
     "ref_len": 141
+  },
+  "v4norm|set3_cafe_crowd.wav|f77f2879cd2c": {
+    "acc": 45.96,
+    "S": 95,
+    "D": 18,
+    "I": 14,
+    "ref_len": 235
+  },
+  "v4norm|set5_distant_whisper_reverb.wav|731c67c96725": {
+    "acc": 76.06,
+    "S": 28,
+    "D": 18,
+    "I": 16,
+    "ref_len": 259
+  },
+  "v4norm|hard_cafe_voodoo.wav|4f9402a69818": {
+    "acc": 0.0,
+    "S": 20,
+    "D": 0,
+    "I": 157,
+    "ref_len": 76
+  },
+  "v4norm|stress_distant_reverb.wav|e9cd461288ef": {
+    "acc": 31.58,
+    "S": 35,
+    "D": 212,
+    "I": 0,
+    "ref_len": 361
+  },
+  "v4norm|bt_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 34.6,
+    "S": 47,
+    "D": 11,
+    "I": 80,
+    "ref_len": 211
+  },
+  "v4norm|set3_distant_soft.wav|eaafb61920c4": {
+    "acc": 64.32,
+    "S": 31,
+    "D": 1,
+    "I": 44,
+    "ref_len": 213
+  },
+  "v4norm|set5_overlapping_restaurant.wav|0540c1c22adc": {
+    "acc": 47.71,
+    "S": 70,
+    "D": 85,
+    "I": 5,
+    "ref_len": 306
+  },
+  "v4norm|set3_music_dialogue.wav|e867e483ac1d": {
+    "acc": 58.05,
+    "S": 46,
+    "D": 13,
+    "I": 53,
+    "ref_len": 267
+  },
+  "v4norm|bt_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 70.57,
+    "S": 68,
+    "D": 15,
+    "I": 20,
+    "ref_len": 350
+  },
+  "v4norm|g1_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 54.5,
+    "S": 56,
+    "D": 6,
+    "I": 34,
+    "ref_len": 211
+  },
+  "v4norm|hard_cafe_afterrain.wav|267dfc5929cf": {
+    "acc": 13.56,
+    "S": 31,
+    "D": 122,
+    "I": 0,
+    "ref_len": 177
+  },
+  "v4norm|hard_cafe_goodhaus.wav|79b3f4ae1d34": {
+    "acc": 50.0,
+    "S": 9,
+    "D": 5,
+    "I": 12,
+    "ref_len": 52
+  },
+  "v4norm|hard_drama_ch3.wav|12cf6f85f723": {
+    "acc": 28.17,
+    "S": 29,
+    "D": 6,
+    "I": 67,
+    "ref_len": 142
+  },
+  "v4norm|hard_drama_matilda.wav|9db739e4beb2": {
+    "acc": 46.88,
+    "S": 19,
+    "D": 2,
+    "I": 30,
+    "ref_len": 96
+  },
+  "v4norm|hard_drama_scene2.wav|a8bd8d198b42": {
+    "acc": 68.95,
+    "S": 58,
+    "D": 32,
+    "I": 37,
+    "ref_len": 409
+  },
+  "v4norm|heavy_thai_news_anchor.wav|baba9eb63b56": {
+    "acc": 77.7,
+    "S": 3,
+    "D": 89,
+    "I": 3,
+    "ref_len": 426
+  },
+  "v4norm|heavy_thai_news_report.wav|e1849bd999f3": {
+    "acc": 79.05,
+    "S": 18,
+    "D": 59,
+    "I": 20,
+    "ref_len": 463
+  },
+  "v4norm|heavy_thai_podcast_convo.wav|239c50faaa06": {
+    "acc": 84.56,
+    "S": 8,
+    "D": 61,
+    "I": 11,
+    "ref_len": 518
+  },
+  "v4norm|heavy_thai_podcast_solo.wav|93dfa3ef3b7d": {
+    "acc": 91.42,
+    "S": 13,
+    "D": 26,
+    "I": 8,
+    "ref_len": 548
+  },
+  "v4norm|heavy_thai_street_khaosan.wav|566d7921fbc9": {
+    "acc": 33.73,
+    "S": 13,
+    "D": 187,
+    "I": 77,
+    "ref_len": 418
+  },
+  "v4norm|heavy_thai_street_songwat.wav|963bc1cd8586": {
+    "acc": 66.09,
+    "S": 23,
+    "D": 94,
+    "I": 58,
+    "ref_len": 516
+  },
+  "v4norm|quiet_set1_m00.wav|1cf59b7ee5e8": {
+    "acc": 45.89,
+    "S": 189,
+    "D": 19,
+    "I": 161,
+    "ref_len": 682
+  },
+  "v4norm|quiet_set1_m06.wav|1cf59b7ee5e8": {
+    "acc": 42.08,
+    "S": 196,
+    "D": 16,
+    "I": 183,
+    "ref_len": 682
+  },
+  "v4norm|quiet_set1_m12.wav|1cf59b7ee5e8": {
+    "acc": 36.8,
+    "S": 190,
+    "D": 16,
+    "I": 225,
+    "ref_len": 682
+  },
+  "v4norm|quiet_set1_m18.wav|1cf59b7ee5e8": {
+    "acc": 36.66,
+    "S": 185,
+    "D": 17,
+    "I": 230,
+    "ref_len": 682
+  },
+  "v4norm|quiet_set1_m24.wav|1cf59b7ee5e8": {
+    "acc": 41.94,
+    "S": 190,
+    "D": 16,
+    "I": 190,
+    "ref_len": 682
+  },
+  "v4norm|quiet_set1_m30.wav|1cf59b7ee5e8": {
+    "acc": 40.76,
+    "S": 190,
+    "D": 16,
+    "I": 198,
+    "ref_len": 682
+  },
+  "v4norm|real_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 57.71,
+    "S": 54,
+    "D": 84,
+    "I": 10,
+    "ref_len": 350
+  },
+  "v4norm|real_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 42.65,
+    "S": 46,
+    "D": 11,
+    "I": 64,
+    "ref_len": 211
+  },
+  "v4norm|trimmed_set1_train.wav|1cf59b7ee5e8": {
+    "acc": 44.13,
+    "S": 190,
+    "D": 19,
+    "I": 172,
+    "ref_len": 682
+  },
+  "v4norm|trimmed_set2_val.wav|ad8e08c33708": {
+    "acc": 38.42,
+    "S": 189,
+    "D": 37,
+    "I": 186,
+    "ref_len": 669
+  },
+  "v4norm|set3_transit_rumble.wav|9ebfe7c4871b": {
+    "acc": 49.27,
+    "S": 13,
+    "D": 7,
+    "I": 84,
+    "ref_len": 205
+  },
+  "v4norm|set4_busy_street.wav|6987cc7e9d11": {
+    "acc": 90.48,
+    "S": 6,
+    "D": 12,
+    "I": 18,
+    "ref_len": 378
+  },
+  "v4norm|set4_cafe_music.wav|f7dbfddad107": {
+    "acc": 80.38,
+    "S": 23,
+    "D": 25,
+    "I": 25,
+    "ref_len": 372
+  },
+  "v4norm|set4_quiet_convo.wav|e9cd461288ef": {
+    "acc": 89.47,
+    "S": 10,
+    "D": 6,
+    "I": 22,
+    "ref_len": 361
+  },
+  "v4norm|set4_reverb_drama.wav|87afa0085f61": {
+    "acc": 85.07,
+    "S": 5,
+    "D": 35,
+    "I": 0,
+    "ref_len": 268
+  },
+  "v4norm|set4_short_phrases.wav|6c787bb316ff": {
+    "acc": 95.62,
+    "S": 0,
+    "D": 0,
+    "I": 6,
+    "ref_len": 137
+  },
+  "v4norm|stress_heavy_street.wav|6987cc7e9d11": {
+    "acc": 87.83,
+    "S": 11,
+    "D": 12,
+    "I": 23,
+    "ref_len": 378
+  },
+  "v4norm|stress_loud_cafe_chatter.wav|f7dbfddad107": {
+    "acc": 60.75,
+    "S": 50,
+    "D": 82,
+    "I": 14,
+    "ref_len": 372
+  },
+  "v4norm|stress_loud_music_bar.wav|87afa0085f61": {
+    "acc": 88.43,
+    "S": 11,
+    "D": 17,
+    "I": 3,
+    "ref_len": 268
+  },
+  "v4norm|stress_noisy_short_phrases.wav|6c787bb316ff": {
+    "acc": 85.4,
+    "S": 6,
+    "D": 0,
+    "I": 14,
+    "ref_len": 137
+  },
+  "v4norm|set5_street_vendor_scooters.wav|d26641ff4af2": {
+    "acc": 87.57,
+    "S": 8,
+    "D": 24,
+    "I": 10,
+    "ref_len": 338
+  },
+  "v4norm|set5_thai_drama_bgm.wav|0075bb4af10f": {
+    "acc": 87.56,
+    "S": 7,
+    "D": 21,
+    "I": 0,
+    "ref_len": 225
+  },
+  "v4norm|quiet_short_phrases_m00.wav|6c787bb316ff": {
+    "acc": 95.62,
+    "S": 0,
+    "D": 0,
+    "I": 6,
+    "ref_len": 137
+  },
+  "v4norm|quiet_short_phrases_m18.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 137
+  },
+  "v4norm|quiet_short_phrases_m24.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 137
+  },
+  "v4norm|quiet_short_phrases_m27.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 137
   }
 }

@@ -45,7 +45,7 @@ def _text_key(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:12]
 
 
-CACHE_VERSION = "v3agc"  # bump when the scoring path changes; invalidates stale anchors
+CACHE_VERSION = "v4norm"  # bump when the scoring path changes; invalidates stale anchors
 
 
 # Device decode filters — SherpaZipformerThaiTranscriber.kt

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -59,10 +60,69 @@ def adb(args: list[str], device: str | None = None, check: bool = True) -> subpr
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=check)
 
 
+_THAI_NUM_WORDS = {
+    "ศูนย์": 0, "หนึ่ง": 1, "เอ็ด": 1, "สอง": 2, "ยี่": 2, "สาม": 3, "สี่": 4,
+    "ห้า": 5, "หก": 6, "เจ็ด": 7, "แปด": 8, "เก้า": 9,
+    "สิบ": 10, "ร้อย": 100, "พัน": 1_000, "หมื่น": 10_000, "แสน": 100_000, "ล้าน": 1_000_000,
+}
+_THAI_NUM_RE = re.compile(
+    "(?:" + "|".join(sorted(_THAI_NUM_WORDS, key=len, reverse=True)) + ")+"
+)
+
+
+def _parse_thai_numeral(run: str):
+    """Parse a Thai numeral word run to int, or None if it doesn't decompose cleanly."""
+    total, current = 0, None
+    i = 0
+    while i < len(run):
+        for word in sorted(_THAI_NUM_WORDS, key=len, reverse=True):
+            if run.startswith(word, i):
+                v = _THAI_NUM_WORDS[word]
+                if v >= 10:                      # multiplier: สิบ/ร้อย/พัน/…
+                    total += (1 if current is None else current) * v
+                    current = None
+                else:                            # digit
+                    total += 0 if current is None else current
+                    current = v
+                i += len(word)
+                break
+        else:
+            return None
+    if current is not None:
+        total += current
+    return total
+
+
+def thai_numbers_to_digits(s: str) -> str:
+    """Convert Thai numeral words (ห้าสิบ, ยี่สิบเอ็ด, …) to Arabic digits.
+
+    Without this, `norm_thai` strips the digits from an ASR hypothesis but keeps the six characters
+    of ห้าสิบ in the reference, manufacturing ~6 deletions on every short-phrase run (measured:
+    the entire 4.26% CER floor). Normalising both sides to digits makes the two equal.
+    """
+    trans = str.maketrans("๐๑๒๓๔๕๖๗๘๙", "0123456789")
+    s = s.translate(trans)
+
+    def repl(m):
+        val = _parse_thai_numeral(m.group(0))
+        return str(val) if val is not None else m.group(0)
+
+    return _THAI_NUM_RE.sub(repl, s)
+
+
 def norm_thai(s: str) -> str:
-    """Keep strictly Thai letters/vowels/tone marks (excluding Thai digits ๐-๙ to match stripped Arabic 0-9) and normalize decomposed Sara Am (\\u0e4d\\u0e32 -> \\u0e33)."""
+    """Normalise for CER: Thai letters/vowels/tones plus Arabic digits, decomposed Sara Am fixed.
+
+    Thai numeral words are converted to digits first so 'ห้าสิบ' and '50' score identically; Thai
+    digits ๐-๙ are folded to 0-9 rather than dropped.
+    """
     s = s.replace("\u0e4d\u0e32", "\u0e33")
-    return "".join(ch for ch in s if "\u0e00" <= ch <= "\u0e7f" and not ("\u0e50" <= ch <= "\u0e59"))
+    s = thai_numbers_to_digits(s)
+    return "".join(
+        ch
+        for ch in s
+        if (("\u0e00" <= ch <= "\u0e7f") and not ("\u0e50" <= ch <= "\u0e59")) or ch.isdigit()
+    )
 
 
 def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:
