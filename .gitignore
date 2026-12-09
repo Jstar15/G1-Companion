@@ -31,3 +31,5 @@ audio-lab/tmp_asr_models/
 
 audio-lab/logs/**/*.raw
 audio-lab/logs/**/*.csv
+
+audio-lab/models/openthai/
