@@ -482,6 +482,50 @@ failed.
 **Conclusion:** the segmentation, decoder and confidence layers are saturated. Remaining headroom is
 in the acoustic model or in fusion (ROVER), not in these knobs.
 
+### Target-Speaker Extraction (VoxLock) — tested, REVERTED (2026-12-09)
+
+**Model:** VoxLock (Apache-2.0, [arbazsiddiqui/voxlock](https://github.com/arbazsiddiqui/voxlock)) via
+sherpa-onnx 2.0.3 — `enroll.onnx` 12.5 MB + `chunk_int8.onnx` 66.6 MB = **79 MB**, 16 kHz, streaming,
+LSTM state across chunks. Auto-enrolment: with no voice sample it isolates the loudest 3 s within the
+first 15 s. **Latency on this PC: RTF 0.44×** (2 threads), i.e. faster than real-time here.
+
+Tested as a front-end before the DSP chain, dry/wet blend at 0.0 / 0.5 / 1.0, nine clips:
+
+| clip | dry | blend 0.5 | full wet | Δ at wet |
+|---|---|---|---|---|
+| `heavy_thai_street_khaosan` | 34.4 | 39.0 | **57.9** | **+23.5** |
+| `stress_loud_cafe_chatter` | 65.1 | **67.7** | 56.7 | −8.4 (−1.6 at 0.5) |
+| `set5_thai_drama_bgm` | 87.1 | 87.1 | 88.0 | +0.9 |
+| `heavy_thai_podcast_solo` | 93.1 | 93.1 | 93.1 | 0.0 |
+| `set3/cafe_crowd` | 48.9 | 37.4 | 44.3 | **−4.6** |
+| `set5_overlapping_restaurant` | 46.4 | 44.8 | 45.4 | −1.0 |
+| `set4-fresh/quiet_convo` | 89.5 | 87.8 | **85.9** | **−3.6** (clean speech hurt) |
+| `bt/busy_street` | 70.3 | 56.0 | **54.0** | **−16.3** |
+| `hard_cafe_voodoo` | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Mean over the nine: dry 59.4 → wet 58.4 → blend 57.0.
+
+**Failed all three keep criteria:**
+1. No net improvement on the suite (mean −1.0 at full wet, −2.4 at 0.5).
+2. Subsets regress far beyond 0.5 points — `busy_street` −16.3, `cafe_crowd` −4.6, clean `quiet_convo`
+   −3.6. Clean speech is the thing we must not break.
+3. 79 MB and 0.44× RTF on a desktop CPU. A Pixel 7 would be several times slower; that is not a live
+   HUD budget on top of a 150 MB ASR model.
+
+**Why it fails — and what it proves.** TSE clearly *can* work: `khaosan` gained +23.5, the largest
+single-clip gain measured in this project. The failure mode is enrolment: with no voice sample VoxLock
+locks onto the loudest speaker in the first 15 s, which is the target on `khaosan` but a bystander on
+`busy_street` (hence −16). That is the same "which voice is the foreground" problem that sank the
+scalar-feature policy, now with a much better tool attached.
+
+**Free next step if this is ever revisited:** TSE + an explicit 3 s enrolment phrase spoken by the
+user (one-time, per conversation) instead of loudest-speaker auto-enrolment. VoxLock already accepts a
+`voice_sample`; what is missing is a UX for capturing one. That is a product decision, not a research
+question.
+
+**Reverted:** `tse_stage.py` and `audio-lab/models/voxlock/` (79 MB) removed. No app changes were made.
+
+
 
 
 
