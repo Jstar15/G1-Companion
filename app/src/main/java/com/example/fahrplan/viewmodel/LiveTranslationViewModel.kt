@@ -276,13 +276,6 @@ class LiveTranslationViewModel(
             }
             .launchIn(viewModelScope)
 
-        settings.vadSilenceFrames
-            .onEach { frames -> 
-                cloudWhisperTranscriber.vadSilenceFrames = frames 
-                nativeSpeechTranscriber.vadSilenceFrames = frames
-            }
-            .launchIn(viewModelScope)
-
         settings.debounceDelayMs
             .onEach { delayMs -> stabilizer.debounceDelayMs = delayMs }
             .launchIn(viewModelScope)

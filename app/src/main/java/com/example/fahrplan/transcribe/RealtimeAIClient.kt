@@ -47,7 +47,6 @@ class RealtimeAIClient(
     override var onFinalPhrase: ((String) -> Unit)? = null
     override var sourceLanguage: String = "en"
     override var vadSensitivity: String = "NORMAL"
-    override var vadSilenceFrames: Int = 35
     override var isCloudVadEnabled: Boolean = true
     override val shouldBypassNoiseReduction: Boolean = false
     @Volatile var locationContext: String? = null

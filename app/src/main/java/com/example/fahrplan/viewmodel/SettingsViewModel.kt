@@ -78,9 +78,6 @@ class SettingsViewModel(
     private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 900L))
     val debounceDelayMs = _debounceDelayMs.asStateFlow()
 
-    private val _vadSilenceFrames = MutableStateFlow(prefs.getInt("vad_silence_frames", 35))
-    val vadSilenceFrames = _vadSilenceFrames.asStateFlow()
-
     private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "Native (Android)") ?: "Native (Android)")
     val whisperModel = _whisperModel.asStateFlow()
 
@@ -356,10 +353,6 @@ class SettingsViewModel(
     fun setDebounceDelayMs(delayMs: Long) {
         _debounceDelayMs.value = delayMs
         prefs.edit().putLong("debounce_delay_ms", delayMs).apply()
-    }
-    fun setVadSilenceFrames(frames: Int) {
-        _vadSilenceFrames.value = frames
-        prefs.edit().putInt("vad_silence_frames", frames).apply()
     }
     fun setWhisperModel(model: String) { 
         _whisperModel.value = model 

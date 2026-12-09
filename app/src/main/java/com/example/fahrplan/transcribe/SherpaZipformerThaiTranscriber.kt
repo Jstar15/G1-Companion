@@ -62,7 +62,6 @@ class SherpaZipformerThaiTranscriber(
     override var vadSensitivity: String = "NORMAL"
     override var isCloudVadEnabled: Boolean = false
     override var model: String = spec.modelName
-    override var vadSilenceFrames: Int = 45
     override val shouldBypassNoiseReduction: Boolean = false
 
     private val _isConnected = MutableStateFlow(false)
@@ -93,6 +92,13 @@ class SherpaZipformerThaiTranscriber(
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var isRunning = false
     private var sileroVad: SileroVadHelper? = null
+
+    // Debug capture (Dev Mode): if <external files>/audio_lab/DUMP exists when start() runs, write
+    // the exact 16 kHz PCM handed to the recognizer plus the per-chunk Silero prob. Lets the Python
+    // mirror be diffed against the real device chain instead of inferred from Kotlin source.
+    private var dumpPcm: java.io.FileOutputStream? = null
+    private var dumpProb: java.io.BufferedWriter? = null
+    private var dumpChunks = 0
     private var decodeChannel: Channel<QueuedUtterance>? = null
     private var decodeJob: Job? = null
 
@@ -119,6 +125,17 @@ class SherpaZipformerThaiTranscriber(
         }
         _error.value = null
         _isLocalInitializing.value = true
+
+        runCatching {
+            val dir = java.io.File(context.getExternalFilesDir(null), "audio_lab")
+            if (java.io.File(dir, "DUMP").exists()) {
+                dumpPcm = java.io.FileOutputStream(java.io.File(dir, "zipformer_in_16k.raw"))
+                dumpProb = java.io.File(dir, "zipformer_probs.csv").bufferedWriter()
+                dumpProb?.write("chunk,prob\n")
+                dumpChunks = 0
+                Log.i(TAG, "DUMP enabled -> ${dir.absolutePath}")
+            }
+        }.onFailure { Log.w(TAG, "dump init failed", it) }
 
         val channel = Channel<QueuedUtterance>(capacity = 12)
         decodeChannel = channel
@@ -223,8 +240,19 @@ class SherpaZipformerThaiTranscriber(
         }
         _amplitude.value = peak
 
+        dumpPcm?.let { out ->
+            val buf = ByteArray(outLen * 2)
+            for (i in 0 until outLen) {
+                val v = (samples16k[i].coerceIn(-1f, 1f) * 32767f).toInt()
+                buf[i * 2] = (v and 0xFF).toByte()
+                buf[i * 2 + 1] = ((v shr 8) and 0xFF).toByte()
+            }
+            runCatching { out.write(buf) }
+        }
+
         val utteranceToQueue: QueuedUtterance? = synchronized(vadLock) {
             val prob = sileroVad?.process16k(samples16k) ?: 1.0f
+            dumpProb?.let { w -> runCatching { w.write("${dumpChunks++},$prob\n") } }
             val isSpeechFrame = prob >= VAD_THRESHOLD
 
             if (!inSpeech) {
@@ -354,6 +382,10 @@ class SherpaZipformerThaiTranscriber(
         synchronized(vadLock) {
             resetSegmentationLocked()
         }
+        runCatching { dumpPcm?.flush(); dumpPcm?.close() }
+        runCatching { dumpProb?.flush(); dumpProb?.close() }
+        dumpPcm = null
+        dumpProb = null
     }
 
     override fun release() {

@@ -25,8 +25,7 @@ import java.util.concurrent.TimeUnit
 class CloudWhisperTranscriber(
     private val scope: CoroutineScope,
     override var apiKey: String = BuildConfig.OPENAI_API_KEY,
-    initialVadSensitivity: String = "NORMAL",
-    initialVadSilenceFrames: Int = 45
+    initialVadSensitivity: String = "NORMAL"
 ) : TranscriberEngine {
 
     override var onFinalPhrase: ((String) -> Unit)? = null
@@ -46,7 +45,6 @@ class CloudWhisperTranscriber(
             }
         }
 
-    override var vadSilenceFrames: Int = initialVadSilenceFrames
 
     override val shouldBypassNoiseReduction: Boolean
         get() = false

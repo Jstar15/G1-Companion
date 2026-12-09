@@ -47,7 +47,6 @@ fun SettingsScreen(
     val vadSensitivity by settingsViewModel.vadSensitivity.collectAsStateWithLifecycle()
     val isCloudVadEnabled by settingsViewModel.isCloudVadEnabled.collectAsStateWithLifecycle()
     val debounceDelayMs by settingsViewModel.debounceDelayMs.collectAsStateWithLifecycle()
-    val vadSilenceFrames by settingsViewModel.vadSilenceFrames.collectAsStateWithLifecycle()
     val availableBluetoothMics by settingsViewModel.availableBluetoothMics.collectAsStateWithLifecycle()
     val selectedBluetoothMicId by settingsViewModel.selectedBluetoothMicId.collectAsStateWithLifecycle()
     val hudReadPace by settingsViewModel.hudReadPace.collectAsStateWithLifecycle()
@@ -380,16 +379,6 @@ fun SettingsScreen(
                     onValueChange = { settingsViewModel.setDebounceDelayMs(it.toLong()) },
                     valueRange = 300f..2500f,
                     steps = 21
-                )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
-
-                Text("Local Silence Trigger Threshold: $vadSilenceFrames frames (~${vadSilenceFrames * 10}ms)")
-                Slider(
-                    value = vadSilenceFrames.toFloat(),
-                    onValueChange = { settingsViewModel.setVadSilenceFrames(it.toInt()) },
-                    valueRange = 10f..60f,
-                    steps = 9
                 )
             }
 

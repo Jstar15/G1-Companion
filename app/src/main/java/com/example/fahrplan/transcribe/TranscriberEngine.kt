@@ -7,7 +7,6 @@ interface TranscriberEngine {
     var vadSensitivity: String
     var isCloudVadEnabled: Boolean
     var model: String
-    var vadSilenceFrames: Int
     var sourceLanguage: String
     var onFinalPhrase: ((String) -> Unit)?
     val shouldBypassNoiseReduction: Boolean

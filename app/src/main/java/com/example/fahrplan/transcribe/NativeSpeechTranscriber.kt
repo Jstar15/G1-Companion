@@ -41,7 +41,6 @@ class NativeSpeechTranscriber(
     override var vadSensitivity: String = "NORMAL"
     override var isCloudVadEnabled: Boolean = true
     override var model: String = "Native (Android)"
-    override var vadSilenceFrames: Int = 45
     override var onFinalPhrase: ((String) -> Unit)? = null
 
     override var sourceLanguage: String = "th"
