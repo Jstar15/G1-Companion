@@ -45,7 +45,11 @@ class SherpaZipformerThaiTranscriber(
         private const val MIN_ACTIVE_SPEECH_SAMPLES = 2_880 // 180 ms of actual Silero speech (blocks silence "Hello" hallucinations)
         private const val MIN_PEAK_SILERO_PROB = 0.60f     // Require confident speech peak before decoding
         private const val MAX_UTTERANCE_SAMPLES = 160_000  // 10.0 s cap (fewer mid-clause cuts on continuous speech)
-        private const val MIN_UTTERANCE_RMS = 0.004f       // ~-48 dBFS (rescues soft short phrases diluted by pre-roll/hangover)
+        // Level floor for decoding a segment. This used to be 0.004f (~-48 dBFS) and was an
+        // UNCONDITIONAL drop: quiet-but-real speech below it never reached the decoder and simply
+        // vanished as deletions. The floor is now a soft one - a quiet segment still decodes when
+        // Silero saw genuine speech in it (see shouldDecodeSegment).
+        private const val MIN_UTTERANCE_RMS = 0.0015f      // ~-56 dBFS absolute safety net
         // Zipformer-Thai's top prior hallucinations on drama BGM / ambient murmur:
         // only allow these lone phrases when Silero confidence & loudness are unmistakably real speech.
         private val THAI_HALLUCINATION_PRIORS = setOf(
@@ -54,6 +58,17 @@ class SherpaZipformerThaiTranscriber(
         private const val HALLUCINATION_GUARD_MIN_RMS = 0.025f        // ~-32 dBFS post-AGC
         private const val HALLUCINATION_GUARD_MIN_SILERO = 0.85f
         private const val HALLUCINATION_GUARD_MIN_ACTIVE_SAMPLES = 4_000 // 250 ms active speech
+
+        /**
+         * Should this segment be handed to the decoder?
+         *
+         * A loud segment always decodes. A quiet one (below [MIN_UTTERANCE_RMS]) still decodes when
+         * Silero saw at least [MIN_ACTIVE_SPEECH_SAMPLES] of real speech - being quiet is not the
+         * same as being noise, and the old absolute floor was silently deleting soft speech.
+         * Pure function so the quiet-speech rule is unit tested without an Android runtime.
+         */
+        internal fun shouldDecodeSegment(rms: Float, activeSpeechSamples: Int): Boolean =
+            rms >= MIN_UTTERANCE_RMS || activeSpeechSamples >= MIN_ACTIVE_SPEECH_SAMPLES
     }
 
     override var onFinalPhrase: ((String) -> Unit)? = null
@@ -291,8 +306,7 @@ class SherpaZipformerThaiTranscriber(
         }
     }
 
-    override fun commitAudio() {
-        val pending: QueuedUtterance? = synchronized(vadLock) {
+    override fun commitAudio() {        val pending: QueuedUtterance? = synchronized(vadLock) {
             if (inSpeech && speechLen >= MIN_UTTERANCE_SAMPLES) {
                 extractSpeechLocked()
             } else {
@@ -312,7 +326,14 @@ class SherpaZipformerThaiTranscriber(
         var sumSq = 0.0
         for (s in samples16k) sumSq += (s * s).toDouble()
         val rms = kotlin.math.sqrt(sumSq / samples16k.size).toFloat()
-        if (rms < MIN_UTTERANCE_RMS) return
+        if (!shouldDecodeSegment(rms, utterance.activeSpeechSamples)) {
+            Log.d(
+                TAG,
+                "Dropped quiet segment without speech evidence (rms=%.4f, activeMs=%d)"
+                    .format(rms, utterance.activeSpeechSamples / 16)
+            )
+            return
+        }
         val stream = rec.createStream()
         try {
             stream.acceptWaveform(samples16k, SAMPLE_RATE_16K)
