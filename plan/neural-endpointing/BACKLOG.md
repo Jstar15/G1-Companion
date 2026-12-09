@@ -440,6 +440,49 @@ depends on. Widening the bands made the choice available but not learnable.
 Anything that fixes this needs a representation of *which voice is foreground* — a spectrogram-level
 classifier, a speaker-dominance measure, or decoder-side evidence — not more scalar features.
 
+### Three more nulls: decoder, segmentation, confidence selection (2026-12-09)
+
+**Decoder sweep** — `max_active_paths` × `blank_penalty`, 9 combos on the fast tier:
+
+| paths | blank | mean |
+|---|---|---|
+| 4 | 0.0 | 60.19% |
+| 4 | 0.5 *(current)* | 60.14% |
+| 2 | 0.5 | 59.69% |
+| 8 | 0.5 | 59.40% |
+| 8 | 1.0 | 58.04% |
+
+Best case **+0.05** — noise. The decoder was already tuned correctly. Higher blank penalty trades
+deletions for insertions almost 1:1 (D 558→602, I 559→628).
+
+**Segmentation sweep** — hangover × VAD threshold, 9 combos:
+
+| hangover | threshold | mean |
+|---|---|---|
+| 550 ms | 0.35 | 60.40% |
+| 350 ms | 0.45 *(current)* | 60.14% |
+| 250 ms | 0.35 | 59.71% |
+
+Best case **+0.26** — noise. Longer hangover buys fewer insertions (574→527) and pays in deletions
+(334→395). The 350 ms / 0.45 setting is already on the plateau.
+
+**Confidence selection between dry and fully-denoised decode** — decode both, keep the higher mean
+log-prob per clip:
+
+| clip | dry | full-denoise | picked |
+|---|---|---|---|
+| `hard_cafe_voodoo` | 0.0 | **21.1** | 0.0 ❌ |
+| `set3/music_dialogue` | 58.1 | 59.6 | 58.1 ❌ |
+| `set5_thai_drama_bgm` | 87.6 | 85.8 | 85.8 ✅ |
+
+Mean gain **−0.15**. Log-probability measures fluency, not correctness — the decoder is *more*
+confident about its wrong dry transcript. This also explains why the earlier logprob gate feature
+failed.
+
+**Conclusion:** the segmentation, decoder and confidence layers are saturated. Remaining headroom is
+in the acoustic model or in fusion (ROVER), not in these knobs.
+
+
 
 
 ### `heavy_thai_news_report` −7.50 — the gate, not the policy (and the bypass failed)

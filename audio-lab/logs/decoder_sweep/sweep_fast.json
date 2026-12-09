@@ -1,0 +1,722 @@
+[
+  {
+    "paths": 2,
+    "blank": 0.0,
+    "mean": 59.99,
+    "S": 598,
+    "D": 360,
+    "I": 559,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 45.96,
+        "S": 32,
+        "D": 85,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 82.24,
+        "S": 26,
+        "D": 7,
+        "I": 13
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 64.79,
+        "S": 36,
+        "D": 1,
+        "I": 38
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 47.06,
+        "S": 72,
+        "D": 85,
+        "I": 5
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 43.26,
+        "S": 193,
+        "D": 16,
+        "I": 178
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.47,
+        "S": 162,
+        "D": 97,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 51.71,
+        "S": 11,
+        "D": 8,
+        "I": 80
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 85.5,
+        "S": 14,
+        "D": 23,
+        "I": 12
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 2,
+    "blank": 0.5,
+    "mean": 59.69,
+    "S": 617,
+    "D": 328,
+    "I": 584,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 44.68,
+        "S": 29,
+        "D": 85,
+        "I": 16
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 82.24,
+        "S": 27,
+        "D": 5,
+        "I": 14
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 46.73,
+        "S": 104,
+        "D": 53,
+        "I": 6
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 41.79,
+        "S": 188,
+        "D": 16,
+        "I": 193
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.47,
+        "S": 162,
+        "D": 97,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 51.22,
+        "S": 11,
+        "D": 8,
+        "I": 81
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.98,
+        "S": 9,
+        "D": 25,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 2,
+    "blank": 1.0,
+    "mean": 59.13,
+    "S": 624,
+    "D": 313,
+    "I": 628,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 45.53,
+        "S": 43,
+        "D": 66,
+        "I": 19
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 82.24,
+        "S": 27,
+        "D": 5,
+        "I": 14
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 45.75,
+        "S": 102,
+        "D": 58,
+        "I": 6
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 36.95,
+        "S": 183,
+        "D": 16,
+        "I": 231
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.47,
+        "S": 162,
+        "D": 97,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 51.22,
+        "S": 11,
+        "D": 8,
+        "I": 81
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.39,
+        "S": 9,
+        "D": 24,
+        "I": 13
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 4,
+    "blank": 0.0,
+    "mean": 60.19,
+    "S": 596,
+    "D": 351,
+    "I": 558,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 45.96,
+        "S": 28,
+        "D": 89,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 81.08,
+        "S": 28,
+        "D": 5,
+        "I": 16
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 48.69,
+        "S": 81,
+        "D": 71,
+        "I": 5
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 44.13,
+        "S": 192,
+        "D": 16,
+        "I": 173
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.62,
+        "S": 160,
+        "D": 98,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 51.71,
+        "S": 11,
+        "D": 8,
+        "I": 80
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.98,
+        "S": 9,
+        "D": 25,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 4,
+    "blank": 0.5,
+    "mean": 60.14,
+    "S": 608,
+    "D": 334,
+    "I": 574,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 48.94,
+        "S": 32,
+        "D": 75,
+        "I": 13
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 81.08,
+        "S": 28,
+        "D": 5,
+        "I": 16
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 46.41,
+        "S": 90,
+        "D": 69,
+        "I": 5
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 58.05,
+        "S": 46,
+        "D": 13,
+        "I": 53
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 42.23,
+        "S": 191,
+        "D": 16,
+        "I": 187
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.47,
+        "S": 162,
+        "D": 97,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 50.24,
+        "S": 11,
+        "D": 8,
+        "I": 83
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.98,
+        "S": 9,
+        "D": 25,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 4,
+    "blank": 1.0,
+    "mean": 58.92,
+    "S": 630,
+    "D": 317,
+    "I": 602,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 42.98,
+        "S": 46,
+        "D": 69,
+        "I": 19
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 82.24,
+        "S": 27,
+        "D": 5,
+        "I": 14
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 65.26,
+        "S": 35,
+        "D": 1,
+        "I": 38
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 46.41,
+        "S": 100,
+        "D": 59,
+        "I": 5
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 41.64,
+        "S": 189,
+        "D": 16,
+        "I": 193
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.02,
+        "S": 161,
+        "D": 97,
+        "I": 170
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 45.37,
+        "S": 11,
+        "D": 8,
+        "I": 93
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.39,
+        "S": 9,
+        "D": 24,
+        "I": 13
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 8,
+    "blank": 0.0,
+    "mean": 59.67,
+    "S": 602,
+    "D": 355,
+    "I": 570,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 45.96,
+        "S": 28,
+        "D": 89,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 81.08,
+        "S": 28,
+        "D": 5,
+        "I": 16
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 46.41,
+        "S": 83,
+        "D": 77,
+        "I": 4
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 42.67,
+        "S": 191,
+        "D": 16,
+        "I": 184
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.62,
+        "S": 160,
+        "D": 98,
+        "I": 166
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 51.71,
+        "S": 11,
+        "D": 8,
+        "I": 80
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 85.5,
+        "S": 14,
+        "D": 23,
+        "I": 12
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 8,
+    "blank": 0.5,
+    "mean": 59.4,
+    "S": 635,
+    "D": 271,
+    "I": 634,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 45.11,
+        "S": 42,
+        "D": 74,
+        "I": 13
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 81.08,
+        "S": 28,
+        "D": 5,
+        "I": 16
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 46.41,
+        "S": 90,
+        "D": 69,
+        "I": 5
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 40.47,
+        "S": 190,
+        "D": 16,
+        "I": 200
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.92,
+        "S": 178,
+        "D": 35,
+        "I": 209
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 50.24,
+        "S": 11,
+        "D": 8,
+        "I": 83
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.98,
+        "S": 9,
+        "D": 25,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  },
+  {
+    "paths": 8,
+    "blank": 1.0,
+    "mean": 58.04,
+    "S": 639,
+    "D": 258,
+    "I": 703,
+    "clips": [
+      {
+        "clip": "set3/cafe_crowd",
+        "acc": 42.98,
+        "S": 46,
+        "D": 69,
+        "I": 19
+      },
+      {
+        "clip": "set5/set5_distant_whisper_reverb",
+        "acc": 82.24,
+        "S": 27,
+        "D": 5,
+        "I": 14
+      },
+      {
+        "clip": "set3/distant_soft",
+        "acc": 63.85,
+        "S": 35,
+        "D": 1,
+        "I": 41
+      },
+      {
+        "clip": "set5/set5_overlapping_restaurant",
+        "acc": 45.1,
+        "S": 101,
+        "D": 61,
+        "I": 6
+      },
+      {
+        "clip": "set3/music_dialogue",
+        "acc": 55.81,
+        "S": 48,
+        "D": 13,
+        "I": 57
+      },
+      {
+        "clip": "set1/whole",
+        "acc": 34.46,
+        "S": 181,
+        "D": 16,
+        "I": 250
+      },
+      {
+        "clip": "set2/whole",
+        "acc": 36.47,
+        "S": 177,
+        "D": 35,
+        "I": 213
+      },
+      {
+        "clip": "set3/transit_rumble",
+        "acc": 45.37,
+        "S": 11,
+        "D": 8,
+        "I": 93
+      },
+      {
+        "clip": "set5/set5_street_vendor_scooters",
+        "acc": 86.98,
+        "S": 9,
+        "D": 25,
+        "I": 10
+      },
+      {
+        "clip": "set5/set5_thai_drama_bgm",
+        "acc": 87.11,
+        "S": 4,
+        "D": 25,
+        "I": 0
+      }
+    ]
+  }
+]

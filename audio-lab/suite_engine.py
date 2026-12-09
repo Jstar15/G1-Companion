@@ -164,6 +164,11 @@ class SuiteEngine:
         device_filters: bool = True,
         trust_gate: bool = False,
         device_agc: bool = True,
+        max_active_paths: int = 4,
+        blank_penalty: float = 0.5,
+        hangover_ms: int = 350,
+        vad_threshold: float = 0.45,
+        pre_roll_ms: int = 250,
     ):
         import onnxruntime as ort
         from pc_sweep_hard_stress import build_zipformer_champion
@@ -183,8 +188,8 @@ class SuiteEngine:
             tokens=str(md / "tokens.txt"),
             num_threads=num_threads,
             decoding_method="modified_beam_search",
-            max_active_paths=4,
-            blank_penalty=0.5,
+            max_active_paths=max_active_paths,
+            blank_penalty=blank_penalty,
             provider="cpu",
         )
         self.transcribe = lambda a: self._decode(a)[0]
@@ -198,6 +203,9 @@ class SuiteEngine:
         self.device_filters = device_filters
         self.trust_gate = trust_gate
         self.device_agc = device_agc
+        self.hangover_ms = hangover_ms
+        self.vad_threshold = vad_threshold
+        self.pre_roll_ms = pre_roll_ms
         self._gate = None
         self.gate_threshold = 0.5
         self._seg_vad = None
@@ -408,12 +416,12 @@ class SuiteEngine:
         # Device constants: SherpaZipformerThaiTranscriber.kt
         cfg = SweepConfig(
             name="device",
-            vad_threshold=0.45,
-            pre_roll_samples=4_000,      # 250 ms
-            hangover_samples=5_600,      # 350 ms
+            vad_threshold=self.vad_threshold,
+            pre_roll_samples=int(16_000 * self.pre_roll_ms / 1000),
+            hangover_samples=int(16_000 * self.hangover_ms / 1000),
             min_utt_samples=7_200,       # 450 ms
             max_utt_samples=160_000,     # 10.0 s
-            min_utt_rms=0.004,           # ~-48 dBFS
+            min_utt_rms=0.0015,          # ~-56 dBFS soft floor
         )
         return segment_audio(post, self._seg_vad, cfg)
 
