@@ -1,0 +1,53 @@
+{
+  "label": "smoke",
+  "tier": "fast",
+  "policy": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\models\\adaptive_audio_policy_v3.onnx",
+  "ts": "2026-12-08T15:04:44Z",
+  "elapsed_sec": 28.0,
+  "aborted": false,
+  "abort_reason": "",
+  "overall": {
+    "anchor": 0.0,
+    "cand": 0.0,
+    "delta": 0.0
+  },
+  "suites": {},
+  "rows": [
+    {
+      "suite": "set3",
+      "name": "set3/cafe_crowd",
+      "wav": "set3_cafe_crowd.wav",
+      "anchor_acc": null,
+      "cand_acc": 30.34,
+      "delta": 30.34,
+      "subs": 7,
+      "dels": 142,
+      "ins": 14,
+      "ref_chars": 234
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_distant_whisper_reverb",
+      "wav": "set5_distant_whisper_reverb.wav",
+      "anchor_acc": null,
+      "cand_acc": 81.56,
+      "delta": 81.56,
+      "subs": 18,
+      "dels": 12,
+      "ins": 15,
+      "ref_chars": 244
+    },
+    {
+      "suite": "set3",
+      "name": "set3/distant_soft",
+      "wav": "set3_distant_soft.wav",
+      "anchor_acc": null,
+      "cand_acc": 67.61,
+      "delta": 67.61,
+      "subs": 27,
+      "dels": 4,
+      "ins": 38,
+      "ref_chars": 213
+    }
+  ]
+}

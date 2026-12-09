@@ -1,0 +1,64 @@
+{
+  "label": "smoke2",
+  "tier": "fast",
+  "policy": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\models\\adaptive_audio_policy_v3.onnx",
+  "ts": "2026-12-08T15:06:12Z",
+  "elapsed_sec": 27.6,
+  "aborted": false,
+  "abort_reason": "",
+  "overall": {
+    "anchor": 58.87,
+    "cand": 59.84,
+    "delta": 0.97
+  },
+  "suites": {
+    "set3": {
+      "n": 2,
+      "anchor": 48.95,
+      "cand": 48.98
+    },
+    "set5": {
+      "n": 1,
+      "anchor": 78.69,
+      "cand": 81.56
+    }
+  },
+  "rows": [
+    {
+      "suite": "set3",
+      "name": "set3/cafe_crowd",
+      "wav": "set3_cafe_crowd.wav",
+      "anchor_acc": 30.77,
+      "cand_acc": 30.34,
+      "delta": -0.43,
+      "subs": 7,
+      "dels": 142,
+      "ins": 14,
+      "ref_chars": 234
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_distant_whisper_reverb",
+      "wav": "set5_distant_whisper_reverb.wav",
+      "anchor_acc": 78.69,
+      "cand_acc": 81.56,
+      "delta": 2.87,
+      "subs": 18,
+      "dels": 12,
+      "ins": 15,
+      "ref_chars": 244
+    },
+    {
+      "suite": "set3",
+      "name": "set3/distant_soft",
+      "wav": "set3_distant_soft.wav",
+      "anchor_acc": 67.14,
+      "cand_acc": 67.61,
+      "delta": 0.47,
+      "subs": 27,
+      "dels": 4,
+      "ins": 38,
+      "ref_chars": 213
+    }
+  ]
+}

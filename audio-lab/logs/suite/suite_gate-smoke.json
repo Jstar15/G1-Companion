@@ -1,0 +1,52 @@
+{
+  "label": "gate-smoke",
+  "tier": "full",
+  "policy": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\models\\adaptive_audio_policy_v3.onnx",
+  "ts": "2026-12-08T16:31:09Z",
+  "elapsed_sec": 17.2,
+  "aborted": true,
+  "abort_reason": "set5/set5_distant_whisper_reverb delta -21.31% <= -6.0%",
+  "overall": {
+    "anchor": 59.31,
+    "cand": 47.37,
+    "delta": -11.94
+  },
+  "suites": {
+    "set3": {
+      "n": 1,
+      "anchor": 44.02,
+      "cand": 41.45
+    },
+    "set5": {
+      "n": 1,
+      "anchor": 74.59,
+      "cand": 53.28
+    }
+  },
+  "rows": [
+    {
+      "suite": "set3",
+      "name": "set3/cafe_crowd",
+      "wav": "set3_cafe_crowd.wav",
+      "anchor_acc": 44.02,
+      "cand_acc": 41.45,
+      "delta": -2.57,
+      "subs": 43,
+      "dels": 78,
+      "ins": 16,
+      "ref_chars": 234
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_distant_whisper_reverb",
+      "wav": "set5_distant_whisper_reverb.wav",
+      "anchor_acc": 74.59,
+      "cand_acc": 53.28,
+      "delta": -21.31,
+      "subs": 25,
+      "dels": 82,
+      "ins": 7,
+      "ref_chars": 244
+    }
+  ]
+}

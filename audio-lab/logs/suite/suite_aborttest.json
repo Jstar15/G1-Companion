@@ -1,0 +1,69 @@
+{
+  "label": "aborttest",
+  "tier": "full",
+  "policy": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\models\\adaptive_audio_policy_v3.onnx",
+  "ts": "2026-12-08T15:18:38Z",
+  "elapsed_sec": 23.5,
+  "aborted": true,
+  "abort_reason": "hard/hard_cafe_voodoo delta -18.42% <= -6.0%",
+  "overall": {
+    "anchor": 48.77,
+    "cand": 43.44,
+    "delta": -5.33
+  },
+  "suites": {
+    "set3": {
+      "n": 1,
+      "anchor": 30.77,
+      "cand": 30.34
+    },
+    "set5": {
+      "n": 1,
+      "anchor": 78.69,
+      "cand": 81.56
+    },
+    "hard": {
+      "n": 1,
+      "anchor": 36.84,
+      "cand": 18.42
+    }
+  },
+  "rows": [
+    {
+      "suite": "set3",
+      "name": "set3/cafe_crowd",
+      "wav": "set3_cafe_crowd.wav",
+      "anchor_acc": 30.77,
+      "cand_acc": 30.34,
+      "delta": -0.43,
+      "subs": 7,
+      "dels": 142,
+      "ins": 14,
+      "ref_chars": 234
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_distant_whisper_reverb",
+      "wav": "set5_distant_whisper_reverb.wav",
+      "anchor_acc": 78.69,
+      "cand_acc": 81.56,
+      "delta": 2.87,
+      "subs": 18,
+      "dels": 12,
+      "ins": 15,
+      "ref_chars": 244
+    },
+    {
+      "suite": "hard",
+      "name": "hard/hard_cafe_voodoo",
+      "wav": "hard_cafe_voodoo.wav",
+      "anchor_acc": 36.84,
+      "cand_acc": 18.42,
+      "delta": -18.42,
+      "subs": 17,
+      "dels": 45,
+      "ins": 0,
+      "ref_chars": 76
+    }
+  ]
+}

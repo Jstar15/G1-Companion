@@ -1,0 +1,258 @@
+{
+  "label": "v3",
+  "clips": 47,
+  "segments": 438,
+  "useful": 315,
+  "hallucinated": 123,
+  "elapsed_sec": 569.7,
+  "auc_by_feature": {
+    "dur_s": 0.691,
+    "rms_db": 0.655,
+    "crest_db": 0.75,
+    "zcr": 0.68,
+    "low_ratio": 0.565,
+    "speech_ratio": 0.565,
+    "high_ratio": 0.625,
+    "flatness": 0.679,
+    "silero_peak": 0.846,
+    "silero_mean": 0.739,
+    "silero_active_ms": 0.706
+  },
+  "per_clip": [
+    {
+      "clip": "set3/cafe_crowd",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "set5/set5_distant_whisper_reverb",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "hard/hard_cafe_voodoo",
+      "segs": 9,
+      "useful": 3
+    },
+    {
+      "clip": "set4-hard/stress_distant_reverb",
+      "segs": 9,
+      "useful": 7
+    },
+    {
+      "clip": "bt/quiet_podcast",
+      "segs": 14,
+      "useful": 5
+    },
+    {
+      "clip": "set3/distant_soft",
+      "segs": 7,
+      "useful": 6
+    },
+    {
+      "clip": "set5/set5_overlapping_restaurant",
+      "segs": 5,
+      "useful": 5
+    },
+    {
+      "clip": "set3/music_dialogue",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "bt/busy_street",
+      "segs": 5,
+      "useful": 4
+    },
+    {
+      "clip": "g1/g1_quiet_podcast",
+      "segs": 8,
+      "useful": 4
+    },
+    {
+      "clip": "hard/hard_cafe_afterrain",
+      "segs": 3,
+      "useful": 0
+    },
+    {
+      "clip": "hard/hard_cafe_goodhaus",
+      "segs": 2,
+      "useful": 1
+    },
+    {
+      "clip": "hard/hard_drama_ch3",
+      "segs": 9,
+      "useful": 4
+    },
+    {
+      "clip": "hard/hard_drama_matilda",
+      "segs": 12,
+      "useful": 4
+    },
+    {
+      "clip": "hard/hard_drama_scene2",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_news_anchor",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_news_report",
+      "segs": 6,
+      "useful": 6
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_podcast_convo",
+      "segs": 5,
+      "useful": 4
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_podcast_solo",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_street_khaosan",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "heavy-dialogue/heavy_thai_street_songwat",
+      "segs": 5,
+      "useful": 5
+    },
+    {
+      "clip": "ladder/m00",
+      "segs": 22,
+      "useful": 13
+    },
+    {
+      "clip": "ladder/m06",
+      "segs": 22,
+      "useful": 12
+    },
+    {
+      "clip": "ladder/m12",
+      "segs": 24,
+      "useful": 13
+    },
+    {
+      "clip": "ladder/m18",
+      "segs": 22,
+      "useful": 13
+    },
+    {
+      "clip": "ladder/m24",
+      "segs": 22,
+      "useful": 11
+    },
+    {
+      "clip": "ladder/m30",
+      "segs": 24,
+      "useful": 14
+    },
+    {
+      "clip": "real/busy_street",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "real/quiet_podcast",
+      "segs": 9,
+      "useful": 4
+    },
+    {
+      "clip": "set1/whole",
+      "segs": 22,
+      "useful": 12
+    },
+    {
+      "clip": "set2/whole",
+      "segs": 18,
+      "useful": 15
+    },
+    {
+      "clip": "set3/transit_rumble",
+      "segs": 10,
+      "useful": 9
+    },
+    {
+      "clip": "set4-fresh/busy_street",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "set4-fresh/cafe_music",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "set4-fresh/quiet_convo",
+      "segs": 5,
+      "useful": 5
+    },
+    {
+      "clip": "set4-fresh/reverb_drama",
+      "segs": 4,
+      "useful": 3
+    },
+    {
+      "clip": "set4-fresh/short_phrases",
+      "segs": 12,
+      "useful": 12
+    },
+    {
+      "clip": "set4-hard/stress_heavy_street",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "set4-hard/stress_loud_cafe_chatter",
+      "segs": 10,
+      "useful": 9
+    },
+    {
+      "clip": "set4-hard/stress_loud_music_bar",
+      "segs": 4,
+      "useful": 3
+    },
+    {
+      "clip": "set4-hard/stress_noisy_short_phrases",
+      "segs": 13,
+      "useful": 13
+    },
+    {
+      "clip": "set5/set5_street_vendor_scooters",
+      "segs": 4,
+      "useful": 4
+    },
+    {
+      "clip": "set5/set5_thai_drama_bgm",
+      "segs": 5,
+      "useful": 5
+    },
+    {
+      "clip": "short/m00",
+      "segs": 12,
+      "useful": 12
+    },
+    {
+      "clip": "short/m18",
+      "segs": 12,
+      "useful": 12
+    },
+    {
+      "clip": "short/m24",
+      "segs": 12,
+      "useful": 12
+    },
+    {
+      "clip": "short/m27",
+      "segs": 12,
+      "useful": 12
+    }
+  ]
+}

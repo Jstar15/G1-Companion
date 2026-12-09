@@ -1,0 +1,48 @@
+{
+  "label": "smoke",
+  "clips": 5,
+  "segments": 38,
+  "useful": 21,
+  "hallucinated": 17,
+  "elapsed_sec": 39.7,
+  "auc_by_feature": {
+    "dur_s": 0.667,
+    "rms_db": 0.661,
+    "crest_db": 0.524,
+    "zcr": 0.661,
+    "low_ratio": 0.644,
+    "speech_ratio": 0.653,
+    "high_ratio": 0.625,
+    "flatness": 0.669,
+    "silero_peak": 0.717,
+    "silero_mean": 0.709,
+    "silero_active_ms": 0.714
+  },
+  "per_clip": [
+    {
+      "clip": "set3/cafe_crowd",
+      "segs": 3,
+      "useful": 2
+    },
+    {
+      "clip": "set5/set5_distant_whisper_reverb",
+      "segs": 3,
+      "useful": 3
+    },
+    {
+      "clip": "hard/hard_cafe_voodoo",
+      "segs": 7,
+      "useful": 2
+    },
+    {
+      "clip": "set4-hard/stress_distant_reverb",
+      "segs": 12,
+      "useful": 10
+    },
+    {
+      "clip": "bt/quiet_podcast",
+      "segs": 13,
+      "useful": 4
+    }
+  ]
+}

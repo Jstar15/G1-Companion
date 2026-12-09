@@ -1,3 +1,6 @@
+> **SUPERSEDED — see [FINAL_PLAN.md](FINAL_PLAN.md).** Kept for history: B4 below has a corrected
+> mechanism, and the generation-loop defects found later are not reflected here.
+
 # Neural Endpointing — Flush Delay & Silence Trigger as ONNX Outputs
 
 Plan for giving `adaptive_audio_policy.onnx` control over the two transcript-timing knobs

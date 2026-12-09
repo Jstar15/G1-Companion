@@ -198,6 +198,12 @@ def to_16k_agc(
     raw_16k: np.ndarray,
     proc_48k: np.ndarray,
     target_db: float = -16.0,
+    # DO NOT "fix" these to the new device values in isolation. Measured 2026-12-08 (A/B, the same
+    # clip): setting max_g 12 -> 64 and gate -54 -> -64 made `set3/distant_soft` WORSE
+    # (anchor 67.14->66.20, candidate 67.61->62.91) because this mirror has no speech-prob-gated
+    # onset snap, so 64x amplifies the noise floor into the limiter. The device's 64x is only safe
+    # because SpeechGatedGainController gates the snap on Silero confidence. Port the controller
+    # (snap + prob gate + 3.5 dB deadband) as one unit before touching these numbers. BUG-1b.
     max_rise: float = 2.5,
     max_g: float = 12.0,
     gate_db: float = -54.0,

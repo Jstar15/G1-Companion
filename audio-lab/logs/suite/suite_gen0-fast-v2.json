@@ -1,0 +1,158 @@
+{
+  "label": "gen0-fast-v2",
+  "tier": "fast",
+  "policy": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\models\\adaptive_audio_policy_v3.onnx",
+  "ts": "2026-12-08T15:17:43Z",
+  "elapsed_sec": 76.7,
+  "aborted": false,
+  "abort_reason": "",
+  "overall": {
+    "anchor": 56.47,
+    "cand": 58.62,
+    "delta": 2.14
+  },
+  "suites": {
+    "set3": {
+      "n": 4,
+      "anchor": 51.85,
+      "cand": 52.08
+    },
+    "set5": {
+      "n": 4,
+      "anchor": 74.58,
+      "cand": 76.2
+    },
+    "set2": {
+      "n": 1,
+      "anchor": 25.19,
+      "cand": 37.18
+    },
+    "set1": {
+      "n": 1,
+      "anchor": 33.83,
+      "cand": 35.91
+    }
+  },
+  "rows": [
+    {
+      "suite": "set3",
+      "name": "set3/distant_soft",
+      "wav": "set3_distant_soft.wav",
+      "anchor_acc": 67.14,
+      "cand_acc": 67.61,
+      "delta": 0.47,
+      "subs": 27,
+      "dels": 4,
+      "ins": 38,
+      "ref_chars": 213
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_distant_whisper_reverb",
+      "wav": "set5_distant_whisper_reverb.wav",
+      "anchor_acc": 78.69,
+      "cand_acc": 81.56,
+      "delta": 2.87,
+      "subs": 18,
+      "dels": 12,
+      "ins": 15,
+      "ref_chars": 244
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_overlapping_restaurant",
+      "wav": "set5_overlapping_restaurant.wav",
+      "anchor_acc": 44.92,
+      "cand_acc": 48.52,
+      "delta": 3.6,
+      "subs": 59,
+      "dels": 88,
+      "ins": 10,
+      "ref_chars": 305
+    },
+    {
+      "suite": "set3",
+      "name": "set3/cafe_crowd",
+      "wav": "set3_cafe_crowd.wav",
+      "anchor_acc": 30.77,
+      "cand_acc": 30.34,
+      "delta": -0.43,
+      "subs": 7,
+      "dels": 142,
+      "ins": 14,
+      "ref_chars": 234
+    },
+    {
+      "suite": "set3",
+      "name": "set3/music_dialogue",
+      "wav": "set3_music_dialogue.wav",
+      "anchor_acc": 55.09,
+      "cand_acc": 55.47,
+      "delta": 0.38,
+      "subs": 39,
+      "dels": 17,
+      "ins": 62,
+      "ref_chars": 265
+    },
+    {
+      "suite": "set3",
+      "name": "set3/transit_rumble",
+      "wav": "set3_transit_rumble.wav",
+      "anchor_acc": 54.41,
+      "cand_acc": 54.9,
+      "delta": 0.49,
+      "subs": 11,
+      "dels": 1,
+      "ins": 80,
+      "ref_chars": 204
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_street_vendor_scooters",
+      "wav": "set5_street_vendor_scooters.wav",
+      "anchor_acc": 83.14,
+      "cand_acc": 83.14,
+      "delta": 0.0,
+      "subs": 10,
+      "dels": 30,
+      "ins": 17,
+      "ref_chars": 338
+    },
+    {
+      "suite": "set5",
+      "name": "set5/set5_thai_drama_bgm",
+      "wav": "set5_thai_drama_bgm.wav",
+      "anchor_acc": 91.56,
+      "cand_acc": 91.56,
+      "delta": 0.0,
+      "subs": 1,
+      "dels": 18,
+      "ins": 0,
+      "ref_chars": 225
+    },
+    {
+      "suite": "set2",
+      "name": "set2/whole",
+      "wav": "trimmed_set2_val.wav",
+      "anchor_acc": 25.19,
+      "cand_acc": 37.18,
+      "delta": 11.99,
+      "subs": 188,
+      "dels": 147,
+      "ins": 84,
+      "ref_chars": 667
+    },
+    {
+      "suite": "set1",
+      "name": "set1/whole",
+      "wav": "trimmed_set1_train.wav",
+      "anchor_acc": 33.83,
+      "cand_acc": 35.91,
+      "delta": 2.08,
+      "subs": 54,
+      "dels": 367,
+      "ins": 11,
+      "ref_chars": 674
+    }
+  ]
+}

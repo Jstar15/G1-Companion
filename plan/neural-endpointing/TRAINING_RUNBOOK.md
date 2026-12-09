@@ -1,3 +1,6 @@
+> **SUPERSEDED — see [FINAL_PLAN.md](FINAL_PLAN.md).** Kept for history; the staging here is folded
+> into §7 of the final plan.
+
 # Training Runbook — 8-Output Policy on CPU
 
 Executable companion to [PLAN.md](PLAN.md). Order matters: each stage produces the input the next

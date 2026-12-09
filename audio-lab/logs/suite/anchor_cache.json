@@ -1,0 +1,1115 @@
+{
+  "set3_cafe_crowd.wav|f77f2879cd2c": {
+    "acc": 30.77,
+    "S": 24,
+    "D": 132,
+    "I": 6,
+    "ref_len": 234
+  },
+  "set5_distant_whisper_reverb.wav|731c67c96725": {
+    "acc": 78.69,
+    "S": 22,
+    "D": 15,
+    "I": 15,
+    "ref_len": 244
+  },
+  "set3_distant_soft.wav|eaafb61920c4": {
+    "acc": 67.14,
+    "S": 28,
+    "D": 1,
+    "I": 41,
+    "ref_len": 213
+  },
+  "set5_overlapping_restaurant.wav|0540c1c22adc": {
+    "acc": 44.92,
+    "S": 54,
+    "D": 104,
+    "I": 10,
+    "ref_len": 305
+  },
+  "set3_music_dialogue.wav|e867e483ac1d": {
+    "acc": 55.09,
+    "S": 39,
+    "D": 17,
+    "I": 63,
+    "ref_len": 265
+  },
+  "trimmed_set1_train.wav|1cf59b7ee5e8": {
+    "acc": 33.83,
+    "S": 47,
+    "D": 388,
+    "I": 11,
+    "ref_len": 674
+  },
+  "trimmed_set2_val.wav|ad8e08c33708": {
+    "acc": 25.19,
+    "S": 84,
+    "D": 399,
+    "I": 16,
+    "ref_len": 667
+  },
+  "set3_transit_rumble.wav|9ebfe7c4871b": {
+    "acc": 54.41,
+    "S": 9,
+    "D": 4,
+    "I": 80,
+    "ref_len": 204
+  },
+  "set5_street_vendor_scooters.wav|d26641ff4af2": {
+    "acc": 83.14,
+    "S": 10,
+    "D": 30,
+    "I": 17,
+    "ref_len": 338
+  },
+  "set5_thai_drama_bgm.wav|0075bb4af10f": {
+    "acc": 91.56,
+    "S": 1,
+    "D": 18,
+    "I": 0,
+    "ref_len": 225
+  },
+  "hard_cafe_voodoo.wav|4f9402a69818": {
+    "acc": 36.84,
+    "S": 26,
+    "D": 21,
+    "I": 1,
+    "ref_len": 76
+  },
+  "stress_distant_reverb.wav|e9cd461288ef": {
+    "acc": 62.33,
+    "S": 55,
+    "D": 62,
+    "I": 19,
+    "ref_len": 361
+  },
+  "bt_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 64.18,
+    "S": 39,
+    "D": 21,
+    "I": 12,
+    "ref_len": 201
+  },
+  "bt_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 68.86,
+    "S": 76,
+    "D": 6,
+    "I": 27,
+    "ref_len": 350
+  },
+  "bt_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 7.62,
+    "S": 92,
+    "D": 5,
+    "I": 0,
+    "ref_len": 105
+  },
+  "bt_env_drama_music.wav|49af16659849": {
+    "acc": 16.67,
+    "S": 11,
+    "D": 4,
+    "I": 0,
+    "ref_len": 18
+  },
+  "e2e_drama_scene1.wav|8e9b95d28089": {
+    "acc": 32.04,
+    "S": 77,
+    "D": 1691,
+    "I": 1,
+    "ref_len": 2603
+  },
+  "e2e_drama_scene2.wav|9d0d40d262bb": {
+    "acc": 14.78,
+    "S": 6,
+    "D": 1256,
+    "I": 1,
+    "ref_len": 1482
+  },
+  "e2e_drama_scene3.wav|ed02bb70acf8": {
+    "acc": 23.08,
+    "S": 11,
+    "D": 1252,
+    "I": 0,
+    "ref_len": 1642
+  },
+  "g1_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 9,
+    "D": 0,
+    "I": 83,
+    "ref_len": 18
+  },
+  "g1_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 60.2,
+    "S": 34,
+    "D": 18,
+    "I": 28,
+    "ref_len": 201
+  },
+  "hard_cafe_afterrain.wav|267dfc5929cf": {
+    "acc": 3.98,
+    "S": 3,
+    "D": 166,
+    "I": 0,
+    "ref_len": 176
+  },
+  "hard_cafe_goodhaus.wav|79b3f4ae1d34": {
+    "acc": 53.85,
+    "S": 4,
+    "D": 3,
+    "I": 17,
+    "ref_len": 52
+  },
+  "hard_drama_ch3.wav|12cf6f85f723": {
+    "acc": 54.93,
+    "S": 24,
+    "D": 6,
+    "I": 34,
+    "ref_len": 142
+  },
+  "hard_drama_matilda.wav|9db739e4beb2": {
+    "acc": 9.38,
+    "S": 0,
+    "D": 87,
+    "I": 0,
+    "ref_len": 96
+  },
+  "hard_drama_scene2.wav|a8bd8d198b42": {
+    "acc": 70.54,
+    "S": 62,
+    "D": 18,
+    "I": 39,
+    "ref_len": 404
+  },
+  "quiet_set1_m00.wav|1cf59b7ee5e8": {
+    "acc": 29.67,
+    "S": 48,
+    "D": 418,
+    "I": 8,
+    "ref_len": 674
+  },
+  "quiet_set1_m06.wav|1cf59b7ee5e8": {
+    "acc": 22.55,
+    "S": 30,
+    "D": 484,
+    "I": 8,
+    "ref_len": 674
+  },
+  "quiet_set1_m12.wav|1cf59b7ee5e8": {
+    "acc": 22.4,
+    "S": 28,
+    "D": 487,
+    "I": 8,
+    "ref_len": 674
+  },
+  "quiet_set1_m18.wav|1cf59b7ee5e8": {
+    "acc": 22.55,
+    "S": 30,
+    "D": 484,
+    "I": 8,
+    "ref_len": 674
+  },
+  "quiet_set1_m24.wav|1cf59b7ee5e8": {
+    "acc": 22.55,
+    "S": 30,
+    "D": 484,
+    "I": 8,
+    "ref_len": 674
+  },
+  "quiet_set1_m30.wav|1cf59b7ee5e8": {
+    "acc": 30.56,
+    "S": 44,
+    "D": 415,
+    "I": 9,
+    "ref_len": 674
+  },
+  "real_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 70.29,
+    "S": 70,
+    "D": 12,
+    "I": 22,
+    "ref_len": 350
+  },
+  "real_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 0.0,
+    "S": 72,
+    "D": 0,
+    "I": 97,
+    "ref_len": 105
+  },
+  "real_env_drama_music.wav|49af16659849": {
+    "acc": 16.67,
+    "S": 11,
+    "D": 4,
+    "I": 0,
+    "ref_len": 18
+  },
+  "real_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 61.19,
+    "S": 42,
+    "D": 8,
+    "I": 28,
+    "ref_len": 201
+  },
+  "set4_busy_street.wav|6987cc7e9d11": {
+    "acc": 88.27,
+    "S": 7,
+    "D": 8,
+    "I": 29,
+    "ref_len": 375
+  },
+  "set4_cafe_music.wav|f7dbfddad107": {
+    "acc": 83.87,
+    "S": 26,
+    "D": 23,
+    "I": 11,
+    "ref_len": 372
+  },
+  "set4_quiet_convo.wav|e9cd461288ef": {
+    "acc": 90.3,
+    "S": 4,
+    "D": 9,
+    "I": 22,
+    "ref_len": 361
+  },
+  "set4_reverb_drama.wav|87afa0085f61": {
+    "acc": 84.56,
+    "S": 1,
+    "D": 14,
+    "I": 25,
+    "ref_len": 259
+  },
+  "set4_short_phrases.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "stress_heavy_street.wav|6987cc7e9d11": {
+    "acc": 86.93,
+    "S": 14,
+    "D": 11,
+    "I": 24,
+    "ref_len": 375
+  },
+  "stress_loud_cafe_chatter.wav|f7dbfddad107": {
+    "acc": 55.11,
+    "S": 28,
+    "D": 139,
+    "I": 0,
+    "ref_len": 372
+  },
+  "stress_loud_music_bar.wav|87afa0085f61": {
+    "acc": 83.01,
+    "S": 4,
+    "D": 11,
+    "I": 29,
+    "ref_len": 259
+  },
+  "stress_noisy_short_phrases.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "quiet_short_phrases_m00.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "quiet_short_phrases_m18.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "quiet_short_phrases_m24.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "quiet_short_phrases_m27.wav|6c787bb316ff": {
+    "acc": 100.0,
+    "S": 0,
+    "D": 0,
+    "I": 0,
+    "ref_len": 141
+  },
+  "v2seg|set3_cafe_crowd.wav|f77f2879cd2c": {
+    "acc": 44.02,
+    "S": 36,
+    "D": 76,
+    "I": 19,
+    "ref_len": 234
+  },
+  "v2seg|set5_distant_whisper_reverb.wav|731c67c96725": {
+    "acc": 74.59,
+    "S": 22,
+    "D": 27,
+    "I": 13,
+    "ref_len": 244
+  },
+  "v2seg|hard_cafe_voodoo.wav|4f9402a69818": {
+    "acc": 0.0,
+    "S": 24,
+    "D": 0,
+    "I": 126,
+    "ref_len": 76
+  },
+  "v2seg|stress_distant_reverb.wav|e9cd461288ef": {
+    "acc": 34.07,
+    "S": 47,
+    "D": 190,
+    "I": 1,
+    "ref_len": 361
+  },
+  "v2seg|bt_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 2.49,
+    "S": 43,
+    "D": 8,
+    "I": 145,
+    "ref_len": 201
+  },
+  "v2seg|set3_distant_soft.wav|eaafb61920c4": {
+    "acc": 59.62,
+    "S": 31,
+    "D": 7,
+    "I": 48,
+    "ref_len": 213
+  },
+  "v2seg|set5_overlapping_restaurant.wav|0540c1c22adc": {
+    "acc": 42.62,
+    "S": 86,
+    "D": 86,
+    "I": 3,
+    "ref_len": 305
+  },
+  "v2seg|set3_music_dialogue.wav|e867e483ac1d": {
+    "acc": 56.23,
+    "S": 46,
+    "D": 13,
+    "I": 57,
+    "ref_len": 265
+  },
+  "v2seg|bt_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 56.57,
+    "S": 49,
+    "D": 94,
+    "I": 9,
+    "ref_len": 350
+  },
+  "v2seg|bt_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 0.0,
+    "S": 56,
+    "D": 0,
+    "I": 170,
+    "ref_len": 105
+  },
+  "v2seg|bt_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 12,
+    "D": 0,
+    "I": 13,
+    "ref_len": 18
+  },
+  "v2seg|e2e_drama_scene1.wav|8e9b95d28089": {
+    "acc": 31.85,
+    "S": 76,
+    "D": 1697,
+    "I": 1,
+    "ref_len": 2603
+  },
+  "v2seg|e2e_drama_scene2.wav|9d0d40d262bb": {
+    "acc": 36.1,
+    "S": 52,
+    "D": 888,
+    "I": 7,
+    "ref_len": 1482
+  },
+  "v2seg|e2e_drama_scene3.wav|ed02bb70acf8": {
+    "acc": 34.47,
+    "S": 41,
+    "D": 1035,
+    "I": 0,
+    "ref_len": 1642
+  },
+  "v2seg|g1_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 8,
+    "D": 0,
+    "I": 90,
+    "ref_len": 18
+  },
+  "v2seg|g1_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 30.85,
+    "S": 58,
+    "D": 1,
+    "I": 80,
+    "ref_len": 201
+  },
+  "v2seg|hard_cafe_afterrain.wav|267dfc5929cf": {
+    "acc": 13.64,
+    "S": 34,
+    "D": 118,
+    "I": 0,
+    "ref_len": 176
+  },
+  "v2seg|hard_cafe_goodhaus.wav|79b3f4ae1d34": {
+    "acc": 34.62,
+    "S": 8,
+    "D": 4,
+    "I": 22,
+    "ref_len": 52
+  },
+  "v2seg|hard_drama_ch3.wav|12cf6f85f723": {
+    "acc": 42.25,
+    "S": 29,
+    "D": 6,
+    "I": 47,
+    "ref_len": 142
+  },
+  "v2seg|hard_drama_matilda.wav|9db739e4beb2": {
+    "acc": 36.46,
+    "S": 18,
+    "D": 1,
+    "I": 42,
+    "ref_len": 96
+  },
+  "v2seg|hard_drama_scene2.wav|a8bd8d198b42": {
+    "acc": 68.56,
+    "S": 56,
+    "D": 32,
+    "I": 39,
+    "ref_len": 404
+  },
+  "v2seg|quiet_set1_m00.wav|1cf59b7ee5e8": {
+    "acc": 39.17,
+    "S": 185,
+    "D": 19,
+    "I": 206,
+    "ref_len": 674
+  },
+  "v2seg|quiet_set1_m06.wav|1cf59b7ee5e8": {
+    "acc": 34.72,
+    "S": 176,
+    "D": 19,
+    "I": 245,
+    "ref_len": 674
+  },
+  "v2seg|quiet_set1_m12.wav|1cf59b7ee5e8": {
+    "acc": 33.98,
+    "S": 174,
+    "D": 16,
+    "I": 255,
+    "ref_len": 674
+  },
+  "v2seg|quiet_set1_m18.wav|1cf59b7ee5e8": {
+    "acc": 31.6,
+    "S": 174,
+    "D": 18,
+    "I": 269,
+    "ref_len": 674
+  },
+  "v2seg|quiet_set1_m24.wav|1cf59b7ee5e8": {
+    "acc": 32.34,
+    "S": 177,
+    "D": 18,
+    "I": 261,
+    "ref_len": 674
+  },
+  "v2seg|quiet_set1_m30.wav|1cf59b7ee5e8": {
+    "acc": 23.74,
+    "S": 180,
+    "D": 15,
+    "I": 319,
+    "ref_len": 674
+  },
+  "v2seg|real_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 56.86,
+    "S": 46,
+    "D": 96,
+    "I": 9,
+    "ref_len": 350
+  },
+  "v2seg|real_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 0.0,
+    "S": 70,
+    "D": 0,
+    "I": 91,
+    "ref_len": 105
+  },
+  "v2seg|real_env_drama_music.wav|49af16659849": {
+    "acc": 5.56,
+    "S": 10,
+    "D": 1,
+    "I": 6,
+    "ref_len": 18
+  },
+  "v2seg|real_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 31.84,
+    "S": 41,
+    "D": 9,
+    "I": 87,
+    "ref_len": 201
+  },
+  "v2seg|trimmed_set1_train.wav|1cf59b7ee5e8": {
+    "acc": 40.95,
+    "S": 183,
+    "D": 17,
+    "I": 198,
+    "ref_len": 674
+  },
+  "v2seg|trimmed_set2_val.wav|ad8e08c33708": {
+    "acc": 35.98,
+    "S": 158,
+    "D": 96,
+    "I": 173,
+    "ref_len": 667
+  },
+  "v2seg|set3_transit_rumble.wav|9ebfe7c4871b": {
+    "acc": 50.49,
+    "S": 11,
+    "D": 9,
+    "I": 81,
+    "ref_len": 204
+  },
+  "v2seg|set4_busy_street.wav|6987cc7e9d11": {
+    "acc": 90.4,
+    "S": 5,
+    "D": 13,
+    "I": 18,
+    "ref_len": 375
+  },
+  "v2seg|set4_cafe_music.wav|f7dbfddad107": {
+    "acc": 61.56,
+    "S": 29,
+    "D": 104,
+    "I": 10,
+    "ref_len": 372
+  },
+  "v2seg|set4_quiet_convo.wav|e9cd461288ef": {
+    "acc": 90.3,
+    "S": 7,
+    "D": 8,
+    "I": 20,
+    "ref_len": 361
+  },
+  "v2seg|set4_reverb_drama.wav|87afa0085f61": {
+    "acc": 84.94,
+    "S": 7,
+    "D": 14,
+    "I": 18,
+    "ref_len": 259
+  },
+  "v2seg|set4_short_phrases.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 0,
+    "D": 6,
+    "I": 6,
+    "ref_len": 141
+  },
+  "v2seg|stress_heavy_street.wav|6987cc7e9d11": {
+    "acc": 87.2,
+    "S": 13,
+    "D": 15,
+    "I": 20,
+    "ref_len": 375
+  },
+  "v2seg|stress_loud_cafe_chatter.wav|f7dbfddad107": {
+    "acc": 47.58,
+    "S": 32,
+    "D": 163,
+    "I": 0,
+    "ref_len": 372
+  },
+  "v2seg|stress_loud_music_bar.wav|87afa0085f61": {
+    "acc": 73.36,
+    "S": 9,
+    "D": 9,
+    "I": 51,
+    "ref_len": 259
+  },
+  "v2seg|stress_noisy_short_phrases.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 3,
+    "D": 6,
+    "I": 3,
+    "ref_len": 141
+  },
+  "v2seg|set5_street_vendor_scooters.wav|d26641ff4af2": {
+    "acc": 85.5,
+    "S": 9,
+    "D": 27,
+    "I": 13,
+    "ref_len": 338
+  },
+  "v2seg|set5_thai_drama_bgm.wav|0075bb4af10f": {
+    "acc": 87.11,
+    "S": 4,
+    "D": 25,
+    "I": 0,
+    "ref_len": 225
+  },
+  "v2seg|quiet_short_phrases_m00.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 0,
+    "D": 6,
+    "I": 6,
+    "ref_len": 141
+  },
+  "v2seg|quiet_short_phrases_m18.wav|6c787bb316ff": {
+    "acc": 95.74,
+    "S": 0,
+    "D": 6,
+    "I": 0,
+    "ref_len": 141
+  },
+  "v2seg|quiet_short_phrases_m24.wav|6c787bb316ff": {
+    "acc": 95.74,
+    "S": 0,
+    "D": 6,
+    "I": 0,
+    "ref_len": 141
+  },
+  "v2seg|quiet_short_phrases_m27.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 0,
+    "D": 6,
+    "I": 6,
+    "ref_len": 141
+  },
+  "v2seg|heavy_thai_news_anchor.wav|baba9eb63b56": {
+    "acc": 77.65,
+    "S": 4,
+    "D": 88,
+    "I": 3,
+    "ref_len": 425
+  },
+  "v2seg|heavy_thai_news_report.wav|e1849bd999f3": {
+    "acc": 79.23,
+    "S": 18,
+    "D": 59,
+    "I": 20,
+    "ref_len": 467
+  },
+  "v2seg|heavy_thai_podcast_convo.wav|239c50faaa06": {
+    "acc": 84.69,
+    "S": 7,
+    "D": 59,
+    "I": 13,
+    "ref_len": 516
+  },
+  "v2seg|heavy_thai_podcast_solo.wav|93dfa3ef3b7d": {
+    "acc": 92.29,
+    "S": 10,
+    "D": 24,
+    "I": 9,
+    "ref_len": 558
+  },
+  "v2seg|heavy_thai_street_khaosan.wav|566d7921fbc9": {
+    "acc": 34.95,
+    "S": 13,
+    "D": 187,
+    "I": 68,
+    "ref_len": 412
+  },
+  "v2seg|heavy_thai_street_songwat.wav|963bc1cd8586": {
+    "acc": 67.9,
+    "S": 25,
+    "D": 85,
+    "I": 55,
+    "ref_len": 514
+  },
+  "v3agc|set3_cafe_crowd.wav|f77f2879cd2c": {
+    "acc": 44.44,
+    "S": 98,
+    "D": 17,
+    "I": 15,
+    "ref_len": 234
+  },
+  "v3agc|set5_distant_whisper_reverb.wav|731c67c96725": {
+    "acc": 76.23,
+    "S": 14,
+    "D": 25,
+    "I": 19,
+    "ref_len": 244
+  },
+  "v3agc|hard_cafe_voodoo.wav|4f9402a69818": {
+    "acc": 0.0,
+    "S": 20,
+    "D": 0,
+    "I": 157,
+    "ref_len": 76
+  },
+  "v3agc|stress_distant_reverb.wav|e9cd461288ef": {
+    "acc": 32.13,
+    "S": 37,
+    "D": 208,
+    "I": 0,
+    "ref_len": 361
+  },
+  "v3agc|bt_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 12.94,
+    "S": 43,
+    "D": 9,
+    "I": 123,
+    "ref_len": 201
+  },
+  "v3agc|set3_distant_soft.wav|eaafb61920c4": {
+    "acc": 62.91,
+    "S": 31,
+    "D": 1,
+    "I": 47,
+    "ref_len": 213
+  },
+  "v3agc|set5_overlapping_restaurant.wav|0540c1c22adc": {
+    "acc": 46.56,
+    "S": 90,
+    "D": 71,
+    "I": 2,
+    "ref_len": 305
+  },
+  "v3agc|set3_music_dialogue.wav|e867e483ac1d": {
+    "acc": 55.47,
+    "S": 46,
+    "D": 13,
+    "I": 59,
+    "ref_len": 265
+  },
+  "v3agc|bt_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 70.57,
+    "S": 67,
+    "D": 16,
+    "I": 20,
+    "ref_len": 350
+  },
+  "v3agc|bt_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 0.0,
+    "S": 60,
+    "D": 0,
+    "I": 152,
+    "ref_len": 105
+  },
+  "v3agc|bt_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 11,
+    "D": 0,
+    "I": 16,
+    "ref_len": 18
+  },
+  "v3agc|e2e_drama_scene1.wav|8e9b95d28089": {
+    "acc": 32.16,
+    "S": 77,
+    "D": 1688,
+    "I": 1,
+    "ref_len": 2603
+  },
+  "v3agc|e2e_drama_scene2.wav|9d0d40d262bb": {
+    "acc": 36.37,
+    "S": 57,
+    "D": 882,
+    "I": 4,
+    "ref_len": 1482
+  },
+  "v3agc|e2e_drama_scene3.wav|ed02bb70acf8": {
+    "acc": 34.9,
+    "S": 41,
+    "D": 1028,
+    "I": 0,
+    "ref_len": 1642
+  },
+  "v3agc|g1_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 8,
+    "D": 0,
+    "I": 92,
+    "ref_len": 18
+  },
+  "v3agc|g1_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 34.33,
+    "S": 51,
+    "D": 4,
+    "I": 77,
+    "ref_len": 201
+  },
+  "v3agc|hard_cafe_afterrain.wav|267dfc5929cf": {
+    "acc": 13.64,
+    "S": 31,
+    "D": 121,
+    "I": 0,
+    "ref_len": 176
+  },
+  "v3agc|hard_cafe_goodhaus.wav|79b3f4ae1d34": {
+    "acc": 53.85,
+    "S": 8,
+    "D": 4,
+    "I": 12,
+    "ref_len": 52
+  },
+  "v3agc|hard_drama_ch3.wav|12cf6f85f723": {
+    "acc": 28.17,
+    "S": 29,
+    "D": 6,
+    "I": 67,
+    "ref_len": 142
+  },
+  "v3agc|hard_drama_matilda.wav|9db739e4beb2": {
+    "acc": 46.88,
+    "S": 19,
+    "D": 2,
+    "I": 30,
+    "ref_len": 96
+  },
+  "v3agc|hard_drama_scene2.wav|a8bd8d198b42": {
+    "acc": 68.56,
+    "S": 58,
+    "D": 32,
+    "I": 37,
+    "ref_len": 404
+  },
+  "v3agc|heavy_thai_news_anchor.wav|baba9eb63b56": {
+    "acc": 77.65,
+    "S": 3,
+    "D": 89,
+    "I": 3,
+    "ref_len": 425
+  },
+  "v3agc|heavy_thai_news_report.wav|e1849bd999f3": {
+    "acc": 79.23,
+    "S": 18,
+    "D": 59,
+    "I": 20,
+    "ref_len": 467
+  },
+  "v3agc|heavy_thai_podcast_convo.wav|239c50faaa06": {
+    "acc": 84.69,
+    "S": 7,
+    "D": 59,
+    "I": 13,
+    "ref_len": 516
+  },
+  "v3agc|heavy_thai_podcast_solo.wav|93dfa3ef3b7d": {
+    "acc": 91.76,
+    "S": 12,
+    "D": 24,
+    "I": 10,
+    "ref_len": 558
+  },
+  "v3agc|heavy_thai_street_khaosan.wav|566d7921fbc9": {
+    "acc": 32.04,
+    "S": 13,
+    "D": 187,
+    "I": 80,
+    "ref_len": 412
+  },
+  "v3agc|heavy_thai_street_songwat.wav|963bc1cd8586": {
+    "acc": 66.93,
+    "S": 23,
+    "D": 93,
+    "I": 54,
+    "ref_len": 514
+  },
+  "v3agc|quiet_set1_m00.wav|1cf59b7ee5e8": {
+    "acc": 41.39,
+    "S": 182,
+    "D": 19,
+    "I": 194,
+    "ref_len": 674
+  },
+  "v3agc|quiet_set1_m06.wav|1cf59b7ee5e8": {
+    "acc": 37.54,
+    "S": 189,
+    "D": 16,
+    "I": 216,
+    "ref_len": 674
+  },
+  "v3agc|quiet_set1_m12.wav|1cf59b7ee5e8": {
+    "acc": 32.2,
+    "S": 183,
+    "D": 16,
+    "I": 258,
+    "ref_len": 674
+  },
+  "v3agc|quiet_set1_m18.wav|1cf59b7ee5e8": {
+    "acc": 33.53,
+    "S": 183,
+    "D": 18,
+    "I": 247,
+    "ref_len": 674
+  },
+  "v3agc|quiet_set1_m24.wav|1cf59b7ee5e8": {
+    "acc": 37.24,
+    "S": 180,
+    "D": 18,
+    "I": 225,
+    "ref_len": 674
+  },
+  "v3agc|quiet_set1_m30.wav|1cf59b7ee5e8": {
+    "acc": 34.42,
+    "S": 179,
+    "D": 18,
+    "I": 245,
+    "ref_len": 674
+  },
+  "v3agc|real_env_busy_street.wav|7fee2a2f873d": {
+    "acc": 57.71,
+    "S": 53,
+    "D": 85,
+    "I": 10,
+    "ref_len": 350
+  },
+  "v3agc|real_env_cafe_chatter.wav|243466f52f1e": {
+    "acc": 0.0,
+    "S": 58,
+    "D": 0,
+    "I": 173,
+    "ref_len": 105
+  },
+  "v3agc|real_env_drama_music.wav|49af16659849": {
+    "acc": 0.0,
+    "S": 9,
+    "D": 1,
+    "I": 12,
+    "ref_len": 18
+  },
+  "v3agc|real_env_quiet_podcast.wav|5ced8a9ff81c": {
+    "acc": 21.89,
+    "S": 41,
+    "D": 9,
+    "I": 107,
+    "ref_len": 201
+  },
+  "v3agc|trimmed_set1_train.wav|1cf59b7ee5e8": {
+    "acc": 39.61,
+    "S": 183,
+    "D": 19,
+    "I": 205,
+    "ref_len": 674
+  },
+  "v3agc|trimmed_set2_val.wav|ad8e08c33708": {
+    "acc": 38.53,
+    "S": 186,
+    "D": 35,
+    "I": 189,
+    "ref_len": 667
+  },
+  "v3agc|set3_transit_rumble.wav|9ebfe7c4871b": {
+    "acc": 50.0,
+    "S": 11,
+    "D": 7,
+    "I": 84,
+    "ref_len": 204
+  },
+  "v3agc|set4_busy_street.wav|6987cc7e9d11": {
+    "acc": 90.67,
+    "S": 5,
+    "D": 10,
+    "I": 20,
+    "ref_len": 375
+  },
+  "v3agc|set4_cafe_music.wav|f7dbfddad107": {
+    "acc": 80.38,
+    "S": 23,
+    "D": 25,
+    "I": 25,
+    "ref_len": 372
+  },
+  "v3agc|set4_quiet_convo.wav|e9cd461288ef": {
+    "acc": 89.47,
+    "S": 10,
+    "D": 6,
+    "I": 22,
+    "ref_len": 361
+  },
+  "v3agc|set4_reverb_drama.wav|87afa0085f61": {
+    "acc": 86.1,
+    "S": 5,
+    "D": 31,
+    "I": 0,
+    "ref_len": 259
+  },
+  "v3agc|set4_short_phrases.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 0,
+    "D": 6,
+    "I": 6,
+    "ref_len": 141
+  },
+  "v3agc|stress_heavy_street.wav|6987cc7e9d11": {
+    "acc": 87.73,
+    "S": 11,
+    "D": 12,
+    "I": 23,
+    "ref_len": 375
+  },
+  "v3agc|stress_loud_cafe_chatter.wav|f7dbfddad107": {
+    "acc": 60.75,
+    "S": 50,
+    "D": 82,
+    "I": 14,
+    "ref_len": 372
+  },
+  "v3agc|stress_loud_music_bar.wav|87afa0085f61": {
+    "acc": 88.03,
+    "S": 11,
+    "D": 17,
+    "I": 3,
+    "ref_len": 259
+  },
+  "v3agc|stress_noisy_short_phrases.wav|6c787bb316ff": {
+    "acc": 81.56,
+    "S": 6,
+    "D": 6,
+    "I": 14,
+    "ref_len": 141
+  },
+  "v3agc|set5_street_vendor_scooters.wav|d26641ff4af2": {
+    "acc": 87.87,
+    "S": 7,
+    "D": 22,
+    "I": 12,
+    "ref_len": 338
+  },
+  "v3agc|set5_thai_drama_bgm.wav|0075bb4af10f": {
+    "acc": 87.56,
+    "S": 7,
+    "D": 21,
+    "I": 0,
+    "ref_len": 225
+  },
+  "v3agc|quiet_short_phrases_m00.wav|6c787bb316ff": {
+    "acc": 91.49,
+    "S": 0,
+    "D": 6,
+    "I": 6,
+    "ref_len": 141
+  },
+  "v3agc|quiet_short_phrases_m18.wav|6c787bb316ff": {
+    "acc": 95.74,
+    "S": 0,
+    "D": 6,
+    "I": 0,
+    "ref_len": 141
+  },
+  "v3agc|quiet_short_phrases_m24.wav|6c787bb316ff": {
+    "acc": 95.74,
+    "S": 0,
+    "D": 6,
+    "I": 0,
+    "ref_len": 141
+  },
+  "v3agc|quiet_short_phrases_m27.wav|6c787bb316ff": {
+    "acc": 95.74,
+    "S": 0,
+    "D": 6,
+    "I": 0,
+    "ref_len": 141
+  }
+}

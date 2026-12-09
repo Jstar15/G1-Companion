@@ -79,3 +79,60 @@ Every autonomous optimization iteration MUST follow this exact cycle:
 - **Latency Budget**: Policy ONNX inference must stay `<0.5 ms` per 100ms frame (`<0.5%` CPU on Pixel 7).
 - **Zero Chopped Word-Starts**: Any speech gate MUST use a lookback pre-roll ring buffer (`300–400 ms`) + hangover tail (`400–600 ms`).
 - **Hard Safety Bounds**: `SpeechGatedGainController`'s tanh soft-knee limiter (`-2 dBFS`) and `MicCalibration` min/max gain caps remain enforced outside the neural net.
+
+---
+
+## 5. Benchmark Modes & Measurement Traps (learned the hard way)
+
+### `--modes` selects the ENGINE, not just the DSP
+
+| `--modes` value | Engine under test |
+|---|---|
+| `onnx` | **Native Android SODA** (`SpeechRecognizer`) with the neural DSP front-end |
+| `zipformer_onnx` | **Offline Zipformer** (`SherpaZipformerThaiTranscriber`) |
+| `cloud_onnx` | Cloud Whisper |
+| `raw` / `rules` / `agc_only` / `rnnoise` | Same engine, different front-end |
+
+**Rule: A/B a change only on the engine that implements it.** A feature inside
+`SherpaZipformerThaiTranscriber` is invisible to `--modes onnx` — the benchmark will report identical
+rows and look like "no effect" when in fact nothing was exercised. This bit us on 2026-12-08: the
+utterance trust gate A/B was run with `--modes onnx` and produced byte-identical results, which was
+the tell. The gate only exists on the Zipformer path (`--modes zipformer_onnx`).
+
+Rule of thumb: if two configurations produce *exactly* identical numbers, the change was not loaded.
+
+### Device A/B protocol
+
+1. Build one APK where the only difference is the knob under test (e.g. gate threshold `0.0` vs live
+   value), nothing else.
+2. Run both on the same clip with distinct `--run-id`s.
+3. Compare `S/D/I` from `logs/phone_experiments.jsonl`, not just CER — insertions and deletions move
+   in opposite directions and CER alone hides which happened.
+4. Zipformer runs are ~35 s/clip; budget for it.
+
+### The PC mirror is not the device (BUG-1b)
+
+`pc_sweep_hard_stress.to_16k_agc()` still encodes **pre-`c0ffa49`** gain staging — `gate_db=-54`,
+`max_g=12`, `max_rise=2.5 dB/s`, and **no onset snap** — while the device runs `-64` / `64×` /
+`15 dB/s` with a speech-gated snap. Consequences:
+
+- Absolute PC accuracy is wrong in the quiet corridor (−52…−64 dBFS), and quiet clips can freeze.
+- **Features differ**: `silero_mean`, `crest_db`, `rms_db` computed on mirrored audio do not match
+  what the phone sees, so a model trained on PC features does not transfer.
+  Evidence: trust gate scored **+4.05 points** on the PC suite and **−13.5** on device; it also never
+  fired on the clip it was built for. Do not "fix" the constants alone — 64× without the snap
+  amplifies the noise floor into the limiter (measured: `distant_soft` 67.61 → 62.91). Port the whole
+  controller (snap + `SNAP_SPEECH_CONFIDENCE` gate + 3.5 dB deadband) as one unit.
+
+**Therefore: a PC-only win is a hypothesis, not a result.** The phone is the verdict.
+
+### Scoring invariants for the PC suite
+
+Never compare generations without all four:
+
+1. **Segment like the device** — 250 ms pre-roll, 350 ms hangover, 450 ms min, 10 000 ms max, RMS 0.004.
+2. **Quantise knobs** to the device's discrete bands (df `0/0.14/0.24/0.36`, dr `0/0.30/0.45/0.80`,
+   eq `0/0.45/0.55`, tgt `−16`). Scoring raw continuous means is invalid — a 0.0009 difference in `dr`
+   flips a clip from 18% to 37%.
+3. **YAMNet priors per environment** — a zero vector is out-of-distribution input.
+4. **Same clip set** every time; anchors are cached in `logs/suite/anchor_cache.json`.
