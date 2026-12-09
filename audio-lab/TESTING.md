@@ -60,6 +60,11 @@ Results land in `audio-lab/logs/suite/suite_<label>.json` (rows + per-suite roll
 5. **Text normalisation** (`run_phone_benchmark.norm_thai`) — Thai letters/vowels/tones plus Arabic
    digits. Thai numeral words are converted to digits first (see §5), Thai digits ๐-๙ fold to 0-9,
    and decomposed Sara Am (ํ + า) folds to ำ.
+6. **Decode gates** (`--device-filters`, off by default) — mirrors the transcriber's guards: a segment
+   decodes if `rms >= 0.0015` (−56 dBFS) **or** Silero saw ≥180 ms of speech, then also requires
+   `peak silero >= 0.60` and a lone hallucination prior to be loud/confident. The old 0.004 absolute
+   floor silently dropped quiet-but-real speech and was fixed on device in `923cb4d`; keep these in
+   sync with `SherpaZipformerThaiTranscriber.shouldDecodeSegment`.
 
 **Caching:** anchor accuracies are cached in `logs/suite/anchor_cache.json` keyed by
 `CACHE_VERSION|wav|text-hash`. **Bump `CACHE_VERSION` in `suite_engine.py` whenever the scoring path

@@ -49,7 +49,7 @@ CACHE_VERSION = "v4norm"  # bump when the scoring path changes; invalidates stal
 
 
 # Device decode filters — SherpaZipformerThaiTranscriber.kt
-MIN_UTT_RMS = 0.004            # ~-48 dBFS hard segment floor
+MIN_UTT_RMS = 0.0015           # ~-56 dBFS absolute safety net (was 0.004 hard drop)
 MIN_PEAK_SILERO = 0.60         # require confident speech peak before decoding
 MIN_ACTIVE_SAMPLES = 2_880     # 180 ms of actual Silero speech
 GUARD_MIN_RMS = 0.025          # ~-32 dBFS post-AGC
@@ -362,11 +362,14 @@ class SuiteEngine:
                 probs = self._vad().probs_100ms(utt)
             if self.device_filters:
                 rms = float(np.sqrt(np.mean(utt.astype(np.float64) ** 2))) if len(utt) else 0.0
-                if rms < MIN_UTT_RMS:
-                    drops["quiet"] += 1
-                    continue
                 peak = float(np.max(probs)) if len(probs) else 0.0
                 active = int(sum(1 for p in probs if p >= 0.45)) * 1_600
+                # Mirrors SherpaZipformerThaiTranscriber.shouldDecodeSegment: the old absolute RMS
+                # floor silently dropped quiet-but-real speech. Quiet is only disqualifying when
+                # Silero saw no genuine speech in the segment either.
+                if not (rms >= MIN_UTT_RMS or active >= MIN_ACTIVE_SAMPLES):
+                    drops["quiet"] += 1
+                    continue
                 if peak < MIN_PEAK_SILERO:
                     drops["peak"] += 1
                     continue
