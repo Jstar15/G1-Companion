@@ -20,6 +20,7 @@ fun G1QuickNoteRoute(
     val isRecording by voiceNotes.micLoopbackController.isRecording.collectAsState()
     val playing by voiceNotes.currentPlayingNote.collectAsState()
     val isPlaying by voiceNotes.isPlaying.collectAsState()
+    val transcripts by voiceNotes.transcripts.collectAsState()
 
     G1QuickNoteScreen(
         isConnected = isConnected,
@@ -27,7 +28,9 @@ fun G1QuickNoteRoute(
         notes = notes.map { note ->
             G1NoteRow(
                 id = note.file.absolutePath.hashCode().toLong(),
-                name = if (note.name.startsWith("Recording_")) "Quick note" else note.name,
+                name = com.example.fahrplan.ui2.data.NoteTitles
+                    .fromTranscript(transcripts[note.file.name].orEmpty())
+                    ?: if (note.name.startsWith("Recording_")) "Quick note" else note.name,
                 duration = note.duration,
                 timestampMillis = note.timestamp
             )

@@ -877,12 +877,19 @@ fun G1App(
             val playingNote by noteVm.currentPlayingNote.collectAsState()
             val isPlaying by noteVm.isPlaying.collectAsState()
             val position by noteVm.playbackPosition.collectAsState()
+            val transcriptsByPath by noteVm.transcripts.collectAsState()
+            val transcribing by noteVm.transcribing.collectAsState()
+            val noteCtx = androidx.compose.ui.platform.LocalContext.current
+            val noteConnected by connectionViewModel.isConnected.collectAsState()
+            val noteScope = androidx.compose.runtime.rememberCoroutineScope()
             val note = allNotes.firstOrNull { it.file.absolutePath.hashCode().toLong() == noteId }
             if (note == null) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
             } else {
                 com.example.fahrplan.ui2.screens.G1NoteDetailScreen(
-                    name = if (note.name.startsWith("Recording_")) "Quick note" else note.name,
+                    name = com.example.fahrplan.ui2.data.NoteTitles
+                        .fromTranscript(transcriptsByPath[note.file.name].orEmpty())
+                        ?: if (note.name.startsWith("Recording_")) "Quick note" else note.name,
                     subtitle = com.example.fahrplan.ui2.screens.noteSubtitle(
                         com.example.fahrplan.ui2.screens.G1NoteRow(
                             id = noteId,
@@ -904,6 +911,29 @@ fun G1App(
                     onDelete = {
                         noteVm.deleteNote(note)
                         navController.popBackStack()
+                    },
+                    transcript = transcriptsByPath[note.file.name],
+                    isTranscribing = transcribing.contains(note.file.name),
+                    canDisplay = noteConnected,
+                    onShowOnGlasses = {
+                        val text = transcriptsByPath[note.file.name]?.takeIf { it.isNotBlank() }
+                        if (text != null) {
+                            noteScope.launch {
+                                val msgId = (System.currentTimeMillis() % 100_000L).toInt()
+                                repository.sendNotification(
+                                    msgId = msgId,
+                                    title = "Quick Note",
+                                    message = text,
+                                    appIdentifier = "com.example.fahrplan",
+                                    displayName = "Quick Note"
+                                )
+                                kotlinx.coroutines.delay(
+                                    com.example.fahrplan.notification.NotificationMirrorPrefs
+                                        .timeoutSeconds(noteCtx) * 1_000L
+                                )
+                                repository.clearNotification(msgId)
+                            }
+                        }
                     },
                     onBack = { navController.popBackStack() }
                 )

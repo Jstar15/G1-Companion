@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
+import androidx.compose.foundation.layout.size
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.components.g1Pressable
@@ -60,7 +63,11 @@ fun G1NoteDetailScreen(
     onSeek: (Int) -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    transcript: String? = null,
+    isTranscribing: Boolean = false,
+    canDisplay: Boolean = false,
+    onShowOnGlasses: (() -> Unit)? = null
 ) {
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
@@ -139,6 +146,69 @@ fun G1NoteDetailScreen(
                             style = G1Type.RowLabel,
                             color = if (isPlaying) G1Colors.Alert else G1Colors.Accent
                         )
+                    }
+                }
+
+                G1SectionHeader("Transcript")
+                G1Group {
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                        when {
+                            transcript != null && transcript.isNotBlank() -> Text(
+                                text = transcript,
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextPrimary
+                            )
+                            isTranscribing -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                G1MotionView(G1Motion.Listening, Modifier.size(20.dp))
+                                Text(
+                                    text = "Transcribing\u2026",
+                                    style = G1Type.RowValue,
+                                    color = G1Colors.TextSecondary
+                                )
+                            }
+                            else -> Text(
+                                text = "No transcript yet.",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    }
+                    if (onShowOnGlasses != null) {
+                        G1GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(G1Dimens.RowHeight)
+                                .g1Pressable(
+                                    enabled = transcript != null && transcript.isNotBlank() && canDisplay,
+                                    onClick = onShowOnGlasses
+                                )
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Show on glasses",
+                                style = G1Type.RowLabel,
+                                color = if (transcript != null && canDisplay) {
+                                    G1Colors.TextPrimary
+                                } else {
+                                    G1Colors.TextDim
+                                }
+                            )
+                            Text(
+                                text = if (canDisplay) "Send" else "Connect",
+                                style = G1Type.RowValue,
+                                color = if (transcript != null && canDisplay) {
+                                    G1Colors.Accent
+                                } else {
+                                    G1Colors.TextDim
+                                }
+                            )
+                        }
                     }
                 }
 

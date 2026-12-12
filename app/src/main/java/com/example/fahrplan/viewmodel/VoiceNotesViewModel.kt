@@ -49,6 +49,14 @@ class VoiceNotesViewModel(
     private val _voiceNotes = MutableStateFlow<List<VoiceNote>>(emptyList())
     val voiceNotes = _voiceNotes.asStateFlow()
 
+    // Note transcripts (auto-transcribed after each recording) and the in-flight set.
+    private val transcriptsStore = com.example.fahrplan.ui2.data.NoteTranscripts(application)
+    private val noteTranscriber = com.example.fahrplan.note.NoteTranscriber(application, viewModelScope)
+    private val _transcripts = MutableStateFlow(transcriptsStore.all())
+    val transcripts = _transcripts.asStateFlow()
+    private val _transcribing = MutableStateFlow<Set<String>>(emptySet())
+    val transcribing = _transcribing.asStateFlow()
+
     // Error handling state for UI feedback
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage = _errorMessage.asStateFlow()
@@ -228,6 +236,25 @@ class VoiceNotesViewModel(
             }
             delay(500)
             refreshVoiceNotes()
+            // Transcribe the note we just recorded, then refresh titles in the list.
+            _voiceNotes.value.firstOrNull { it.name !in _transcripts.value.keys }
+                ?.let { note -> transcribeNote(note) }
+        }
+    }
+
+    /** Transcribes [note] (on device) and stores the text so the title can be derived from it. */
+    fun transcribeNote(note: VoiceNote) {
+        val key = note.file.name
+        if (key in _transcribing.value) return
+        if (_transcripts.value.containsKey(key)) return
+        _transcribing.value = _transcribing.value + key
+        viewModelScope.launch {
+            val text = noteTranscriber.transcribe(note.file)
+            if (!text.isNullOrBlank()) {
+                transcriptsStore.put(key, text)
+                _transcripts.value = transcriptsStore.all()
+            }
+            _transcribing.value = _transcribing.value - key
         }
     }
 
@@ -290,6 +317,8 @@ class VoiceNotesViewModel(
     fun renameNote(note: VoiceNote, newName: String) {
         val newFile = micLoopbackController.renameVoiceNote(note.file, newName)
         if (newFile != null) {
+            transcriptsStore.rename(note.file.name, newFile.name)
+            _transcripts.value = transcriptsStore.all()
             refreshVoiceNotes()
         }
     }
@@ -299,6 +328,8 @@ class VoiceNotesViewModel(
             if (_currentPlayingNote.value == note) {
                 stopPlayback()
             }
+            transcriptsStore.remove(note.file.name)
+            _transcripts.value = transcriptsStore.all()
             refreshVoiceNotes()
         }
     }
