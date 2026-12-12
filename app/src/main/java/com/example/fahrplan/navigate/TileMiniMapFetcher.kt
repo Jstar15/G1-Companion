@@ -133,8 +133,14 @@ class TileMiniMapFetcher {
         size: Int = MiniMapMath.DEFAULT_SIZE,
         routePoints: List<GeoPoint> = emptyList(),
         targetBearingDeg: Float? = null,
-        foregroundColor: Int = Color.parseColor("#2EFF7A")
+        foregroundColor: Int = Color.parseColor("#2EFF7A"),
+        roadColor: Int = 0,
+        markerColor: Int = 0,
+        backgroundColor: Int = Color.BLACK,
+        drawFrame: Boolean = true
     ): Bitmap? = withContext(Dispatchers.IO) {
+        val effectiveRoad = if (roadColor == 0) foregroundColor else roadColor
+        val effectiveMarker = if (markerColor == 0) foregroundColor else markerColor
         val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
         val cxTile = floor(pos.tileX).toInt()
         val cyTile = floor(pos.tileY).toInt()
@@ -148,7 +154,7 @@ class TileMiniMapFetcher {
         // Rotate heading-up around user position and place at (size/2, size*0.70)
         val rotated = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val rotCanvas = Canvas(rotated)
-        rotCanvas.drawColor(Color.BLACK)
+        rotCanvas.drawColor(backgroundColor)
 
         val matrix = Matrix().apply {
             postTranslate(-userGridX, -userGridY)
@@ -176,9 +182,9 @@ class TileMiniMapFetcher {
         for (i in pixels.indices) {
             if (cleaned[i]) {
                 roadPixelCount++
-                pixels[i] = foregroundColor
+                pixels[i] = effectiveRoad
             } else {
-                pixels[i] = Color.BLACK
+                pixels[i] = backgroundColor
             }
         }
         // Do not send an empty/unrendered map to glasses until actual road geometry is visible
@@ -246,19 +252,21 @@ class TileMiniMapFetcher {
         overlay.drawPath(
             arrowPath,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = foregroundColor
+                color = effectiveMarker
                 style = Paint.Style.FILL
             }
         )
-        overlay.drawRect(
-            1f, 1f, size - 1f, size - 1f,
-            Paint().apply {
-                color = foregroundColor
-                alpha = 90
-                style = Paint.Style.STROKE
-                strokeWidth = 1.5f
-            }
-        )
+        if (drawFrame) {
+            overlay.drawRect(
+                1f, 1f, size - 1f, size - 1f,
+                Paint().apply {
+                    color = foregroundColor
+                    alpha = 90
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                }
+            )
+        }
 
         rotated
     }

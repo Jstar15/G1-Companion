@@ -600,4 +600,4 @@ device for behaviour checks.
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.
-| P3-11 | All | Remaining per-screen parity pass: My G1, Navigate, Translate, Transcribe, Teleprompt, Even AI, Theme, Notification, Companion | IN PROGRESS |
+| P3-11 | All | Remaining per-screen parity pass | IN PROGRESS - My G1, Teleprompt, Settings done; Navigate re-paletteed to the reference grey map with a blue position arrow (phone preview only, lens stays green), square map card, preview frame removed; Translate, Transcribe, Even AI, Theme, Notification, Companion still to review |

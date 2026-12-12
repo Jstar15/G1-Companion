@@ -517,7 +517,13 @@ class NavigateViewModel(
                 zoom = zoom,
                 size = PREVIEW_SIZE,
                 routePoints = route,
-                targetBearingDeg = targetBearing
+                targetBearingDeg = targetBearing,
+                // Phone preview uses the reference's grey map palette; the lens still gets green.
+                foregroundColor = android.graphics.Color.WHITE,
+                roadColor = android.graphics.Color.parseColor("#5A5A5A"),
+                markerColor = android.graphics.Color.parseColor("#5C8EDC"),
+                backgroundColor = android.graphics.Color.parseColor("#232323"),
+                drawFrame = false
             )
             val bmp = previewBmp?.let {
                 Bitmap.createScaledBitmap(it, MiniMapMath.DEFAULT_SIZE, MiniMapMath.DEFAULT_SIZE, true)

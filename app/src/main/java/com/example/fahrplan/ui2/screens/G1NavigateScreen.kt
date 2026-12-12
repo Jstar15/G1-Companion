@@ -80,7 +80,7 @@ fun G1NavigateScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1.6f)
+                        .aspectRatio(1f)
                         .background(G1Colors.SurfaceAlt, RoundedCornerShape(G1Dimens.CardRadius)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -90,7 +90,7 @@ fun G1NavigateScreen(
                             contentDescription = "Live G1 mini-map",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
-                            filterQuality = FilterQuality.None
+                            filterQuality = FilterQuality.Medium
                         )
                     } else {
                         Column(
