@@ -174,42 +174,78 @@ class SettingsViewModel(
         val MODEL_OFFLINE_THAI_ZIPFORMER = com.example.fahrplan.download.ZipformerModelSpec.THAI.modelName
         val MODEL_OFFLINE_ENGLISH = com.example.fahrplan.download.ZipformerModelSpec.ENGLISH.modelName
 
+        /** One picker row for every on-device ONNX engine; language picks the 1:1 bundle. */
+        const val MODEL_LOCAL_OFFLINE = "Local Offline (ONNX)"
+
         /** Kept so pre-upgrade call sites/tests that still use the old name keep compiling. */
         @Deprecated("Use MODEL_OFFLINE_ENGLISH", ReplaceWith("MODEL_OFFLINE_ENGLISH"))
         val MODEL_OFFLINE_ENGLISH_ZIPFORMER = MODEL_OFFLINE_ENGLISH
 
+        /** The language a given ONNX bundle decodes (null for Native / cloud models). */
         fun lockedSourceLanguageForModel(model: String): String? =
             com.example.fahrplan.download.ZipformerModelSpec.findByModelName(model)?.languageCode
 
-        fun isSourceLanguageLockedForModel(model: String): Boolean =
-            lockedSourceLanguageForModel(model) != null
+        /** True when the model runs entirely on-device (one ONNX bundle per language). */
+        fun isOfflineModel(model: String): Boolean =
+            com.example.fahrplan.download.ZipformerModelSpec.findByModelName(model) != null
 
         /**
-         * The source languages a transcription model can actually decode. Offline Zipformer models
-         * are single-language (Thai only / English only); Native and cloud models take the full list.
+         * Every language we ship an offline ONNX bundle for. In Local Offline mode the picker
+         * offers all of them; choosing a language selects its 1:1 model.
+         */
+        fun supportedOfflineLanguages(all: Map<String, String>): Map<String, String> {
+            val codes = com.example.fahrplan.download.ZipformerModelSpec.ALL
+                .map { it.languageCode }
+                .toSet()
+            return all.filterValues { it in codes }
+        }
+
+        /**
+         * The source languages a transcription model can decode. Local Offline exposes every
+         * language that has an ONNX bundle (currently Thai + English); Native/cloud expose all.
          */
         fun filterSourceLanguagesForModel(
             model: String,
             all: Map<String, String>
-        ): Map<String, String> {
-            val locked = lockedSourceLanguageForModel(model) ?: return all
-            return all.filterValues { it == locked }
-        }
+        ): Map<String, String> =
+            if (isOfflineModel(model)) supportedOfflineLanguages(all) else all
+
+        /**
+         * Resolve the single "Local Offline (ONNX)" row to the 1:1 bundle for [languageCode].
+         * Falls back to the Thai bundle when that language has no local model.
+         */
+        fun resolveLocalOfflineModel(languageCode: String): String =
+            (com.example.fahrplan.download.ZipformerModelSpec.ALL
+                .firstOrNull { it.languageCode == languageCode }
+                ?: com.example.fahrplan.download.ZipformerModelSpec.THAI).modelName
     }
 
     /**
      * Source languages offered for the currently selected transcription model. Language pickers use
-     * this instead of [supportedLanguages], so a Thai-only model can never be paired with English.
+     * this instead of [supportedLanguages].
      */
     fun sourceLanguagesForModel(model: String = _whisperModel.value): Map<String, String> =
         filterSourceLanguagesForModel(model, supportedLanguages)
 
+    /** The ONNX bundle that decodes [code], or null when the language has no local model. */
+    fun offlineModelForLanguage(code: String): com.example.fahrplan.download.ZipformerModelSpec? =
+        com.example.fahrplan.download.ZipformerModelSpec.ALL
+            .firstOrNull { it.languageCode == code }
+
+    /** How the model selection row is labelled: all ONNX bundles collapse to one option. */
+    fun whisperModelLabel(model: String = _whisperModel.value): String =
+        if (isOfflineModel(model)) MODEL_LOCAL_OFFLINE else model
+
+    /** Whether [code] can be the source language for the current model. */
+    fun canSelectSourceLanguage(
+        code: String,
+        model: String = _whisperModel.value
+    ): Boolean = sourceLanguagesForModel(model).values.any { it == code }
+
     val whisperModelOptions = listOf(
         "Native (Android)",
-        MODEL_OFFLINE_THAI_ZIPFORMER,
-        MODEL_OFFLINE_ENGLISH,
-        "gpt-realtime-2.1-mini",
-        "gpt-realtime-1.5"
+        MODEL_LOCAL_OFFLINE,
+        "gpt-realtime-2.1-mini"
     )
     val translateModelOptions = listOf(
         "Local ONNX",
@@ -313,8 +349,21 @@ class SettingsViewModel(
     }
 
     fun setSourceLanguage(code: String) {
-        // Guard: never accept a language the selected model cannot decode.
-        if (sourceLanguagesForModel().values.none { it == code }) return
+        val offline = com.example.fahrplan.download.ZipformerModelSpec
+            .findByModelName(_whisperModel.value)
+        if (offline != null) {
+            // 1:1 language -> ONNX bundle: picking a language picks its model.
+            val target = offlineModelForLanguage(code) ?: return
+            _whisperModel.value = target.modelName
+            _sourceLanguage.value = code
+            prefs.edit()
+                .putString("whisper_model", target.modelName)
+                .putString("source_lang", code)
+                .apply()
+            return
+        }
+        // Guard: never accept a language the selected cloud/Native model cannot decode.
+        if (supportedLanguages.values.none { it == code }) return
         _sourceLanguage.value = code 
         prefs.edit().putString("source_lang", code).apply()
     }
@@ -327,15 +376,13 @@ class SettingsViewModel(
         prefs.edit().putString("target_lang", code).apply()
     }
     fun swapLanguages() {
-        if (isSourceLanguageLockedForModel(_whisperModel.value)) return
         val currentSource = _sourceLanguage.value
         val currentTarget = _targetLanguage.value
-        _sourceLanguage.value = currentTarget
+        // Swapping is only possible when the target can also be a source for this model.
+        if (!canSelectSourceLanguage(currentTarget)) return
+        setSourceLanguage(currentTarget)
         _targetLanguage.value = currentSource
-        prefs.edit()
-            .putString("source_lang", currentTarget)
-            .putString("target_lang", currentSource)
-            .apply()
+        prefs.edit().putString("target_lang", currentSource).apply()
     }
     fun setStreamToGlasses(enabled: Boolean) { 
         _streamToGlasses.value = enabled 
@@ -386,8 +433,15 @@ class SettingsViewModel(
         _debounceDelayMs.value = delayMs
         prefs.edit().putLong("debounce_delay_ms", delayMs).apply()
     }
-    fun setWhisperModel(model: String) { 
-        _whisperModel.value = model 
+    fun setWhisperModel(option: String) {
+        // One Local Offline row: resolve it to the 1:1 bundle for the current language (Thai if the
+        // current language has no local model) so the stored value is always a real spec name.
+        val model = if (option == MODEL_LOCAL_OFFLINE) {
+            resolveLocalOfflineModel(_sourceLanguage.value)
+        } else {
+            option
+        }
+        _whisperModel.value = model
         val editor = prefs.edit().putString("whisper_model", model)
         lockedSourceLanguageForModel(model)?.let { locked ->
             _sourceLanguage.value = locked

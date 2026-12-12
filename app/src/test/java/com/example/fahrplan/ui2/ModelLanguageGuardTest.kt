@@ -5,29 +5,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The transcription model dictates which source languages may be offered: the offline Zipformer
- * models are single-language, Native/cloud keep the full list.
+ * Model selection is one "Local Offline (ONNX)" row; the language then picks its 1:1 ONNX bundle.
+ * Local Offline therefore offers every language we ship a bundle for, while Native/cloud keep the
+ * full list.
  */
 class ModelLanguageGuardTest {
 
     private val all = mapOf("English" to "en", "Thai" to "th", "French" to "fr")
+    private val offline = mapOf("English" to "en", "Thai" to "th")
 
     @Test
-    fun `thai offline model only offers thai`() {
+    fun `local offline exposes every language that has an onnx bundle`() {
         val filtered = SettingsViewModel.filterSourceLanguagesForModel(
             SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER,
             all
         )
-        assertEquals(mapOf("Thai" to "th"), filtered)
+        assertEquals(offline, filtered)
     }
 
     @Test
-    fun `english offline model only offers english`() {
+    fun `the resolved english bundle offers the same offline languages`() {
         val filtered = SettingsViewModel.filterSourceLanguagesForModel(
             SettingsViewModel.MODEL_OFFLINE_ENGLISH,
             all
         )
-        assertEquals(mapOf("English" to "en"), filtered)
+        assertEquals(offline, filtered)
     }
 
     @Test
@@ -39,6 +41,33 @@ class ModelLanguageGuardTest {
         assertEquals(
             all,
             SettingsViewModel.filterSourceLanguagesForModel("gpt-realtime-2.1-mini", all)
+        )
+    }
+
+    @Test
+    fun `every offline language resolves to exactly one onnx bundle`() {
+        val specs = com.example.fahrplan.download.ZipformerModelSpec.ALL
+        assertEquals(specs.size, specs.map { it.languageCode }.toSet().size)
+        assertEquals(
+            specs.map { it.modelName }.toSet(),
+            specs.associate { it.languageCode to it.modelName }.values.toSet()
+        )
+    }
+
+    @Test
+    fun `picking local offline maps the current language or falls back to thai`() {
+        assertEquals(
+            SettingsViewModel.MODEL_OFFLINE_ENGLISH,
+            SettingsViewModel.resolveLocalOfflineModel("en")
+        )
+        assertEquals(
+            SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER,
+            SettingsViewModel.resolveLocalOfflineModel("th")
+        )
+        // A language without a local bundle falls back to the Thai model.
+        assertEquals(
+            SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER,
+            SettingsViewModel.resolveLocalOfflineModel("fr")
         )
     }
 }

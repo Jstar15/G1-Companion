@@ -153,16 +153,29 @@ class NeuralAdaptiveAudioTest {
     }
 
     @Test
-    fun `offline zipformer models lock source language strictly to their language`() {
+    fun `local offline mode maps each supported language to its own onnx bundle`() {
         val thai = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
         val english = com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_OFFLINE_ENGLISH
-        assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(thai))
         assertEquals("th", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(thai))
-
-        assertTrue(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel(english))
         assertEquals("en", com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel(english))
 
-        assertFalse(com.example.fahrplan.viewmodel.SettingsViewModel.isSourceLanguageLockedForModel("Native (Android)"))
-        assertEquals(null, com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel("gpt-realtime-2.1-mini"))
+        // Local Offline exposes every language that has a bundle (Thai + English), not just one.
+        val all = mapOf("Thai" to "th", "English" to "en", "French" to "fr")
+        val offeredOffline = com.example.fahrplan.viewmodel.SettingsViewModel
+            .filterSourceLanguagesForModel(thai, all)
+        assertEquals(setOf("th", "en"), offeredOffline.values.toSet())
+        assertEquals(
+            setOf("th", "en"),
+            com.example.fahrplan.viewmodel.SettingsViewModel
+                .filterSourceLanguagesForModel(english, all).values.toSet()
+        )
+
+        // Native / cloud keep the full language list.
+        assertEquals(
+            setOf("th", "en", "fr"),
+            com.example.fahrplan.viewmodel.SettingsViewModel
+                .filterSourceLanguagesForModel("gpt-realtime-2.1-mini", all).values.toSet()
+        )
+        assertEquals(null, com.example.fahrplan.viewmodel.SettingsViewModel.lockedSourceLanguageForModel("Native (Android)"))
     }
 }

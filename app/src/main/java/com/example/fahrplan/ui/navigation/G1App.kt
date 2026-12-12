@@ -1275,7 +1275,7 @@ fun G1App(
                         ),
                         com.example.fahrplan.ui2.screens.G1SettingRow(
                             label = "Transcribe Model",
-                            value = whisperModel,
+                            value = settingsViewModel.whisperModelLabel(whisperModel),
                             onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
                         ),
                         com.example.fahrplan.ui2.screens.G1SettingRow(
@@ -1326,7 +1326,7 @@ fun G1App(
                     "Model" to listOf(
                         com.example.fahrplan.ui2.screens.G1SettingRow(
                             label = "Transcribe Model",
-                            value = whisperModel,
+                            value = settingsViewModel.whisperModelLabel(whisperModel),
                             onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
                         ),
                         com.example.fahrplan.ui2.screens.G1SettingRow(
@@ -1401,14 +1401,14 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
                 title = "Transcribe Model",
                 options = settingsViewModel.whisperModelOptions,
-                selected = whisperModel,
+                selected = settingsViewModel.whisperModelLabel(whisperModel),
                 subtitleFor = { option ->
-                    val spec = com.example.fahrplan.download.ZipformerModelSpec.findByModelName(option)
-                    when {
-                        spec == null -> null
-                        com.example.fahrplan.download.ZipformerModelSpec.isDownloaded(modelCtx, spec) ->
-                            "Installed \u00B7 ${spec.estimatedSizeLabel}"
-                        else -> "Not downloaded \u00B7 ${spec.estimatedSizeLabel} \u00B7 tap Speech Models"
+                    if (option == com.example.fahrplan.viewmodel.SettingsViewModel.MODEL_LOCAL_OFFLINE) {
+                        val installed = com.example.fahrplan.download.ZipformerModelSpec.ALL
+                            .count { com.example.fahrplan.download.ZipformerModelSpec.isDownloaded(modelCtx, it) }
+                        "Thai + English \u00B7 on-device \u00B7 $installed/2 installed"
+                    } else {
+                        null
                     }
                 },
                 onSelect = {

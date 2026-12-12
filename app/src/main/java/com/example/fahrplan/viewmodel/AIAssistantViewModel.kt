@@ -33,7 +33,7 @@ class AIAssistantViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    val aiModelOptions = listOf("gpt-realtime-2.1-mini", "gpt-realtime-1.5")
+    val aiModelOptions = listOf("gpt-realtime-2.1-mini")
     val isConnected = repository.isConnected
 
     private val _selectedModel = MutableStateFlow("gpt-realtime-2.1-mini")

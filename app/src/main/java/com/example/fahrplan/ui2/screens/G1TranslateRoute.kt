@@ -78,7 +78,7 @@ fun G1TranslateRoute(
         onSelectSource = { name -> codeByName[name]?.let { settings.setSourceLanguage(it) } },
         onSelectTarget = { name -> targetCodeByName[name]?.let { settings.setTargetLanguage(it) } },
         onSwap = { settings.swapLanguages() },
-        canSwapSource = !SettingsViewModel.isSourceLanguageLockedForModel(whisperModel),
+        canSwapSource = settings.canSelectSourceLanguage(targetCode),
         onEngage = { translation.startLiveTranscription() },
         onStop = { translation.stopLiveTranscription() },
         onBack = onBack,
