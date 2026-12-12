@@ -97,6 +97,7 @@ sealed class Screen(val route: String) {
     object UiQuickNote : Screen("ui_quick_note")
     object UiTextTranslate : Screen("ui_text_translate")
     object UiEventLog : Screen("ui_event_log")
+    object UiNotifApps : Screen("ui_notif_apps")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
@@ -643,7 +644,8 @@ fun G1App(
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
                 isSilentMode = silentMode,
                 onToggleSilentMode = { silentVm.setSilentMode(!silentMode) },
-                onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) }
+                onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
+                onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) }
             )
         }
         composable(Screen.UiTranscribe.route) {
@@ -699,6 +701,7 @@ fun G1App(
                     com.example.fahrplan.notification.NotificationMirrorPrefs.setEnabled(notifCtx, enabled)
                     mirrorState.value = enabled
                 },
+                onOpenAppFilter = { navController.navigate(Screen.UiNotifApps.route) },
                 onOpenListenerSettings = {
                     runCatching {
                         notifCtx.startActivity(
@@ -723,6 +726,20 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
                 isConnected = tpConnected,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiNotifApps.route) {
+            val appsCtx = androidx.compose.ui.platform.LocalContext.current
+            val appsState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(reloadNotifApps(appsCtx))
+            }
+            com.example.fahrplan.ui2.screens.G1NotifAppsScreen(
+                apps = appsState.value,
+                onToggle = { pkg, allowed ->
+                    com.example.fahrplan.notification.NotificationAppFilter.setBlocked(appsCtx, pkg, !allowed)
+                    appsState.value = reloadNotifApps(appsCtx)
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -1199,5 +1216,23 @@ fun G1App(
             )
         }
 
+    }
+}
+
+/** Builds the allow-list rows from apps we have seen post notifications. */
+private fun reloadNotifApps(
+    context: android.content.Context
+): List<com.example.fahrplan.ui2.screens.G1AppRow> {
+    val blocked = com.example.fahrplan.notification.NotificationAppFilter.blockedPackages(context)
+    return com.example.fahrplan.notification.NotificationAppFilter.seenPackages(context).map { pkg ->
+        val label = runCatching {
+            val info = context.packageManager.getApplicationInfo(pkg, 0)
+            context.packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(pkg)
+        com.example.fahrplan.ui2.screens.G1AppRow(
+            packageName = pkg,
+            label = label,
+            allowed = !blocked.contains(pkg)
+        )
     }
 }

@@ -55,6 +55,7 @@ fun G1NotificationSettingsScreen(
     onSetTimeout: (Int) -> Unit,
     onSetMirror: (Boolean) -> Unit,
     onOpenListenerSettings: () -> Unit,
+    onOpenAppFilter: () -> Unit,
     onSendTest: () -> Unit,
     onClearTest: () -> Unit,
     onBack: () -> Unit
@@ -149,6 +150,23 @@ fun G1NotificationSettingsScreen(
                                 uncheckedTrackColor = G1Colors.Divider
                             )
                         )
+                    }
+                    G1GroupDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .g1Pressable(onClick = onOpenAppFilter)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Allowed apps",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary
+                        )
+                        Text(text = "Manage", style = G1Type.RowValue, color = G1Colors.Accent)
                     }
                     if (!hasListenerAccess) {
                         G1GroupDivider()

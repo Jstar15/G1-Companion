@@ -535,7 +535,8 @@ original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owne
 | 6 | Mic diagnostics / voice-notes waveform screen unreachable | OPEN - Quick Note covers recording/playback; live level meter still classic-only |
 | 7 | Audio Lab (benchmark) still opens the classic-themed screen | OPEN - dev tool, needs a themed shell |
 | 8 | Translate feature settings lack the "original vs translated HUD" option | OPEN - needs protocol confirmation for the lens layout |
-| 9 | Notification per-app filter (original has app allow/block list) | OPEN - Q7 |
+| 18 | Text Translate had no Home entry (classic Home had a tile) | FIXED - Home grid pairs Settings with Text Translate |
+| 9 | Notification per-app filter (original has app allow/block list) | FIXED - Allowed apps page, blocklist enforced in the service |
 | 10 | HeadUp master toggle + default angle | CAPTURE - Q6 |
 | 11 | Teleprompter shows nothing on the lens despite successful sends | CAPTURE - Q8 |
 | 12 | Case battery only updates on device events, never polled | CAPTURE - Q9 |

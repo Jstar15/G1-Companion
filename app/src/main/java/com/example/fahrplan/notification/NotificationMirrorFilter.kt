@@ -24,9 +24,11 @@ object NotificationMirrorFilter {
         notificationCategory: String?,
         title: String,
         body: String,
-        recentlyMirrored: Boolean
+        recentlyMirrored: Boolean,
+        isBlocked: Boolean = false
     ): Boolean {
         if (!isEnabled) return false
+        if (isBlocked) return false
         if (packageName == ownPackage) return false
         if (isOngoing) return false
         if (notificationCategory != null && notificationCategory in SKIPPED_CATEGORIES) return false

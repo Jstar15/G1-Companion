@@ -159,6 +159,7 @@ Brightness and Home → Settings after the swap.
 - [x] ST-02 `General` group: HeadUp Settings, Theme (vendor and unimplementable rows removed in Phase 2 - see Questions Q1-Q4)
 - [x] ST-08 No inert destination anywhere in the new-theme settings
 - [x] ST-09 Notification mirroring: `Mirror phone notifications` switch, component-level access row
+- [x] ST-10 Per-app filter (`Allowed apps`): lists apps that have posted notifications, blocklist enforced before mirroring
       (`Grant` opens the system listener screen), listener service registered in the manifest
 - [x] ST-03 `Companion` group: Audio & Reading (mic source, read pace) · Speech Models · API Keys · Replay intro · UI style guide
 - [x] ST-04 Trailing values right-aligned in secondary colour ("On", "English", "Automatic")

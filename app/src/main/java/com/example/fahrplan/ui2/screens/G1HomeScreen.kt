@@ -70,7 +70,8 @@ fun G1HomeScreen(
     onOpenBrightness: () -> Unit,
     isSilentMode: Boolean,
     onToggleSilentMode: () -> Unit,
-    onOpenQuickNote: () -> Unit
+    onOpenQuickNote: () -> Unit,
+    onOpenTextTranslate: () -> Unit
 ) {
     G1Theme {
         Column(
@@ -185,7 +186,12 @@ fun G1HomeScreen(
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
-                    Spacer(Modifier.weight(1f))
+                    G1GridCard(
+                        label = "Text Translate",
+                        icon = "icon_language",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenTextTranslate
+                    )
                 }
                 Spacer(Modifier.height(24.dp))
             }

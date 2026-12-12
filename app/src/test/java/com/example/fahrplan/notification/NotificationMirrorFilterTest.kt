@@ -53,4 +53,20 @@ class NotificationMirrorFilterTest {
         assertFalse(should(recent = true))
         assertFalse(should(title = "", body = ""))
     }
+
+    @Test
+    fun `blocked apps are skipped`() {
+        val blocked = NotificationMirrorFilter.shouldMirror(
+            packageName = "com.whatsapp",
+            ownPackage = "com.example.fahrplan",
+            isEnabled = true,
+            isOngoing = false,
+            notificationCategory = null,
+            title = "Alice",
+            body = "See you at 6",
+            recentlyMirrored = false,
+            isBlocked = true
+        )
+        assertFalse(blocked)
+    }
 }

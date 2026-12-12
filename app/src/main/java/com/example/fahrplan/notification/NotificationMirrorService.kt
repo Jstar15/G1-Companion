@@ -27,6 +27,11 @@ class NotificationMirrorService : NotificationListenerService() {
         val sbn = sbn ?: return
         val enabled = NotificationMirrorPrefs.isEnabled(this)
         val text = extractText(sbn)
+        // Learn which apps post notifications so the filter page can list real entries.
+        if (enabled && sbn.packageName != packageName) {
+            NotificationAppFilter.recordSeen(this, sbn.packageName)
+        }
+        val blocked = NotificationAppFilter.isBlocked(this, sbn.packageName)
         if (!NotificationMirrorFilter.shouldMirror(
                 packageName = sbn.packageName,
                 ownPackage = packageName,
@@ -35,7 +40,8 @@ class NotificationMirrorService : NotificationListenerService() {
                 notificationCategory = sbn.notification?.category,
                 title = text.first,
                 body = text.second,
-                recentlyMirrored = recentlyMirrored(sbn)
+                recentlyMirrored = recentlyMirrored(sbn),
+                isBlocked = blocked
             )
         ) {
             return
