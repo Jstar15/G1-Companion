@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun G1TelepromptRoute(
     g1Provider: () -> G1?,
+    isConnected: Boolean,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -78,6 +79,7 @@ fun G1TelepromptRoute(
         G1TelepromptEditorScreen(
             script = current,
             isRunning = running,
+            isConnected = isConnected,
             onBodyChange = { currentBody = it },
             onSave = { body ->
                 val now = System.currentTimeMillis()

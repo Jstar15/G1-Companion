@@ -40,6 +40,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 fun G1TelepromptEditorScreen(
     script: TelepromptScript?,
     isRunning: Boolean,
+    isConnected: Boolean,
     onSave: (String) -> Unit,
     onBodyChange: (String) -> Unit = {},
     onStart: (String) -> Unit,
@@ -60,9 +61,15 @@ fun G1TelepromptEditorScreen(
                 Text(
                     text = if (isRunning) "Stop" else "Start",
                     style = G1Type.RowValue,
-                    color = if (isRunning) G1Colors.Alert else G1Colors.TextPrimary,
+                    color = when {
+                        isRunning -> G1Colors.Alert
+                        isConnected -> G1Colors.TextPrimary
+                        else -> G1Colors.TextDim
+                    },
                     modifier = Modifier
-                        .g1Pressable { if (isRunning) onStop() else onStart(body) }
+                        .g1Pressable(enabled = isRunning || isConnected) {
+                            if (isRunning) onStop() else onStart(body)
+                        }
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
             }

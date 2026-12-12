@@ -714,8 +714,10 @@ fun G1App(
             )
         }
         composable(Screen.UiTeleprompt.route) {
+            val tpConnected by connectionViewModel.isConnected.collectAsState()
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
+                isConnected = tpConnected,
                 onBack = { navController.popBackStack() }
             )
         }

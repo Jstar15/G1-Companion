@@ -488,3 +488,30 @@ in the app.
   skip our own app, de-duplicate). There is no per-app allow/block list yet.
 - **Question:** do you want a per-app filter screen (list of installed apps with switches), or is the
   global rule set enough for now?
+
+### Q8 - Teleprompter shows nothing on the glasses
+- **Symptom:** pressing Start in the new Teleprompt editor sends the 0x09 init packet but the lens stays
+  blank.
+- **What we know:** our protocol layer implements `0x09 0x01` init, `0x09 0x02` position, `0x09 0x03`
+  update, `0x09 0x04` none and `0x09 0x05` exit, sent to both stems, and the call returns success.
+  The APK contains `handleCommand teleprompt on`, `startTelepromptWork`, `sendStopTeleprompt`,
+  `TelepromptAutoPage`, `TelepromptManualPage` and `sendTeleprompterScreen`, which suggests an
+  additional mode-entry/handshake step and a paginated screen command that we have not identified.
+- **Question:** can you capture the BLE traffic of the original app while starting a teleprompt (turn
+  on "Enable Bluetooth HCI snoop log", start a script, stop)? That would give the exact sequence in one
+  pass. Without it I cannot tell whether the missing piece is a mode command, pagination or a screen
+  payload, and I will not guess at packet layouts.
+
+### Q9 - Case battery never shows a value
+- **Symptom:** My G1 -> Status -> Case Battery stays `--`.
+- **What we know:** the app decodes `0x0F` (case battery) and `0x0E` (case charging) as *events*. There
+  is no query/request packet implemented, so the value only appears if the glasses volunteer it (which
+  they appear to do when the case is opened/closed). The same snoop log from Q8 would show whether the
+  original app polls for it on connect.
+- **Question:** same capture request as Q8 - or accept event-driven updates only (value appears when the
+  case changes state)?
+
+### Q10 - "Buttons disabled when connected" (needs clarification)
+- Teleprompt `Start` is now disabled while the glasses are unpaired, consistent with the other new
+  screens. If you meant a different set of buttons (for example controls that should be disabled *while*
+  the glasses are connected), tell me which screen and I will match the original exactly.
