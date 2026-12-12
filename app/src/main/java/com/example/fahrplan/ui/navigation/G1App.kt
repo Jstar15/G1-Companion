@@ -98,6 +98,7 @@ sealed class Screen(val route: String) {
     object UiBrightness : Screen("ui_brightness")
     object UiNavigate : Screen("ui_navigate")
     object UiDisplay : Screen("ui_display")
+    object UiDashboardSettings : Screen("ui_dashboard")
     object UiReset : Screen("ui_reset")
     object UiModels : Screen("ui_models")
     object UiQuickNote : Screen("ui_quick_note")
@@ -130,6 +131,16 @@ fun G1App(
     val themeMode by settingsViewModel.themeMode.collectAsState()
     androidx.compose.runtime.LaunchedEffect(themeMode) {
         com.example.fahrplan.ui2.theme.G1Appearance.mode = themeMode
+    }
+    // Push the dashboard panel flags once the glasses are connected, so the lens knows which
+    // panels to draw instead of waiting on data it will never get.
+    val dashCtx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(repository.isConnected) {
+        if (repository.isConnected.value) {
+            kotlinx.coroutines.delay(2_500)
+            val panels = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx).load()
+            runCatching { repository.sendDashboardSettings(panels.toJson()) }
+        }
     }
     // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
     // visual-diff harness so screenshots do not depend on tap coordinates.
@@ -1015,6 +1026,32 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiDashboardSettings.route) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val prefs = androidx.compose.runtime.remember {
+                com.example.fahrplan.dashboard.DashboardPrefs(ctx)
+            }
+            var panels by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(prefs.load())
+            }
+            val dashboardScope = androidx.compose.runtime.rememberCoroutineScope()
+            fun push(updated: com.example.fahrplan.dashboard.DashboardPanels) {
+                panels = updated
+                prefs.save(updated)
+                dashboardScope.launch { repository.sendDashboardSettings(updated.toJson()) }
+            }
+            com.example.fahrplan.ui2.screens.G1DashboardSettingsScreen(
+                calendar = panels.calendar,
+                calls = panels.calls,
+                messages = panels.messages,
+                mail = panels.mail,
+                onToggleCalendar = { push(panels.copy(calendar = it)) },
+                onToggleCalls = { push(panels.copy(calls = it)) },
+                onToggleMessages = { push(panels.copy(messages = it)) },
+                onToggleMail = { push(panels.copy(mail = it)) },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiDisplay.route) {
             val displayVm: DeviceSettingsViewModel = viewModel(factory = factory)
             val height by displayVm.displayHeight.collectAsState()
@@ -1265,6 +1302,7 @@ fun G1App(
                 onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
                 onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
+                onOpenDashboard = { navController.navigate(Screen.UiDashboardSettings.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
                 onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
                 onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) }

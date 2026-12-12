@@ -278,6 +278,15 @@ class G1 {
 
     // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
 
+    suspend fun sendDashboardSettings(json: String): Boolean = coroutineScope {
+        val packet = DashboardSettingsPacket(json)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
     suspend fun sendNotification(
         msgId: Int,
         title: String,

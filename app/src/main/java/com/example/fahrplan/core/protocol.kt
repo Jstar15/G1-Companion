@@ -1174,3 +1174,12 @@ class NavigateExitPacket(seq: Int) : OutgoingPacket(
     OutgoingPacketType.NAV_CTRL,
     byteArrayOf(0x0A, 0x06, 0x00, (seq and 0xFF).toByte(), 0x05, 0x01)
 )
+
+/**
+ * Dashboard / notification settings blob for the lens: `04 01 00` followed by the JSON the shipped
+ * app sends (key names recovered from the APK and the captured frame prefix).
+ */
+class DashboardSettingsPacket(json: String) : OutgoingPacket(
+    OutgoingPacketType.SET_DISPLAY_SETTINGS,
+    byteArrayOf(0x04, 0x01, 0x00) + json.toByteArray(Charsets.UTF_8)
+)

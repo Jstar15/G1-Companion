@@ -722,3 +722,22 @@ dashboard:
 
 Verified on the connected Pixel 7: the dashboard renders the street map with the position arrow and
 the live battery line.
+
+### Lens dashboard (2026-12-12)
+
+The lens dashboard showed a permanent "Loading" panel because our app never sent the dashboard
+settings blob - the shipped app always pushes `04 01 00 {json}` when it connects. That packet is now
+implemented (`DashboardSettingsPacket`) with the four flags recovered from the APK:
+
+```
+{"calendar_enable":false,"call_enable":true,"msg_enable":true,"ios_mail_enable":true}
+```
+
+- Sent automatically ~2.5 s after connecting, and again whenever a toggle changes.
+- New **Settings -> General -> Dashboard** page: Calendar / Calls / Messages / Mail panel switches,
+  persisted in `dashboard_settings`.
+- Default keeps **Calendar off**, because the lens has no phone calendar feed and that is the panel
+  that sits on "Loading".
+
+Verified on device: the exact write `04 01 00 7B2263616C…` reaches both stems and the preference
+persists. Whether the lens panel disappears needs an eyes-on check of the glasses.
