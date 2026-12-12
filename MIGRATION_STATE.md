@@ -686,3 +686,23 @@ broken. It now reads:
 - Status rows show **Reading...** while the events are pending (instead of `--`), then the live
   values (Case Battery 60 %, Charging "Not charging");
 - a helper line explains that the data arrives a few seconds after connecting.
+
+### Global audio processing (2026-12-12)
+
+Audio & Reading gained an **Adaptive Sound** section that controls the same global DSP flags the
+classic settings exposed, in the G1 theme:
+
+| Row | Effect |
+|---|---|
+| Adaptive sound | YAMNet environment detection (quiet / noisy / music) drives DeepFilter, RNNoise and speech-gated gain for every live session |
+| Neural engine | ONNX causal policy + Silero VAD + 400 ms pre-roll gate; falls back to the rule engine |
+| Noise suppression | manual RNNoise, disabled while adaptive sound is on (auto-managed) |
+| Deep noise removal | manual DeepFilter, disabled while adaptive sound is on (auto-managed) |
+
+Verified on device: toggling **Adaptive sound** flips `auto_adaptive_audio` in `g1_settings` and the
+dependent rows grey out; the values are read by the translation, transcription and Companion AI
+pipelines through the shared `SettingsViewModel` flows, so one switch applies to all of them.
+
+Scope note: the adaptive engine lives in `LiveTranscriptionService`. Quick Note still records through
+`AudioRecorderService` (HPF + RNNoise + gain), so it follows the global noise-suppression switches but
+not the environment-adaptive policy yet.

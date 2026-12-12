@@ -38,6 +38,7 @@ data class G1SettingRow(
     val value: String? = null,
     val icon: String? = null,
     val switchValue: Boolean? = null,
+    val switchEnabled: Boolean = true,
     val onClick: (() -> Unit)? = null,
     val onToggle: ((Boolean) -> Unit)? = null
 )
@@ -103,7 +104,8 @@ fun G1FeatureSettingsScreen(
                                 if (row.switchValue != null && row.onToggle != null) {
                                     G1Switch(
                                         checked = row.switchValue,
-                                        onCheckedChange = row.onToggle
+                                        onCheckedChange = row.onToggle,
+                                        enabled = row.switchEnabled
                                     )
                                 } else if (row.onClick != null) {
                                     G1Icon(

@@ -1472,10 +1472,18 @@ fun G1App(
             val micSource by settingsViewModel.defaultMicSource.collectAsState()
             val readPace by settingsViewModel.hudReadPace.collectAsState()
             val developer by settingsViewModel.developerMode.collectAsState()
+            val autoAdaptive by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsState()
+            val neuralAdaptive by settingsViewModel.isNeuralAdaptiveAudioEnabled.collectAsState()
+            val rnNoise by settingsViewModel.isRNNoiseEnabled.collectAsState()
+            val deepFilter by settingsViewModel.isDeepFilterEnabled.collectAsState()
             com.example.fahrplan.ui2.screens.G1CompanionSettingsScreen(
                 micSource = micSource.name,
                 readPace = readPace,
                 developerMode = developer,
+                autoAdaptiveAudio = autoAdaptive,
+                neuralAdaptiveAudio = neuralAdaptive,
+                rnNoise = rnNoise,
+                deepFilter = deepFilter,
                 onSetMicSource = { name ->
                     runCatching {
                         com.example.fahrplan.controller.MicLoopbackController.AudioSource.valueOf(name)
@@ -1488,6 +1496,10 @@ fun G1App(
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },
                 onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
+                onToggleAutoAdaptive = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) },
+                onToggleNeuralAdaptive = { settingsViewModel.setNeuralAdaptiveAudioEnabled(it) },
+                onToggleRnNoise = { settingsViewModel.setRNNoiseEnabled(it) },
+                onToggleDeepFilter = { settingsViewModel.setDeepFilterEnabled(it) },
                 onBack = { navController.popBackStack() }
             )
         }

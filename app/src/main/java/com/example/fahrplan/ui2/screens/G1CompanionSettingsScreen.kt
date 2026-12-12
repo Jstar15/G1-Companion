@@ -33,6 +33,10 @@ fun G1CompanionSettingsScreen(
     micSource: String,
     readPace: Float,
     developerMode: Boolean,
+    autoAdaptiveAudio: Boolean = true,
+    neuralAdaptiveAudio: Boolean = true,
+    rnNoise: Boolean = true,
+    deepFilter: Boolean = true,
     onSetMicSource: (String) -> Unit,
     onSetReadPace: (Float) -> Unit,
     onOpenModels: () -> Unit,
@@ -41,6 +45,10 @@ fun G1CompanionSettingsScreen(
     onOpenEventLog: () -> Unit,
     onOpenMicTest: () -> Unit,
     onToggleDeveloperMode: (Boolean) -> Unit,
+    onToggleAutoAdaptive: (Boolean) -> Unit = {},
+    onToggleNeuralAdaptive: (Boolean) -> Unit = {},
+    onToggleRnNoise: (Boolean) -> Unit = {},
+    onToggleDeepFilter: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     var picker by remember { mutableStateOf<CompanionPicker?>(null) }
@@ -88,6 +96,31 @@ fun G1CompanionSettingsScreen(
                     label = "Read Pace",
                     value = readPaceLabel(readPace),
                     onClick = { picker = CompanionPicker.Pace }
+                )
+            ),
+            "Adaptive Sound" to listOf(
+                G1SettingRow(
+                    label = "Adaptive sound",
+                    switchValue = autoAdaptiveAudio,
+                    onToggle = onToggleAutoAdaptive
+                ),
+                G1SettingRow(
+                    label = "Neural engine",
+                    switchValue = neuralAdaptiveAudio,
+                    switchEnabled = autoAdaptiveAudio,
+                    onToggle = onToggleNeuralAdaptive
+                ),
+                G1SettingRow(
+                    label = "Noise suppression",
+                    switchValue = rnNoise,
+                    switchEnabled = !autoAdaptiveAudio,
+                    onToggle = onToggleRnNoise
+                ),
+                G1SettingRow(
+                    label = "Deep noise removal",
+                    switchValue = deepFilter,
+                    switchEnabled = !autoAdaptiveAudio,
+                    onToggle = onToggleDeepFilter
                 )
             ),
             "Developer" to listOf(
