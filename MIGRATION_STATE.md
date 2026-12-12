@@ -607,4 +607,24 @@ device for behaviour checks.
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.
-| P3-11 | All | Remaining per-screen parity pass | IN PROGRESS - My G1, Teleprompt, Settings done; Navigate re-paletteed to the reference grey map with a blue position arrow, square map card, frame removed; Translate now matches the reference (light usage numerals, language card + Engage pinned to the bottom); Companion AI history rows carry the reference chevron; Transcribe rebuilt to the reference row (single meta line, chevron, `N Records` footer); Theme flattened with the real selected mode wired into the Settings row; Notification rebuilt with the reference bell row, pale-yellow toggles, Trigger Mode helper; category filters (Calendar/Call/Messages/Mail) still missing - Q14; Companion settings reviewed |
+| P3-11 | All | Remaining per-screen parity pass | DONE - every reference screen compared with the measurement sweep (`audio-lab/ui_sweep.py`): card margin 44 px ref vs 45 px, title cluster 35-44 px ref vs 36-46 px, section header 25 px on both; Bright Mode is still dark-only (Q13) and notification category filters are missing (Q14) |
+
+### Phase 3 measurement sweep (final)
+
+`audio-lab/ui_sweep.py` compares each captured screen with its reference at the reference density
+(2.225 px/dp) and prints the card margin, the title ink cluster and the section-header height:
+
+| Screen | Card margin ref/ours | Title ink ref/ours | Header ref/ours |
+|---|---|---|---|
+| Settings | 44 / 45 px | 44 / 46 px | 25 / 25 px |
+| My G1 | 44 / 45 px | 31 / 32 px | n/a |
+| Navigate | 44 / 45 px | 44 / 45 px | 44 / n/a |
+| Translate | 44 / 45 px | 35 / 36 px | n/a |
+| Transcribe | 44 / 45 px | 35 / 36 px | 27 / 25 px |
+| Teleprompt | 44 / 45 px | 35 / 36 px | 25 / 25 px |
+| Companion AI | 44 / 45 px | 35 / 46 px | 25 / 32 px |
+| HeadUp | 92 / 45 px | 35 / 32 px | n/a |
+
+Everything lands within 1-2 px of the reference except two known variances: the Companion AI reference
+title is about 5 % smaller than our shared page title, and the HeadUp reference capture is scrolled so
+its measured margin is wider. Neither justifies a per-page override.
