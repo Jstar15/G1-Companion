@@ -63,6 +63,7 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
     DASHBOARD_WIDGET("DASHBOARD_WIDGET"),            // 1e: dashboard widget text
     DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
+    DASHBOARD_NUDGE("DASHBOARD_NUDGE"),              // 22: display nudge after layout change
 
     // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
     WAKE_SYNC("WAKE_SYNC"),                                                                   // x39
@@ -1195,5 +1196,11 @@ class DashboardWidgetPacket(bytes: ByteArray) : OutgoingPacket(
 /** Dashboard layout (display mode) frame for the lens (`06 …`), built by [DashboardLayoutFrame]. */
 class DashboardLayoutPacket(bytes: ByteArray) : OutgoingPacket(
     OutgoingPacketType.DASHBOARD_LAYOUT,
+    bytes
+)
+
+/** `22 05 00 <seq> 01` display nudge the lens needs after a dashboard layout change. */
+class DashboardNudgePacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_NUDGE,
     bytes
 )

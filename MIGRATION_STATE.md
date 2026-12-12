@@ -855,3 +855,22 @@ tilting up always lands on the configured mode instead of whatever the lens last
 Note: the lens keeps showing Full even after our `03` frame, so the enum mapping for Dual/Minimal is
 still unproven; the "Try layout byte" probe row now sends layout + wake per tap so the mapping can be
 identified by eye in one pass.
+
+### Dashboard display modes decoded (2026-12-12)
+
+A live trace of the reference app while cycling modes gave the real frame family. The earlier
+"mode byte at the end" guess was wrong: the **subtype byte at index 4 is `0x03 + mode`** and the mode
+sits at index 10, which is why only Full ever worked for us (our Full frame happened to match).
+
+```
+Full    : 06 0c 00 <seq> 03 01 00 01 00 00 00 01
+Dual    : 06 0c 00 <seq> 04 01 00 01 00 01 01 01
+Minimal : 06 0c 00 <seq> 05 01 00 01 00 01 02 01
+```
+
+Each change is followed by `22 05 00 <seq> 01` (display nudge) and often `39 05 00 <seq> 01` (wake).
+Our app now sends: settings blob (`dashboard_combine_mode`) -> layout frame -> nudge -> wake -> widget
+repaint, and re-asserts the same sequence on every tilt-up.
+
+All three frames plus the nudge are pinned byte-for-byte to the captures in
+`DashboardLayoutFrameTest`.

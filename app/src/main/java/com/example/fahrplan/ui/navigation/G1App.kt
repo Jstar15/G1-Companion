@@ -145,15 +145,10 @@ fun G1App(
             val cfg = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx).load()
             runCatching { repository.sendDashboardSettings(cfg.toJson()) }
             runCatching {
-                val modeByte = when (cfg.mode) {
-                    com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
-                    com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
-                    com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
-                }
                 repository.sendDashboardLayout(
                     com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
                         seq = 0x30,
-                        modeByte = modeByte
+                        mode = cfg.mode
                     )
                 )
             }
@@ -382,7 +377,7 @@ fun G1App(
                         repository.sendDashboardLayout(
                             com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
                                 seq = (dashboardSeq.getAndIncrement() and 0xFF),
-                                modeByte = modeByte
+                                mode = cfg.mode
                             )
                         )
                         kotlinx.coroutines.delay(120)
@@ -1137,16 +1132,14 @@ fun G1App(
                         repository.sendDashboardSettings(updated.toJson())
                         kotlinx.coroutines.delay(120)
                         if (modeChanged) {
-                            val modeByte = when (updated.mode) {
-                                com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
-                                com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
-                                com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
-                            }
                             repository.sendDashboardLayout(
                                 com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
                                     seq = widgetSeq++,
-                                    modeByte = modeByte
+                                    mode = updated.mode
                                 )
+                            )
+                            repository.sendDashboardNudge(
+                                com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
                             )
                             // The reference repaints widget content right after a layout change.
                             kotlinx.coroutines.delay(120)
@@ -1160,15 +1153,19 @@ fun G1App(
                 probeByte = probeByte,
                 onProbeMode = { requested ->
                     dashboardScope.launch {
-                        val byte = requested and 0x03
+                        val index = ((requested % 3) + 3) % 3
+                        val probeMode = com.example.fahrplan.dashboard.DashboardDisplayMode.entries[index]
                         repository.sendDashboardLayout(
                             com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
                                 seq = widgetSeq++,
-                                modeByte = byte
+                                mode = probeMode
                             )
                         )
+                        repository.sendDashboardNudge(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
+                        )
                         repository.wakeSync()
-                        probeByte = (byte + 1) and 0x03
+                        probeByte = (index + 1) % 3
                     }
                 },
                 onBack = { navController.popBackStack() }

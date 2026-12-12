@@ -284,6 +284,15 @@ class G1 {
         return true
     }
 
+    suspend fun sendDashboardNudge(bytes: ByteArray): Boolean = coroutineScope {
+        val packet = DashboardNudgePacket(bytes)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
     suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
         val packet = DashboardLayoutPacket(bytes)
         awaitAll(
