@@ -497,6 +497,10 @@ in the app.
   The APK contains `handleCommand teleprompt on`, `startTelepromptWork`, `sendStopTeleprompt`,
   `TelepromptAutoPage`, `TelepromptManualPage` and `sendTeleprompterScreen`, which suggests an
   additional mode-entry/handshake step and a paginated screen command that we have not identified.
+- **Verified on device (2026-12-12, glasses connected):** pressing Start writes the packet to both
+  stems and the BLE write succeeds:
+  `0x0900010001 000001 01` + UTF-8 text, i.e. `09 00 01 00 01 00 00 01 01 "Hello teleprompter"`.
+  So the transmission path is correct; the missing part is the firmware's expected handshake/paging.
 - **Question:** can you capture the BLE traffic of the original app while starting a teleprompt (turn
   on "Enable Bluetooth HCI snoop log", start a script, stop)? That would give the exact sequence in one
   pass. Without it I cannot tell whether the missing piece is a mode command, pagination or a screen
@@ -508,6 +512,9 @@ in the app.
   is no query/request packet implemented, so the value only appears if the glasses volunteer it (which
   they appear to do when the case is opened/closed). The same snoop log from Q8 would show whether the
   original app polls for it on connect.
+- **Verified on device (2026-12-12, glasses connected):** My G1 shows `Battery 60%` from the live state,
+  while `Case Battery` stays `--` and `Charging` reads `Unknown`, confirming the case values only arrive
+  with `0x0F`/`0x0E` events.
 - **Question:** same capture request as Q8 - or accept event-driven updates only (value appears when the
   case changes state)?
 
