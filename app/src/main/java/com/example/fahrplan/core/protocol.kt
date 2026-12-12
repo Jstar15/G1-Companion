@@ -58,6 +58,9 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_UPDATE_TEXT("TELEPROMPTER_UPDATE_TEXT"),
     TELEPROMPTER_NONE("TELEPROMPTER_NONE"),
     TELEPROMPTER_EXIT("TELEPROMPTER_EXIT"),
+    TELEPROMPTER_PAGE("TELEPROMPTER_PAGE"),          // 09 01 02: one page (line) of text
+    TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07 02: seven-line scroll window
+    TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
 
     // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
     WAKE_SYNC("WAKE_SYNC"),                                                                   // x39
@@ -608,6 +611,82 @@ class TeleprompterExitPacket : OutgoingPacket(
         0x01.toByte()
     )
 )
+
+/**
+ * Teleprompter page packet, decoded from the original app's BLE traffic.
+ *
+ * Frame: `09 <len> 00 <seq> <cmdHi> <cmdLo> 00 <page> 00 <lines> <flagsHi> <flagsLo> <utf8 text>`
+ * where cmd `01 02` loads a page (flags `80 00`) and cmd `07 02` pushes a seven-line scroll window.
+ */
+class TeleprompterPagePacket(
+    val seq: Int,
+    val page: Int,
+    val lines: Int,
+    val flags: Int,
+    text: String
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_PAGE,
+    buildFrame(seq, page, lines, flags, text)
+)
+
+/**
+ * Teleprompter scroll window (the original sends these every ~2 s while scrolling).
+ */
+class TeleprompterWindowPacket(
+    val seq: Int,
+    val page: Int,
+    val lines: Int,
+    text: String
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_WINDOW,
+    buildFrame(seq, page, lines, 0x0000, text, command = 0x07)
+)
+
+/**
+ * Teleprompter scroll tick: `25 06 00 <seq> 04 <value>`; the original sends it to the right stem
+ * roughly every two seconds with an incrementing position.
+ */
+class TeleprompterTickPacket(
+    val seq: Int
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_TICK,
+    byteArrayOf(
+        0x25.toByte(),
+        0x06.toByte(),
+        0x00.toByte(),
+        (seq and 0xFF).toByte(),
+        0x04.toByte(),
+        (seq and 0xFF).toByte()
+    )
+)
+
+private fun buildFrame(
+    seq: Int,
+    page: Int,
+    lines: Int,
+    flags: Int,
+    text: String,
+    command: Int = 0x01
+): ByteArray {
+    val body = text.toByteArray(Charsets.UTF_8)
+    val total = 12 + body.size
+    val frame = ByteArray(total)
+    frame[0] = 0x09
+    frame[1] = total.toByte()
+    frame[2] = 0x00
+    frame[3] = (seq and 0xFF).toByte()
+    frame[4] = command.toByte()
+    frame[5] = 0x02
+    frame[6] = 0x00
+    frame[7] = (page and 0xFF).toByte()
+    frame[8] = 0x00
+    frame[9] = (lines and 0xFF).toByte()
+    frame[10] = ((flags ushr 8) and 0xFF).toByte()
+    frame[11] = (flags and 0xFF).toByte()
+    body.copyInto(frame, 12)
+    return frame
+}
+
 
 // incoming ////////////////////////////////////////////////////////////////////////////////////////
 

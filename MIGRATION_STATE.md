@@ -489,22 +489,27 @@ in the app.
 - **Question:** do you want a per-app filter screen (list of installed apps with switches), or is the
   global rule set enough for now?
 
-### Q8 - Teleprompter shows nothing on the glasses
-- **Symptom:** pressing Start in the new Teleprompt editor sends the 0x09 init packet but the lens stays
-  blank.
-- **What we know:** our protocol layer implements `0x09 0x01` init, `0x09 0x02` position, `0x09 0x03`
-  update, `0x09 0x04` none and `0x09 0x05` exit, sent to both stems, and the call returns success.
-  The APK contains `handleCommand teleprompt on`, `startTelepromptWork`, `sendStopTeleprompt`,
-  `TelepromptAutoPage`, `TelepromptManualPage` and `sendTeleprompterScreen`, which suggests an
-  additional mode-entry/handshake step and a paginated screen command that we have not identified.
-- **Verified on device (2026-12-12, glasses connected):** pressing Start writes the packet to both
-  stems and the BLE write succeeds:
-  `0x0900010001 000001 01` + UTF-8 text, i.e. `09 00 01 00 01 00 00 01 01 "Hello teleprompter"`.
-  So the transmission path is correct; the missing part is the firmware's expected handshake/paging.
-- **Question:** can you capture the BLE traffic of the original app while starting a teleprompt (turn
-  on "Enable Bluetooth HCI snoop log", start a script, stop)? That would give the exact sequence in one
-  pass. Without it I cannot tell whether the missing piece is a mode command, pagination or a screen
-  payload, and I will not guess at packet layouts.
+### Q8 - Teleprompter protocol (RESOLVED by BLE capture, 2026-12-12)
+
+Captured the original app's traffic by driving it on the device and reading its own logcat
+(`ble_R: sent ...` / `G1BLEManager: Notification received ...`). The native teleprompter uses three
+frame shapes, all implemented now:
+
+| Frame | Shape | Meaning |
+|---|---|---|
+| Page | `09 <len> 00 <seq> 01 02 00 <page> 00 <lines> 80 00 <utf8>` | load one line as a page |
+| Window | `09 <len> 00 <seq> 07 02 00 <page> 00 <lines> 00 00 <utf8>` | push a 7-line scroll window |
+| Tick | `25 06 00 <seq> 04 <seq>` | scroll progress, right stem, every ~2 s |
+
+Verified on our own build: glasses ACK our frames with the same mirrored headers the original gets
+(`09-1E-00-02-07-02-00-01-00-00`, `25-06-00-00-04-00`), so the firmware accepts them.
+Frame builders are unit-tested against the captured bytes (`TeleprompterPacketTest`).
+
+Remaining unknowns: the original's captured page frame reported one length byte more than its visible
+payload (likely a trailing byte the hex dump truncated), and it also sends a `09 03 01` progress frame
+with padded spaces that we have not implemented.
+
+
 
 ### Q9 - Case battery never shows a value
 - **Symptom:** My G1 -> Status -> Case Battery stays `--`.
@@ -556,3 +561,4 @@ original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owne
 Also fixed earlier in the same sweep: map preview lifecycle + 3x render quality, AI chat persistence on
 exit, notification auto-clear after the display timeout, and themed Models + API Keys pages.
 | 2026-12-12 | B | HeadUp rebuilt on the reference dial: their artwork, shaded wedge, draggable handle and live degree readout (geometry unit-tested) |
+| 19 | Teleprompt scrolling modes (AI / Manual / Auto), reading speed and 3/5/10 s countdown exist in the original settings sheet | OPEN - our editor has no such controls yet |

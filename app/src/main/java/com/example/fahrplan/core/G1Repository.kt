@@ -127,6 +127,26 @@ class G1Repository(private val application: Application) {
         return response.angle
     }
 
+    suspend fun teleprompterPage(seq: Int, page: Int, text: String): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.teleprompterPage(seq, page, text)
+    }
+
+    suspend fun teleprompterWindow(seq: Int, page: Int, lines: Int, text: String): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.teleprompterWindow(seq, page, lines, text)
+    }
+
+    suspend fun teleprompterTick(seq: Int): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.teleprompterTick(seq)
+    }
+
+    suspend fun exitTeleprompter(): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.exitTeleprompter()
+    }
+
     suspend fun setHeadUpAngle(angle: Int): Boolean {
         val g1 = connectedG1 ?: return false
         return g1.setHeadUpAngle(angle)

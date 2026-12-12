@@ -192,7 +192,8 @@ Brightness and Home → Settings after the swap.
 ### Teleprompt - ref `08-teleprompt.png`
 - [x] TP-01 Header + `Files N` count, New, Import
 - [x] TP-02 Editor page in the same dark language
-- [x] TP-03 Start/Stop actually pushes the script to the glasses
+- [x] TP-03 Start pushes page/window/tick frames captured from the original app; glasses ACK them (verified on device)
+- [x] TP-04 Stop sends the 0x09 05 exit frame
 
 ### Companion AI - ref `09-even-ai.png`
 - [x] AI-01 History grouped by month; tap reopens a chat

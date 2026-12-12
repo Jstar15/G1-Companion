@@ -391,6 +391,43 @@ class G1 {
         true
     }
 
+    // teleprompter (0x09) - frame layout captured from the original app -----------------------
+
+    /** Loads one page (line) of the script. Command `01 02`, flags `80 00`, as the original sends. */
+    suspend fun teleprompterPage(
+        seq: Int,
+        page: Int,
+        text: String,
+        lines: Int = 1,
+        flags: Int = 0x8000
+    ): Boolean = coroutineScope {
+        val packet = TeleprompterPagePacket(seq, page, lines, flags, text)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    /** Pushes a seven-line scroll window. Command `07 02`, flags `00 00`. */
+    suspend fun teleprompterWindow(seq: Int, page: Int, lines: Int, text: String): Boolean = coroutineScope {
+        val packet = TeleprompterWindowPacket(seq, page, lines, text)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    /** Scroll progress tick (`25 04`) - the original sends it to the right stem every ~2 s. */
+    suspend fun teleprompterTick(seq: Int): Boolean = coroutineScope {
+        val packet = TeleprompterTickPacket(seq)
+        awaitAll(
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
     suspend fun displayBitmap(bmp: ByteArray): Boolean = bleTxMutex.withLock {
         coroutineScope {
             suspend fun sendToDevice(device: G1Device, bitmap: ByteArray) {

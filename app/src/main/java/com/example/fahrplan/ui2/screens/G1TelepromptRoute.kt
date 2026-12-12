@@ -14,6 +14,8 @@ import com.example.fahrplan.core.G1
 import com.example.fahrplan.ui2.data.TelepromptScript
 import com.example.fahrplan.ui2.data.TelepromptStore
 import com.example.fahrplan.ui2.data.TelepromptText
+import kotlinx.coroutines.isActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 
 /**
@@ -33,6 +35,7 @@ fun G1TelepromptRoute(
     var creating by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf(false) }
     var currentBody by remember { mutableStateOf("") }
+    var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope = rememberCoroutineScope()
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -95,12 +98,42 @@ fun G1TelepromptRoute(
                 creating = false
             },
             onStart = { body ->
-                scope.launch {
-                    val ok = g1Provider()?.initTeleprompter(body) ?: false
-                    running = ok
+                scrollJob?.cancel()
+                scrollJob = scope.launch {
+                    val g1 = g1Provider() ?: return@launch
+                    val lines = body.lines().filter { it.isNotBlank() }
+                    if (lines.isEmpty()) return@launch
+                    running = true
+                    // 1) Load each line as a page, exactly like the original app's first packets.
+                    var seq = 1
+                    lines.forEachIndexed { index, line ->
+                        g1.teleprompterPage(
+                            seq = seq++,
+                            page = (index + 1).coerceAtMost(250),
+                            text = if (index == 0) "\n$line\n" else "$line\n"
+                        )
+                    }
+                    // 2) Seven-line scroll windows plus the progress tick, every ~2 s.
+                    var step = 0
+                    while (coroutineContext.isActive) {
+                        kotlinx.coroutines.delay(2_000)
+                        val first = lines.drop(step).take(7)
+                        val second = lines.drop(step + 7).take(7)
+                        if (first.isEmpty() && second.isEmpty()) break
+                        if (first.isNotEmpty()) {
+                            g1.teleprompterWindow(seq++, 1, first.size, first.joinToString("\n"))
+                        }
+                        if (second.isNotEmpty()) {
+                            g1.teleprompterWindow(seq++, 2, second.size, second.joinToString("\n"))
+                        }
+                        g1.teleprompterTick(step)
+                        step++
+                    }
                 }
             },
             onStop = {
+                scrollJob?.cancel()
+                scrollJob = null
                 scope.launch {
                     g1Provider()?.exitTeleprompter()
                     running = false
