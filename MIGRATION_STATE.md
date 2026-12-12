@@ -149,7 +149,15 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G10 (Translate) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G11 (Transcribe) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G20 (Settings hub) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
+| G18 (TouchBar) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G18 notes:** Guide uses the APK's own onboarding photograph
+(`image_onboarding_touchpad.png`) with the reference's overlay label; Customization rows drive our
+real `G1ShortcutTrigger`/`G1ShortcutAction` config through `SettingsViewModel.actionFor` /
+`setShortcutAction`, each opening the in-theme single-select; Default is a read-only mapping table.
+Verified on device: Head-Up Tilt → Disabled, Left Press & Hold → Live Translate, Right Double-Tap →
+Cancel All, and the picker applies the chosen action.
 
 **G11 notes:** month-grouped note list backed by a new offline `TranscriptionNoteStore` (a finished
 session is saved with start time + duration + transcript); `NoteFormat` date/clock/duration/grouping
