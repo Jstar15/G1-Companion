@@ -706,3 +706,19 @@ pipelines through the shared `SettingsViewModel` flows, so one switch applies to
 Scope note: the adaptive engine lives in `LiveTranscriptionService`. Quick Note still records through
 `AudioRecorderService` (HPF + RNNoise + gain), so it follows the global noise-suppression switches but
 not the environment-adaptive policy yet.
+
+### Home dashboard (2026-12-12)
+
+The HUD preview card was too sparse (clock plus a lone icon). It now mirrors the reference's
+dashboard:
+
+- **Left pane:** date, pixel clock, and a live device line (**Connected 56 %** with the glasses glyph,
+  or "Glasses disconnected").
+- **Right pane:** the **same grey map the lens receives** — `NavigateViewModel.miniMapPreview`, with
+  the blue position arrow — kept alive while Home is visible (`startMapPreview` on show,
+  `stopMapPreview` on dispose). Without a fix or location permission it shows the marker plus
+  "Start a route" instead of an empty box.
+- The dot-matrix texture from the APK stays behind it.
+
+Verified on the connected Pixel 7: the dashboard renders the street map with the position arrow and
+the live battery line.

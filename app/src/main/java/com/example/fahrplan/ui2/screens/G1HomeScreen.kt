@@ -59,6 +59,7 @@ import java.util.Locale
 fun G1HomeScreen(
     isConnected: Boolean,
     batteryPercent: Int?,
+    hudMap: androidx.compose.ui.graphics.ImageBitmap? = null,
     onOpenMyGlasses: () -> Unit,
     onOpenTranslate: () -> Unit,
     onOpenTranscribe: () -> Unit,
@@ -94,7 +95,11 @@ fun G1HomeScreen(
                     .padding(horizontal = G1Dimens.ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)
             ) {
-                HudPreviewCard(isConnected = isConnected)
+                HudPreviewCard(
+                    isConnected = isConnected,
+                    batteryPercent = batteryPercent,
+                    hudMap = hudMap
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
@@ -240,7 +245,11 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
  * live (clock/date) with the reference's "No Data Selected" calendar state when we have no data.
  */
 @Composable
-private fun HudPreviewCard(isConnected: Boolean) {
+private fun HudPreviewCard(
+    isConnected: Boolean,
+    batteryPercent: Int?,
+    hudMap: androidx.compose.ui.graphics.ImageBitmap?
+) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -277,10 +286,14 @@ private fun HudPreviewCard(isConnected: Boolean) {
                 Text(text = timeText, style = G1Type.Clock, color = G1Colors.TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    G1Icon("os_calendar", Modifier.size(16.dp), G1Colors.TextSecondary)
+                    G1Icon("icon_glasses", Modifier.size(16.dp), G1Colors.TextSecondary)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isConnected) "No Data Selected" else "Glasses disconnected",
+                        text = when {
+                            isConnected && batteryPercent != null -> "Connected \u00B7 $batteryPercent%"
+                            isConnected -> "Connected"
+                            else -> "Glasses disconnected"
+                        },
                         style = G1Type.RowValue,
                         color = G1Colors.TextSecondary
                     )
@@ -298,20 +311,30 @@ private fun HudPreviewCard(isConnected: Boolean) {
                     .fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                // Connected: the live position marker. Disconnected: a quiet map placeholder,
-                // so the pane never looks like a stuck spinner.
-                if (isConnected) {
-                    G1Icon(
-                        name = "current_position",
-                        modifier = Modifier.size(28.dp),
-                        tint = G1Colors.Accent
+                if (hudMap != null) {
+                    // The same grey map the lens receives, so the preview matches the HUD.
+                    Image(
+                        bitmap = hudMap,
+                        contentDescription = "HUD map preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
                     )
                 } else {
-                    G1Icon(
-                        name = "icon_max_map",
-                        modifier = Modifier.size(28.dp),
-                        tint = G1Colors.TextDim
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        G1Icon(
+                            name = if (isConnected) "current_position" else "icon_max_map",
+                            modifier = Modifier.size(34.dp),
+                            tint = if (isConnected) G1Colors.Accent else G1Colors.TextDim
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (isConnected) "Start a route" else "No map",
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextDim
+                        )
+                    }
                 }
             }
         }

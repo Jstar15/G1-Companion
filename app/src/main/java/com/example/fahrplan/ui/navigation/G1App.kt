@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -640,9 +641,16 @@ fun G1App(
             androidx.compose.runtime.LaunchedEffect(connected) {
                 if (connected) silentVm.fetchSilentMode()
             }
+            val hudMapBitmap by navigateViewModel.miniMapPreview.collectAsState()
+            // Keep the dashboard's HUD map alive while Home is visible, like the reference dashboard.
+            androidx.compose.runtime.DisposableEffect(connected) {
+                if (connected) navigateViewModel.startMapPreview()
+                onDispose { navigateViewModel.stopMapPreview() }
+            }
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
+                hudMap = hudMapBitmap?.asImageBitmap(),
                 onOpenMyGlasses = {
                     navController.navigate(
                         if (connected) Screen.UiMyG1.route else Screen.UiConnectGuide.route
