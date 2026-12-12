@@ -151,7 +151,14 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G20 (Settings hub) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G18 (TouchBar) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G21 (Device Info) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G17 (HeadUp) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G17 notes:** live angle read from the glasses, slider writes it back, recalibration sends the
+posture request; when disconnected the value shows an em dash and both controls disable (captured in
+that state). Deltas: the reference's "HeadUp Display" master toggle has no protocol counterpart —
+rendered as the live angle instead of a fake switch; "Default HeadUp Angle" is informational (0°) and
+not yet settable.
 
 **G21 notes:** rows show real device identity — Bluetooth name, model, app version, both-stem
 serial, colon-formatted MAC (`formatMac`, unit-tested) — with the destructive `Unpair` row wired to
