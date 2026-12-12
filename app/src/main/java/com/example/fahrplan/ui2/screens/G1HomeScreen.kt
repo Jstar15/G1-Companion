@@ -293,11 +293,21 @@ private fun HudPreviewCard(isConnected: Boolean) {
                     .fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                G1Icon(
-                    name = "current_position",
-                    modifier = Modifier.size(28.dp),
-                    tint = G1Colors.Accent
-                )
+                // Connected: the live position marker. Disconnected: a quiet map placeholder,
+                // so the pane never looks like a stuck spinner.
+                if (isConnected) {
+                    G1Icon(
+                        name = "current_position",
+                        modifier = Modifier.size(28.dp),
+                        tint = G1Colors.Accent
+                    )
+                } else {
+                    G1Icon(
+                        name = "icon_max_map",
+                        modifier = Modifier.size(28.dp),
+                        tint = G1Colors.TextDim
+                    )
+                }
             }
         }
         Column(

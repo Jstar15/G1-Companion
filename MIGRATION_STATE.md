@@ -576,7 +576,7 @@ device for behaviour checks.
 | P3-01 | Quick Note | No note detail/edit flow: no rename, no delete confirmation, no playback progress/seek, no sort, no storage-limit hint. Original has `quick_note_detail_edit`, rename, delete, reorder, multi-select, sort and a 3000-note limit notice. | DONE for detail/rename/delete-confirm/playback position; transcription, display-on-glasses, reorder and 3000-limit notice remain |
 | P3-02 | Settings | Notification row uses the dashboard alert glyph instead of the reference bell icon. | DONE - reference bell PNG shipped, `G1Icon` now supports PNG assets |
 | P3-03 | Settings | Rows are separated by divider lines; the original list is flat with no dividers. | DONE |
-| P3-04 | Home | Dashboard right pane shows a spinner placeholder while disconnected; the original keeps a textured map area. | TODO |
+| P3-04 | Home | Dashboard right pane showed a blue marker that read as a stuck spinner while disconnected. | DONE - dim map placeholder when disconnected, live marker when connected |
 | P3-05 | Teleprompt | Settings sheet missing: scrolling mode (AI/Manual/Auto), reading speed (wpm) and countdown (0/5/10 s). | TODO |
 | P3-06 | Quick Note | Note titles are the generic "Quick note"; the original derives a title from the transcription. | TODO |
 | P3-07 | HeadUp | Row icon is the glasses glyph; the reference uses the protractor/angle icon. | DONE - reference angle icon shipped |
