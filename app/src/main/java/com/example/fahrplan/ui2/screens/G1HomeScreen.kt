@@ -42,6 +42,8 @@ import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1CompactTile
 import com.example.fahrplan.ui2.components.G1GridCard
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.theme.G1Appearance
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -62,6 +64,7 @@ import kotlin.math.roundToInt
 @Composable
 fun G1HomeScreen(
     isConnected: Boolean,
+    isConnecting: Boolean = false,
     batteryPercent: Int?,
     hudMap: androidx.compose.ui.graphics.ImageBitmap? = null,
     isNavigating: Boolean = false,
@@ -115,6 +118,7 @@ fun G1HomeScreen(
             ) {
                 HudPreviewCard(
                     isConnected = isConnected,
+                    isConnecting = isConnecting,
                     batteryPercent = batteryPercent,
                     hudMap = hudMap,
                     isNavigating = isNavigating
@@ -278,6 +282,7 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
 @Composable
 private fun HudPreviewCard(
     isConnected: Boolean,
+    isConnecting: Boolean,
     batteryPercent: Int?,
     hudMap: androidx.compose.ui.graphics.ImageBitmap?,
     isNavigating: Boolean
@@ -318,13 +323,21 @@ private fun HudPreviewCard(
                 Text(text = timeText, style = G1Type.Clock, color = G1Colors.TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    G1Icon("icon_glasses", Modifier.size(16.dp), G1Colors.TextSecondary)
+                    if (isConnecting) {
+                        G1MotionView(
+                            motion = G1Motion.Loading,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        G1Icon("icon_glasses", Modifier.size(16.dp), G1Colors.TextSecondary)
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = when {
+                            isConnecting -> "Connecting\u2026"
                             isConnected && batteryPercent != null -> "Connected \u00B7 $batteryPercent%"
                             isConnected -> "Connected"
-                            else -> "Glasses disconnected"
+                            else -> "Disconnected"
                         },
                         style = G1Type.RowValue,
                         color = G1Colors.TextSecondary

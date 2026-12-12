@@ -465,7 +465,14 @@ fun G1App(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        if (permissions.values.all { it }) {
+        // Connect as soon as Bluetooth is allowed; the microphone is only needed when a feature runs.
+        val bluetoothReady = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            permissions[Manifest.permission.BLUETOOTH_SCAN] == true &&
+                permissions[Manifest.permission.BLUETOOTH_CONNECT] == true
+        } else {
+            permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        }
+        if (bluetoothReady) {
             connectionViewModel.connectToGlasses()
         }
     }
@@ -522,6 +529,10 @@ fun G1App(
         composable(Screen.UiConnectGuide.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val connecting by connectionViewModel.isConnecting.collectAsState()
+            // Like the official app: entering the guide starts hunting for the stems immediately.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (!connected && !connecting) connectionViewModel.connectToGlasses()
+            }
             val stemsState = androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(
                     emptyList<com.example.fahrplan.core.G1DiscoveredStem>()
@@ -553,6 +564,14 @@ fun G1App(
         }
         composable(Screen.UiHome.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
+            val connecting by connectionViewModel.isConnecting.collectAsState()
+            // Keep trying to take the stems over from the official app after a failed attempt.
+            androidx.compose.runtime.LaunchedEffect(connected, connecting) {
+                if (!connected && !connecting) {
+                    delay(15_000)
+                    connectionViewModel.connectToGlasses()
+                }
+            }
             val glasses by repository.glassesState.collectAsState()
             val silentVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val silentMode by silentVm.isSilentMode.collectAsState()
@@ -578,6 +597,7 @@ fun G1App(
             }
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
+                isConnecting = connecting,
                 batteryPercent = glasses?.batteryPercentage,
                 hudMap = if (isNavigating) hudMapBitmap?.asImageBitmap() else null,
                 isNavigating = isNavigating,
