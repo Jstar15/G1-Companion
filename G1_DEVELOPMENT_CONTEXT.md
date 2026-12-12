@@ -5,7 +5,7 @@ This document captures the current application architecture, AI/translation pipe
 ## 1. Live Translation Pipeline (`LiveTranslationViewModel` & `TranslationEngine`)
 
 - **Single Source of Truth:** Phrases are tracked in `StateFlow<List<TranslatedPhrase>>` with atomic in-place updates by phrase `id`. Missing/invalid OpenAI API keys (`401`/`403`/`429` or blank) surface an explicit error card with an **Open Settings** shortcut and remove stuck `"Translating..."` rows.
-- **Speech Engines:** Supports **OpenAI Realtime**, **Android Native** (routed through DSP on Android 13+), and **Offline Whisper ONNX**.
+- **Speech Engines:** Supports **OpenAI Realtime**, **Android Native** (routed through DSP on Android 13+), and two **offline ONNX** engines: NVIDIA **Parakeet TDT 0.6B** (`nemo_transducer`, English) and **Zipformer** (Thai).
 - **Context-Aware Cloud Translation (`TranslationEngine` & `TranslationPromptBuilder`):**
   - Up to **3 parallel OpenAI calls** with strict **FIFO commit ordering** so low latency never scrambles sentence order.
   - Injects rolling context plus timing/diarization tags: `[start]`, `[cont]`, `[pause]` (3.5s gap), and `[new speaker]`.

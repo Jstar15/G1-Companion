@@ -78,7 +78,11 @@ class SettingsViewModel(
     private val _debounceDelayMs = MutableStateFlow(prefs.getLong("debounce_delay_ms", 900L))
     val debounceDelayMs = _debounceDelayMs.asStateFlow()
 
-    private val _whisperModel = MutableStateFlow(prefs.getString("whisper_model", "Native (Android)") ?: "Native (Android)")
+    private val _whisperModel = MutableStateFlow(
+        com.example.fahrplan.download.ZipformerModelSpec.migrateLegacyModelName(
+            prefs.getString("whisper_model", "Native (Android)") ?: "Native (Android)"
+        ) ?: "Native (Android)"
+    )
     val whisperModel = _whisperModel.asStateFlow()
 
     private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "Local ONNX") ?: "Local ONNX")
@@ -165,7 +169,11 @@ class SettingsViewModel(
 
     companion object {
         val MODEL_OFFLINE_THAI_ZIPFORMER = com.example.fahrplan.download.ZipformerModelSpec.THAI.modelName
-        val MODEL_OFFLINE_ENGLISH_ZIPFORMER = com.example.fahrplan.download.ZipformerModelSpec.ENGLISH.modelName
+        val MODEL_OFFLINE_ENGLISH = com.example.fahrplan.download.ZipformerModelSpec.ENGLISH.modelName
+
+        /** Kept so pre-upgrade call sites/tests that still use the old name keep compiling. */
+        @Deprecated("Use MODEL_OFFLINE_ENGLISH", ReplaceWith("MODEL_OFFLINE_ENGLISH"))
+        val MODEL_OFFLINE_ENGLISH_ZIPFORMER = MODEL_OFFLINE_ENGLISH
 
         fun lockedSourceLanguageForModel(model: String): String? =
             com.example.fahrplan.download.ZipformerModelSpec.findByModelName(model)?.languageCode
@@ -177,7 +185,7 @@ class SettingsViewModel(
     val whisperModelOptions = listOf(
         "Native (Android)",
         MODEL_OFFLINE_THAI_ZIPFORMER,
-        MODEL_OFFLINE_ENGLISH_ZIPFORMER,
+        MODEL_OFFLINE_ENGLISH,
         "gpt-realtime-2.1-mini",
         "gpt-realtime-1.5"
     )

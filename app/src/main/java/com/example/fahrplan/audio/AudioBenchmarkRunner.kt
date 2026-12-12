@@ -223,8 +223,15 @@ object AudioBenchmarkRunner {
                 }
             }
             isZipformer -> {
-                com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(scope, context).apply {
-                    sourceLanguage = "th"
+                // The offline engine is spec-driven (Thai Zipformer vs English Parakeet), so the
+                // benchmark must pick the same spec the app would for this language.
+                val spec = if (language.lowercase().startsWith("en")) {
+                    com.example.fahrplan.download.ZipformerModelSpec.ENGLISH
+                } else {
+                    com.example.fahrplan.download.ZipformerModelSpec.THAI
+                }
+                com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(scope, context, spec).apply {
+                    sourceLanguage = spec.languageCode
                 }
             }
             else -> {

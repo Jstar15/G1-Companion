@@ -23,7 +23,15 @@ data class ZipformerModelSpec(
     val modelDirName: String,
     val downloadUrl: String,
     val estimatedSizeLabel: String,
-    val normalizeThaiSaraAm: Boolean = false
+    val normalizeThaiSaraAm: Boolean = false,
+    /**
+     * sherpa-onnx `OfflineModelConfig.modelType`. `transducer` (the sherpa-onnx default) covers the
+     * k2 Zipformer exports; `nemo_transducer` is required for NVIDIA NeMo Parakeet TDT/RNNT exports,
+     * whose encoder layout differs.
+     */
+    val modelType: String = "transducer",
+    /** True when the model already emits punctuation + casing, so no text post-pass is needed. */
+    val emitsPunctuationAndCase: Boolean = false
 ) {
     companion object {
         private const val BASE_URL =
@@ -40,16 +48,38 @@ data class ZipformerModelSpec(
             normalizeThaiSaraAm = true
         )
 
+        /**
+         * English offline ASR: NVIDIA Parakeet TDT 0.6B (unified, English-only) INT8 ONNX.
+         *
+         * Upgraded 2026-12-12 from `sherpa-onnx-zipformer-en-libriheavy-20230830-medium-punct-case`
+         * (2023 medium Zipformer, ~85 MB). Parakeet is the current accuracy leader for offline
+         * English and still decodes far faster than real time (RTF ~0.03), so it costs no latency
+         * headroom. Trade-off: the INT8 encoder is ~622 MB on disk, so the FIRST download+extract is
+         * slow and the recognizer needs ~650 MB of native RAM while loaded.
+         */
         @JvmField
         val ENGLISH = ZipformerModelSpec(
-            modelName = "Offline English (Zipformer ONNX)",
+            modelName = "Offline English (Parakeet TDT 0.6B ONNX)",
             languageCode = "en",
-            archiveName = "sherpa-onnx-zipformer-en-libriheavy-20230830-medium-punct-case.tar.bz2",
-            modelDirName = "sherpa-onnx-zipformer-en-libriheavy-20230830-medium-punct-case",
-            downloadUrl = "${BASE_URL}sherpa-onnx-zipformer-en-libriheavy-20230830-medium-punct-case.tar.bz2",
-            estimatedSizeLabel = "~85 MB",
-            normalizeThaiSaraAm = false
+            archiveName = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming.tar.bz2",
+            modelDirName = "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
+            downloadUrl = "${BASE_URL}sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming.tar.bz2",
+            estimatedSizeLabel = "~635 MB",
+            normalizeThaiSaraAm = false,
+            modelType = "nemo_transducer",
+            emitsPunctuationAndCase = true
         )
+
+        /** The 2023 Zipformer English model that [ENGLISH] replaced; only used for pref migration. */
+        private const val LEGACY_ENGLISH_MODEL_NAME = "Offline English (Zipformer ONNX)"
+
+        /**
+         * Rewrite a model name stored before the Parakeet upgrade so an existing install keeps a
+         * working engine selection instead of silently falling through to the cloud/native path.
+         */
+        @JvmStatic
+        fun migrateLegacyModelName(name: String?): String? =
+            if (name == LEGACY_ENGLISH_MODEL_NAME) ENGLISH.modelName else name
 
         @JvmField
         val ALL = listOf(THAI, ENGLISH)

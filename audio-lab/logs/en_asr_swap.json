@@ -1,0 +1,87 @@
+{
+  "manifest": "C:\\Users\\Jordan\\workspace\\G1-Companion\\audio-lab\\data\\trimmed_en_set2_val.json",
+  "results": [
+    {
+      "model": "zipformer-en-libriheavy-medium (current)",
+      "wer_pct": 15.67,
+      "decode_s": 6.22,
+      "audio_s": 140.03,
+      "rtf": 0.044,
+      "utterances": [
+        {
+          "id": "trimmed_en_set2_val_00",
+          "env": "quiet_podcast_2",
+          "wer_pct": 10.26,
+          "decode_s": 1.6,
+          "rtf": 0.046,
+          "hyp": "What you're saying to them subconsciously is what you're saying doesn't matter, and they're not going to keep talking, and they're not going to go to a deeper place. It just feels nice to feel like loved, and beat around people that like, love you and like, look up like one like, push you and I So for you as a documentary fill maker, it is your job to study your own questions and then put them aside."
+        },
+        {
+          "id": "trimmed_en_set2_val_01",
+          "env": "drama_music_2",
+          "wer_pct": 8.33,
+          "decode_s": 1.57,
+          "rtf": 0.045,
+          "hyp": "But, Kate. You'll see your time will come. And I've thought about that every single day. My time will come. And then this happened\u2014this responsibility\u2014and I didn't want it. And I didn't want it. And then I did want it. And now I really_want_ it! And I wanted to do it well, as well as it could be done. It's almost like my Mom had been right about me or something."
+        },
+        {
+          "id": "trimmed_en_set2_val_02",
+          "env": "busy_street_2",
+          "wer_pct": 26.37,
+          "decode_s": 1.53,
+          "rtf": 0.044,
+          "hyp": "\"Places and just the words you always are at the shops, best museums, best seats of learnings you know in terms of scholastically. Just London is no the capital of the world. I love the hustle and bustle of it just there's always something going on, and if you're interested you can find out something interesting to go to. I'm saying it's lost to day, and people come from all over the world me interesting people. I'm what are I like most about London?"
+        },
+        {
+          "id": "trimmed_en_set2_val_03",
+          "env": "cafe_chatter_2",
+          "wer_pct": 15.38,
+          "decode_s": 1.52,
+          "rtf": 0.043,
+          "hyp": "The front is covered in green vines. It looks really beautiful. Next door is the cafe I'm going to. It's open to day, so let's go inside. At the front there's a big display cabinet full of treats. There are small slices of cake, muffins, pastries, sandwiches, and other snacks that you can take away for lunch. You can take away your food if you want to eat it."
+        }
+      ]
+    },
+    {
+      "model": "parakeet-unified-en-0.6b-int8 (new)",
+      "wer_pct": 8.46,
+      "decode_s": 15.62,
+      "audio_s": 140.03,
+      "rtf": 0.112,
+      "utterances": [
+        {
+          "id": "trimmed_en_set2_val_00",
+          "env": "quiet_podcast_2",
+          "wer_pct": 1.28,
+          "decode_s": 3.86,
+          "rtf": 0.11,
+          "hyp": "What you're saying to them subconsciously is what you're saying doesn't matter and they're not going to keep talking and they're not going to go to a deeper place. It just feels nice to be like loved and be around people that like love you and like look up to you, like want to like push you and So for you as a documentary filmmaker, it is your job to study your own questions and then put them aside."
+        },
+        {
+          "id": "trimmed_en_set2_val_01",
+          "env": "drama_music_2",
+          "wer_pct": 4.17,
+          "decode_s": 4.11,
+          "rtf": 0.118,
+          "hyp": "You'll see your time will come. And I've thought about that every single day. My time will come. And then this happened. This responsibility. And I didn't want it. And I didn't want it. And then I did want it. And now I really want it. And I want to do it well. As well as it could be done. It's almost like my mom had been right about me or something."
+        },
+        {
+          "id": "trimmed_en_set2_val_02",
+          "env": "busy_street_2",
+          "wer_pct": 9.89,
+          "decode_s": 3.78,
+          "rtf": 0.108,
+          "hyp": "Places and just the world is your oyster in. The shops, best museums, best seats of learning, you know, in terms of scholastically. It's just London is now the capital of the world. I love the hustle and bustle of it. Just there's always something going on, and if you're interested, you can find out something interesting to go to. Yeah, same, there's lots to do, and people come from all over the world to meet interesting people. What do I love the most about London?"
+        },
+        {
+          "id": "trimmed_en_set2_val_03",
+          "env": "cafe_chatter_2",
+          "wer_pct": 17.95,
+          "decode_s": 3.87,
+          "rtf": 0.111,
+          "hyp": "The diversity. The diversity. The front is covered in green vines. It looks really beautiful. Next door is the cafe I'm going to. It's open today, so let's go inside. At the front, there's a big display cabinet full of treats. There are small slices of cake, muffins, pastries, sandwiches, and other snacks that you can take away for lunch. You can take away your food if you want to eat it."
+        }
+      ]
+    }
+  ]
+}

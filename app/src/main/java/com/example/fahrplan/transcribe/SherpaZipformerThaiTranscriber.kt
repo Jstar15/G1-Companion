@@ -22,8 +22,12 @@ import java.io.File
 import kotlin.math.abs
 
 /**
- * 100% on-device Thai speech-to-text engine powered by `sherpa-onnx-zipformer-thai-2024-06-20`
- * (INT8 ONNX, ~150 MB) segmented by our bundled `silero_vad.onnx` speech detector.
+ * 100% on-device offline speech-to-text engine driven by sherpa-onnx.
+ *
+ * Despite the historical class name (it started as Thai-only), this is the generic offline
+ * engine: the bundled [spec] decides which ONNX transducer runs.
+ *  - Thai  -> `sherpa-onnx-zipformer-thai-2024-06-20` (INT8, ~150 MB, `zipformer`)
+ *  - English -> `sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming` (`nemo_transducer`)
  *
  * Accepts 48 kHz 16-bit mono PCM (matching LiveTranscriptionService), downsamples 3:1 to 16 kHz,
  * segments spoken utterances with pre-roll + silence hangover, and decodes off the audio thread.
@@ -167,6 +171,9 @@ class SherpaZipformerThaiTranscriber(
                 }
 
                 if (recognizer == null) {
+                    // NeMo Parakeet is a TDT transducer: sherpa-onnx only supports greedy search for
+                    // `nemo_transducer`, so beam-search knobs stay on the Zipformer path only.
+                    val isNemoTransducer = spec.modelType == "nemo_transducer"
                     val config = OfflineRecognizerConfig(
                         featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_16K, featureDim = 80),
                         modelConfig = OfflineModelConfig(
@@ -178,14 +185,15 @@ class SherpaZipformerThaiTranscriber(
                             tokens = bundle.tokens.absolutePath,
                             numThreads = 4,
                             provider = "cpu",
-                            debug = false
+                            debug = false,
+                            modelType = spec.modelType
                         ),
-                        decodingMethod = "modified_beam_search",
+                        decodingMethod = if (isNemoTransducer) "greedy_search" else "modified_beam_search",
                         maxActivePaths = 4,
                         blankPenalty = 0.5f
                     )
                     recognizer = OfflineRecognizer(assetManager = null, config = config)
-                    Log.i(TAG, "Initialized ${spec.modelName} from ${bundle.dir.absolutePath}")
+                    Log.i(TAG, "Initialized ${spec.modelName} (${spec.modelType}) from ${bundle.dir.absolutePath}")
                 }
 
                 synchronized(vadLock) {
@@ -215,8 +223,8 @@ class SherpaZipformerThaiTranscriber(
                     decodeAndEmit(utterance)
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Zipformer Thai engine failed", e)
-                _error.value = "Offline Thai engine error: ${e.message}"
+                Log.e(TAG, "${spec.modelName} engine failed", e)
+                _error.value = "${spec.modelName} error: ${e.message}"
                 _isLocalInitializing.value = false
                 _isConnected.value = false
                 isRunning = false
