@@ -1,0 +1,16 @@
+                                                             click=true  [0,136][220,261]       ImageView
+TouchBar Control                                             click=false [357,168][723,228]     View
+Guide                                                        click=false [55,294][150,346]      View
+                                                             click=true  [44,362][1036,1354]    View
+Customization                                                click=false [55,1420][286,1471]    View
+Double Tap / Close Active Feature                            click=true  [44,1502][1036,1667]   ImageView
+Custom Double Tap works only when no other feature is active click=false [55,1700][1025,1802]   View
+Default                                                      click=false [55,1868][170,1919]    View
+Active Feature                                               click=false [99,1997][365,2055]    View
+Double Tap                                                   click=false [99,2081][278,2128]    View
+Close Active Feature                                         click=false [657,2081][981,2128]   View
+Even AI                                                      click=false [99,2220][237,2278]    View
+Press & Hold Left                                            click=false [99,2304][374,2350]    View
+Activate Even AI                                             click=false [726,2304][981,2350]   View
+Tap Left                                                     click=false [99,2361][229,2400]    View
+Scroll Up Response                                           click=false [671,2361][981,2400]   View

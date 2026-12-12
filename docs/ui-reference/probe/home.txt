@@ -1,0 +1,14 @@
+                                                             click=true  [44,168][429,322]      ImageView
+                                                             click=true  [860,212][926,278]     View
+2                                                            click=false [908,245][928,283]     View
+                                                             click=true  [970,212][1036,278]    ImageView
+Bluetooth Reconnecting / Please wait a moment                click=true  [44,322][1036,1026]    View
+Disconnected                                                 click=true  [44,1040][533,1463]    ImageView
+0%                                                           click=false [547,1040][1036,1245]  SeekBar
+Silent Mode                                                  click=true  [547,1258][1036,1463]  ImageView
+QuickNote                                                    click=true  [44,1476][533,1899]    ImageView
+Translate                                                    click=true  [547,1476][1036,1899]  ImageView
+Navigate                                                     click=true  [44,1913][533,2335]    ImageView
+Teleprompt                                                   click=true  [547,1913][1036,2335]  ImageView
+Even AI (Beta)                                               click=true  [44,2349][533,2400]    ImageView
+Transcribe                                                   click=true  [547,2349][1036,2400]  ImageView

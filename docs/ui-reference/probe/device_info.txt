@@ -1,0 +1,11 @@
+                                                             click=true  [0,136][125,261]       ImageView
+Device Info                                                  click=false [424,168][656,228]     View
+Device Name / Even G1 S100LABD120121                         click=true  [44,305][1036,469]     View
+Model Number / Even G1                                       click=true  [44,469][1036,634]     View
+Software Version / V 1.6.5                                   click=true  [44,634][1036,799]     ImageView
+Firmware Version / V 1.6.6                                   click=true  [44,799][1036,964]     ImageView
+Serial Number / S100LABD120121                               click=false [44,964][1036,1129]    View
+Bluetooth MAC / D3:31:26:D4:04:0D                            click=true  [44,1129][1036,1294]   View
+Warranty Period                                              click=false [88,1354][388,1399]    View
+2027/08/20                                                   click=false [762,1354][992,1399]   View
+Unpair Even G1                                               click=true  [0,1536][1080,1717]    View

@@ -1,0 +1,12 @@
+                                                             click=true  [0,180][137,246]       ImageView
+My Even G1                                                   click=false [137,180][926,247]     View
+                                                             click=true  [926,180][1080,246]    ImageView
+9                                                            click=false [0,291][1080,1225]     View
+Basic Info                                                   click=false [0,1225][1080,1357]    View
+Device Info                                                  click=true  [44,1368][1036,1533]   View
+Inbox                                                        click=true  [44,1533][1036,1698]   View
+Store                                                        click=true  [44,1698][1036,1863]   View
+Control Center                                               click=false [0,1874][1080,1997]    View
+HeadUp Control / Dashboard                                   click=true  [44,2008][1036,2172]   ImageView
+TouchBar Control                                             click=true  [44,2172][1036,2337]   ImageView
+Voice Control                                                click=true  [44,2337][1036,2400]   ImageView

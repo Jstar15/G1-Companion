@@ -1,0 +1,16 @@
+                                                             click=true  [0,136][125,261]       ImageView
+Settings                                                     click=false [454,168][626,228]     View
+Features                                                     click=false [55,294][195,345]      View
+Notification                                                 click=true  [44,364][1036,529]     View
+Translate                                                    click=true  [44,529][1036,694]     View
+Even AI                                                      click=true  [44,694][1036,859]     View
+Navigate                                                     click=true  [44,859][1036,1024]    View
+Transcribe                                                   click=true  [44,1024][1036,1188]   View
+General                                                      click=false [55,1254][180,1306]    View
+HeadUp Settings                                              click=true  [44,1325][1036,1490]   View
+Wear Detection / On                                          click=true  [44,1490][1036,1655]   View
+System Language / English                                    click=true  [44,1655][1036,1819]   View
+Speech Language / English                                    click=true  [44,1819][1036,1984]   View
+Theme / Automatic                                            click=true  [44,1984][1036,2149]   View
+Access Control                                               click=true  [44,2149][1036,2314]   View
+Reset Options                                                click=true  [44,2314][1036,2400]   View

@@ -1,0 +1,13 @@
+                                                             click=true  [0,138][220,259]       ImageView
+Translate                                                    click=true  [411,136][669,261]     View
+                                                             click=true  [939,136][1080,261]    ImageView
+4 min                                                        click=false [247,379][364,446]     View
+31 min                                                       click=false [735,379][868,446]     View
+Monthly Usage                                                click=false [183,457][428,508]     View
+Total Usage                                                  click=false [706,457][897,508]     View
+IT / EN                                                      click=true  [44,1253][1036,1528]   View
+                                                             click=true  [507,1357][573,1423]   ImageView
+English                                                      click=false [44,1485][513,2068]    SeekBar
+Italian                                                      click=false [567,1485][1036,2068]  SeekBar
+20.99665359474742                                            click=false [154,1958][1009,2138]  SeekBar
+Engage                                                       click=true  [44,2152][1036,2289]   View

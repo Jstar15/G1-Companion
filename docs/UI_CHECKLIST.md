@@ -42,6 +42,7 @@ Legend: `[ ]` not started · `[x]` verified against reference · `[!]` implement
 | TYP-04 | List row label: 17 sp primary; trailing value 15 sp secondary | [ ] |
 | TYP-05 | No bold headings, no all-caps, no letter-spacing hacks | [ ] |
 | TYP-06 | Language codes (`EN`, `IT`) rendered in the pixel/dot-matrix display face | [ ] |
+| TYP-07 | Pixel face decision applied consistently: codes + HUD clock only, everything else grotesque | [ ] |
 
 ## 3. Shape, spacing, motion
 
@@ -78,14 +79,19 @@ Legend: `[ ]` not started · `[x]` verified against reference · `[!]` implement
 - [ ] MG-02 `Basic Info` group: Device Info · Inbox · Store (inert rows allowed)
 - [ ] MG-03 `Control Center` group: HeadUp Control (→ angle page) · TouchBar Control (→ Shortcuts)
 - [ ] MG-04 Person/account icon top-right
+- [ ] MG-05 Device Info table: name · model · software · firmware · serial · MAC, warranty row, destructive Unpair
 
-### Translate — ref `06-translate.png`
+### Translate — ref `06-translate.png`, `probe/picker_left.png`
 - [ ] TR-01 Header: back · "Translate" + chevron · mode icon right
 - [ ] TR-02 Usage card: two columns "Monthly Usage" / "Total Usage" in minutes
 - [ ] TR-03 Language pair block: `EN` ⇄ `IT` in pixel face with swap glyph
 - [ ] TR-04 Primary action reads **Engage**, full-width, bottom
 - [ ] TR-05 Engaged state shows live transcript panel in the same dark card language (no light Material fields)
-- [ ] TR-06 Our model picker + mic source + telemetry are NOT on this screen (moved to Settings → Companion)
+- [ ] TR-06 Our model picker + mic source + telemetry are NOT on this screen (moved to per-feature settings)
+- [ ] TR-07 **Wheel picker**: two scrolling columns, 34 dp rows, centre row selected & bright,
+      neighbours dimmed + faded at card edges, swap glyph between columns, selection applies instantly
+- [ ] TR-08 Per-feature settings page (HeadUp Display: Original/Translated Text checkmarks;
+      Voice Input: G1/Phone + helper copy) reachable from the feature header
 
 ### Transcribe — ref `07-transcribe.png`
 - [ ] TS-01 Header: back · "Transcribe" · action icon
@@ -104,6 +110,13 @@ Legend: `[ ]` not started · `[x]` verified against reference · `[!]` implement
 - [ ] ST-02 `General` group: HeadUp Settings · Wear Detection · System Language · Speech Language · Theme · Access Control · Reset Options
 - [ ] ST-03 `Companion` group (ours): Audio Lab · Speech Models · API Keys · Developer Mode · Read Pace · **Audio UI overlay**
 - [ ] ST-04 Trailing values right-aligned in secondary colour ("On", "English", "Automatic")
+- [ ] ST-05 Theme page offers Automatic / Bright Mode / Dark Mode with a leading tick
+- [ ] ST-06 Notification page: master switch · Trigger Mode → Auto Display · Display Time (15s) · helper copy
+
+### TouchBar Control — ref `probe/touchbar_control.png`
+- [ ] TB-01 `Guide` framed illustration (our own artwork, not their photography) with overlay label
+- [ ] TB-02 `Customization` row + helper copy ("works only when no other feature is active")
+- [ ] TB-03 `Default` read-only mapping table (Active Feature / Even AI sections)
 
 ### HeadUp Settings — ref `10-headup-settings.png`
 - [ ] HU-01 Toggle row, current angle, "Recalibrate 0° Position", "Default HeadUp Angle"

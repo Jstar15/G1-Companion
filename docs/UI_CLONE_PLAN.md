@@ -176,3 +176,35 @@ working audio path is never blocked.
 3. **Inbox / Store** â€” inert placeholder rows for visual parity, or remove them?
 4. **HUD preview card** â€” live mirror of the real glasses content (we have the data), or static art
    until Phase 4?
+
+---
+
+## 9. v2 — findings from the deeper probe (supersedes earlier assumptions)
+
+Full anatomy now lives in `docs/UI_SPEC.md`; raw evidence in `docs/ui-reference/probe/`.
+
+1. **Per-feature settings pages exist and are the same page.** Settings ? Translate and the
+   in-feature menu open one screen: HeadUp Display (Original Text / Translated Text checkmarks) +
+   Voice Input (Even G1 / Phone). Ours must adopt this: engine/model/mic live on the feature's own
+   settings page, not scattered across a global Settings list.
+2. **Language selection is a two-column wheel**, not a list/dialog: codes in the pixel face, 34 dp
+   rows, centre row selected, neighbours dimmed and faded at the card edges, swap glyph between
+   columns, selection applies instantly. This is the interaction the user wants cloned exactly.
+3. **Every feature page ends in a full-width single action**: `Engage` (Translate, Transcribe).
+   Not "Start", not a blue Material button.
+4. **Device Info is a plain key/value table** including serial, MAC, firmware, software and
+   warranty date, ending in a destructive `Unpair` row.
+5. **TouchBar Control is a guide + customization + default table**, with a photographic
+   illustration we must replace with our own artwork.
+6. **Theme has three options**: Automatic / Bright Mode / Dark Mode. Our clone ships dark-first;
+   Bright Mode is a later wave unless we decide otherwise.
+7. **Notification settings** are richer than a toggle: master switch, Trigger Mode ? Auto Display,
+   and a Display Time value (15 s) with helper copy.
+8. **The pixel/dot-matrix face** is used for language codes and the HUD clock. Decide: bundle an
+   OFL pixel font (closest) or approximate with monospace + tracking.
+
+### Revised wave 1 scope (UI only, existing functionality)
+Design system ? shell ? Home ? My G1 ? **Translate incl. wheel picker + feature settings page** ?
+Transcribe ? Navigate ? Companion AI ? TouchBar/Shortcuts ? Settings shell with the three groups ?
+pairing sheet. Everything else (device info table, notification page, teleprompt library, notes
+library) stays in waves 2–3 as listed in `FEATURE_MATRIX.md`.

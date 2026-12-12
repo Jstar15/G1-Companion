@@ -1,0 +1,9 @@
+                                                             click=true  [0,136][125,261]       ImageView
+Translate                                                    click=false [444,168][636,228]     View
+HeadUp Display                                               click=false [55,294][313,346]      View
+Original Text                                                click=true  [88,368][992,547]      ImageView
+Translated Text                                              click=true  [88,547][992,726]      View
+Voice Input                                                  click=false [55,759][235,811]      View
+Even G1                                                      click=true  [88,833][992,1012]     ImageView
+Phone                                                        click=true  [88,1012][992,1191]    View
+To use the phone's microphone, activate the feature through  click=false [55,1213][1025,1315]   View

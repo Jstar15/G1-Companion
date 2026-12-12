@@ -1,0 +1,5 @@
+                                                             click=true  [0,136][125,261]       ImageView
+Theme                                                        click=false [467,168][613,228]     View
+Automatic                                                    click=true  [0,294][1080,458]      ImageView
+Bright Mode                                                  click=true  [0,458][1080,623]      View
+Dark Mode                                                    click=true  [0,623][1080,788]      View
