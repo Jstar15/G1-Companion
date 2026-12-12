@@ -370,8 +370,7 @@ fun G1App(
                         com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
                     }
                     runCatching {
-                        // Assert the whole configuration, not just the layout frame: the lens reads
-                        // dashboard_combine_mode / dashboard_main_widget_mode from this blob.
+                        // Reference burst on look-up: blob -> mode/slot -> content -> nudge.
                         repository.sendDashboardSettings(cfg.toJson())
                         kotlinx.coroutines.delay(120)
                         repository.sendDashboardLayout(
@@ -381,6 +380,18 @@ fun G1App(
                             )
                         )
                         kotlinx.coroutines.delay(120)
+                        repository.sendDashboardContent(
+                            com.example.fahrplan.dashboard.DashboardContentFrame.build(
+                                seq = (dashboardSeq.getAndIncrement() and 0xFF),
+                                widget = cfg.widget
+                            )
+                        )
+                        kotlinx.coroutines.delay(120)
+                        repository.sendDashboardNudge(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(
+                                dashboardSeq.getAndIncrement() and 0xFF
+                            )
+                        )
                     }
                 }
             }
@@ -1131,9 +1142,25 @@ fun G1App(
                                     mode = updated.mode
                                 )
                             )
-                            // The reference repaints widget content right after a layout change.
                             kotlinx.coroutines.delay(120)
                         }
+                        repository.sendDashboardLayout(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.widget(
+                                seq = widgetSeq++,
+                                widget = updated.widget
+                            )
+                        )
+                        kotlinx.coroutines.delay(80)
+                        repository.sendDashboardContent(
+                            com.example.fahrplan.dashboard.DashboardContentFrame.build(
+                                seq = widgetSeq++,
+                                widget = updated.widget
+                            )
+                        )
+                        kotlinx.coroutines.delay(80)
+                        repository.sendDashboardNudge(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
+                        )
                         // Always re-push the widget so tapping the already-selected one still refreshes.
                         if (updated.widget == config.widget || modeChanged) {
                             pushWidget()

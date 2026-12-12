@@ -895,3 +895,21 @@ worked.
 
 Our app sends: settings blob -> mode frame -> widget frame -> widget content, re-asserted on tilt-up.
 The temporary "Try layout byte" probe row has been removed now that the mapping is pinned by tests.
+
+### Real look-up burst (2026-12-12)
+
+Recording the reference app while the glasses were actually looked up gave the complete dashboard
+handshake - the piece our app was missing:
+
+```
+06 07 00 67 06 00 04              mode + widget slot
+06 16 00 68 01 <timestamp>        time/refresh
+06 0c 00 69 03 01 00 01 00 00 04 01   content push (slot 04 = news)
+22 05 00 6a 01                    display nudge
+```
+
+So `06 0c … <slot> 01` is the frame that tells the lens to draw the selected widget; sending only the
+mode frame leaves the panel blank. Our app now emits the same burst on look-up and on any mode/widget
+change: settings blob -> `06 07` mode/slot -> `06 0c` content -> `22 05` nudge -> `1e` widget text.
+
+`DashboardContentFrameTest` pins the captured bytes.

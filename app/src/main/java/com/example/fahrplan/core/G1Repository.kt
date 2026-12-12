@@ -95,6 +95,11 @@ class G1Repository(private val application: Application) {
         return g1.wakeSync()
     }
 
+    suspend fun sendDashboardContent(bytes: ByteArray): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.sendDashboardContent(bytes)
+    }
+
     suspend fun sendDashboardNudge(bytes: ByteArray): Boolean {
         val g1 = connectedG1 ?: return false
         return g1.sendDashboardNudge(bytes)
