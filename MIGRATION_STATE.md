@@ -146,7 +146,15 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G0 | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G5 (Home) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G6 (My G1) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
+| G10 (Translate) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G10 notes:** language wheel built as `G1Wheel` (snap fling, 34 dp rows, distance-dimming, edge
+fade) with `WheelMath` unit-tested; usage card backed by a new offline `TranslationUsageStore`
+(counts local listening time, monthly + total); `Engage`/`Stop` drives the *existing*
+`LiveTranslationViewModel`, so audio/ASR behaviour is unchanged. Deltas to close: feature-settings
+page (HeadUp Display / Voice Input) not built yet — the header action is inert; usage counters start
+from zero (no historical Even data); wheel applies selection on settle without haptics.
 
 **G5 known deltas (to close during review):** header glyph trio is provisional (`icon_list`,
 `os_notification`, `icon_filter`) — the reference uses a bell and a knobbed-sliders glyph;
