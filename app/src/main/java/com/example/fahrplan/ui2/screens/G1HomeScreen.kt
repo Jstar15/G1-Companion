@@ -60,6 +60,7 @@ fun G1HomeScreen(
     isConnected: Boolean,
     batteryPercent: Int?,
     hudMap: androidx.compose.ui.graphics.ImageBitmap? = null,
+    glassesInCase: Boolean = false,
     onOpenMyGlasses: () -> Unit,
     onOpenTranslate: () -> Unit,
     onOpenTranscribe: () -> Unit,
@@ -105,7 +106,7 @@ fun G1HomeScreen(
                     G1GridCard(
                         label = "My G1",
                         icon = "icon_glasses",
-                        artworkRes = R.drawable.g1_home_pair,
+                        artworkRes = if (glassesInCase) R.drawable.g1_in_case else R.drawable.g1_out_of_case,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenMyGlasses,
                         trailing = {

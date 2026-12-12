@@ -653,6 +653,7 @@ fun G1App(
                 if (connected) silentVm.fetchSilentMode()
             }
             val hudMapBitmap by navigateViewModel.miniMapPreview.collectAsState()
+            val homeTelemetry by repository.telemetry.collectAsState()
             // Keep the dashboard's HUD map alive while Home is visible, like the reference dashboard.
             androidx.compose.runtime.DisposableEffect(connected) {
                 if (connected) navigateViewModel.startMapPreview()
@@ -662,6 +663,8 @@ fun G1App(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
                 hudMap = hudMapBitmap?.asImageBitmap(),
+                glassesInCase = homeTelemetry.worn != true &&
+                    (homeTelemetry.lidOpen != null || homeTelemetry.caseBatteryPercent != null),
                 onOpenMyGlasses = {
                     navController.navigate(
                         if (connected) Screen.UiMyG1.route else Screen.UiConnectGuide.route
@@ -1504,6 +1507,8 @@ fun G1App(
                 onToggleSilentMode = { silentVm.setSilentMode(it) },
                 caseBatteryPercent = telemetry.caseBatteryPercent,
                 caseCharging = telemetry.caseCharging,
+                inCase = telemetry.worn != true &&
+                    (telemetry.lidOpen != null || telemetry.caseBatteryPercent != null),
                 chargingLabel = when {
                     telemetry.caseCharging != null || telemetry.glassesCharging != null ->
                         telemetry.chargingLabel()

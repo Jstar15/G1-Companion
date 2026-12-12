@@ -770,3 +770,17 @@ Byte 9 of the `1e` frames tracks the selected widget (1..4) and the payload is k
 bitmap-ish payload. Reimplementing these needs another capture session with the full JSON blob and a
 widget-by-widget trace; until then the lens can still show "No data selected" even though the panel
 flags are applied.
+
+### My G1 hero depends on docking state (2026-12-12)
+
+The hero used the "glasses in case" render unconditionally. It now follows the device:
+
+| State | Artwork |
+|---|---|
+| Docked (lid event or case battery seen, not worn) | glasses in the open case (`g1_in_case`) |
+| Worn, or no case telemetry yet | glasses on their own (`g1_out_of_case`) |
+
+Both assets come from the reference APK (`image_g1_a_grey1_l_case_open_full_dark`,
+`image_g1_a_grey1_l_folded_dark`). The same rule drives the Home "My G1" product card, so both
+surfaces agree. Verified on the connected glasses: with no case telemetry yet the page shows the
+glasses alone, which is what the reference does outside the case.

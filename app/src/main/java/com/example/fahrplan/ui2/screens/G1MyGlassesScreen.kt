@@ -54,6 +54,7 @@ fun G1MyGlassesScreen(
     caseBatteryPercent: Int? = null,
     chargingLabel: String = "\u2014",
     caseCharging: Boolean? = null,
+    inCase: Boolean = false,
     wearLabel: String = "\u2014"
 ) {
     G1Theme {
@@ -69,7 +70,9 @@ fun G1MyGlassesScreen(
                 Spacer(Modifier.height(16.dp))
                 // Reference hero: the large bright product render, battery directly underneath.
                 Image(
-                    painter = painterResource(R.drawable.g1_home_pair),
+                    painter = painterResource(
+                        if (inCase) R.drawable.g1_in_case else R.drawable.g1_out_of_case
+                    ),
                     contentDescription = "G1 glasses",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
