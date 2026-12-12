@@ -1,0 +1,241 @@
+package com.example.fahrplan.ui2.screens
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.core.G1DistanceUnit
+import com.example.fahrplan.navigate.NavigationCue
+import com.example.fahrplan.ui2.components.G1Group
+import com.example.fahrplan.ui2.components.G1GroupDivider
+import com.example.fahrplan.ui2.components.G1HelperText
+import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1PrimaryAction
+import com.example.fahrplan.ui2.components.g1Pressable
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1SectionHeader
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+
+/**
+ * Navigate, rebuilt around the live BMP map the app already renders for the G1 lens.
+ *
+ * The map card shows the exact heading-up mini-map bitmap that is sent to the glasses, the cue card
+ * mirrors the turn instruction, and the mirror toggle + access rows are the real ones from
+ * `NavigateViewModel` (Google Maps notification/accessibility access).
+ */
+@Composable
+fun G1NavigateScreen(
+    isMirrorEnabled: Boolean,
+    hasNotificationAccess: Boolean,
+    hasAccessibilityAccess: Boolean,
+    mapStatus: String,
+    miniMap: Bitmap?,
+    cue: NavigationCue?,
+    isDrivingZoom: Boolean,
+    headingDegrees: Float,
+    statusText: String,
+    onToggleMirror: (Boolean) -> Unit,
+    onToggleZoom: () -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onOpenMaps: () -> Unit,
+    onBack: () -> Unit
+) {
+    G1Theme {
+        G1Scaffold(title = "Navigate", onBack = onBack) { modifier ->
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Spacer(Modifier.height(G1Dimens.GroupGap))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1.6f)
+                        .background(G1Colors.SurfaceAlt, RoundedCornerShape(G1Dimens.CardRadius)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (miniMap != null) {
+                        Image(
+                            bitmap = miniMap.asImageBitmap(),
+                            contentDescription = "Live G1 mini-map",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                            filterQuality = FilterQuality.None
+                        )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            G1Icon(
+                                name = "icon_navigate",
+                                modifier = Modifier.size(28.dp),
+                                tint = G1Colors.TextDim
+                            )
+                            Text(
+                                text = mapStatus,
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (cue != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
+                    ) {
+                        Text(
+                            text = G1NavFormat.distance(cue.distanceValue, cue.distanceUnit),
+                            style = G1Type.Metric,
+                            color = G1Colors.TextPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = cue.streetName,
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary
+                        )
+                        val meta = G1NavFormat.cueMeta(cue.etaText, cue.remainingDistanceText)
+                        if (meta.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(text = meta, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+                        }
+                    }
+                } else {
+                    G1HelperText(statusText)
+                }
+
+                G1SectionHeader("Maps Mirror")
+                G1Group {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Maps Mirror",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            Text(
+                                text = "Mirror Google Maps cues to the glasses",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = isMirrorEnabled,
+                            onCheckedChange = onToggleMirror,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = G1Colors.TextBright,
+                                checkedTrackColor = G1Colors.Accent,
+                                uncheckedThumbColor = G1Colors.TextSecondary,
+                                uncheckedTrackColor = G1Colors.Divider
+                            )
+                        )
+                    }
+                    G1GroupDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .g1Pressable(onClick = onToggleZoom)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Zoom",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary
+                        )
+                        Text(
+                            text = G1NavFormat.zoomLabel(isDrivingZoom, headingDegrees),
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary
+                        )
+                    }
+                    if (!hasNotificationAccess) {
+                        G1GroupDivider()
+                        AccessRow(
+                            label = "Notification Access",
+                            action = "Grant",
+                            onClick = onOpenNotificationAccess
+                        )
+                    }
+                    if (!hasAccessibilityAccess) {
+                        G1GroupDivider()
+                        AccessRow(
+                            label = "Accessibility Access",
+                            action = "Allow",
+                            onClick = onOpenAccessibility
+                        )
+                    }
+                }
+                G1HelperText(
+                    "Start navigation in Google Maps; cues and the mini-map appear on the glasses."
+                )
+
+                Spacer(Modifier.height(16.dp))
+                G1PrimaryAction(label = "Open Google Maps", onClick = onOpenMaps)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessRow(label: String, action: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(G1Dimens.RowHeight)
+            .g1Pressable(onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+        Text(text = action, style = G1Type.RowValue, color = G1Colors.Accent)
+    }
+}

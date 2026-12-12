@@ -1,0 +1,35 @@
+package com.example.fahrplan.ui2
+
+import com.example.fahrplan.core.G1DistanceUnit
+import com.example.fahrplan.ui2.screens.G1NavFormat
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Formatting rules for the Navigate page. */
+class NavFormatTest {
+
+    @Test
+    fun `distances render with the right unit`() {
+        assertEquals("350 m", G1NavFormat.distance(350, G1DistanceUnit.METERS))
+        assertEquals("900 ft", G1NavFormat.distance(900, G1DistanceUnit.FEET))
+    }
+
+    @Test
+    fun `kilometres and miles scale the raw tenths value`() {
+        assertEquals("1.2 km", G1NavFormat.distance(12, G1DistanceUnit.KILOMETERS))
+        assertEquals("0.8 mi", G1NavFormat.distance(8, G1DistanceUnit.MILES))
+    }
+
+    @Test
+    fun `cue meta joins eta and remaining without duplicating separators`() {
+        assertEquals("14:32 - 1.2 km", G1NavFormat.cueMeta("14:32", "1.2 km"))
+        assertEquals("14:32", G1NavFormat.cueMeta("14:32", ""))
+        assertEquals("", G1NavFormat.cueMeta("", ""))
+    }
+
+    @Test
+    fun `zoom label reflects the mode and heading`() {
+        assertEquals("Drive - 137", G1NavFormat.zoomLabel(true, 137.4f))
+        assertEquals("Walk - 0", G1NavFormat.zoomLabel(false, 0f))
+    }
+}

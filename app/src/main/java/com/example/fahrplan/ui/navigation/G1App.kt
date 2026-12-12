@@ -86,6 +86,7 @@ sealed class Screen(val route: String) {
     object UiAssistant : Screen("ui_assistant")
     object UiAssistantChat : Screen("ui_assistant_chat")
     object UiBrightness : Screen("ui_brightness")
+    object UiNavigate : Screen("ui_navigate")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
@@ -611,7 +612,7 @@ fun G1App(
                 onOpenTranslate = { navController.navigate(Screen.UiTranslate.route) },
                 onOpenTranscribe = { navController.navigate(Screen.UiTranscribe.route) },
                 onOpenAssistant = { navController.navigate(Screen.UiAssistant.route) },
-                onOpenNavigate = { navController.navigate(Screen.Navigate.route) },
+                onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
@@ -646,6 +647,34 @@ fun G1App(
         composable(Screen.UiTeleprompt.route) {
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiNavigate.route) {
+            val mirror by navigateViewModel.isMapsMirrorEnabled.collectAsState()
+            val notifAccess by navigateViewModel.hasNotificationAccess.collectAsState()
+            val accessibility by navigateViewModel.hasAccessibilityAccess.collectAsState()
+            val mapStatus by navigateViewModel.mapStatus.collectAsState()
+            val miniMap by navigateViewModel.miniMapPreview.collectAsState()
+            val cue by navigateViewModel.currentCue.collectAsState()
+            val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
+            val heading by navigateViewModel.headingDegrees.collectAsState()
+            val status by navigateViewModel.statusText.collectAsState()
+            com.example.fahrplan.ui2.screens.G1NavigateScreen(
+                isMirrorEnabled = mirror,
+                hasNotificationAccess = notifAccess,
+                hasAccessibilityAccess = accessibility,
+                mapStatus = mapStatus,
+                miniMap = miniMap,
+                cue = cue,
+                isDrivingZoom = drivingZoom,
+                headingDegrees = heading,
+                statusText = status,
+                onToggleMirror = { navigateViewModel.setMapsMirrorEnabled(it) },
+                onToggleZoom = { navigateViewModel.toggleZoomMode() },
+                onOpenNotificationAccess = { navigateViewModel.openNotificationAccessSettings() },
+                onOpenAccessibility = { navigateViewModel.openAccessibilitySettings() },
+                onOpenMaps = { navigateViewModel.openGoogleMaps() },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -716,7 +745,7 @@ fun G1App(
                 onOpenTranslateSettings = { navController.navigate(Screen.UiTranslateSettings.route) },
                 onOpenTranscribeSettings = { navController.navigate(Screen.UiTranscribeSettings.route) },
                 onOpenAssistant = { navController.navigate(Screen.UiAssistant.route) },
-                onOpenNavigate = { navController.navigate(Screen.Navigate.route) },
+                onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenHeadUp = { navController.navigate(Screen.UiHeadUp.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
                 onOpenModels = { navController.navigate(Screen.Downloader.route) },

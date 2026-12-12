@@ -33,6 +33,7 @@ ROUTES: list[tuple[str, str]] = [
     ("ui_my_g1", "My G1"),
     ("ui_device_info", "Device Info"),
     ("ui_brightness", "Brightness"),
+    ("ui_navigate", "Navigate"),
     ("ui_translate", "Translate"),
     ("ui_transcribe", "Transcribe"),
     ("ui_assistant", "AI history"),
