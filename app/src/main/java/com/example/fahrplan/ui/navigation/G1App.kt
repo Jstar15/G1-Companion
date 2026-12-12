@@ -80,6 +80,8 @@ sealed class Screen(val route: String) {
     object UiTranslateModel : Screen("ui_translate_model")
     object UiTranscribeSettings : Screen("ui_transcribe_settings")
     object UiTranscribeModel : Screen("ui_transcribe_model")
+    object UiTranslateMic : Screen("ui_translate_mic")
+    object UiTranscribeMic : Screen("ui_transcribe_mic")
     object UiSettings : Screen("ui_settings")
     object UiTouchBar : Screen("ui_touchbar")
     object UiDeviceInfo : Screen("ui_device_info")
@@ -866,6 +868,7 @@ fun G1App(
         }
         composable(Screen.UiTranslateSettings.route) {
             val translateModel by settingsViewModel.translateModel.collectAsState()
+            val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Translate Settings",
                 sections = listOf(
@@ -874,6 +877,14 @@ fun G1App(
                             label = "Translate Model",
                             value = translateModel,
                             onClick = { navController.navigate(Screen.UiTranslateModel.route) }
+                        )
+                    ),
+                    "Audio" to listOf(
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Voice Input",
+                            value = com.example.fahrplan.ui2.screens.G1MicSources
+                                .firstOrNull { it.first == liveSource.name }?.second ?: "Phone",
+                            onClick = { navController.navigate(Screen.UiTranslateMic.route) }
                         )
                     )
                 ),
@@ -895,6 +906,7 @@ fun G1App(
         }
         composable(Screen.UiTranscribeSettings.route) {
             val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val micSource by settingsViewModel.audioSource.collectAsState()
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Transcribe Settings",
                 sections = listOf(
@@ -904,8 +916,58 @@ fun G1App(
                             value = whisperModel,
                             onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
                         )
+                    ),
+                    "Audio" to listOf(
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Microphone",
+                            value = com.example.fahrplan.ui2.screens.G1MicSources
+                                .firstOrNull { it.first == micSource.name }?.second ?: "Phone",
+                            onClick = { navController.navigate(Screen.UiTranscribeMic.route) }
+                        )
                     )
                 ),
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranslateMic.route) {
+            val current by settingsViewModel.liveTranslationSource.collectAsState()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "Voice Input",
+                options = com.example.fahrplan.ui2.screens.G1MicSources.map { it.second },
+                selected = com.example.fahrplan.ui2.screens.G1MicSources
+                    .firstOrNull { it.first == current.name }?.second ?: "Phone",
+                onSelect = { label ->
+                    com.example.fahrplan.ui2.screens.G1MicSources
+                        .firstOrNull { it.second == label }
+                        ?.let { choice ->
+                            runCatching {
+                                com.example.fahrplan.controller.MicLoopbackController.AudioSource
+                                    .valueOf(choice.first)
+                            }.getOrNull()?.let { settingsViewModel.setLiveTranslationSource(it) }
+                        }
+                    navController.popBackStack()
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranscribeMic.route) {
+            val current by settingsViewModel.audioSource.collectAsState()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "Microphone",
+                options = com.example.fahrplan.ui2.screens.G1MicSources.map { it.second },
+                selected = com.example.fahrplan.ui2.screens.G1MicSources
+                    .firstOrNull { it.first == current.name }?.second ?: "Phone",
+                onSelect = { label ->
+                    com.example.fahrplan.ui2.screens.G1MicSources
+                        .firstOrNull { it.second == label }
+                        ?.let { choice ->
+                            runCatching {
+                                com.example.fahrplan.controller.MicLoopbackController.AudioSource
+                                    .valueOf(choice.first)
+                            }.getOrNull()?.let { settingsViewModel.setAudioSource(it) }
+                        }
+                    navController.popBackStack()
+                },
                 onBack = { navController.popBackStack() }
             )
         }
