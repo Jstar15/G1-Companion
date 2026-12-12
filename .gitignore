@@ -33,3 +33,8 @@ audio-lab/logs/**/*.raw
 audio-lab/logs/**/*.csv
 
 audio-lab/models/openthai/
+
+# build artifacts and large local media (not source)
+.artifacts/
+audio-lab/models/diarization/
+audio-lab/logs/device_corpus/
