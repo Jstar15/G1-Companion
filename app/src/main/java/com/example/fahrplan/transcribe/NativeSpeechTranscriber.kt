@@ -35,6 +35,88 @@ class NativeSpeechTranscriber(
         private const val TAG = "NativeSpeechTranscribe"
         private const val SAMPLE_RATE = 48_000
         private const val MAX_PARTIAL_TRANSCRIPT_CHARS = 4_000
+
+        /**
+         * Detects when Google SODA (`AMBIENT_CONTINUOUS` / `DICTATION_MODE`) resets its partial
+         * buffer to a brand-new utterance after a pause without emitting `onResults()`.
+         * Avoids matching short common words (e.g. "and", "the", "there") anywhere inside a long
+         * `prev`, which previously caused SODA's next English sentence to overwrite `prev` silently.
+         */
+        internal fun shouldCommitPreviousPartial(prevRaw: String, nextRaw: String): Boolean {
+            val prev = prevRaw.trim()
+            val next = nextRaw.trim()
+            if (prev.length < 4 || next.length < 2) return false
+
+            // If SODA's partial buffer collapses from a long utterance (>=20 chars) to <=1/3 its length,
+            // it unambiguously started a new sentence (even if both sentences open with "and"/"the"/"I").
+            if (prev.length >= 20 && next.length * 3 <= prev.length) return true
+
+            val prefixLen = minOf(3, prev.length, next.length)
+            if (prev.regionMatches(0, next, 0, prefixLen, ignoreCase = true)) return false
+            if (next.startsWith(prev, ignoreCase = true) || prev.startsWith(next, ignoreCase = true)) {
+                return false
+            }
+
+            // Allow minor first-word revisions ("Uh hello world" -> "Hello world") only when `next`
+            // is comparable in length to `prev` and shares an opening word near the start.
+            if (next.length * 2 >= prev.length) {
+                val prevHead = prev.take(minOf(24, prev.length))
+                val nextHead = next.take(minOf(24, next.length))
+                val prevWords = prevHead.split(Regex("\\s+")).filter { it.length >= 3 }.take(3)
+                val nextWords = nextHead.split(Regex("\\s+")).filter { it.length >= 3 }.take(3)
+                if (prevWords.any { pw -> nextWords.any { nw -> pw.equals(nw, ignoreCase = true) } }) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        internal fun stripCommittedPrefix(rawText: String, prefix: String): String {
+            if (prefix.isEmpty()) return rawText
+            val trimmedPrefix = prefix.trim()
+            val trimmedRaw = rawText.trim()
+
+            if (trimmedRaw.startsWith(trimmedPrefix, ignoreCase = true)) {
+                return trimmedRaw.substring(trimmedPrefix.length).trimStart()
+            }
+
+            // Tail-anchor match: if recognizer revised a word inside `prefix`, anchor near the
+            // expected prefix end instead of re-emitting the whole prefix.
+            val prefixWords = trimmedPrefix.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val anchors = buildList {
+                if (prefixWords.size >= 2) {
+                    val twoWord = "${prefixWords[prefixWords.size - 2]} ${prefixWords.last()}"
+                    if (twoWord.length >= 5) add(twoWord to 0)
+                }
+                if (prefixWords.isNotEmpty() && prefixWords.last().length >= 4) {
+                    val minStart = (trimmedPrefix.length - 14).coerceAtLeast(1)
+                    add(prefixWords.last() to minStart)
+                }
+            }
+            for ((anchor, minIdx) in anchors) {
+                val searchLimit = (trimmedPrefix.length + 24).coerceAtMost(trimmedRaw.length)
+                if (minIdx >= searchLimit) continue
+                val idx = trimmedRaw.indexOf(anchor, startIndex = minIdx, ignoreCase = true)
+                if (idx in minIdx until searchLimit) {
+                    val afterAnchor = idx + anchor.length
+                    val atWordStart = idx == 0 || trimmedRaw[idx - 1].isWhitespace()
+                    val atWordEnd = afterAnchor == trimmedRaw.length || trimmedRaw[afterAnchor].isWhitespace()
+                    if (atWordStart && atWordEnd) {
+                        return trimmedRaw.substring(afterAnchor).trimStart()
+                    }
+                }
+            }
+
+            // Fuzzy suffix match: if recognizer dropped leading words
+            var current = trimmedPrefix
+            while (current.contains(" ")) {
+                current = current.substring(current.indexOf(' ') + 1).trim()
+                if (current.isNotEmpty() && trimmedRaw.startsWith(current, ignoreCase = true)) {
+                    return trimmedRaw.substring(current.length).trimStart()
+                }
+            }
+            return rawText
+        }
     }
 
     override var apiKey: String = ""
@@ -337,26 +419,6 @@ class NativeSpeechTranscriber(
         }
     }
 
-    private fun stripCommittedPrefix(rawText: String, prefix: String): String {
-        if (prefix.isEmpty()) return rawText
-        val trimmedPrefix = prefix.trim()
-        val trimmedRaw = rawText.trim()
-
-        if (trimmedRaw.startsWith(trimmedPrefix, ignoreCase = true)) {
-            return trimmedRaw.substring(trimmedPrefix.length).trimStart()
-        }
-
-        // Fuzzy match: if recognizer tweaked punctuation or casing
-        var current = trimmedPrefix
-        while (current.contains(" ")) {
-            current = current.substring(current.indexOf(' ') + 1).trim()
-            if (current.isNotEmpty() && trimmedRaw.startsWith(current, ignoreCase = true)) {
-                return trimmedRaw.substring(current.length).trimStart()
-            }
-        }
-        return rawText
-    }
-
     private fun handleSpeechResults(bundle: Bundle?, isFinal: Boolean) {
         val matches = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
         if (isFinal) {
@@ -371,8 +433,8 @@ class NativeSpeechTranscriber(
                         uncommitted,
                         MAX_PARTIAL_TRANSCRIPT_CHARS
                     )
-                    _partialTranscript.value = trimmed
                     committedPrefix = ""
+                    _partialTranscript.value = ""
                     if (trimmed.isNotBlank()) {
                         onFinalPhrase?.invoke(trimmed)
                     }
@@ -382,17 +444,8 @@ class NativeSpeechTranscriber(
                         uncommitted,
                         MAX_PARTIAL_TRANSCRIPT_CHARS
                     ).trim()
-                    // In AMBIENT_CONTINUOUS mode, SODA starts a fresh partial string after each
-                    // internal pause without calling onResults(). Commit the completed previous
-                    // sentence whenever the new partial jumps to an unrelated utterance.
-                    if (prev.length >= 4 && next.length >= 2) {
-                        val prefixLen = minOf(3, prev.length, next.length)
-                        val samePrefix = prev.regionMatches(0, next, 0, prefixLen, ignoreCase = true)
-                        val containsOverlap = next.contains(prev.take(minOf(6, prev.length)), ignoreCase = true) ||
-                            prev.contains(next.take(minOf(6, next.length)), ignoreCase = true)
-                        if (!samePrefix && !containsOverlap) {
-                            onFinalPhrase?.invoke(prev)
-                        }
+                    if (shouldCommitPreviousPartial(prev, next)) {
+                        onFinalPhrase?.invoke(prev)
                     }
                     _partialTranscript.value = next
                 }

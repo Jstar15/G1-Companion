@@ -75,44 +75,44 @@ class LiveTranscriptionViewModel(
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
+    private fun dispatchValidChunk(chunk: String, sourceLang: String) {
+        val trimmedChunk = chunk.trim()
+        if (trimmedChunk.isEmpty()) return
+
+        fun appendPhrase() {
+            val phrase = TranslatedPhrase(
+                originalText = trimmedChunk,
+                translatedText = trimmedChunk,
+                confidence = "high"
+            )
+            _transcribedPhrases.value = _transcribedPhrases.value + phrase
+        }
+
+        val expectedBase = sourceLang.lowercase().take(2)
+        if (expectedBase == "en") {
+            appendPhrase()
+            return
+        }
+
+        languageIdentifier.identifyLanguage(trimmedChunk)
+            .addOnSuccessListener { languageCode ->
+                val detected = languageCode.lowercase()
+                if (detected != "und" && detected == "en") {
+                    Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$trimmedChunk'")
+                    return@addOnSuccessListener
+                }
+                appendPhrase()
+            }
+            .addOnFailureListener {
+                appendPhrase()
+            }
+    }
+
     private val stabilizer = TranscriptProcessor.createStabilizer(
         sourceLangSupplier = { settings.sourceLanguage.value },
         onValidChunk = { chunk, remainder ->
-            val sourceLang = settings.sourceLanguage.value
-            languageIdentifier.identifyLanguage(chunk)
-                .addOnSuccessListener { languageCode ->
-                    val detected = languageCode.lowercase()
-                    val expectedBase = sourceLang.lowercase().take(2)
-
-                    if (detected != "und" && expectedBase != "en" && detected == "en") {
-                        Log.d("LiveTranscriptionVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
-                        activeTranscriber.updateLiveText(remainder)
-                        return@addOnSuccessListener
-                    }
-
-                    val trimmedChunk = chunk.trim()
-                    if (trimmedChunk.isNotEmpty()) {
-                        val phrase = TranslatedPhrase(
-                            originalText = trimmedChunk,
-                            translatedText = trimmedChunk,
-                            confidence = "high"
-                        )
-                        _transcribedPhrases.value = _transcribedPhrases.value + phrase
-                    }
-                    activeTranscriber.updateLiveText(remainder)
-                }
-                .addOnFailureListener {
-                    val trimmedChunk = chunk.trim()
-                    if (trimmedChunk.isNotEmpty()) {
-                        val phrase = TranslatedPhrase(
-                            originalText = trimmedChunk,
-                            translatedText = trimmedChunk,
-                            confidence = "high"
-                        )
-                        _transcribedPhrases.value = _transcribedPhrases.value + phrase
-                    }
-                    activeTranscriber.updateLiveText(remainder)
-                }
+            activeTranscriber.updateLiveText(remainder)
+            dispatchValidChunk(chunk, settings.sourceLanguage.value)
         },
         onDropChunk = { remainder ->
             activeTranscriber.updateLiveText(remainder)
@@ -120,6 +120,17 @@ class LiveTranscriptionViewModel(
     )
 
     init {
+        nativeSpeechTranscriber.onFinalPhrase = { finalized ->
+            val clean = finalized.trim()
+            val sourceLang = settings.sourceLanguage.value
+            stabilizer.clear()
+            if (clean.isNotEmpty() &&
+                TranscriptProcessor.isExpectedLanguage(clean, sourceLang) &&
+                !TranscriptProcessor.isGibberish(clean)
+            ) {
+                dispatchValidChunk(clean, sourceLang)
+            }
+        }
         settings.isAutoAdaptiveAudioEnabled
             .onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }
             .launchIn(viewModelScope)
