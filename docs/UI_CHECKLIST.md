@@ -93,14 +93,15 @@ Brightness and Home → Settings after the swap.
 
 ### My G1 - ref `04-my-g1.png`
 - [x] MG-01 Large product render, centred, with battery line beneath
-- [x] MG-02 `Basic Info` group: Device Info, Inbox (inert), Store (inert)
+- [x] MG-02 `Basic Info` group: Device Info (Inbox/Store removed as dead UI in Phase 2)
 - [x] MG-03 `Control Center` group: HeadUp Control, TouchBar Control, Silent Mode switch
 - [!] MG-04 Account icon present but inert (no account feature in our app)
-- [x] MG-05 Device Info table: name, model, software, firmware, serial, MAC, destructive Unpair
+- [x] MG-05 Device Info table: name, model, software, serial, MAC, destructive Unpair (firmware row removed - no OTA by design)
+- [x] MG-06 Status group: Case Battery, Charging, Wear State (live from device events)
 
 ### Device Info - ref `probe/device_info.png`
 - [x] DI-01 Key/value rows in one group
-- [!] DI-02 Firmware version shows `-` (no protocol packet) and warranty row omitted (no such concept)
+- [x] DI-02 No firmware row (product ships no OTA path) and no warranty row
 
 ### Brightness - ref `probe/settings_display.png`
 - [x] BR-01 Live percentage + slider writing to the glasses
@@ -134,13 +135,13 @@ Brightness and Home → Settings after the swap.
 
 ### Settings - ref `05-settings.png`
 - [x] ST-01 `Features` group: Notification, Translate, Companion AI, Navigate, Transcribe, Teleprompt
-- [x] ST-02 `General` group: HeadUp Settings, Wear Detection, System Language, Speech Language, Theme, Access Control, Reset Options
+- [x] ST-02 `General` group: HeadUp Settings, Theme (vendor and unimplementable rows removed in Phase 2 - see Questions Q1-Q4)
+- [x] ST-08 No inert destination anywhere in the new-theme settings
 - [x] ST-03 `Companion` group: Audio & Reading (mic source, read pace) · Speech Models · API Keys · Replay intro · UI style guide
 - [x] ST-04 Trailing values right-aligned in secondary colour ("On", "English", "Automatic")
 - [x] ST-05 Theme page offers Automatic / Bright Mode / Dark Mode with a leading tick
 - [x] ST-06 Notification page: master switch, Trigger Mode -> Auto Display, Display Time (15s), helper copy
-- [!] ST-07 Wear Detection / System Language / Speech Language / Access Control / Reset are inert rows
-      (no corresponding feature or protocol packet)
+- [!] ST-07 Wear state is shown read-only on My G1 instead of a toggle (Q2); Access Control / System Language / Speech Language / Reset Options removed (Q1, Q3, Q4)
 
 ### TouchBar Control - ref `probe/touchbar_control.png`
 - [x] TB-01 `Guide` framed illustration with overlay label

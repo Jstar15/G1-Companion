@@ -3,6 +3,7 @@ package com.example.fahrplan.repository
 import android.app.Application
 import android.util.Log
 import com.example.fahrplan.core.G1
+import com.example.fahrplan.core.DeviceTelemetry
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.core.G1DisplayManager
 import kotlinx.coroutines.*
@@ -23,6 +24,10 @@ class G1Repository(private val application: Application) {
 
     private val _glassesState = MutableStateFlow<G1.State?>(null)
     val glassesState = _glassesState.asStateFlow()
+
+    private val _telemetry = MutableStateFlow(DeviceTelemetry())
+    /** Live case / charging / wear state folded from the device event stream. */
+    val telemetry = _telemetry.asStateFlow()
 
     var connectedG1: G1? = null
         private set
@@ -48,6 +53,7 @@ class G1Repository(private val application: Application) {
                     repositoryScope.launch {
                         found.querySilentMode() // Initial check
                         found.deviceEvents.collect { event ->
+                            _telemetry.value = _telemetry.value.reduce(event)
                             if (event is G1Event.TouchpadTripleTap) {
                                 Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
                                 delay(120L)
@@ -65,6 +71,8 @@ class G1Repository(private val application: Application) {
         displayManager.setG1(null)
         repositoryScope.launch { connectedG1?.disconnect() }
         _isConnected.value = false
+        // Telemetry is per-session; stale case/charging values would be misleading after unpairing.
+        _telemetry.value = DeviceTelemetry()
     }
 
     suspend fun getBrightness(): Pair<Int, Boolean>? {

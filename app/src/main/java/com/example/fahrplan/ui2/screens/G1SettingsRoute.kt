@@ -46,12 +46,7 @@ fun G1SettingsRoute(
             ),
             "General" to listOf(
                 G1SettingRow(label = "HeadUp Settings", icon = "icon_headup", onClick = onOpenHeadUp),
-                G1SettingRow(label = "Wear Detection", icon = "icon_glasses", value = "On"),
-                G1SettingRow(label = "System Language", value = "English"),
-                G1SettingRow(label = "Speech Language", value = "English"),
-                G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme),
-                G1SettingRow(label = "Access Control", icon = "icon_access_control"),
-                G1SettingRow(label = "Reset Options", icon = "icon_restore")
+                G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme)
             ),
             "Companion" to listOf(
                 G1SettingRow(label = "Audio & Reading", icon = "icon_mic", onClick = onOpenCompanion),

@@ -7,9 +7,65 @@
 **No application code may be written until Goal 0 stages 1–2 are complete.**
 
 Related docs: `docs/SCOPE.md` (what we build / skip) · `docs/PARITY_SUGGESTIONS.md` (review backlog)
-· `docs/UI_SPEC.md` (page anatomy) · `docs/UI_CHECKLIST.md` (review contract).
+· `docs/UI_SPEC.md` (page anatomy) · `docs/UI_CHECKLIST.md` (review contract) · `docs/REVIEW_GUIDE.md`
+(first-review walkthrough).
 
 ---
+
+## PHASE 2 — Functional parity and ecosystem decoupling
+
+Phase 1 (UI port) is complete: 19 screens on the G1 theme behind
+`Settings -> Developer -> Open new UI preview`, 166 unit tests green, evidence in
+`docs/ui-shots/contact-sheet.jpg`. Phase 2 closes the functional gap and removes every trace of the
+vendor ecosystem. Same 5-stage SDLC and rollback protocol per goal.
+
+| Goal | Scope | Stage |
+|---|---|---|
+| **A - Ecosystem purge** | Remove login/auth/accounts, firmware/OTA/DFU, vendor servers/URLs, telemetry/crash SDKs, dead UI. App must boot straight into the local experience. | IMPLEMENT done, REVIEW pending (see A notes) |
+| **B - Fix list** | Resolve every open `[!]`/`[ ]` in `docs/UI_CHECKLIST.md` that is solvable without new decisions. | in progress alongside C |
+| **C - Core and hardware parity** | Every local/BLE feature the original exposes, including charging-case status, case/lens battery, charging state, wear/lid state, and Navigate's live BMP map. | IMPLEMENT started (telemetry + My G1 status) |
+| **D - Final parity audit** | End-to-end walkthrough, fresh tests, contact sheet regenerated, zero vendor references. | queued |
+
+### Goal A - outcome (2026-12-12)
+
+- **Login / accounts:** none existed; the app boots straight into the local experience. Nothing removed.
+- **Firmware / OTA:** no update worker, DFU or version check existed. The dead `Firmware Version` row
+  is removed from Device Info so nothing implies an updater.
+- **Vendor servers:** no `evenrealities` / `even.g1` / `com.even` host in the codebase. All remaining
+  URLs are third-party services we deliberately use (OpenAI, OSM/Esri map data, DuckDuckGo,
+  sherpa-onnx model downloads).
+- **Telemetry / crash SDKs:** none in `app/build.gradle.kts`.
+- **Dead UI removed:** My G1 `Inbox` + `Store`; Settings General `Wear Detection`, `System Language`,
+  `Speech Language`, `Access Control`, `Reset Options`; Device Info `Firmware Version`.
+  Device Info keeps `Unpair`, which is a real action.
+
+### Goal C - first slice: device telemetry
+
+The protocol layer already decoded case/charging/wear events (`0x08` lid open, `0x09` glasses-side
+charging, `0x0B` lid closed + charging, `0x0E` case charging, `0x0F` case battery) but nothing
+surfaced them. Added `DeviceTelemetry` (folds events into an immutable snapshot, unit-tested) to
+`G1Repository`, reset on disconnect, and a `Status` group on My G1: **Case Battery**, **Charging**,
+**Wear State**. APK string evidence for the same features: `updateGlassesCaseBattery`,
+`_case_open_charging`, `icon_case_charging`, `WearCheckType`, `updateDeviceWearing`.
+
+
+### Goal A - Stage 1: PLAN (audit evidence, 2026-12-12)
+
+| Rule | Finding | Action |
+|---|---|---|
+| No login/accounts | No `login`, `signIn`, `signUp`, `authToken`, `OAuth` or `AccountManager` anywhere in `app/src/main`. The app already boots straight to the classic Home with no session check. | nothing to remove |
+| No firmware/OTA | Case-sensitive search finds only comments about G1 firmware behaviour (display mode, idle exit). No update worker, no DFU/OTA trigger, no version-check call. | drop the "Firmware Version" row from the new Device Info page (dead value) |
+| No vendor servers | Every hardcoded URL is a third-party service we intentionally use: OpenAI API, OSM/Esri tiles and routing, DuckDuckGo, sherpa-onnx model downloads. No `evenrealities`/`even.g1`/`com.even` host anywhere. | nothing to remove |
+| No telemetry/crash SDKs | `app/build.gradle.kts` has no firebase/crashlytics/analytics/sentry/bugsnag/appsflyer/adjust/amplitude/mixpanel/segment dependency. | nothing to remove |
+| No dead UI | New-theme rows with no destination: My G1 `Inbox` / `Store`; Settings General `Wear Detection`, `System Language`, `Speech Language`, `Access Control`, `Reset Options`; Device Info `Firmware Version`. | remove, or wire where a real local feature exists |
+
+Phase 2 also lands two things the original does that we currently do not surface: the **charging case
+telemetry** (our protocol layer already parses `0x08` lid open, `0x09` glasses-side charging,
+`0x0B` lid closed + charging, `0x0E` case charging, `0x0F` case battery) and **Navigate's live BMP
+map**, which the classic app already renders.
+
+---
+
 
 ## 1. Workspace inspection
 
@@ -341,3 +397,41 @@ navigate state feeds it; Teleprompt tile is inert until G13.
 |---|---|---|---|
 | B1 | ~~No source for the G1 app~~ | — | **CLOSED** — APK decompiled, assets + routes extracted |
 | B2 | ~~Auth/backend pages~~ | — | **CLOSED** — excluded from scope; no Even servers contacted |
+
+---
+
+## Questions for Review (Phase 2)
+
+Each item below is `BLOCKED_NEEDS_INPUT`: the APK source confirms the feature exists, but its exact
+behaviour or the right product decision is not derivable from what we have. Nothing here is stubbed
+in the app.
+
+### Q1 - Access Control (Settings -> General)
+- **Feature:** a settings page named `Access Control` in the original.
+- **APK evidence:** the string `Access Control` sits in `libapp.so` next to `QuickNoteBleServiceQueue`
+  and a Spanish quick-note hint; no controller, page class, packet name or label set was found near it.
+- **Question:** what does Access Control govern (BLE bonding ownership? per-feature permissions? lock
+  screen?), and should we implement it, or is dropping it from our settings acceptable?
+
+### Q2 - Wear Detection toggle (Settings -> General)
+- **Feature:** the original exposes a Wear Detection setting (`WearCheckType`, `getConfigWearCheck`,
+  `updateDeviceWearing`).
+- **APK evidence:** those strings exist; our protocol layer only *receives* wear events
+  (`Worn` / `NotWorn`, `0x08` / `0x0B` case states). No write/config command is implemented on our side.
+- **Done instead:** My G1 now shows a read-only **Wear State** row from live events.
+- **Question:** do you want the wear-config write packet hunted down (needs a BLE capture), or is a
+  read-only status acceptable?
+
+### Q3 - System Language / Speech Language (Settings -> General)
+- **Feature:** the original has global System Language and Speech Language selectors
+  (`adjustLanguage`, `changeLanguageType`, `getSttLanguage`, `sttLanguage`, `transcribeLanguage`).
+- **Our app:** languages are per-feature (Translate source/target, Transcribe model), with no global
+  default.
+- **Question:** should we add global defaults that per-feature screens inherit, or keep everything
+  per-feature and leave these rows out?
+
+### Q4 - Reset Options (Settings -> General)
+- **Feature:** `ResetOptionPage` / `reset_options` exist in the original.
+- **Question:** which resets do you want? A menu we can implement honestly: reset shortcuts to
+  defaults, clear translation usage counters, clear saved notes/conversations, replay onboarding, and
+  unpair. Confirm the list, and say whether any reset should wipe all app preferences.

@@ -48,7 +48,10 @@ fun G1MyGlassesScreen(
     onOpenHeadUp: () -> Unit,
     onOpenTouchBar: () -> Unit,
     isSilentMode: Boolean,
-    onToggleSilentMode: (Boolean) -> Unit
+    onToggleSilentMode: (Boolean) -> Unit,
+    caseBatteryPercent: Int? = null,
+    chargingLabel: String = "Unknown",
+    wearLabel: String = "Unknown"
 ) {
     G1Theme {
         G1Scaffold(
@@ -107,10 +110,19 @@ fun G1MyGlassesScreen(
                         showChevron = true,
                         onClick = onOpenDeviceInfo
                     )
-                    G1GroupDivider()
-                    G1ListRow(label = "Inbox", icon = "icon_inbox", showChevron = true)
-                    G1GroupDivider()
-                    G1ListRow(label = "Store", icon = "icon_store", showChevron = true)
+                }
+
+                G1SectionHeader("Status")
+                G1Group {
+                    G1ListRow(
+                        label = "Case Battery",
+                        value = caseBatteryPercent?.let { "$it%" } ?: "--",
+                        showChevron = false
+                    )
+                    G1GroupDivider(indent = false)
+                    G1ListRow(label = "Charging", value = chargingLabel, showChevron = false)
+                    G1GroupDivider(indent = false)
+                    G1ListRow(label = "Wear State", value = wearLabel, showChevron = false)
                 }
 
                 G1SectionHeader("Control Center")

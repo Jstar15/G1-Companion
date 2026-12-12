@@ -59,7 +59,6 @@ fun G1DeviceInfoScreen(
                     InfoRow("Device Name", deviceName ?: "Not connected", first = true)
                     InfoRow("Model Number", "Even G1")
                     InfoRow("Software Version", "V $appVersion")
-                    InfoRow("Firmware Version", DASH)
                     InfoRow("Serial Number", deviceId ?: DASH)
                     InfoRow("Bluetooth MAC", formatMac(deviceId))
                 }

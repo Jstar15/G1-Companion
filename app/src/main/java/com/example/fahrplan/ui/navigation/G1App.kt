@@ -802,6 +802,7 @@ fun G1App(
         composable(Screen.UiMyG1.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val glasses by repository.glassesState.collectAsState()
+            val telemetry by repository.telemetry.collectAsState()
             val silentVm: DeviceSettingsViewModel = viewModel(factory = factory)
             val silentMode by silentVm.isSilentMode.collectAsState()
             androidx.compose.runtime.LaunchedEffect(connected) {
@@ -815,7 +816,10 @@ fun G1App(
                 onOpenHeadUp = { navController.navigate(Screen.UiHeadUp.route) },
                 onOpenTouchBar = { navController.navigate(Screen.UiTouchBar.route) },
                 isSilentMode = silentMode,
-                onToggleSilentMode = { silentVm.setSilentMode(it) }
+                onToggleSilentMode = { silentVm.setSilentMode(it) },
+                caseBatteryPercent = telemetry.caseBatteryPercent,
+                chargingLabel = telemetry.chargingLabel(),
+                wearLabel = telemetry.wearLabel()
             )
         }
 
