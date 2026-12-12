@@ -71,6 +71,7 @@ sealed class Screen(val route: String) {
     object AudioBenchmark : Screen("audio_benchmark")
     object UiGallery : Screen("ui_gallery")
     object UiHome : Screen("ui_home")
+    object UiMyG1 : Screen("ui_my_g1")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -288,7 +289,7 @@ fun G1App(
                 }
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
-                    // G1's CloseDashboard (0x1F) can clear the Left eye Ã¢â‚¬â€ re-assert active HUD 150ms later!
+                    // G1's CloseDashboard (0x1F) can clear the Left eye ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
                     if (sinceLaunch in 1L..6_000L) {
                         lastHudLaunchMs = 0L
@@ -518,7 +519,7 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
-                onOpenMyGlasses = { navController.navigate(Screen.DeviceSettings.route) },
+                onOpenMyGlasses = { navController.navigate(Screen.UiMyG1.route) },
                 onOpenTranslate = { navController.navigate(Screen.LiveTranslation.route) },
                 onOpenTranscribe = { navController.navigate(Screen.LiveTranscription.route) },
                 onOpenAssistant = { navController.navigate(Screen.AIAssistant.route) },
@@ -529,6 +530,19 @@ fun G1App(
                 onOpenModels = { navController.navigate(Screen.Downloader.route) }
             )
         }
+        composable(Screen.UiMyG1.route) {
+            val connected by connectionViewModel.isConnected.collectAsState()
+            val glasses by repository.glassesState.collectAsState()
+            com.example.fahrplan.ui2.screens.G1MyGlassesScreen(
+                isConnected = connected,
+                batteryPercent = glasses?.batteryPercentage,
+                onBack = { navController.popBackStack() },
+                onOpenDeviceInfo = null,
+                onOpenHeadUp = { navController.navigate(Screen.DeviceSettings.route) },
+                onOpenTouchBar = { navController.navigate(Screen.Shortcuts.route) }
+            )
+        }
+
         composable(Screen.UiGallery.route) {
             com.example.fahrplan.ui2.demo.G1GalleryScreen(
                 onBack = { navController.popBackStack() }

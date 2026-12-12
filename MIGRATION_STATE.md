@@ -145,6 +145,7 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 |---|---|---|---|---|---|
 | G0 | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G5 (Home) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
+| G6 (My G1) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
 
 **G5 known deltas (to close during review):** header glyph trio is provisional (`icon_list`,
