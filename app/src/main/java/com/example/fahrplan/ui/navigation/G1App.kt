@@ -95,6 +95,10 @@ sealed class Screen(val route: String) {
     object UiReset : Screen("ui_reset")
     object UiModels : Screen("ui_models")
     object UiQuickNote : Screen("ui_quick_note")
+    object UiNoteDetailLatest : Screen("ui_note_detail")
+    object UiNoteDetail : Screen("ui_note_detail/{noteId}") {
+        fun route(noteId: Long) = "ui_note_detail/$noteId"
+    }
     object UiTextTranslate : Screen("ui_text_translate")
     object UiEventLog : Screen("ui_event_log")
     object UiNotifApps : Screen("ui_notif_apps")
@@ -831,12 +835,68 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiNoteDetailLatest.route) {
+            val latest by voiceNotesViewModel.voiceNotes.collectAsState()
+            val first = latest.firstOrNull()
+            androidx.compose.runtime.LaunchedEffect(first) {
+                if (first != null) {
+                    navController.navigate(
+                        Screen.UiNoteDetail.route(first.file.absolutePath.hashCode().toLong())
+                    )
+                }
+            }
+        }
+        composable(
+            route = Screen.UiNoteDetail.route,
+            arguments = listOf(androidx.navigation.navArgument("noteId") {
+                type = androidx.navigation.NavType.LongType
+            })
+        ) { entry ->
+            val noteId = entry.arguments?.getLong("noteId") ?: 0L
+            val noteVm = voiceNotesViewModel
+            val allNotes by noteVm.voiceNotes.collectAsState()
+            val playingNote by noteVm.currentPlayingNote.collectAsState()
+            val isPlaying by noteVm.isPlaying.collectAsState()
+            val position by noteVm.playbackPosition.collectAsState()
+            val note = allNotes.firstOrNull { it.file.absolutePath.hashCode().toLong() == noteId }
+            if (note == null) {
+                androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
+            } else {
+                com.example.fahrplan.ui2.screens.G1NoteDetailScreen(
+                    name = if (note.name.startsWith("Recording_")) "Quick note" else note.name,
+                    subtitle = com.example.fahrplan.ui2.screens.noteSubtitle(
+                        com.example.fahrplan.ui2.screens.G1NoteRow(
+                            id = noteId,
+                            name = note.name,
+                            duration = note.duration,
+                            timestampMillis = note.timestamp
+                        )
+                    ),
+                    durationMs = note.durationMs,
+                    isPlaying = isPlaying && playingNote?.file?.absolutePath == note.file.absolutePath,
+                    positionMs = position,
+                    onPlay = { noteVm.playNote(note) },
+                    onStop = { noteVm.stopPlayback() },
+                    onSeek = { noteVm.seekTo(it) },
+                    onRename = { newName ->
+                        noteVm.renameNote(note, newName)
+                        noteVm.refreshVoiceNotes()
+                    },
+                    onDelete = {
+                        noteVm.deleteNote(note)
+                        navController.popBackStack()
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
         composable(Screen.UiQuickNote.route) {
             val voiceVm = voiceNotesViewModel
             val qnConnected by connectionViewModel.isConnected.collectAsState()
             com.example.fahrplan.ui2.screens.G1QuickNoteRoute(
                 voiceNotes = voiceVm,
                 isConnected = qnConnected,
+                onOpenNote = { navController.navigate(Screen.UiNoteDetail.route(it)) },
                 onBack = { navController.popBackStack() }
             )
         }

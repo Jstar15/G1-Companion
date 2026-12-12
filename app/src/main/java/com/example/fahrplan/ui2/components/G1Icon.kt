@@ -26,11 +26,15 @@ fun G1Icon(
     tint: Color = G1Colors.TextPrimary
 ) {
     val context = LocalContext.current
+    val isPng = name.endsWith(".png")
     val request = remember(name) {
-        ImageRequest.Builder(context)
-            .data("file:///android_asset/ui2/svg/$name.svg")
-            .decoderFactory(SvgDecoder.Factory())
-            .build()
+        val builder = ImageRequest.Builder(context)
+            .data(
+                if (isPng) "file:///android_asset/ui2/png/$name"
+                else "file:///android_asset/ui2/svg/$name.svg"
+            )
+        if (!isPng) builder.decoderFactory(SvgDecoder.Factory())
+        builder.build()
     }
     AsyncImage(
         model = request,

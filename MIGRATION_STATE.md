@@ -562,3 +562,41 @@ Also fixed earlier in the same sweep: map preview lifecycle + 3x render quality,
 exit, notification auto-clear after the display timeout, and themed Models + API Keys pages.
 | 2026-12-12 | B | HeadUp rebuilt on the reference dial: their artwork, shaded wedge, draggable handle and live degree readout (geometry unit-tested) |
 | 19 | Teleprompt scrolling modes (AI / Manual / Auto), reading speed and 3/5/10 s countdown exist in the original settings sheet | OPEN - our editor has no such controls yet |
+
+## Phase 3 Polish & Parity List
+
+Audit method: every captured screen (`docs/ui-shots/`) compared against the original screenshots
+(`docs/ui-reference/`), plus APK string mining (`libapp.so`) and the original app driven live on the
+device for behaviour checks.
+
+### High impact
+
+| ID | Screen | Gap | Status |
+|---|---|---|---|
+| P3-01 | Quick Note | No note detail/edit flow: no rename, no delete confirmation, no playback progress/seek, no sort, no storage-limit hint. Original has `quick_note_detail_edit`, rename, delete, reorder, multi-select, sort and a 3000-note limit notice. | DONE for detail/rename/delete-confirm/playback position; transcription, display-on-glasses, reorder and 3000-limit notice remain |
+| P3-02 | Settings | Notification row uses the dashboard alert glyph instead of the reference bell icon. | DONE - reference bell PNG shipped, `G1Icon` now supports PNG assets |
+| P3-03 | Settings | Rows are separated by divider lines; the original list is flat with no dividers. | DONE |
+| P3-04 | Home | Dashboard right pane shows a spinner placeholder while disconnected; the original keeps a textured map area. | TODO |
+| P3-05 | Teleprompt | Settings sheet missing: scrolling mode (AI/Manual/Auto), reading speed (wpm) and countdown (0/5/10 s). | TODO |
+| P3-06 | Quick Note | Note titles are the generic "Quick note"; the original derives a title from the transcription. | TODO |
+| P3-07 | HeadUp | Row icon is the glasses glyph; the reference uses the protractor/angle icon. | DONE - reference angle icon shipped |
+
+### Fine polish
+
+| ID | Screen | Gap | Status |
+|---|---|---|---|
+| P3-08 | Settings | Row typography/height slightly smaller and lighter than the reference. | TODO |
+| P3-09 | Home | Dashboard background lacks the dot-matrix texture layer. | TODO |
+| P3-10 | Quick Note | List rows show inline Play/Delete text buttons; detail-level actions read cleaner. | DONE - row taps open the note detail, quick Play/Delete stay for one-tap use |
+
+### Phase 3 questions
+
+- **Q11 - Displaying a note on the glasses.** The original has `QuickNoteListControllerActions|displayButtonTapped`
+  and `QuickNoteEx|get#isCanDisplay`, i.e. a note can be pushed to the lens. I have not captured that
+  packet yet, so our detail screen deliberately has no Display action rather than a dead button.
+  A capture of tapping that button in the original app would close it the same way the teleprompt
+  capture did.
+- **Q12 - Note titles / transcription.** The original derives a title from the note's transcription
+  (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
+  rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
+  doing once you confirm you want transcription saved with each note.

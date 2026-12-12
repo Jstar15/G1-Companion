@@ -41,7 +41,7 @@ fun G1SettingsRoute(
         title = "Settings",
         sections = listOf(
             "Features" to listOf(
-                G1SettingRow(label = "Notification", icon = "os_notification", onClick = onOpenNotification),
+                G1SettingRow(label = "Notification", icon = "os_notification_bell.png", onClick = onOpenNotification),
                 G1SettingRow(label = "Translate", icon = "icon_trans", onClick = onOpenTranslateSettings),
                 G1SettingRow(label = "Companion AI", icon = "icon_ai", onClick = onOpenAssistant),
                 G1SettingRow(label = "Navigate", icon = "icon_navigate", onClick = onOpenNavigate),
@@ -52,7 +52,7 @@ fun G1SettingsRoute(
             ),
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
-                G1SettingRow(label = "HeadUp Settings", icon = "icon_headup", onClick = onOpenHeadUp),
+                G1SettingRow(label = "HeadUp Settings", icon = "os_settings_up_angle.png", onClick = onOpenHeadUp),
                 G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme),
                 G1SettingRow(label = "Reset Options", icon = "icon_restore", onClick = onOpenReset)
             ),

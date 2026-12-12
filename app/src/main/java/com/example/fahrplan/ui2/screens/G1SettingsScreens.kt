@@ -62,7 +62,6 @@ fun G1FeatureSettingsScreen(
                     G1SectionHeader(header)
                     G1Group {
                         rows.forEachIndexed { index, row ->
-                            if (index > 0) G1GroupDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

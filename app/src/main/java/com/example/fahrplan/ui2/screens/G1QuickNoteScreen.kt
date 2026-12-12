@@ -75,6 +75,7 @@ fun G1QuickNoteScreen(
     playingId: Long?,
     onRecord: () -> Unit,
     onStopRecording: () -> Unit,
+    onOpen: (G1NoteRow) -> Unit,
     onPlay: (G1NoteRow) -> Unit,
     onStopPlayback: () -> Unit,
     onDelete: (G1NoteRow) -> Unit,
@@ -183,7 +184,11 @@ fun G1QuickNoteScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .g1Pressable { onOpen(note) }
+                                ) {
                                     Text(
                                         text = note.name,
                                         style = G1Type.RowLabel,

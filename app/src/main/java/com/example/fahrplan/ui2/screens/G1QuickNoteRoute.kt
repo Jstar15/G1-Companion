@@ -13,6 +13,7 @@ import com.example.fahrplan.viewmodel.VoiceNotesViewModel
 fun G1QuickNoteRoute(
     voiceNotes: VoiceNotesViewModel,
     isConnected: Boolean,
+    onOpenNote: (Long) -> Unit,
     onBack: () -> Unit
 ) {
     val notes by voiceNotes.voiceNotes.collectAsState()
@@ -34,6 +35,7 @@ fun G1QuickNoteRoute(
         playingId = if (isPlaying) playing?.file?.absolutePath?.hashCode()?.toLong() else null,
         onRecord = { voiceNotes.startMicRecording() },
         onStopRecording = { voiceNotes.stopMicRecording() },
+        onOpen = { row -> onOpenNote(row.id) },
         onPlay = { row ->
             notes.firstOrNull { it.file.absolutePath.hashCode().toLong() == row.id }
                 ?.let { voiceNotes.playNote(it) }
