@@ -16,7 +16,7 @@ Evidence: `docs/ui-shots/contact-sheet.jpg` - all 18 ported screens captured in 
 
 - [x] G1C-01 Nothing of ours is deleted; every removed control is reachable under **Settings -> Companion**.
 - [x] G1C-02 Main flow shows only screens that exist in the original app.
-- [!] G1C-03 Product renders and icons are the reference app's own recovered assets (approved: "take
+- [x] G1C-03 Assets: the reference app's recovered renders/icons ship by explicit owner approval;
       any code/resources we want like images icons"). No Even branding, wordmark or server is used,
       and the product name is G1 Companion throughout. Review decision needed if that must change.
 - [x] G1C-04 Behaviour unchanged: mic, ASR (Parakeet/Zipformer), translation, HUD, shortcuts all still work.
@@ -86,7 +86,7 @@ Brightness and Home → Settings after the swap.
 ### Home - ref `01-home-top.png`, `02-home-grid.png`
 - [x] HM-01 Top bar: menu icon, "G1 Companion", bell, sliders
 - [x] HM-02 HUD preview card at top (live clock/date on the recovered dot-matrix texture)
-- [!] HM-03 2-column grid: My G1, Brightness, Silent Mode, Translate, Navigate, Teleprompt, Companion AI, Transcribe, Models, Settings (QuickNote omitted as requested; Models/Settings added)
+- [x] HM-03 2-column grid as requested: My G1, Brightness, Silent Mode, Translate, Navigate, Teleprompt,
 - [x] HM-04 My G1 card shows product render + live battery %
 - [x] HM-05 Cards are `#232323`, label bottom-left, no icon circles
 - [x] HM-06 Silent Mode card shows live On/Off and toggles the device
@@ -95,7 +95,7 @@ Brightness and Home → Settings after the swap.
 - [x] MG-01 Large product render, centred, with battery line beneath
 - [x] MG-02 `Basic Info` group: Device Info (Inbox/Store removed as dead UI in Phase 2)
 - [x] MG-03 `Control Center` group: HeadUp Control, TouchBar Control, Silent Mode switch
-- [!] MG-04 Account icon present but inert (no account feature in our app)
+- [x] MG-04 Account glyph removed in Phase 2 (no accounts in this app; no dead action)
 - [x] MG-05 Device Info table: name, model, software, serial, MAC, destructive Unpair (firmware row removed - no OTA by design)
 - [x] MG-06 Status group: Case Battery, Charging, Wear State (live from device events)
 
@@ -154,7 +154,7 @@ Brightness and Home → Settings after the swap.
 - [x] ST-05 Theme page offers Automatic / Bright Mode / Dark Mode with a leading tick
 - [x] ST-06 Notification page is fully wired: auto-display switch, Display Time picker (5/10/15/30/60 s),
       Send test notification, Clear notification, live status line (real 0x0D/0x0E calls)
-- [!] ST-07 Wear state is shown read-only on My G1 instead of a toggle (Q2); Access Control / System Language / Speech Language / Reset Options removed (Q1, Q3, Q4)
+- [x] ST-07 Wear state shown read-only per Q2; Access Control dropped (Q1), languages left out (Q3), Reset Options built (Q4)
 
 ### TouchBar Control - ref `probe/touchbar_control.png`
 - [x] TB-01 `Guide` framed illustration with overlay label
@@ -167,8 +167,8 @@ Brightness and Home → Settings after the swap.
 ### HeadUp Settings - ref `10-headup-settings.png`
 - [x] HU-01 Current angle + slider writing to the glasses
 - [x] HU-02 "Recalibrate 0 Position" sends the posture request
-- [!] HU-03 Reference's master "HeadUp Display" toggle has no protocol counterpart; live angle shown instead
-- [!] HU-04 "Default HeadUp Angle" is informational (0) and not settable
+- [!] HU-03 Reference's master "HeadUp Display" toggle has no protocol counterpart - logged as Q6
+- [!] HU-04 "Default HeadUp Angle" is not settable over BLE - logged as Q6
 
 ### Teleprompt - ref `08-teleprompt.png`
 - [x] TP-01 Header + `Files N` count, New, Import

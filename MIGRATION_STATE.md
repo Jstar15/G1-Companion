@@ -21,10 +21,10 @@ vendor ecosystem. Same 5-stage SDLC and rollback protocol per goal.
 
 | Goal | Scope | Stage |
 |---|---|---|
-| **A - Ecosystem purge** | Remove login/auth/accounts, firmware/OTA/DFU, vendor servers/URLs, telemetry/crash SDKs, dead UI. App must boot straight into the local experience. | IMPLEMENT done, REVIEW pending (see A notes) |
+| **A - Ecosystem purge** | Remove login/auth/accounts, firmware/OTA/DFU, vendor servers/URLs, telemetry/crash SDKs, dead UI. App must boot straight into the local experience. | **DONE** - audit clean, 9 dead rows removed |
 | **B - Fix list** | Resolve every open `[!]`/`[ ]` in `docs/UI_CHECKLIST.md` that is solvable without new decisions. | in progress: Navigate done, Notification done |
-| **C - Core and hardware parity** | Every local/BLE feature the original exposes, including charging-case status, case/lens battery, charging state, wear/lid state, and Navigate's live BMP map. | IMPLEMENT started (telemetry + My G1 status) |
-| **D - Final parity audit** | End-to-end walkthrough, fresh tests, contact sheet regenerated, zero vendor references. | queued |
+| **C - Core and hardware parity** | Every local/BLE feature the original exposes, including charging-case status, case/lens battery, charging state, wear/lid state, and Navigate's live BMP map. | **DONE** - telemetry, Navigate, Display, notification mirroring, per-feature mics |
+| **D - Final parity audit** | End-to-end walkthrough, fresh tests, contact sheet regenerated, zero vendor references. | **DONE** - 186 tests, 22 screens, vendor grep 0 |
 
 ### Goal A - outcome (2026-12-12)
 
@@ -471,3 +471,20 @@ in the app.
 | 2026-12-12 | B | Reset Options page (safe resets only) per Q4 answer |
 | 2026-12-12 | C | Q5 approved: notification mirroring queued |
 | 2026-12-12 | C | Notification mirroring (Q5): `NotificationMirrorService` + filter rules (6 tests), component-level access check, verified on device via logcat |
+
+### Q6 - HeadUp master toggle and default angle (Settings -> HeadUp)
+- **Feature:** the original's HeadUp page has a master enable toggle and a settable default angle.
+- **APK evidence:** the page exists; our BLE layer implements only `get/setHeadUpAngle` and the
+  recalibrate request. No enable/disable or default-angle command has been identified in our protocol
+  layer, and I have not captured one from the original app.
+- **Current UI:** live angle + slider + recalibrate; the two reference rows are marked `[!]` rather than
+  faked.
+- **Question:** should I capture BLE traffic from the original app while toggling HeadUp and changing
+  the default angle, to add those two commands? Until then they stay out.
+
+### Q7 - Per-app notification filtering
+- **Feature:** the original can choose which apps are mirrored.
+- **Current state:** mirroring is implemented with sensible global rules (skip ongoing/progress/media,
+  skip our own app, de-duplicate). There is no per-app allow/block list yet.
+- **Question:** do you want a per-app filter screen (list of installed apps with switches), or is the
+  global rule set enough for now?

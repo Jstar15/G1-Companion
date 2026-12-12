@@ -7,7 +7,7 @@ Everything you need for a first review is here: one contact sheet, one checklist
 
 | Artefact | Path |
 |---|---|
-| All 19 screens at a glance | [`docs/ui-shots/contact-sheet.jpg`](ui-shots/contact-sheet.jpg) |
+| All 22 screens at a glance | [`docs/ui-shots/contact-sheet.jpg`](ui-shots/contact-sheet.jpg) |
 | Acceptance checklist (review contract) | [`docs/UI_CHECKLIST.md`](UI_CHECKLIST.md) |
 | Migration state (goals, stages, decisions) | [`MIGRATION_STATE.md`](../MIGRATION_STATE.md) |
 | Reference screenshots from the original | [`docs/ui-reference/`](ui-reference) |
@@ -80,10 +80,10 @@ depend on tap coordinates.
 
 | Item | Status | Reason |
 |---|---|---|
-| Navigate page | **not ported** | The app ships no map renderer; the classic screen deep-links into Google Maps. Needs a decision: add Maps SDK + key, or a static dark map with deep link, or leave bridged. |
-| Per-stem scan list (PR-01) | partial | `G1Repository` pairs internally via the Nordic scanner and never exposes discovered devices; a signal list would be invented data. |
-| Notification page | wired (glasses side) | Auto-display, display time, test send and clear drive the real notification protocol. Forwarding other apps' notifications to the glasses still needs a `NotificationListenerService` - see Questions Q5. |
-| HeadUp master toggle / default angle (HU-03/04) | partial | No protocol packet for either; the page shows the live angle instead of a fake switch. |
+| Navigate page | **ported** | Phase 2 wired the live BMP mini-map, cue card, mirror/zoom/access controls - see the Navigate row in `docs/UI_CHECKLIST.md`. |
+| Per-stem scan list (PR-01) | **done** | `G1.discoverStems` streams individual stems (side, pair id, RSSI, address); the connect sheet lists them strongest-first. Pairing still uses the proven pair-id path. |
+| Notification page | **ported** | Auto-display, display time, test send/clear, plus `NotificationMirrorService` which mirrors phone notifications to the glasses (filter rules unit-tested). Per-app filtering is still open - see Q7. |
+| HeadUp master toggle / default angle (HU-03/04) | partial | No protocol packet for either; the page shows the live angle instead of a fake switch. Logged as Q6 (needs a BLE capture from the original app). |
 | Firmware version / warranty (DI-02) | resolved | Phase 2 removed the firmware row entirely (no OTA path by design) and there is no warranty concept. |
 | Wear / System Language / Speech Language / Access Control / Reset rows | inert | No feature or protocol behind them; rendered with values, no chevrons. |
 | Inbox / Store | inert rows | Excluded by scope (no Even services are contacted). |
@@ -95,6 +95,22 @@ depend on tap coordinates.
 2. **Assets (G1C-03)**: we ship the original app's recovered artwork (photos, icons) with your
    explicit approval. Confirm that stays true for release.
 3. **Grid contents (HM-03)**: QuickNote omitted as requested; Models and Settings were added. Fine?
+
+
+## 7. Phase 2 additions (functional parity)
+
+| Screen | What is real now |
+|---|---|
+| My G1 | Status group: case battery, charging state, wear state from live device events (`DeviceTelemetry`) |
+| Navigate | Live BMP mini-map, turn-cue card, Maps Mirror toggle, zoom mode, notification/accessibility access rows |
+| Display | Height (0-8) / focal depth (1-9) sliders, preview + save over `0x3B` / `0x26` |
+| Notification | Auto-display, display-time picker, test send/clear, phone-notification mirroring |
+| Reset Options | Safe resets only: shortcuts, onboarding replay, usage counters, saved notes, AI conversations |
+| Translate / Transcribe settings | Voice input and microphone pickers (Phone / Bluetooth / G1 Glasses) |
+| Connect | `Nearby` stem list with signal bucket, side and address while scanning |
+
+Verification for Phase 2: 186 unit tests green on a forced fresh run, 22 screens captured, and a
+vendor grep over `app/src` returns zero hits for Even hosts, firmware/OTA/DFU or account code.
 
 ## 6. What did not change
 

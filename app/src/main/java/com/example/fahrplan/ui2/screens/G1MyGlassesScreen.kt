@@ -56,9 +56,7 @@ fun G1MyGlassesScreen(
     G1Theme {
         G1Scaffold(
             title = "My G1",
-            onBack = onBack,
-            actionIcon = "icon_account",
-            actionDescription = "Account"
+            onBack = onBack
         ) { modifier ->
             Column(
                 modifier = modifier

@@ -55,9 +55,20 @@ def run(cmd: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
 
 
+def wait_for_foreground(timeout: float = 8.0) -> None:
+    """Polls until the app owns the focused window, so captures never catch the splash."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        out = run([ADB, "shell", "dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'"]).stdout
+        if PKG in out:
+            return
+        time.sleep(0.25)
+
+
 def capture(route: str, out_dir: Path, settle: float) -> Path:
     run([ADB, "shell", "am", "force-stop", PKG])
     run([ADB, "shell", "am", "start", "-n", ACTIVITY, "--es", "ui_route", route])
+    wait_for_foreground()
     time.sleep(settle)
     remote = f"/sdcard/shot_{route}.png"
     run([ADB, "shell", f"screencap -p {remote}"])
