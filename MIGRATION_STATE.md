@@ -161,7 +161,17 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G22 (Brightness) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G26 (Silent Mode) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G0 (Lottie motion) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G0 (visual-diff harness) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**Harness notes:** `audio-lab/ui_shots.py` captures every ported screen through a debug-only
+`--es ui_route <route>` deep link (no tap coordinates), writes `docs/ui-shots/*.png` and a labelled
+`contact-sheet.jpg`. First full run captured all 18 screens in one pass. `docs/UI_CHECKLIST.md` was
+rewritten as pure ASCII with the current, honest status: sections 1–4 verified, §5 marked per page
+(`[x]` / `[!]` with the reason / `[ ]` where blocked), including Navigate's dependency on a map
+renderer and the inert General rows. Two checklist items changed as review questions: G1C-03 (we ship
+their recovered artwork by explicit approval) and HM-03 (grid includes Models/Settings, QuickNote
+omitted as requested).
 
 **Lottie notes:** the APK's motion set is bundled (`assets/ui2/motion/*_white.json`: listening,
 loading, chevron, head-up, list, alert) and played through `G1MotionView` (lottie-compose 6.6.2).

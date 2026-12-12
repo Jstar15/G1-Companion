@@ -41,3 +41,6 @@ audio-lab/logs/device_corpus/
 
 # decompiled reference material (APK, extracted assets, routes)
 .reference/
+
+# Raw device screenshots from audio-lab/ui_shots.py (only the contact sheet is tracked)
+docs/ui-shots/*.png

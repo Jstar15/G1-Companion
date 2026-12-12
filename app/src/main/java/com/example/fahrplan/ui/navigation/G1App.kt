@@ -101,6 +101,18 @@ fun G1App(
     repository: G1Repository,
 ) {
     val navController = rememberNavController()
+    // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
+    // visual-diff harness so screenshots do not depend on tap coordinates.
+    val startContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (com.example.fahrplan.BuildConfig.DEBUG) {
+            val route = (startContext as? android.app.Activity)
+                ?.intent?.getStringExtra("ui_route")
+            if (!route.isNullOrBlank()) {
+                navController.navigate(route) { launchSingleTop = true }
+            }
+        }
+    }
     val pendingBenchmark by com.example.fahrplan.audio.AudioBenchmarkRunner.launchRequest.collectAsState()
     LaunchedEffect(pendingBenchmark) {
         if (pendingBenchmark != null) {
