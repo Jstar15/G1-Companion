@@ -30,7 +30,9 @@ fun G1SettingsRoute(
     onOpenGallery: () -> Unit,
     onOpenCompanion: () -> Unit,
     onOpenDisplay: () -> Unit,
-    onOpenReset: () -> Unit
+    onOpenReset: () -> Unit,
+    onOpenTextTranslate: () -> Unit,
+    onOpenQuickNote: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -44,7 +46,9 @@ fun G1SettingsRoute(
                 G1SettingRow(label = "Companion AI", icon = "icon_ai", onClick = onOpenAssistant),
                 G1SettingRow(label = "Navigate", icon = "icon_navigate", onClick = onOpenNavigate),
                 G1SettingRow(label = "Transcribe", icon = "icon_transcribe", onClick = onOpenTranscribeSettings),
-                G1SettingRow(label = "Teleprompt", icon = "icon_teleprompt")
+                G1SettingRow(label = "Teleprompt", icon = "icon_teleprompt"),
+                G1SettingRow(label = "Quick Note", icon = "icon_quick_note", onClick = onOpenQuickNote),
+                G1SettingRow(label = "Text Translate", icon = "icon_language", onClick = onOpenTextTranslate)
             ),
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),

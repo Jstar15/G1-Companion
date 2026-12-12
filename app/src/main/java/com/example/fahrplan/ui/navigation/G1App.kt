@@ -95,6 +95,7 @@ sealed class Screen(val route: String) {
     object UiReset : Screen("ui_reset")
     object UiModels : Screen("ui_models")
     object UiQuickNote : Screen("ui_quick_note")
+    object UiTextTranslate : Screen("ui_text_translate")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
@@ -724,6 +725,28 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiTextTranslate.route) {
+            val textVm: TextTranslationViewModel = viewModel(factory = factory)
+            com.example.fahrplan.ui2.screens.G1TextTranslateScreen(
+                inputText = textVm.inputText,
+                outputText = textVm.outputText,
+                sourceCode = textVm.sourceLanguage.code.substringBefore('_'),
+                targetCode = textVm.targetLanguage.code.substringBefore('_'),
+                isTranslating = textVm.isTranslating,
+                isInitialized = textVm.isInitialized,
+                isSpeaking = textVm.isSpeaking.collectAsState().value,
+                errorMessage = textVm.errorMessage,
+                onInputChange = { textVm.inputText = it },
+                onTranslate = { textVm.translate() },
+                onSwap = {
+                    val src = textVm.sourceLanguage
+                    textVm.sourceLanguage = textVm.targetLanguage
+                    textVm.targetLanguage = src
+                },
+                onSpeak = { textVm.speakOutputText() },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiQuickNote.route) {
             val voiceVm = voiceNotesViewModel
             val qnConnected by connectionViewModel.isConnected.collectAsState()
@@ -958,7 +981,9 @@ fun G1App(
                 onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
                 onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
-                onOpenReset = { navController.navigate(Screen.UiReset.route) }
+                onOpenReset = { navController.navigate(Screen.UiReset.route) },
+                onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
+                onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {
