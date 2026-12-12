@@ -82,9 +82,9 @@ depend on tap coordinates.
 |---|---|---|
 | Navigate page | **not ported** | The app ships no map renderer; the classic screen deep-links into Google Maps. Needs a decision: add Maps SDK + key, or a static dark map with deep link, or leave bridged. |
 | Per-stem scan list (PR-01) | partial | `G1Repository` pairs internally via the Nordic scanner and never exposes discovered devices; a signal list would be invented data. |
-| Notification page | layout only | No `NotificationListenerService`, so forwarding does not exist yet. Switches are read-only and the page says so. |
+| Notification page | wired (glasses side) | Auto-display, display time, test send and clear drive the real notification protocol. Forwarding other apps' notifications to the glasses still needs a `NotificationListenerService` - see Questions Q5. |
 | HeadUp master toggle / default angle (HU-03/04) | partial | No protocol packet for either; the page shows the live angle instead of a fake switch. |
-| Firmware version / warranty (DI-02) | partial | No firmware/version packet in our protocol; warranty is not a concept in this app. |
+| Firmware version / warranty (DI-02) | resolved | Phase 2 removed the firmware row entirely (no OTA path by design) and there is no warranty concept. |
 | Wear / System Language / Speech Language / Access Control / Reset rows | inert | No feature or protocol behind them; rendered with values, no chevrons. |
 | Inbox / Store | inert rows | Excluded by scope (no Even services are contacted). |
 | Dashboard config pages | not ported | The original app's card system has no counterpart in our data model. |

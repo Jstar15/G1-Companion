@@ -640,7 +640,25 @@ fun G1App(
             )
         }
         composable(Screen.UiNotification.route) {
+            val notifVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val connected by connectionViewModel.isConnected.collectAsState()
+            val autoDisplay by notifVm.isNotificationAutoDisplay.collectAsState()
+            val timeout by notifVm.notificationTimeoutSeconds.collectAsState()
+            val loading by notifVm.isLoading.collectAsState()
+            val status by notifVm.statusMessage.collectAsState()
             com.example.fahrplan.ui2.screens.G1NotificationSettingsScreen(
+                isConnected = connected,
+                autoDisplay = autoDisplay,
+                timeoutSeconds = timeout,
+                isLoading = loading,
+                statusMessage = status,
+                onSetAutoDisplay = { notifVm.setNotificationAutoDisplay(it) },
+                onSetTimeout = { notifVm.setNotificationTimeoutSeconds(it) },
+                onSendTest = {
+                    notifVm.clearStatusMessage()
+                    notifVm.sendTestNotification()
+                },
+                onClearTest = { notifVm.clearTestNotification() },
                 onBack = { navController.popBackStack() }
             )
         }

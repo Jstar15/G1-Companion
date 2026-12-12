@@ -140,7 +140,8 @@ Brightness and Home → Settings after the swap.
 - [x] ST-03 `Companion` group: Audio & Reading (mic source, read pace) · Speech Models · API Keys · Replay intro · UI style guide
 - [x] ST-04 Trailing values right-aligned in secondary colour ("On", "English", "Automatic")
 - [x] ST-05 Theme page offers Automatic / Bright Mode / Dark Mode with a leading tick
-- [x] ST-06 Notification page: master switch, Trigger Mode -> Auto Display, Display Time (15s), helper copy
+- [x] ST-06 Notification page is fully wired: auto-display switch, Display Time picker (5/10/15/30/60 s),
+      Send test notification, Clear notification, live status line (real 0x0D/0x0E calls)
 - [!] ST-07 Wear state is shown read-only on My G1 instead of a toggle (Q2); Access Control / System Language / Speech Language / Reset Options removed (Q1, Q3, Q4)
 
 ### TouchBar Control - ref `probe/touchbar_control.png`

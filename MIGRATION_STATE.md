@@ -22,7 +22,7 @@ vendor ecosystem. Same 5-stage SDLC and rollback protocol per goal.
 | Goal | Scope | Stage |
 |---|---|---|
 | **A - Ecosystem purge** | Remove login/auth/accounts, firmware/OTA/DFU, vendor servers/URLs, telemetry/crash SDKs, dead UI. App must boot straight into the local experience. | IMPLEMENT done, REVIEW pending (see A notes) |
-| **B - Fix list** | Resolve every open `[!]`/`[ ]` in `docs/UI_CHECKLIST.md` that is solvable without new decisions. | in progress alongside C |
+| **B - Fix list** | Resolve every open `[!]`/`[ ]` in `docs/UI_CHECKLIST.md` that is solvable without new decisions. | in progress: Navigate done, Notification done |
 | **C - Core and hardware parity** | Every local/BLE feature the original exposes, including charging-case status, case/lens battery, charging state, wear/lid state, and Navigate's live BMP map. | IMPLEMENT started (telemetry + My G1 status) |
 | **D - Final parity audit** | End-to-end walkthrough, fresh tests, contact sheet regenerated, zero vendor references. | queued |
 
@@ -435,3 +435,24 @@ in the app.
 - **Question:** which resets do you want? A menu we can implement honestly: reset shortcuts to
   defaults, clear translation usage counters, clear saved notes/conversations, replay onboarding, and
   unpair. Confirm the list, and say whether any reset should wipe all app preferences.
+
+### Q5 - Forwarding other apps' notifications (the real "Notification" feature)
+- **Feature:** the original mirrors phone notifications to the glasses (`notification` screens,
+  auto-display, per-app filtering).
+- **Current state:** our glasses-side notification protocol is wired end to end (send, clear,
+  auto-display, timeout, plus a test send). What is missing is the phone side: a
+  `NotificationListenerService` that turns other apps' notifications into our `sendNotification`
+  calls, with the per-app filtering the original offers.
+- **Question:** do you want notification mirroring implemented in this pass? If yes, do you want
+  per-app allow/block lists, and should the app request notification access on first launch?
+
+---
+
+## Phase 2 progress log
+
+| Date | Goal | Result |
+|---|---|---|
+| 2026-12-12 | A | Ecosystem audit clean (no auth, firmware, vendor hosts, telemetry SDKs); 8 dead rows removed |
+| 2026-12-12 | C | `DeviceTelemetry` + My G1 Status group (case battery, charging, wear) |
+| 2026-12-12 | C | Navigate rebuilt on the live BMP mini-map, cue card, mirror + access controls (5 tests) |
+| 2026-12-12 | B/C | Notification page fully wired: auto-display, display time picker, test send/clear |
