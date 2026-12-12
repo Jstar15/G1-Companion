@@ -14,19 +14,28 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
@@ -57,7 +66,10 @@ fun G1TranslateScreen(
     totalMinutes: Long,
     isListening: Boolean,
     isStarting: Boolean,
-    phrases: List<String>,
+    phrases: List<com.example.fahrplan.translator.TranslatedPhrase>,
+    partialTranscript: String = "",
+    isSpeaking: Boolean = false,
+    onSpeak: (com.example.fahrplan.translator.TranslatedPhrase) -> Unit = {},
     errorMessage: String? = null,
     onOpenLanguagePacks: (() -> Unit)? = null,
     onSelectSource: (String) -> Unit,
@@ -98,23 +110,22 @@ fun G1TranslateScreen(
 
                 Spacer(Modifier.height(16.dp))
 
-                if (isListening && phrases.isNotEmpty()) {
-                    Column(
+                if (isListening || phrases.isNotEmpty()) {
+                    TranscriptPanel(
+                        phrases = phrases,
+                        partialTranscript = partialTranscript,
+                        isListening = isListening,
+                        sourceLabel = sourceLanguageCode.uppercase(),
+                        targetLabel = targetLanguageCode.uppercase(),
+                        isSpeaking = isSpeaking,
+                        onSpeak = onSpeak,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        phrases.takeLast(6).forEach { line ->
-                            Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                            .weight(1f)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
-
-                Spacer(Modifier.weight(1f))
             }
  // Language pair + wheels
                 Column(
@@ -203,19 +214,6 @@ fun G1TranslateScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                     }
-                    if (isListening) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            G1MotionView(
-                                motion = G1Motion.Listening,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .padding(bottom = 4.dp)
-                            )
-                        }
-                    }
                     G1PrimaryAction(
                         label = when {
                             isStarting -> "Starting\u2026"
@@ -229,6 +227,200 @@ fun G1TranslateScreen(
             }
         }
     }
+}
+
+@Composable
+private fun TranscriptPanel(
+    phrases: List<TranslatedPhrase>,
+    partialTranscript: String,
+    isListening: Boolean,
+    sourceLabel: String,
+    targetLabel: String,
+    isSpeaking: Boolean,
+    onSpeak: (TranslatedPhrase) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+    val lastId = phrases.lastOrNull()?.id
+    LaunchedEffect(lastId, partialTranscript, isListening) {
+        val total = phrases.size + if (partialTranscript.isNotBlank()) 1 else 0
+        if (total > 0) listState.animateScrollToItem(total - 1)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Transcript",
+                style = G1Type.SectionHeader,
+                color = G1Colors.TextSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "$sourceLabel \u2192 $targetLabel",
+                style = G1Type.MetricCaption,
+                color = G1Colors.TextDim
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(G1Colors.Divider)
+        )
+        if (phrases.isEmpty() && partialTranscript.isBlank()) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (isListening) {
+                    G1MotionView(motion = G1Motion.Listening, modifier = Modifier.size(40.dp))
+                    Spacer(Modifier.height(10.dp))
+                }
+                Text(
+                    text = if (isListening) "Listening\u2026" else "No speech yet",
+                    style = G1Type.RowValue,
+                    color = G1Colors.TextSecondary
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+            ) {
+                items(items = phrases, key = { it.id }) { phrase ->
+                    PhraseRow(phrase, isSpeaking, onSpeak)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(G1Colors.Divider)
+                    )
+                }
+                if (partialTranscript.isNotBlank()) {
+                    item("partial") {
+                        Text(
+                            text = partialTranscript,
+                            style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
+                            color = G1Colors.TextDim,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhraseRow(
+    phrase: TranslatedPhrase,
+    isSpeaking: Boolean,
+    onSpeak: (TranslatedPhrase) -> Unit
+) {
+    val translating = phrase.translatedText == "Translating..."
+    val showOriginal = phrase.originalText.isNotBlank() &&
+        phrase.originalText != phrase.translatedText
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            if (showOriginal) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SpeakerMark(phrase.isSpeakerChange)
+                    ConfidenceDot(phrase.confidence)
+                    Text(
+                        text = phrase.originalText,
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!showOriginal) {
+                    SpeakerMark(phrase.isSpeakerChange)
+                    ConfidenceDot(phrase.confidence)
+                }
+                if (translating) {
+                    G1MotionView(motion = G1Motion.Loading, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Translating\u2026", style = G1Type.RowLabel, color = G1Colors.TextDim)
+                } else {
+                    Text(
+                        text = phrase.translatedText,
+                        style = G1Type.RowLabel,
+                        color = G1Colors.TextPrimary
+                    )
+                }
+            }
+        }
+        if (!translating && phrase.translatedText.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .g1Pressable { onSpeak(phrase) },
+                contentAlignment = Alignment.Center
+            ) {
+                G1Icon(
+                    name = "icon_play",
+                    modifier = Modifier.size(16.dp),
+                    tint = if (isSpeaking) G1Colors.Accent else G1Colors.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeakerMark(active: Boolean) {
+    if (active) {
+        Text(
+            text = ">>",
+            style = G1Type.MetricCaption,
+            color = G1Colors.Accent,
+            modifier = Modifier
+                .background(G1Colors.SurfaceAlt, RoundedCornerShape(4.dp))
+                .padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+    }
+}
+
+@Composable
+private fun ConfidenceDot(confidence: String) {
+    val color = when (confidence.lowercase()) {
+        "high" -> G1Colors.Success
+        "medium" -> G1Colors.Highlight
+        "low" -> G1Colors.Alert
+        else -> G1Colors.TextDim
+    }
+    Box(
+        modifier = Modifier
+            .size(5.dp)
+            .background(color, CircleShape)
+    )
+    Spacer(Modifier.width(6.dp))
 }
 
 @Composable

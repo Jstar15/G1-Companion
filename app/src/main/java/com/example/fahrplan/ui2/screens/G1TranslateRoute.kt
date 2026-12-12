@@ -32,6 +32,8 @@ fun G1TranslateRoute(
     val isListening by translation.liveTranscriptionController.isListening.collectAsState()
     val isStarting by translation.isStarting.collectAsState()
     val phrasesState by translation.translatedPhrases.collectAsState()
+    val partialTranscript by translation.partialTranscript.collectAsState()
+    val isSpeaking by translation.isSpeaking.collectAsState()
     val errorMessage by translation.errorMessage.collectAsState()
 
     val context = LocalContext.current
@@ -76,9 +78,10 @@ fun G1TranslateRoute(
         totalMinutes = total,
         isListening = isListening,
         isStarting = isStarting,
-        phrases = phrasesState
-            .map { it.translatedText }
-            .filter { it.isNotBlank() && it != "Translating..." },
+        phrases = phrasesState,
+        partialTranscript = partialTranscript,
+        isSpeaking = isSpeaking,
+        onSpeak = { phrase -> translation.speakPhrase(phrase, targetCode) },
         errorMessage = errorMessage,
         onOpenLanguagePacks = onOpenLanguagePacks,
         onSelectSource = { name -> codeByName[name]?.let { settings.setSourceLanguage(it) } },
