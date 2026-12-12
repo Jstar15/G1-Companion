@@ -178,8 +178,49 @@ fun G1GridCard(
     }
 }
 
-/** Full-width primary action (`Engage`), flat card surface with 48 dp height. */
+/**
+ * Half-height tile used when two shortcuts share one grid cell (reference: Brightness above
+ * Silent Mode). Icon and label sit on one row so both fit in the ~64 dp slot.
+ */
 @Composable
+fun G1CompactTile(
+    label: String,
+    icon: String,
+    modifier: Modifier = Modifier,
+    iconTint: Color = G1Colors.TextPrimary,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .clip(RoundedCornerShape(G1Dimens.CardRadius))
+            .g1Pressable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            G1Icon(
+                name = icon,
+                modifier = Modifier.size(22.dp),
+                tint = iconTint
+            )
+            Text(
+                text = label,
+                style = G1Type.CardLabel,
+                color = G1Colors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Full-width primary action (`Engage`), flat card surface with 48 dp height. */@Composable
 fun G1PrimaryAction(
     label: String,
     modifier: Modifier = Modifier,

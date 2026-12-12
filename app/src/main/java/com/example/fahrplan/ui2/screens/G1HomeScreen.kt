@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
 import com.example.fahrplan.ui2.components.g1Pressable
+import com.example.fahrplan.ui2.components.G1CompactTile
 import com.example.fahrplan.ui2.components.G1GridCard
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.theme.G1Appearance
@@ -117,89 +118,92 @@ fun G1HomeScreen(
                             )
                         }
                     )
-                    G1GridCard(
-                        label = "Brightness",
-                        icon = "icon_auto_brightness",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenBrightness
-                    )
+                    // Brightness and Silent Mode share My G1's slot, stacked like the reference.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(G1Dimens.GridCardFixedHeight),
+                        verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)
+                    ) {
+                        G1CompactTile(
+                            label = "Brightness",
+                            icon = "icon_auto_brightness",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenBrightness
+                        )
+                        G1CompactTile(
+                            label = "Silent Mode",
+                            icon = "icon_silent_mode",
+                            modifier = Modifier.weight(1f),
+                            iconTint = if (isSilentMode) G1Colors.Highlight else G1Colors.TextPrimary,
+                            onClick = onToggleSilentMode
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
-                    G1GridCard(
-                        label = "Silent Mode",
-                        icon = "icon_silent_mode",
-                        modifier = Modifier.weight(1f),
-                        trailing = {
-                            Text(
-                                text = if (isSilentMode) "On" else "Off",
-                                style = G1Type.MetricCaption,
-                                color = G1Colors.TextSecondary
-                            )
-                        },
-                        onClick = onToggleSilentMode
-                    )
                     G1GridCard(
                         label = "Quick Note",
                         icon = "icon_quick_note",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenQuickNote
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Translate",
                         icon = "icon_trans",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTranslate
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Navigate",
                         icon = "icon_navigate",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenNavigate
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Teleprompt",
                         icon = "icon_teleprompt",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTeleprompt
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Companion AI",
                         icon = "icon_ai",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenAssistant
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Transcribe",
                         icon = "icon_transcribe",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTranscribe
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Models",
                         icon = "icon_list",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenModels
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Settings",
                         icon = "icon_settings",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Text Translate",
                         icon = "icon_language",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTextTranslate
                     )
+                    Spacer(Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(24.dp))
             }
