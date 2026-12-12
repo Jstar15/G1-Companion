@@ -1,0 +1,15 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="21" y="6" width="1.5" height="1.5" transform="rotate(90 21 6)" fill="#232323"/>
+<rect x="4.5" y="1.5" width="15" height="1.5" fill="#232323"/>
+<rect width="3" height="1.5" transform="matrix(1 0 0 -1 16.5 19.5)" fill="#232323"/>
+<rect width="3" height="1.5" transform="matrix(-4.37114e-08 1 1 4.37114e-08 16.5 18)" fill="#232323"/>
+<rect x="11.25" y="9" width="1.5" height="9" fill="#232323"/>
+<rect x="21" y="3" width="15" height="1.5" transform="rotate(90 21 3)" fill="#232323"/>
+<rect x="4.5" y="21" width="12" height="1.5" fill="#232323"/>
+<rect x="3" y="3" width="1.5" height="18" fill="#232323"/>
+<rect x="7.5" y="7.5" width="1.5" height="9" transform="rotate(-89.7407 7.5 7.5)" fill="#232323"/>
+<rect x="9.79102" y="18.0117" width="1.5" height="4.5" transform="rotate(-89.7407 9.79102 18.0117)" fill="#232323"/>
+<rect x="6" y="9" width="1.5" height="1.5" transform="rotate(-89.7407 6 9)" fill="#232323"/>
+<rect x="16.5" y="9" width="1.5" height="1.5" transform="rotate(-89.7407 16.5 9)" fill="#232323"/>
+<rect x="11.25" y="7.5" width="1.5" height="9" fill="#232323"/>
+</svg>

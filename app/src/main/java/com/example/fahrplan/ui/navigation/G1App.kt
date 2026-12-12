@@ -69,6 +69,7 @@ sealed class Screen(val route: String) {
     object Navigate : Screen("navigate")
     object Shortcuts : Screen("shortcuts")
     object AudioBenchmark : Screen("audio_benchmark")
+    object UiGallery : Screen("ui_gallery")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -286,7 +287,7 @@ fun G1App(
                 }
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
-                    // G1's CloseDashboard (0x1F) can clear the Left eye — re-assert active HUD 150ms later!
+                    // G1's CloseDashboard (0x1F) can clear the Left eye â€” re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
                     if (sinceLaunch in 1L..6_000L) {
                         lastHudLaunchMs = 0L
@@ -491,7 +492,8 @@ fun G1App(
         composable(Screen.Settings.route) {
             SettingsScreen(
                 settingsViewModel = settingsViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenUiGallery = { navController.navigate(Screen.UiGallery.route) }
             )
         }
         composable(Screen.EventMonitor.route) {
@@ -506,6 +508,11 @@ fun G1App(
             DownloaderScreen(
                 viewModel = downloaderViewModel,
                 settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiGallery.route) {
+            com.example.fahrplan.ui2.demo.G1GalleryScreen(
                 onBack = { navController.popBackStack() }
             )
         }

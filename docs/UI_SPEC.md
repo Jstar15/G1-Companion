@@ -193,3 +193,26 @@ Android app-info sheet) · `Reset Options` · `Wear Detection` · `System Langua
 pickers (likely the same wheel) · `Inbox` · `Store` · `Even AI` chat interior · `Teleprompt` editor ·
 `Transcribe` note detail · `pairing / scan` flow · `bell` sheet · top-left menu ·
 every "engaged" state (Translate/Transcribe/Teleprompt) · error/offline states.
+
+---
+
+## Correction (2026-12-12) � tokens sampled from the APK captures
+
+The earlier "measured by eye" values were wrong; pixel sampling (palette histogram + margin-vs-card
+probes) on the 1080�2400 captures gives:
+
+| Token | Correct value | Note |
+|---|---|---|
+| Page background | `#2A2A2A` | margins and gaps |
+| Card / group surface | `#232323` | **darker** than the page � the app inverts elevation |
+| HUD preview card | `#252525` | slightly lifted over the page |
+| Text primary | `#D3D3D3` | |
+| Text secondary | `#919191` | section headers, values |
+| Text dim | `#656565` | |
+| Accent | `#5C8EDC` | map dot / active |
+| Alert | `#FF453A` | badge / destructive |
+| Highlight | `#FEF991` | dashboard accents |
+| Success | `#5FC95A` | battery |
+
+Typography is **FK Grotesk Neue** (Light/Regular/Medium) bundled from the APK � not the system font.
+Language codes and the HUD clock use `EvenRosterGrotesk` / the dot faces, both recovered.

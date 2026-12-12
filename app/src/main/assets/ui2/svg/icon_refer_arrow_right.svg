@@ -1,0 +1,11 @@
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="24" y="19.5" width="3" height="3" transform="rotate(-90 24 19.5)" fill="#D3D3D3"/>
+<rect x="21" y="16.5" width="3" height="3" transform="rotate(-90 21 16.5)" fill="#D3D3D3"/>
+<rect x="24" y="31.5" width="3" height="3" transform="rotate(-90 24 31.5)" fill="#D3D3D3"/>
+<rect x="21" y="34.5" width="3" height="3" transform="rotate(-90 21 34.5)" fill="#D3D3D3"/>
+<rect x="18" y="37.5" width="3" height="3" transform="rotate(-90 18 37.5)" fill="#D3D3D3"/>
+<rect x="18" y="13.5" width="3" height="3" transform="rotate(-90 18 13.5)" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M27 28.5L30 28.5L30 25.5L27 25.5L27 28.5Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M27 22.5L30 22.5L30 19.5L27 19.5L27 22.5Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M30 25.5L33 25.5L33 22.5L30 22.5L30 25.5Z" fill="#D3D3D3"/>
+</svg>

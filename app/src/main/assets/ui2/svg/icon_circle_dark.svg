@@ -1,0 +1,11 @@
+<svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M9 1.5H3L3 3L1.5 3V9H3L3 10.5L9 10.5V9H10.5L10.5 3L9 3V1.5Z" fill="#232323"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M3 0L9 5.32604e-07L9 1.5L3 1.5L3 0Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M3 10.5L9 10.5L9 12L3 12L3 10.5Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M1.5 1.5L3 1.5L3 3L1.5 3L1.5 1.5Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M9 1.5L10.5 1.5L10.5 3L9 3L9 1.5Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M1.5 9L3 9L3 10.5L1.5 10.5L1.5 9Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M9 9L10.5 9L10.5 10.5L9 10.5L9 9Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M0 3L1.5 3L1.5 9L-5.32604e-07 9L0 3Z" fill="#D3D3D3"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M10.5 3L12 3L12 9L10.5 9L10.5 3Z" fill="#D3D3D3"/>
+</svg>

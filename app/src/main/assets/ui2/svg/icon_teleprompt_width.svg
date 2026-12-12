@@ -1,0 +1,22 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_22830_317444)">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M1.5 3.75L1.5 20.25L-5.98217e-09 20.25L7.15256e-07 3.75L1.5 3.75Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M24 3.75L24 20.25L22.5 20.25L22.5 3.75L24 3.75Z" fill="#919191"/>
+<rect x="17.25" y="9.75" width="1.5" height="1.5" transform="rotate(-90 17.25 9.75)" fill="#919191"/>
+<rect x="17.25" y="15.75" width="1.5" height="1.5" transform="rotate(-90 17.25 15.75)" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M18.75 14.25L20.25 14.25L20.25 12.75L18.75 12.75L18.75 14.25Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M18.75 11.25L20.25 11.25L20.25 9.75L18.75 9.75L18.75 11.25Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M20.25 12.75L21.75 12.75L21.75 11.25L20.25 11.25L20.25 12.75Z" fill="#919191"/>
+<rect x="6.75" y="14.25" width="1.5" height="1.5" transform="rotate(90 6.75 14.25)" fill="#919191"/>
+<rect x="6.75" y="8.25" width="1.5" height="1.5" transform="rotate(90 6.75 8.25)" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M5.25 9.75L3.75 9.75L3.75 11.25L5.25 11.25L5.25 9.75Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M5.25 12.75L3.75 12.75L3.75 14.25L5.25 14.25L5.25 12.75Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M3.75 11.25L2.25 11.25L2.25 12.75L3.75 12.75L3.75 11.25Z" fill="#919191"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M18.75 11.25L5.25 11.25L5.25 12.75L18.75 12.75L18.75 11.25Z" fill="#919191"/>
+</g>
+<defs>
+<clipPath id="clip0_22830_317444">
+<rect width="24" height="24" fill="white"/>
+</clipPath>
+</defs>
+</svg>

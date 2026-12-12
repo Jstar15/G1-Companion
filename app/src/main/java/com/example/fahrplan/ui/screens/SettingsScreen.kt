@@ -23,7 +23,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     settingsViewModel: SettingsViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenUiGallery: () -> Unit = {}
 ) {
     val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
     val audioGain by settingsViewModel.audioGain.collectAsStateWithLifecycle()
@@ -529,6 +530,12 @@ fun SettingsScreen(
                         checked = developerMode,
                         onCheckedChange = { settingsViewModel.setDeveloperMode(it) }
                     )
+                }
+                TextButton(
+                    onClick = onOpenUiGallery,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open new UI preview (Even-G1 style)")
                 }
             }
         }

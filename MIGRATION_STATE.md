@@ -143,7 +143,7 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 
 | Goal | PLAN | DESIGN | IMPLEMENT | TEST | REVIEW |
 |---|---|---|---|---|---|
-| G0 | ✅ | ⏳ | ⏳ | ⏳ | ⏳ |
+| G0 | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
 
 ---
@@ -171,6 +171,7 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 |---|---|---|---|---|
 | 1 | G0 | Stage 1 → Stage 1 | Inventory was screenshot-only; the `libapp.so` route table proved 20+ extra pages (dashboard suite, onboarding, inbox detail, learn/explore, pdf/web) | inventory replaced with route-backed list |
 | 2 | — | doc fix | `MIGRATION_STATE.md` was corrupted by a PowerShell encoding round-trip (mojibake `â€”`) | file rewritten cleanly from source of truth |
+| 3 | G0 | Stage 5 → Stage 2 (DESIGN) | First gallery build used eyeballed tokens (`#141518` bg, `#ECEDEE` text); pixel sampling of the captures proved the real palette is inverted — bg `#2A2A2A`, cards `#232323`, text `#D3D3D3` | `G1Colors` + spec + checklist corrected, `G1ThemeTokensTest` added to pin them |
 
 ---
 

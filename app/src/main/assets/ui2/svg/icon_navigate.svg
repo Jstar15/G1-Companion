@@ -1,0 +1,13 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M19.5 7.5L4.5 7.5L4.5 9L19.5 9L19.5 7.5Z" fill="#232323"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M4.5 22.5L4.5 9L3 9L3 22.5L4.5 22.5Z" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 21 6)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 21 9)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 22.5 7.5)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 19.5 4.5)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 19.5 10.5)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 18 12)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 16.5 13.5)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 18 3)" fill="#232323"/>
+<rect width="1.5" height="1.5" transform="matrix(-1 0 0 1 16.5 1.5)" fill="#232323"/>
+</svg>

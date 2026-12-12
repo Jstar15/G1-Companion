@@ -102,6 +102,9 @@ dependencies {
     implementation(libs.nordic.ble.ktx)
     implementation(libs.nordic.ble.common)
     implementation(libs.nordic.scanner)
+    // Even-G1 asset pipeline: SVG icons recovered from the reference APK
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-svg:2.7.0")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")

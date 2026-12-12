@@ -21,16 +21,17 @@ Legend: `[ ]` not started · `[x]` verified against reference · `[!]` implement
 
 | ID | Token | Required | Verify |
 |---|---|---|---|
-| CLR-01 | Screen background | `#141518` | [ ] |
-| CLR-02 | Card / group surface | `#1C1D20` | [ ] |
-| CLR-03 | Raised row surface | `#232427` | [ ] |
-| CLR-04 | Hairline divider | `#2A2B2E` | [ ] |
-| CLR-05 | Text primary | `#ECEDEE` | [ ] |
-| CLR-06 | Text secondary (section headers, values) | `#9AA0A6` | [ ] |
-| CLR-07 | Text disabled | `#5A5D63` | [ ] |
-| CLR-08 | Accent (map dot / active) | `#2F6FED` | [ ] |
-| CLR-09 | Alert (badge, destructive) | `#F04438` | [ ] |
+| CLR-01 | Screen background | `#2A2A2A` | [ ] |
+| CLR-02 | Card / group surface | `#232323` (darker than the page — inverted elevation) | [ ] |
+| CLR-03 | Lifted surface (HUD card) | `#252525` | [ ] |
+| CLR-04 | Hairline divider | white @ 7 % (`#12FFFFFF`) | [ ] |
+| CLR-05 | Text primary | `#D3D3D3` | [ ] |
+| CLR-06 | Text secondary (section headers, values) | `#919191` | [ ] |
+| CLR-07 | Text dim / disabled | `#656565` | [ ] |
+| CLR-08 | Accent (map dot / active) | `#5C8EDC` | [ ] |
+| CLR-09 | Alert (badge, destructive) | `#FF453A` | [ ] |
 | CLR-10 | **No** Material blue `#1976D2`, no light `#F7F7F7`, no tinted icon circles | absent | [ ] |
+| CLR-11 | Highlight `#FEF991` and success `#5FC95A` only where the reference uses them | [ ] |
 
 ## 2. Typography
 

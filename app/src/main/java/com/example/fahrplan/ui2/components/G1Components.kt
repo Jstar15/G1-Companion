@@ -1,0 +1,185 @@
+package com.example.fahrplan.ui2.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Type
+
+/** 13 sp muted group header with the reference's 24 dp breathing room above it. */
+@Composable
+fun G1SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = G1Type.SectionHeader,
+        color = G1Colors.TextSecondary,
+        modifier = modifier.padding(top = G1Dimens.SectionGap, bottom = 10.dp, start = 4.dp)
+    )
+}
+
+/**
+ * Card container that groups rows Ã¢â‚¬â€ the darker `#232323` surface on the `#2A2A2A` page.
+ */
+@Composable
+fun G1Group(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+    ) {
+        content()
+    }
+}
+
+/**
+ * One list row: optional 24 dp monoline icon, label, optional trailing value and chevron.
+ * Height 56 dp, hairline divider handled by the caller via [G1GroupDivider].
+ */
+@Composable
+fun G1ListRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: String? = null,
+    value: String? = null,
+    showChevron: Boolean = false,
+    destructive: Boolean = false,
+    onClick: (() -> Unit)? = null
+) {
+    val labelColor = if (destructive) G1Colors.Alert else G1Colors.TextPrimary
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = G1Dimens.RowHeight)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (icon != null) {
+            G1Icon(
+                name = icon,
+                modifier = Modifier.size(G1Dimens.RowIcon),
+                tint = if (destructive) G1Colors.Alert else G1Colors.TextPrimary
+            )
+        }
+        Text(
+            text = label,
+            style = G1Type.RowLabel,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (value != null) {
+            Text(text = value, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+        }
+        if (showChevron) {
+            G1Icon(
+                name = "icon_s_arrow_right",
+                modifier = Modifier.size(G1Dimens.Chevron),
+                tint = G1Colors.TextSecondary
+            )
+        }
+    }
+}
+
+/** Hairline between rows inside a group (indented to the text, as in the reference). */
+@Composable
+fun G1GroupDivider(indent: Boolean = true) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .padding(start = if (indent) 20.dp else 0.dp)
+            .background(G1Colors.Divider)
+    )
+}
+
+/**
+ * One tile of the two-column home grid: label bottom-left, 24 dp icon top-left, flat card.
+ */
+@Composable
+fun G1GridCard(
+    label: String,
+    icon: String,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        modifier = modifier
+            .height(G1Dimens.GridCardFixedHeight)
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(20.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            G1Icon(name = icon, modifier = Modifier.size(G1Dimens.IconDefault), tint = G1Colors.TextPrimary)
+            Spacer(Modifier.weight(1f))
+            trailing?.invoke()
+        }
+        Spacer(Modifier.weight(1f))
+        Text(text = label, style = G1Type.CardLabel, color = G1Colors.TextPrimary)
+    }
+}
+
+/** Full-width primary action (`Engage`), flat card surface with 48 dp height. */
+@Composable
+fun G1PrimaryAction(
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .background(
+                if (enabled) G1Colors.Surface else G1Colors.Surface.copy(alpha = 0.6f),
+                RoundedCornerShape(G1Dimens.ButtonRadius)
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = G1Type.RowLabel,
+            color = if (enabled) G1Colors.TextPrimary else G1Colors.TextDim
+        )
+    }
+}
+
+/** Small helper copy under groups (`To use the phone's microphoneÃ¢â‚¬Â¦`). */
+@Composable
+fun G1HelperText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = G1Type.Helper,
+        color = G1Colors.TextSecondary,
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+    )
+}
+

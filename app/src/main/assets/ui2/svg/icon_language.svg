@@ -1,0 +1,14 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="6" y="15.75" width="4.5" height="1.5" transform="rotate(180 6 15.75)" fill="#232323"/>
+<rect x="6" y="12.75" width="4.5" height="1.5" transform="rotate(180 6 12.75)" fill="#232323"/>
+<rect x="6" y="9.75" width="4.5" height="1.5" transform="rotate(180 6 9.75)" fill="#232323"/>
+<rect x="1.5" y="14.25" width="1.5" height="3" transform="rotate(180 1.5 14.25)" fill="#232323"/>
+<rect x="7.5" y="15.75" width="1.5" height="6" transform="rotate(180 7.5 15.75)" fill="#232323"/>
+<rect width="1.5" height="9" transform="matrix(1 0 0 -1 9 14.25)" fill="#232323"/>
+<rect x="15" y="15.75" width="4.5" height="1.5" transform="rotate(180 15 15.75)" fill="#232323"/>
+<rect x="15" y="9.75" width="4.5" height="1.5" transform="rotate(180 15 9.75)" fill="#232323"/>
+<rect x="16.5" y="14.25" width="1.5" height="4.5" transform="rotate(180 16.5 14.25)" fill="#232323"/>
+<rect x="24" y="15.75" width="4.5" height="1.5" transform="rotate(180 24 15.75)" fill="#232323"/>
+<rect x="24" y="9.75" width="4.5" height="1.5" transform="rotate(180 24 9.75)" fill="#232323"/>
+<rect x="19.5" y="14.25" width="1.5" height="4.5" transform="rotate(180 19.5 14.25)" fill="#232323"/>
+</svg>

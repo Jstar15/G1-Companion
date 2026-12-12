@@ -1,0 +1,10 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path fill-rule="evenodd" clip-rule="evenodd" d="M2.25 16.5L19.5 16.5L19.5 18L2.25 18L2.25 16.5Z" fill="#232323"/>
+<path fill-rule="evenodd" clip-rule="evenodd" d="M2.25 6L19.5 6L19.5 7.5L2.25 7.5L2.25 6Z" fill="#232323"/>
+<rect x="19.5" y="7.5" width="1.5" height="9" fill="#232323"/>
+<rect x="21" y="9.75" width="1.5" height="4.5" fill="#232323"/>
+<rect x="0.75" y="7.5" width="1.5" height="9" fill="#232323"/>
+<rect x="4.5" y="9" width="1.5" height="6" fill="#232323"/>
+<rect x="8.25" y="9" width="1.5" height="6" fill="#232323"/>
+<rect x="12" y="9" width="1.5" height="6" fill="#232323"/>
+</svg>

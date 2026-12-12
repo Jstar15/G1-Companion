@@ -1,0 +1,8 @@
+<svg width="33" height="32" viewBox="0 0 33 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M17.5 19L15.5 19L15.5 9L17.5 9L17.5 19Z" fill="#D3D3D3"/>
+<path d="M17.5 23L15.5 23L15.5 21L17.5 21L17.5 23Z" fill="#D3D3D3"/>
+<rect x="27.5" y="29" width="22" height="2" transform="rotate(180 27.5 29)" fill="#D3D3D3"/>
+<rect x="27.5" y="5" width="22" height="2" transform="rotate(180 27.5 5)" fill="#D3D3D3"/>
+<rect x="27.5" y="27" width="22" height="2" transform="rotate(-90 27.5 27)" fill="#D3D3D3"/>
+<rect x="3.5" y="27" width="22" height="2" transform="rotate(-90 3.5 27)" fill="#D3D3D3"/>
+</svg>
