@@ -147,7 +147,15 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G5 (Home) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G6 (My G1) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G10 (Translate) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G11 (Transcribe) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G11 notes:** month-grouped note list backed by a new offline `TranscriptionNoteStore` (a finished
+session is saved with start time + duration + transcript); `NoteFormat` date/clock/duration/grouping
+is unit-tested; a live session shows its transcript and the action becomes `Stop`. Per user request
+the model pickers are now reachable in-theme: Translate → header action → `Translate Settings` →
+`Translate Model`; Transcribe → header action → `Transcribe Settings` → `Speech Model`
+(`G1FeatureSettingsScreen` + `G1SingleSelectScreen`, tick on the active option).
 
 **G10 notes:** language wheel built as `G1Wheel` (snap fling, 34 dp rows, distance-dimming, edge
 fade) with `WheelMath` unit-tested; usage card backed by a new offline `TranslationUsageStore`

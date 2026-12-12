@@ -1,0 +1,152 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1PrimaryAction
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1SectionHeader
+import com.example.fahrplan.ui2.data.NoteFormat
+import com.example.fahrplan.ui2.data.TranscriptionNote
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+
+/**
+ * Transcribe, rebuilt against `docs/ui-reference/07-transcribe.png`.
+ *
+ * Saved sessions are grouped by month with a 3-line row (title Â· time Â· date + duration); while a
+ * session is running the live transcript replaces the list and the action becomes `Stop`.
+ */
+@Composable
+fun G1TranscribeScreen(
+    notes: List<TranscriptionNote>,
+    liveLines: List<String>,
+    isListening: Boolean,
+    isStarting: Boolean,
+    onEngage: () -> Unit,
+    onStop: () -> Unit,
+    onBack: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null
+) {
+    val groups = NoteFormat.groupByMonth(notes)
+
+    G1Theme {
+        G1Scaffold(
+            title = "Transcribe",
+            onBack = onBack,
+            actionIcon = "icon_settings",
+            onAction = onOpenSettings
+        ) { modifier ->
+            Column(modifier = modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (isListening) {
+                        G1SectionHeader("Live")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (liveLines.isEmpty()) {
+                                Text(
+                                    text = "Listeningâ€¦",
+                                    style = G1Type.RowLabel,
+                                    color = G1Colors.TextSecondary
+                                )
+                            } else {
+                                liveLines.takeLast(12).forEach { line ->
+                                    Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+                                }
+                            }
+                        }
+                    } else if (groups.isEmpty()) {
+                        G1SectionHeader("Notes")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                                .padding(20.dp)
+                        ) {
+                            Text(
+                                text = "No notes yet. Engage to capture a session.",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    } else {
+                        groups.forEach { (monthKey, monthNotes) ->
+                            G1SectionHeader(NoteFormat.monthLabel(monthNotes.first().startedAtMillis))
+                            Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                                monthNotes.forEach { note -> NoteRow(note) }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
+                    G1PrimaryAction(
+                        label = when {
+                            isStarting -> "Startingâ€¦"
+                            isListening -> "Stop"
+                            else -> "Engage"
+                        },
+                        enabled = !isStarting,
+                        onClick = { if (isListening) onStop() else onEngage() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteRow(note: TranscriptionNote) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp)
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+    ) {
+        Text(text = "Note", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = NoteFormat.clock(note.startedAtMillis),
+            style = G1Type.RowLabel,
+            color = G1Colors.TextPrimary
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "${NoteFormat.date(note.startedAtMillis)} Â· ${NoteFormat.duration(note.durationSeconds)}",
+                style = G1Type.RowValue,
+                color = G1Colors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}

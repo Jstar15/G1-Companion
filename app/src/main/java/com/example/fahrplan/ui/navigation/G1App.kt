@@ -73,6 +73,11 @@ sealed class Screen(val route: String) {
     object UiHome : Screen("ui_home")
     object UiMyG1 : Screen("ui_my_g1")
     object UiTranslate : Screen("ui_translate")
+    object UiTranscribe : Screen("ui_transcribe")
+    object UiTranslateSettings : Screen("ui_translate_settings")
+    object UiTranslateModel : Screen("ui_translate_model")
+    object UiTranscribeSettings : Screen("ui_transcribe_settings")
+    object UiTranscribeModel : Screen("ui_transcribe_model")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -290,7 +295,7 @@ fun G1App(
                 }
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
-                    // G1's CloseDashboard (0x1F) can clear the Left eye ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â re-assert active HUD 150ms later!
+                    // G1's CloseDashboard (0x1F) can clear the Left eye ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
                     if (sinceLaunch in 1L..6_000L) {
                         lastHudLaunchMs = 0L
@@ -522,7 +527,7 @@ fun G1App(
                 batteryPercent = glasses?.batteryPercentage,
                 onOpenMyGlasses = { navController.navigate(Screen.UiMyG1.route) },
                 onOpenTranslate = { navController.navigate(Screen.UiTranslate.route) },
-                onOpenTranscribe = { navController.navigate(Screen.LiveTranscription.route) },
+                onOpenTranscribe = { navController.navigate(Screen.UiTranscribe.route) },
                 onOpenAssistant = { navController.navigate(Screen.AIAssistant.route) },
                 onOpenNavigate = { navController.navigate(Screen.Navigate.route) },
                 onOpenTeleprompt = null,
@@ -531,11 +536,81 @@ fun G1App(
                 onOpenModels = { navController.navigate(Screen.Downloader.route) }
             )
         }
+        composable(Screen.UiTranscribe.route) {
+            com.example.fahrplan.ui2.screens.G1TranscribeRoute(
+                transcription = liveTranscriptionViewModel,
+                onBack = { navController.popBackStack() },
+                onOpenSettings = {
+                    navController.navigate(Screen.UiTranscribeSettings.route)
+                }
+            )
+        }
+        composable(Screen.UiTranslateSettings.route) {
+            val translateModel by settingsViewModel.translateModel.collectAsState()
+            com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
+                title = "Translate Settings",
+                sections = listOf(
+                    "Model" to listOf(
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Translate Model",
+                            value = translateModel,
+                            onClick = { navController.navigate(Screen.UiTranslateModel.route) }
+                        )
+                    )
+                ),
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranslateModel.route) {
+            val translateModel by settingsViewModel.translateModel.collectAsState()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "Translate Model",
+                options = settingsViewModel.translateModelOptions,
+                selected = translateModel,
+                onSelect = {
+                    settingsViewModel.setTranslateModel(it)
+                    navController.popBackStack()
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranscribeSettings.route) {
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
+                title = "Transcribe Settings",
+                sections = listOf(
+                    "Model" to listOf(
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Speech Model",
+                            value = whisperModel,
+                            onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
+                        )
+                    )
+                ),
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranscribeModel.route) {
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "Speech Model",
+                options = settingsViewModel.whisperModelOptions,
+                selected = whisperModel,
+                onSelect = {
+                    settingsViewModel.setWhisperModel(it)
+                    navController.popBackStack()
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiTranslate.route) {
             com.example.fahrplan.ui2.screens.G1TranslateRoute(
                 settings = settingsViewModel,
                 translation = liveTranslationViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenFeatureSettings = {
+                    navController.navigate(Screen.UiTranslateSettings.route)
+                }
             )
         }
         composable(Screen.UiMyG1.route) {
