@@ -135,6 +135,9 @@ fun G1App(
     // Push the dashboard panel flags once the glasses are connected, so the lens knows which
     // panels to draw instead of waiting on data it will never get.
     val dashCtx = androidx.compose.ui.platform.LocalContext.current
+    val dashboardSeq = androidx.compose.runtime.remember {
+        java.util.concurrent.atomic.AtomicInteger(0x30)
+    }
     val dashboardConnected by repository.isConnected.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
@@ -352,6 +355,33 @@ fun G1App(
                     if (settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE) {
                         Log.i("G1Shortcuts", "Left stem event=$event -> $trigger")
                         dispatchShortcut(trigger)
+                    }
+                }
+            }
+        }
+
+        launch {
+            // Re-apply the dashboard layout whenever the lens opens it on tilt, otherwise the
+            // glasses keep whatever layout they last used (they do not query us for it).
+            repository.isConnected.flatMapLatest { connected ->
+                if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
+            }.collect { event ->
+                if (event is com.example.fahrplan.core.G1Event.OpenDashboard) {
+                    val prefs = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx)
+                    val cfg = prefs.load()
+                    val modeByte = when (cfg.mode) {
+                        com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
+                        com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
+                        com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
+                    }
+                    runCatching {
+                        repository.sendDashboardLayout(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
+                                seq = (dashboardSeq.getAndIncrement() and 0xFF),
+                                modeByte = modeByte
+                            )
+                        )
+                        repository.wakeSync()
                     }
                 }
             }
@@ -1110,6 +1140,7 @@ fun G1App(
                                 )
                             )
                             // The reference repaints widget content right after a layout change.
+                            repository.wakeSync()
                             pushWidget()
                         }
                     }
@@ -1126,6 +1157,7 @@ fun G1App(
                                 modeByte = byte
                             )
                         )
+                        repository.wakeSync()
                         probeByte = (byte + 1) and 0x03
                     }
                 },

@@ -839,3 +839,19 @@ drop the probe row.
   `04 01 00` blob on connect (calendar off), so the lens keeps the behaviour we validated.
 - Dashboard page is now: Display Mode, Widget Selection (QuickNote / News / Map), Preview
   (Send to glasses, Try layout byte).
+
+### Dashboard repaint needs a wake nudge (2026-12-12)
+
+Sending `06 0c … <mode>` alone does not repaint the lens; the reference always follows a layout change
+with display traffic (`22 05 00 <seq> 01`, `39 05 00 <seq> 01`). Our app now sends both:
+
+1. `06 0c 00 <seq> 03 01 00 01 00 00 00 <mode>` - layout
+2. `39 05 00 <seq> 01` - wake/mode sync (new `G1.wakeSync()`), also used after the probe row
+3. the widget text frame (content repaint)
+
+The layout is **also re-applied whenever the lens fires `OpenDashboard`** (0x1E on the left stem), so
+tilting up always lands on the configured mode instead of whatever the lens last used.
+
+Note: the lens keeps showing Full even after our `03` frame, so the enum mapping for Dual/Minimal is
+still unproven; the "Try layout byte" probe row now sends layout + wake per tap so the mapping can be
+identified by eye in one pass.

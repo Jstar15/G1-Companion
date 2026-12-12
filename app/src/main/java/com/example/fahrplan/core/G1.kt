@@ -278,6 +278,12 @@ class G1 {
 
     // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
 
+    /** Wake/mode sync (`39 05 00 <seq> 01`): the lens repaints the dashboard after this. */
+    suspend fun wakeSync(): Boolean {
+        sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        return true
+    }
+
     suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
         val packet = DashboardLayoutPacket(bytes)
         awaitAll(
