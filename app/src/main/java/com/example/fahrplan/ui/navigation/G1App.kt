@@ -1189,8 +1189,19 @@ fun G1App(
         }
         composable(Screen.UiTranslateSettings.route) {
             val translateModel by settingsViewModel.translateModel.collectAsState()
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
             val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
             val hudShowOriginal by settingsViewModel.hudShowOriginal.collectAsState()
+            val modelCtx = androidx.compose.ui.platform.LocalContext.current
+            val whisperStatus = androidx.compose.runtime.remember(whisperModel) {
+                val spec = com.example.fahrplan.download.ZipformerModelSpec.findByModelName(whisperModel)
+                when {
+                    spec == null -> null
+                    com.example.fahrplan.download.ZipformerModelSpec.isDownloaded(modelCtx, spec) ->
+                        "Installed"
+                    else -> "Not downloaded"
+                }
+            }
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Translate Settings",
                 sections = listOf(
@@ -1199,6 +1210,16 @@ fun G1App(
                             label = "Translate Model",
                             value = translateModel,
                             onClick = { navController.navigate(Screen.UiTranslateModel.route) }
+                        ),
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Transcribe Model",
+                            value = whisperModel,
+                            onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
+                        ),
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Speech Models",
+                            value = whisperStatus ?: "Manage",
+                            onClick = { navController.navigate(Screen.UiModels.route) }
                         )
                     ),
                     "Audio" to listOf(
@@ -1241,9 +1262,14 @@ fun G1App(
                 sections = listOf(
                     "Model" to listOf(
                         com.example.fahrplan.ui2.screens.G1SettingRow(
-                            label = "Speech Model",
+                            label = "Transcribe Model",
                             value = whisperModel,
                             onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
+                        ),
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Speech Models",
+                            value = "Manage",
+                            onClick = { navController.navigate(Screen.UiModels.route) }
                         )
                     ),
                     "Audio" to listOf(
@@ -1302,10 +1328,20 @@ fun G1App(
         }
         composable(Screen.UiTranscribeModel.route) {
             val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val modelCtx = androidx.compose.ui.platform.LocalContext.current
             com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
-                title = "Speech Model",
+                title = "Transcribe Model",
                 options = settingsViewModel.whisperModelOptions,
                 selected = whisperModel,
+                subtitleFor = { option ->
+                    val spec = com.example.fahrplan.download.ZipformerModelSpec.findByModelName(option)
+                    when {
+                        spec == null -> null
+                        com.example.fahrplan.download.ZipformerModelSpec.isDownloaded(modelCtx, spec) ->
+                            "Installed \u00B7 ${spec.estimatedSizeLabel}"
+                        else -> "Not downloaded \u00B7 ${spec.estimatedSizeLabel} \u00B7 tap Speech Models"
+                    }
+                },
                 onSelect = {
                     settingsViewModel.setWhisperModel(it)
                     navController.popBackStack()

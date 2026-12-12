@@ -132,7 +132,8 @@ fun G1SingleSelectScreen(
     options: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    subtitleFor: ((String) -> String?)? = null
 ) {
     G1Theme {
         G1Scaffold(title = title, onBack = onBack) { modifier ->
@@ -153,14 +154,32 @@ fun G1SingleSelectScreen(
                                 .padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = option,
-                                style = G1Type.RowLabel,
-                                color = G1Colors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            val subtitle = subtitleFor?.invoke(option)
+                            if (subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = option,
+                                    style = G1Type.RowLabel,
+                                    color = G1Colors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = option,
+                                        style = G1Type.RowLabel,
+                                        color = G1Colors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = subtitle,
+                                        style = G1Type.RowValue,
+                                        color = G1Colors.TextSecondary
+                                    )
+                                }
+                            }
                             if (option == selected) {
                                 G1Icon(
                                     name = "icon_checkmark",
