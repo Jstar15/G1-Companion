@@ -37,6 +37,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private var nativeRenderJob: Job? = null
     private var lastTopText: String = ""
     private var lastBottomText: String = ""
+    // Reading-time hold: the HUD is blanked once the line has had time to be read, and the next
+    // translation wakes it again. Without this the last page stays lit forever.
+    private var translateHoldJob: Job? = null
+    @Volatile private var translateBlanked: Boolean = false
+    private var currentTranslateSourceLang: String = "en"
     @Volatile private var desiredTopText: String = ""
     @Volatile private var desiredBottomText: String = ""
     private var transcribeInitialized: Boolean = false
@@ -262,6 +267,10 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeRenderJob?.cancel()
         displayMode = DisplayMode.NATIVE_TRANSLATE
         currentTranslateTargetLang = dstLang
+        currentTranslateSourceLang = srcLang
+        translateBlanked = false
+        translateHoldJob?.cancel()
+        translateHoldJob = null
         lastTopText = ""
         lastBottomText = ""
         desiredTopText = ""
@@ -283,6 +292,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             while (isActive && displayMode == DisplayMode.NATIVE_TRANSLATE) {
                 delay(12_000L)
                 if (displayMode == DisplayMode.NATIVE_TRANSLATE &&
+                    !translateBlanked &&
                     System.currentTimeMillis() - lastTranslateActivityMs >= 11_000L
                 ) {
                     displayMutex.withLock {
@@ -317,6 +327,17 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     if (displayMode != DisplayMode.NATIVE_TRANSLATE) return@withLock false
                     val g1 = connectedG1 ?: return@withLock false
 
+                    if (translateBlanked) {
+                        // The page was blanked after its hold expired, so the glasses have most
+                        // likely slept. Re-enter translate mode before writing the new line.
+                        g1.startNativeTranslate(
+                            toG1LangCode(currentTranslateSourceLang),
+                            toG1LangCode(currentTranslateTargetLang)
+                        )
+                        translateBlanked = false
+                        lastBottomText = ""
+                    }
+
                     if (forceBitmapMode || isUnsupportedScript(phrase)) {
                         translateHudBuffer.clear()
                         val displayPhrase = if (isSpeakerChange) ">> $phrase" else phrase
@@ -344,6 +365,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
 
                 if (displayed) {
+                    // Keep the line up only as long as it takes to read it, then blank the panes.
+                    scheduleTranslateBlank(lastBottomText)
                     val baseMs = if (appendedToPage) {
                         (700L + phrase.length * 24L).coerceIn(850L, 2600L)
                     } else {
@@ -380,6 +403,54 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         desiredBottomText = cleaned
         queuedTranslateCount.incrementAndGet()
         pendingTranslations.trySend(cleaned to isSpeakerChange)
+    }
+
+    /**
+     * Arms the blank-after-read timer for whatever is currently on the HUD. Re-armed on every new
+     * line, so a busy conversation never blanks mid-thought.
+     */
+    private fun scheduleTranslateBlank(displayedText: String) {
+        translateHoldJob?.cancel()
+        val holdMs = TranslateHoldPolicy.holdMsFor(
+            displayedText = displayedText,
+            readPaceMultiplier = readPaceMultiplier,
+            complexScript = forceBitmapMode || isUnsupportedScript(displayedText)
+        )
+        translateHoldJob = scope.launch(Dispatchers.Default) {
+            delay(holdMs)
+            blankTranslateHud()
+        }
+    }
+
+    /**
+     * Clears the panes so the display goes dark (pixels off) once the line has been readable for
+     * its full hold. The next translation re-enters translate mode and wakes it again.
+     */
+    private suspend fun blankTranslateHud() {
+        displayMutex.withLock {
+            if (displayMode != DisplayMode.NATIVE_TRANSLATE) return@withLock
+            if (translateBlanked) return@withLock
+            // A newer translation is queued or being drawn: leave the page, it re-arms the timer.
+            if (queuedTranslateCount.get() > 0) return@withLock
+            val g1 = connectedG1 ?: return@withLock
+
+            val wasBitmap = forceBitmapMode || isUnsupportedScript(lastBottomText)
+            val ok = if (wasBitmap) {
+                // An empty black 1-bit frame is pixels-off, identical to an empty text pane.
+                g1.displayBitmap(G1BitmapRenderer.createTextBmp(""))
+            } else {
+                g1.updateTranslatePair("", "")
+            }
+            if (!ok) return@withLock
+
+            translateBlanked = true
+            lastTopText = ""
+            lastBottomText = ""
+            desiredTopText = ""
+            desiredBottomText = ""
+            translateHudBuffer.clear()
+            Log.d("G1DisplayManager", "Translate HUD blanked after read hold")
+        }
     }
 
     suspend fun startNativeTranscribeMode() {
@@ -710,6 +781,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeHeartbeatJob = null
         nativeRenderJob?.cancel()
         nativeRenderJob = null
+        translateHoldJob?.cancel()
+        translateHoldJob = null
+        translateBlanked = false
         navMapJob?.cancel()
         navMapJob = null
         aiTeleprompterJob?.cancel()
