@@ -456,3 +456,17 @@ in the app.
 | 2026-12-12 | C | `DeviceTelemetry` + My G1 Status group (case battery, charging, wear) |
 | 2026-12-12 | C | Navigate rebuilt on the live BMP mini-map, cue card, mirror + access controls (5 tests) |
 | 2026-12-12 | B/C | Notification page fully wired: auto-display, display time picker, test send/clear |
+
+### Answers received (2026-12-12)
+
+| Q | Decision |
+|---|---|
+| Q1 Access Control | **Dropped.** Do not implement. |
+| Q2 Wear Detection | **Read-only status is acceptable.** If it ever misbehaves, check the original app before changing anything. |
+| Q3 System / Speech Language | **Left out.** Our per-feature pattern is fine; parity is not required for this. |
+| Q4 Reset Options | **Implement, matching the original where possible.** Safe, proven actions only - no firmware, no device/factory reset. If a command is missing, listen to the original app rather than guessing. |
+| Q5 Notification mirroring | **Implement.** Phone notifications should reach the glasses the way the original app does. |
+| 2026-12-12 | B/C | Display position/depth page + TouchBar reset-to-defaults |
+| 2026-12-12 | B | PR-01 scan sheet now lists nearby stems (signal bucket, side, address) |
+| 2026-12-12 | B | Reset Options page (safe resets only) per Q4 answer |
+| 2026-12-12 | C | Q5 approved: notification mirroring queued |

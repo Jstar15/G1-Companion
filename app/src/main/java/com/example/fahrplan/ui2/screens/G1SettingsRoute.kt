@@ -29,7 +29,8 @@ fun G1SettingsRoute(
     onReplayIntro: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenCompanion: () -> Unit,
-    onOpenDisplay: () -> Unit
+    onOpenDisplay: () -> Unit,
+    onOpenReset: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -48,7 +49,8 @@ fun G1SettingsRoute(
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
                 G1SettingRow(label = "HeadUp Settings", icon = "icon_headup", onClick = onOpenHeadUp),
-                G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme)
+                G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme),
+                G1SettingRow(label = "Reset Options", icon = "icon_restore", onClick = onOpenReset)
             ),
             "Companion" to listOf(
                 G1SettingRow(label = "Audio & Reading", icon = "icon_mic", onClick = onOpenCompanion),

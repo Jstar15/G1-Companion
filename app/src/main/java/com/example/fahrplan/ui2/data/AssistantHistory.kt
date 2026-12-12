@@ -49,6 +49,9 @@ class AssistantHistoryStore(context: Context) {
         write(existing)
     }
 
+    /** Removes every stored conversation (used by Reset Options). */
+    fun clear() = write(emptyList())
+
     private fun write(conversations: List<AssistantConversation>) {
         val array = JSONArray()
         conversations.forEach { c ->

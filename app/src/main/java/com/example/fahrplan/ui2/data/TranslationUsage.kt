@@ -54,6 +54,15 @@ class TranslationUsageStore(context: Context) {
 
     fun totalMinutes(): Long = prefs.getLong(KEY_TOTAL_SECONDS, 0L) / 60L
 
+    /** Wipes both counters (used by Reset Options). */
+    fun clear() {
+        prefs.edit()
+            .remove(KEY_MONTH)
+            .remove(KEY_MONTH_SECONDS)
+            .remove(KEY_TOTAL_SECONDS)
+            .apply()
+    }
+
     private companion object {
         const val KEY_MONTH = "month_key"
         const val KEY_MONTH_SECONDS = "month_seconds"

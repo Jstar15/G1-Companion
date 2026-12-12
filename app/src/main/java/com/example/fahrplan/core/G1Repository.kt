@@ -34,6 +34,10 @@ class G1Repository(private val application: Application) {
 
     val displayManager = G1DisplayManager(repositoryScope)
 
+    /** Discovered stems for the scan sheet (display only; pairing still uses [connectToGlasses]). */
+    fun discoverStems(duration: kotlin.time.Duration) =
+        G1.discoverStems(duration)
+
     fun connectToGlasses() {
         repositoryScope.launch {
             if (_isConnected.value || _isConnecting.value) return@launch

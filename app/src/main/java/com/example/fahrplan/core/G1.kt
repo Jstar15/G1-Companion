@@ -848,5 +848,50 @@ class G1 {
                 scanner.stopScan(callback)
             }
         }
+
+        /**
+         * Discovers individual G1 stems (not just complete pairs) for the scan sheet.
+         *
+         * Emits the running list of stems seen during [duration], newest signal last. Used purely for
+         * display: pairing still goes through [find], which needs both stems of one pair id.
+         */
+        @SuppressLint("MissingPermission")
+        fun discoverStems(duration: Duration): Flow<List<G1DiscoveredStem>> = callbackFlow {
+            val scanner = BluetoothLeScannerCompat.getScanner()
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setReportDelay(0)
+                .build()
+            val seen = linkedMapOf<String, G1DiscoveredStem>()
+            val callback = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    val name = result.device.name ?: return
+                    if (!name.startsWith(DEVICE_NAME_PREFIX)) return
+                    val parts = name.split("_")
+                    val stem = G1DiscoveredStem(
+                        address = result.device.address,
+                        name = name,
+                        pairId = parts.getOrNull(1).orEmpty(),
+                        side = parts.getOrNull(2).orEmpty(),
+                        rssi = result.rssi
+                    )
+                    seen[stem.address] = stem
+                    trySend(seen.values.toList())
+                }
+
+                override fun onBatchScanResults(results: List<ScanResult>) {
+                    results.forEach { onScanResult(0, it) }
+                }
+            }
+            scanner.startScan(listOf(), settings, callback)
+            val stop = Handler(Looper.getMainLooper()).postDelayed({
+                scanner.stopScan(callback)
+                close()
+            }, duration.inWholeMilliseconds)
+            awaitClose {
+                stop.let { }
+                scanner.stopScan(callback)
+            }
+        }
     }
 }

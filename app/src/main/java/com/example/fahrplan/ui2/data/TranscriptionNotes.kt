@@ -85,6 +85,9 @@ class TranscriptionNoteStore(context: Context) {
 
     fun delete(id: Long) = write(all().filterNot { it.id == id })
 
+    /** Removes every saved note (used by Reset Options). */
+    fun clear() = write(emptyList())
+
     private fun write(notes: List<TranscriptionNote>) {
         val array = JSONArray()
         notes.forEach { note ->

@@ -46,6 +46,7 @@ import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.EventMonitorViewModel
 import com.example.fahrplan.viewmodel.DownloaderViewModel
 import com.example.fahrplan.viewmodel.TextTranslationViewModel
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emptyFlow
@@ -88,6 +89,7 @@ sealed class Screen(val route: String) {
     object UiBrightness : Screen("ui_brightness")
     object UiNavigate : Screen("ui_navigate")
     object UiDisplay : Screen("ui_display")
+    object UiReset : Screen("ui_reset")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
@@ -581,10 +583,21 @@ fun G1App(
         composable(Screen.UiConnectGuide.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val connecting by connectionViewModel.isConnecting.collectAsState()
+            val stemsState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    emptyList<com.example.fahrplan.core.G1DiscoveredStem>()
+                )
+            }
+            androidx.compose.runtime.LaunchedEffect(connected) {
+                if (!connected) {
+                    repository.discoverStems(12.seconds).collect { stemsState.value = it }
+                }
+            }
             com.example.fahrplan.ui2.screens.G1ConnectGuideScreen(
                 isConnected = connected,
                 isConnecting = connecting,
                 deviceName = connectionViewModel.currentG1?.name,
+                stems = stemsState.value,
                 onConnect = { connectionViewModel.connectToGlasses() },
                 onContinue = {
                     navController.navigate(Screen.UiHome.route) {
@@ -666,6 +679,26 @@ fun G1App(
         composable(Screen.UiTeleprompt.route) {
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiReset.route) {
+            val resetCtx = androidx.compose.ui.platform.LocalContext.current
+            com.example.fahrplan.ui2.screens.G1ResetScreen(
+                onResetShortcuts = { settingsViewModel.resetShortcutsToDefaults() },
+                onClearUsage = {
+                    com.example.fahrplan.ui2.data.TranslationUsageStore(resetCtx).clear()
+                },
+                onClearNotes = {
+                    com.example.fahrplan.ui2.data.TranscriptionNoteStore(resetCtx).clear()
+                },
+                onClearConversations = {
+                    com.example.fahrplan.ui2.data.AssistantHistoryStore(resetCtx).clear()
+                },
+                onReplayOnboarding = {
+                    com.example.fahrplan.ui2.data.UiPrefs(resetCtx).onboarded = false
+                    navController.navigate(Screen.UiSplash.route)
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -799,7 +832,8 @@ fun G1App(
                 },
                 onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
                 onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
-                onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) }
+                onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
+                onOpenReset = { navController.navigate(Screen.UiReset.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {

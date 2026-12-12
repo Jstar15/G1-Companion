@@ -138,6 +138,11 @@ Brightness and Home → Settings after the swap.
 - [x] NV-04 Honest empty states: "Acquiring GPS" while locating, "Waiting for G1 glasses connection" when unpaired
 - [x] NV-05 Formatting (distance units, cue meta, zoom label) unit-tested in `NavFormatTest`
 
+### Reset Options - ref `probe/reset_options.png`
+- [x] RS-01 Safe resets only: shortcuts to defaults, replay onboarding
+- [x] RS-02 Local data clears: translation usage, saved notes, AI conversations
+- [x] RS-03 No firmware/device reset path (Phase 2 rule) - stated on the page
+
 ### Settings - ref `05-settings.png`
 - [x] ST-01 `Features` group: Notification, Translate, Companion AI, Navigate, Transcribe, Teleprompt
 - [x] ST-02 `General` group: HeadUp Settings, Theme (vendor and unimplementable rows removed in Phase 2 - see Questions Q1-Q4)
@@ -180,7 +185,8 @@ Brightness and Home → Settings after the swap.
 - [x] ON-04 `Settings -> Companion -> Replay intro` replays the flow
 
 ### Pairing / scan
-- [!] PR-01 Scan sheet matches dark sheet anatomy; per-stem rows with signal + state
+- [x] PR-01 `Nearby` stem list during scanning: side, pair id, signal bucket and address, strongest first
+- [x] PR-02 Pairing remains automatic (both stems of one pair id), with the device name shown on success
 - [x] PR-02 Connected state -> My G1 card shows the render + battery
 - [x] PR-03 My G1 card opens the connect sheet while disconnected
 

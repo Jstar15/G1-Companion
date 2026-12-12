@@ -35,6 +35,7 @@ ROUTES: list[tuple[str, str]] = [
     ("ui_brightness", "Brightness"),
     ("ui_navigate", "Navigate"),
     ("ui_display", "Display"),
+    ("ui_reset", "Reset Options"),
     ("ui_translate", "Translate"),
     ("ui_transcribe", "Transcribe"),
     ("ui_assistant", "AI history"),

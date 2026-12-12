@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
@@ -38,6 +39,7 @@ import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
 import com.example.fahrplan.ui2.theme.G1Theme
@@ -205,6 +207,7 @@ fun G1ConnectGuideScreen(
     isConnected: Boolean,
     isConnecting: Boolean,
     deviceName: String?,
+    stems: List<com.example.fahrplan.core.G1DiscoveredStem>,
     onConnect: () -> Unit,
     onContinue: () -> Unit,
     onBack: () -> Unit
@@ -256,6 +259,44 @@ fun G1ConnectGuideScreen(
                                 style = G1Type.RowValue,
                                 color = G1Colors.TextSecondary
                             )
+                        }
+                    }
+
+                    if (stems.isNotEmpty() && !isConnected) {
+                        Spacer(Modifier.height(12.dp))
+                        G1SectionHeader("Nearby")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                        ) {
+                            G1ScanFormat.sorted(stems).forEachIndexed { index, stem ->
+                                if (index > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(G1Colors.Divider)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = G1ScanFormat.stemTitle(stem),
+                                        style = G1Type.RowLabel,
+                                        color = G1Colors.TextPrimary
+                                    )
+                                    Text(
+                                        text = G1ScanFormat.signalLabel(stem.rssi) + " - " + stem.address,
+                                        style = G1Type.RowValue,
+                                        color = G1Colors.TextSecondary
+                                    )
+                                }
+                            }
                         }
                     }
 
