@@ -135,11 +135,25 @@ fun G1App(
     // Push the dashboard panel flags once the glasses are connected, so the lens knows which
     // panels to draw instead of waiting on data it will never get.
     val dashCtx = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(repository.isConnected) {
-        if (repository.isConnected.value) {
+    val dashboardConnected by repository.isConnected.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
+        if (dashboardConnected) {
             kotlinx.coroutines.delay(2_500)
             val cfg = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx).load()
             runCatching { repository.sendDashboardSettings(cfg.toJson()) }
+            runCatching {
+                val modeByte = when (cfg.mode) {
+                    com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
+                    com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
+                    com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x00
+                }
+                repository.sendDashboardLayout(
+                    com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
+                        seq = 0x30,
+                        modeByte = modeByte
+                    )
+                )
+            }
         }
     }
     // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
@@ -1038,15 +1052,65 @@ fun G1App(
                 androidx.compose.runtime.mutableStateOf(prefs.load())
             }
             val dashboardScope = androidx.compose.runtime.rememberCoroutineScope()
+            val dashConnected by connectionViewModel.isConnected.collectAsState()
+            var previewStatus by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<String?>(null)
+            }
+            var widgetSeq by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(0x30)
+            }
+            suspend fun pushWidget() {
+                val widget = config.widget
+                val text = when (widget) {
+                    com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
+                        voiceNotesViewModel.transcripts.value.values.firstOrNull()
+                            ?: "No quick note yet"
+                    com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
+                        com.example.fahrplan.dashboard.NewsFeed.topHeadline() ?: "No news right now"
+                    com.example.fahrplan.dashboard.DashboardWidget.MAP -> null
+                }
+                if (text == null) {
+                    previewStatus = "Map uses the Navigate mirror"
+                    return
+                }
+                val bytes = com.example.fahrplan.dashboard.DashboardWidgetFrame.build(
+                    seq = widgetSeq,
+                    widget = widget,
+                    key = "Greeting",
+                    value = text.take(120)
+                )
+                widgetSeq = (widgetSeq + 1) and 0xFF
+                val sent = repository.sendDashboardWidget(bytes)
+                previewStatus = if (sent) "Sent ${widget.label} to the lens" else "Glasses not connected"
+            }
+            androidx.compose.runtime.LaunchedEffect(config.widget, dashConnected) {
+                if (dashConnected) pushWidget()
+            }
             com.example.fahrplan.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
                 onChange = { updated ->
+                    val modeChanged = updated.mode != config.mode
                     config = updated
                     prefs.save(updated)
                     dashboardScope.launch {
                         repository.sendDashboardSettings(updated.toJson())
+                        if (modeChanged) {
+                            val modeByte = when (updated.mode) {
+                                com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
+                                com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
+                                com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x00
+                            }
+                            repository.sendDashboardLayout(
+                                com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
+                                    seq = widgetSeq++,
+                                    modeByte = modeByte
+                                )
+                            )
+                        }
                     }
                 },
+                onPreview = { dashboardScope.launch { pushWidget() } },
+                previewStatus = previewStatus,
                 onOpenCalendarSettings = {
                     android.widget.Toast.makeText(ctx, "Calendar events need a phone calendar feed", android.widget.Toast.LENGTH_SHORT).show()
                 },

@@ -90,6 +90,16 @@ class G1Repository(private val application: Application) {
         return g1.setBrightness(level, autoBrightness)
     }
 
+    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.sendDashboardLayout(bytes)
+    }
+
+    suspend fun sendDashboardWidget(bytes: ByteArray): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.sendDashboardWidget(bytes)
+    }
+
     suspend fun sendDashboardSettings(json: String): Boolean {
         val g1 = connectedG1 ?: return false
         return g1.sendDashboardSettings(json)

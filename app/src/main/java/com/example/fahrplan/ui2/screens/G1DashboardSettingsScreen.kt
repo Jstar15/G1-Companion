@@ -43,6 +43,8 @@ fun G1DashboardSettingsScreen(
     onOpenCalendarSettings: (() -> Unit)? = null,
     onOpenNewsSettings: (() -> Unit)? = null,
     onOpenMapSettings: (() -> Unit)? = null,
+    onPreview: (() -> Unit)? = null,
+    previewStatus: String? = null,
     onBack: () -> Unit
 ) {
     G1Theme {
@@ -125,6 +127,16 @@ fun G1DashboardSettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (onPreview != null) {
+                    G1SectionHeader("Preview")
+                    G1Group {
+                        DashboardLinkRow("Send to glasses", "Send", onPreview)
+                    }
+                    if (!previewStatus.isNullOrBlank()) {
+                        G1HelperText(previewStatus)
                     }
                 }
 

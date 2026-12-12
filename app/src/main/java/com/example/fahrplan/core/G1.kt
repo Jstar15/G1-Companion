@@ -278,6 +278,24 @@ class G1 {
 
     // notification protocol (0x4B / 0x4C / 0x4F) --------------------------------------------------
 
+    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
+        val packet = DashboardLayoutPacket(bytes)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
+    suspend fun sendDashboardWidget(bytes: ByteArray): Boolean = coroutineScope {
+        val packet = DashboardWidgetPacket(bytes)
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        )
+        true
+    }
+
     suspend fun sendDashboardSettings(json: String): Boolean = coroutineScope {
         val packet = DashboardSettingsPacket(json)
         awaitAll(

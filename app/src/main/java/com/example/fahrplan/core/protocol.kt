@@ -61,6 +61,8 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_PAGE("TELEPROMPTER_PAGE"),          // 09 01 02: one page (line) of text
     TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07 02: seven-line scroll window
     TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
+    DASHBOARD_WIDGET("DASHBOARD_WIDGET"),            // 1e: dashboard widget text
+    DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
 
     // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
     WAKE_SYNC("WAKE_SYNC"),                                                                   // x39
@@ -1182,4 +1184,16 @@ class NavigateExitPacket(seq: Int) : OutgoingPacket(
 class DashboardSettingsPacket(json: String) : OutgoingPacket(
     OutgoingPacketType.SET_DISPLAY_SETTINGS,
     byteArrayOf(0x04, 0x01, 0x00) + json.toByteArray(Charsets.UTF_8)
+)
+
+/** Dashboard widget text frame for the lens (`1e …`), built by [DashboardWidgetFrame]. */
+class DashboardWidgetPacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_WIDGET,
+    bytes
+)
+
+/** Dashboard layout (display mode) frame for the lens (`06 …`), built by [DashboardLayoutFrame]. */
+class DashboardLayoutPacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_LAYOUT,
+    bytes
 )

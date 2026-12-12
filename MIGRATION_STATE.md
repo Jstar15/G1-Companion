@@ -784,3 +784,29 @@ Both assets come from the reference APK (`image_g1_a_grey1_l_case_open_full_dark
 `image_g1_a_grey1_l_folded_dark`). The same rule drives the Home "My G1" product card, so both
 surfaces agree. Verified on the connected glasses: with no case telemetry yet the page shows the
 glasses alone, which is what the reference does outside the case.
+
+### Lens dashboard frames (2026-12-12)
+
+The lens dashboard is driven entirely by frames we now send, so "Minimal / No data selected" states
+can be corrected from the app:
+
+| Frame | Purpose |
+|---|---|
+| `1e …` widget text | `<widget index> 03 01 00 01 00 …` with key/text; byte-for-byte identical to the captured reference greeting (unit-tested) |
+| `06 0c 00 <seq> 03 01 00 01 00 00 00 <mode>` | display mode; sent on connect and whenever Full/Dual/Minimal changes |
+| `04 01 00 {json}` | panel flags (calendar / calls / messages / mail) |
+
+Widget indices follow the reference order: QuickNote 1, News 3, Map 4 (Stocks omitted). News content
+comes from Hacker News' public API (no key, no vendor account), with a graceful "No news right now"
+fallback, and the QuickNote widget sends the newest transcript.
+
+Wire evidence (connected Pixel 7):
+
+```
+value=0x1E2E003003010001000301084772656574696E671800…  → news headline frame
+value=0x0401007B2263616C656E6461725F656E61626C65223A66616C73652C… → panel flags
+value=0x060C00300301000100000001                        → layout Full
+```
+
+Open question (needs eyes-on): whether the lens maps that trailing mode byte 01 → Full, 02 → Dual,
+00 → Minimal, and whether the `Greeting` key is the right text slot for the News/QuickNote widgets.
