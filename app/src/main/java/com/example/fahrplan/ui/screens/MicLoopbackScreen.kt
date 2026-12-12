@@ -357,16 +357,6 @@ fun RecordingHeader(
                 Text(if (isRecording) "Stop Recording" else "Start Recording", fontWeight = FontWeight.SemiBold)
             }
 
-            if (audioSource == MicLoopbackController.AudioSource.GLASSES && !isRecording) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Lift head to activate",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
-            }
         }
     }
 }

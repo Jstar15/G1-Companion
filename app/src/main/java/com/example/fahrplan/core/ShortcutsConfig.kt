@@ -9,9 +9,11 @@ enum class G1ShortcutTrigger(
 ) {
     HEAD_UP_TILT(
         title = "Head-Up Tilt",
-        description = "Tilt your head up to trigger on the glasses",
+        description = "Tilt your head up to trigger on the glasses (off until you assign an action here)",
         prefKey = "shortcut_head_up_tilt",
-        defaultAction = G1ShortcutAction.LIVE_TRANSLATE,
+        // Off by default: the Shortcuts screen is the single source of truth. An unconfigured
+        // head-up tilt must not arm the microphone or start a session behind the user's back.
+        defaultAction = G1ShortcutAction.NONE,
         allowedActions = listOf(
             G1ShortcutAction.LIVE_TRANSLATE,
             G1ShortcutAction.AI_ASSISTANT,

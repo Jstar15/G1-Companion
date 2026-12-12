@@ -431,12 +431,12 @@ val isStarting by liveTranslationViewModel.isStarting.collectAsStateWithLifecycl
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Starting…", fontWeight = FontWeight.SemiBold)
+                        Text("Startingâ€¦", fontWeight = FontWeight.SemiBold)
                     } else {
                         Text(
                             when {
                                 isListening -> "Stop"
-                                !buttonEnabled -> "G1 connecting…"
+                                !buttonEnabled -> "G1 connectingâ€¦"
                                 else -> "Start from $sourceText"
                             },
                             fontWeight = FontWeight.SemiBold
@@ -451,16 +451,6 @@ val isStarting by liveTranslationViewModel.isStarting.collectAsStateWithLifecycl
                 ) {
                     Text("Clear", fontWeight = FontWeight.SemiBold)
                 }
-            }
-
-            if (liveTranslationSource == MicLoopbackController.AudioSource.GLASSES && !isListening) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Tap Start or lift head to activate",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
             }
         }
     }

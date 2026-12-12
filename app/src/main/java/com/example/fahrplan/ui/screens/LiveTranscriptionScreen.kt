@@ -356,16 +356,6 @@ fun LiveTranscriptionScreen(
                     Text("Clear", fontWeight = FontWeight.SemiBold)
                 }
             }
-
-            if (liveTranslationSource == MicLoopbackController.AudioSource.GLASSES && !isListening) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Tap Start or lift head to activate",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }

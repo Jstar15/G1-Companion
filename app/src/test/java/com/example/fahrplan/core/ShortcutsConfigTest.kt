@@ -20,7 +20,9 @@ class ShortcutsConfigTest {
             ),
             G1ShortcutTrigger.LEFT_PRESS_HOLD.allowedActions
         )
-        assertEquals(G1ShortcutAction.LIVE_TRANSLATE, G1ShortcutTrigger.HEAD_UP_TILT.defaultAction)
+        // Head-up tilt is opt-in: the Shortcuts screen is the single source of truth, so an
+        // unconfigured tilt must do nothing rather than arm the mic.
+        assertEquals(G1ShortcutAction.NONE, G1ShortcutTrigger.HEAD_UP_TILT.defaultAction)
         assertEquals(
             listOf(
                 G1ShortcutAction.LIVE_TRANSLATE,
