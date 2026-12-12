@@ -708,7 +708,8 @@ fun G1App(
                 onReplayIntro = {
                     com.example.fahrplan.ui2.data.UiPrefs(settingsCtx).onboarded = false
                     navController.navigate(Screen.UiSplash.route)
-                }
+                },
+                onOpenGallery = { navController.navigate(Screen.UiGallery.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {

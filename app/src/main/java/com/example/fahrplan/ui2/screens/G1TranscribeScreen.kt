@@ -10,14 +10,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
@@ -70,11 +74,20 @@ fun G1TranscribeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (liveLines.isEmpty()) {
-                                Text(
-                                    text = "Listening\u2026",
-                                    style = G1Type.RowLabel,
-                                    color = G1Colors.TextSecondary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    G1MotionView(
+                                        motion = G1Motion.Listening,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                    Text(
+                                        text = "Listening\u2026",
+                                        style = G1Type.RowLabel,
+                                        color = G1Colors.TextSecondary
+                                    )
+                                }
                             } else {
                                 liveLines.takeLast(12).forEach { line ->
                                     Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)

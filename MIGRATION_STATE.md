@@ -160,7 +160,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G15 (Assistant chat) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G22 (Brightness) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G26 (Silent Mode) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G0 (Lottie motion) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**Lottie notes:** the APK's motion set is bundled (`assets/ui2/motion/*_white.json`: listening,
+loading, chevron, head-up, list, alert) and played through `G1MotionView` (lottie-compose 6.6.2).
+Wired into the engaged states: Translate shows the listening animation above `Stop`, Transcribe shows
+it beside `Listening…`, and the style guide renders all five live for review (Settings → Companion →
+UI style guide). Tinting was dropped: the white variants sit within a hair of the `textBright` token
+and lottie-compose 6.6 no longer exposes a `colorFilter` parameter on `LottieAnimation`.
+Verified on device — five animations render in the gallery.
 
 **G26 notes:** silent mode is now a real, readable/writable device state — `G1Repository.getSilentMode`
 / `setSilentMode` wrap the existing `0x2B` query/set calls, `DeviceSettingsViewModel` exposes

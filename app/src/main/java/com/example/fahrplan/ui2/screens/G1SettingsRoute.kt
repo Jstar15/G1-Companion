@@ -26,7 +26,8 @@ fun G1SettingsRoute(
     onOpenApiKeys: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenNotification: () -> Unit,
-    onReplayIntro: () -> Unit
+    onReplayIntro: () -> Unit,
+    onOpenGallery: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -63,6 +64,11 @@ fun G1SettingsRoute(
                     label = "Replay intro",
                     icon = "icon_restore",
                     onClick = onReplayIntro
+                ),
+                G1SettingRow(
+                    label = "UI style guide",
+                    icon = "icon_list",
+                    onClick = onOpenGallery
                 ),
                 G1SettingRow(
                     label = "Developer Mode",

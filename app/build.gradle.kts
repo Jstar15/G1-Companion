@@ -105,6 +105,8 @@ dependencies {
     // Even-G1 asset pipeline: SVG icons recovered from the reference APK
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-svg:2.7.0")
+    // Recovered Lottie motion (listening / chevron / head-up / loading)
+    implementation("com.airbnb.android:lottie-compose:${libs.versions.lottieCompose.get()}")
 
     // Unit Testing
     testImplementation("junit:junit:4.13.2")

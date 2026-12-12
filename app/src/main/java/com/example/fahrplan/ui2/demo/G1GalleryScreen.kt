@@ -24,6 +24,8 @@ import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1ListRow
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -85,6 +87,21 @@ fun G1GalleryScreen(onBack: () -> Unit) {
 
                 G1SectionHeader("Action")
                 G1PrimaryAction(label = "Engage", onClick = {})
+
+                G1SectionHeader("Motion (recovered Lottie)")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    G1MotionView(G1Motion.Listening, Modifier.size(48.dp))
+                    G1MotionView(G1Motion.Loading, Modifier.size(48.dp))
+                    G1MotionView(G1Motion.Chevron, Modifier.size(48.dp), loop = false)
+                    G1MotionView(G1Motion.HeadUp, Modifier.size(48.dp), loop = false)
+                    G1MotionView(G1Motion.List, Modifier.size(48.dp))
+                }
 
                 G1SectionHeader("Icons (recovered SVG set)")
                 Row(

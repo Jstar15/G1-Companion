@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1Wheel
@@ -176,15 +178,28 @@ fun G1TranslateScreen(
 
             }
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
-                G1PrimaryAction(
-                    label = when {
-                        isStarting -> "Starting\u2026"
-                        isListening -> "Stop"
-                        else -> "Engage"
-                    },
-                    enabled = !isStarting,
-                    onClick = { if (isListening) onStop() else onEngage() }
-                )
+                    if (isListening) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            G1MotionView(
+                                motion = G1Motion.Listening,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .padding(bottom = 4.dp)
+                            )
+                        }
+                    }
+                    G1PrimaryAction(
+                        label = when {
+                            isStarting -> "Starting\u2026"
+                            isListening -> "Stop"
+                            else -> "Engage"
+                        },
+                        enabled = !isStarting,
+                        onClick = { if (isListening) onStop() else onEngage() }
+                    )
                 }
             }
         }

@@ -19,6 +19,7 @@ basisService = "1.1.0"
 materialIcons = "1.7.7"
 lifecycleRuntimeCompose = "2.8.4"
 navigationCompose = "2.8.5"
+lottieCompose = "6.6.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
