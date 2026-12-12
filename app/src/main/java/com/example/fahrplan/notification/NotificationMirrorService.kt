@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -58,14 +59,21 @@ class NotificationMirrorService : NotificationListenerService() {
         }.getOrDefault(sbn.packageName)
 
         scope.launch {
+            val msgId = System.currentTimeMillis().toInt() and 0x7FFFFFFF
             val ok = repository.sendNotification(
-                msgId = System.currentTimeMillis().toInt() and 0x7FFFFFFF,
+                msgId = msgId,
                 title = text.first.ifBlank { appLabel },
                 message = text.second,
                 appIdentifier = sbn.packageName,
                 displayName = appLabel
             )
             Log.i(TAG, "mirror ${sbn.packageName} -> glasses: $ok")
+            if (ok) {
+                // The lens does not always honour its own auto-dismiss, so clear it explicitly.
+                delay(NotificationMirrorPrefs.timeoutSeconds(this@NotificationMirrorService) * 1000L)
+                repository.clearNotification(msgId)
+                Log.i(TAG, "cleared mirrored notification $msgId")
+            }
         }
     }
 

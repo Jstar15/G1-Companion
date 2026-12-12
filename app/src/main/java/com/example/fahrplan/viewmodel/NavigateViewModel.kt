@@ -27,6 +27,7 @@ import com.example.fahrplan.navigate.GeoMath
 import com.example.fahrplan.navigate.GeoPoint
 import com.example.fahrplan.navigate.GoogleMapsNavBus
 import com.example.fahrplan.navigate.HeadUpNavCardRenderer
+import com.example.fahrplan.navigate.MiniMapMath
 import com.example.fahrplan.navigate.MiniMapRenderer
 import com.example.fahrplan.navigate.NavigationCue
 import com.example.fahrplan.navigate.NavigationMotionFilter
@@ -50,6 +51,8 @@ class NavigateViewModel(
 ) : AndroidViewModel(application) {
 
     companion object {
+        /** Phone preview resolution: crisp at 3x the 136 px lens bitmap. */
+        const val PREVIEW_SIZE = MiniMapMath.DEFAULT_SIZE * 3
         private const val TAG = "NavigateViewModel"
     }
 
@@ -506,16 +509,22 @@ class NavigateViewModel(
         _mapStatus.value = "Redrawing mini-map..."
         try {
             val targetBearing = computeCurrentTargetBearing(pt)
-            val bmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+            // Render once at preview resolution so the phone shows a crisp map, then downscale for the
+            // 136 px lens bitmap. The route polyline is drawn at full preview resolution.
+            val previewBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
                 location = pt,
                 headingDegrees = heading,
                 zoom = zoom,
+                size = PREVIEW_SIZE,
                 routePoints = route,
                 targetBearingDeg = targetBearing
             )
-            if (bmp != null) {
+            val bmp = previewBmp?.let {
+                Bitmap.createScaledBitmap(it, MiniMapMath.DEFAULT_SIZE, MiniMapMath.DEFAULT_SIZE, true)
+            }
+            if (previewBmp != null && bmp != null) {
                 lastRenderedFrameKey = frameKey
-                _miniMapPreview.value = bmp
+                _miniMapPreview.value = previewBmp
                 val count = _mapRedrawCount.value + 1
                 _mapRedrawCount.value = count
                 val routeTag = if (route.size >= 2) " · route locked" else ""

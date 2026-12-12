@@ -55,6 +55,25 @@ fun G1AssistantRoute(
         wasListening = isListening
     }
 
+    // Leaving the page mid-session must still keep what was said: save on dispose if the session had
+    // content that the stop-transition never captured.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            val userLines = messages.filter { it.isUser }.map { it.text }.filter { it.isNotBlank() }
+            if (userLines.isNotEmpty() && sessionStart > 0L) {
+                store.save(
+                    AssistantConversation(
+                        id = System.currentTimeMillis(),
+                        startedAtMillis = sessionStart,
+                        title = ConversationTitles.fromFirstUserLine(userLines.first()),
+                        turns = messages.size
+                    )
+                )
+                sessionStart = 0L
+            }
+        }
+    }
+
     G1AssistantHistoryScreen(
         conversations = conversations,
         onOpenConversation = { onOpenChat() },

@@ -11,6 +11,8 @@ object NotificationMirrorPrefs {
     private const val PREFS = "notification_mirror"
     private const val KEY_ENABLED = "mirror_enabled"
     private const val DEFAULT_ENABLED = true
+    private const val KEY_TIMEOUT = "timeout_seconds"
+    private const val DEFAULT_TIMEOUT = 10
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -19,6 +21,16 @@ object NotificationMirrorPrefs {
     fun setEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_ENABLED, enabled).apply()
+    }
+
+    /** How long a mirrored notification stays on the lens before we clear it. */
+    fun timeoutSeconds(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_TIMEOUT, DEFAULT_TIMEOUT)
+
+    fun setTimeoutSeconds(context: Context, seconds: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_TIMEOUT, seconds.coerceIn(1, 255)).apply()
     }
 
     /**

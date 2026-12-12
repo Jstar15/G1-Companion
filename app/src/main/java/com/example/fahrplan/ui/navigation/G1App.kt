@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -682,7 +683,11 @@ fun G1App(
                 mirrorEnabled = mirrorState.value,
                 hasListenerAccess = accessState.value,
                 onSetAutoDisplay = { notifVm.setNotificationAutoDisplay(it) },
-                onSetTimeout = { notifVm.setNotificationTimeoutSeconds(it) },
+                onSetTimeout = {
+                    notifVm.setNotificationTimeoutSeconds(it)
+                    com.example.fahrplan.notification.NotificationMirrorPrefs
+                        .setTimeoutSeconds(notifCtx, it)
+                },
                 onSetMirror = { enabled ->
                     com.example.fahrplan.notification.NotificationMirrorPrefs.setEnabled(notifCtx, enabled)
                     mirrorState.value = enabled
@@ -763,6 +768,51 @@ fun G1App(
             val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
+            val navCtx = androidx.compose.ui.platform.LocalContext.current
+            val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+            ) { granted ->
+                if (granted.values.any { it }) navigateViewModel.startMapPreview()
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                val hasLocation = androidx.core.content.ContextCompat.checkSelfPermission(
+                    navCtx,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (!hasLocation) {
+                    permissionLauncher.launch(
+                        arrayOf(
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+                navigateViewModel.startMapPreview()
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    when (event) {
+                        androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                            navigateViewModel.refreshNotificationAccess()
+                            navigateViewModel.startMapPreview()
+                        }
+                        androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                            if (!navigateViewModel.isMapsMirrorEnabled.value) {
+                                navigateViewModel.stopMapPreview()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    if (!navigateViewModel.isMapsMirrorEnabled.value) {
+                        navigateViewModel.stopMapPreview()
+                    }
+                }
+            }
             com.example.fahrplan.ui2.screens.G1NavigateScreen(
                 isMirrorEnabled = mirror,
                 hasNotificationAccess = notifAccess,
