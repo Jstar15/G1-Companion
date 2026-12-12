@@ -138,6 +138,8 @@ fun G1App(
     val navigateViewModel: NavigateViewModel = viewModel(factory = factory)
     val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
     val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
+    // Hoisted so holding the right TouchBar records a Quick Note from any screen, like the original.
+    val voiceNotesViewModel: VoiceNotesViewModel = viewModel(factory = factory)
 
     // Centralized dynamic G1 hardware gesture shortcut dispatcher
     LaunchedEffect(Unit) {
@@ -524,7 +526,6 @@ fun G1App(
             )
         }
         composable(Screen.MicLoopback.route) {
-            val voiceNotesViewModel: VoiceNotesViewModel = viewModel(factory = factory)
             MicLoopbackScreen(
                 voiceNotesViewModel = voiceNotesViewModel,
                 settingsViewModel = settingsViewModel,
@@ -724,7 +725,7 @@ fun G1App(
             )
         }
         composable(Screen.UiQuickNote.route) {
-            val voiceVm: VoiceNotesViewModel = viewModel(factory = factory)
+            val voiceVm = voiceNotesViewModel
             val qnConnected by connectionViewModel.isConnected.collectAsState()
             com.example.fahrplan.ui2.screens.G1QuickNoteRoute(
                 voiceNotes = voiceVm,
