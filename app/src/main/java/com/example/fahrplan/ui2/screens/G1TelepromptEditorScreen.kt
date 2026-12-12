@@ -44,6 +44,8 @@ fun G1TelepromptEditorScreen(
     onSave: (String) -> Unit,
     onBodyChange: (String) -> Unit = {},
     onStart: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    countdown: Int = 0,
     onStop: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -58,6 +60,14 @@ fun G1TelepromptEditorScreen(
                 onBack()
             },
             actions = {
+                Text(
+                    text = "Aa",
+                    style = G1Type.RowLabel,
+                    color = G1Colors.TextSecondary,
+                    modifier = Modifier
+                        .g1Pressable(onClick = onOpenSettings)
+                        .padding(horizontal = 10.dp, vertical = 12.dp)
+                )
                 Text(
                     text = if (isRunning) "Stop" else "Start",
                     style = G1Type.RowValue,
@@ -112,6 +122,15 @@ fun G1TelepromptEditorScreen(
                     )
                 }
                 Spacer(Modifier.height(16.dp))
+                if (countdown > 0) {
+                    Text(
+                        text = "Starting in ${countdown}\u2026",
+                        style = G1Type.RowLabel,
+                        color = G1Colors.Accent,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 Text(
                     text = "${TelepromptText.wordCount(body)} words",
                     style = G1Type.RowValue,

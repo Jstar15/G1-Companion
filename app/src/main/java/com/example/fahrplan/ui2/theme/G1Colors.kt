@@ -16,6 +16,9 @@ object G1Colors {
     val Surface = Color(0xFF232323)
 
     /** Slightly lifted surface used by the HUD preview card. */
+    /** Selected pill in segmented controls, one step above the card surface. */
+    val SelectedSegment = Color(0xFF343434)
+
     val SurfaceAlt = Color(0xFF252525)
 
     /** Primary copy. */

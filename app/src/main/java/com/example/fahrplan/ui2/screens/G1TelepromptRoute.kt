@@ -36,6 +36,11 @@ fun G1TelepromptRoute(
     var running by remember { mutableStateOf(false) }
     var currentBody by remember { mutableStateOf("") }
     var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var telepromptSettings by remember {
+        mutableStateOf(com.example.fahrplan.ui2.data.TelepromptPreferences.load(context))
+    }
+    var showSettings by remember { mutableStateOf(false) }
+    var countdown by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -58,6 +63,19 @@ fun G1TelepromptRoute(
                 editing = script
             }
         }
+    }
+
+    if (showSettings) {
+        com.example.fahrplan.ui2.screens.G1TelepromptSettingsScreen(
+            settings = telepromptSettings,
+            wordCount = com.example.fahrplan.ui2.data.TelepromptText.wordCount(currentBody),
+            onChange = {
+                telepromptSettings = it
+                com.example.fahrplan.ui2.data.TelepromptPreferences.save(context, it)
+            },
+            onDone = { showSettings = false }
+        )
+        return
     }
 
     if (editing != null || creating) {
@@ -97,12 +115,22 @@ fun G1TelepromptRoute(
                 editing = script
                 creating = false
             },
+            onOpenSettings = { showSettings = true },
+            countdown = countdown,
             onStart = { body ->
                 scrollJob?.cancel()
                 scrollJob = scope.launch {
                     val g1 = g1Provider() ?: return@launch
-                    val lines = body.lines().filter { it.isNotBlank() }
+                    val lines = com.example.fahrplan.ui2.data.TelepromptLayout
+                        .wrapLines(body, telepromptSettings.charsPerLine)
+                        .filter { it.isNotBlank() }
                     if (lines.isEmpty()) return@launch
+                    // Optional countdown before the first page reaches the lens.
+                    for (second in telepromptSettings.countdownSeconds downTo 1) {
+                        countdown = second
+                        kotlinx.coroutines.delay(1_000)
+                    }
+                    countdown = 0
                     running = true
                     // 1) Load each line as a page, exactly like the original app's first packets.
                     var seq = 1
@@ -116,10 +144,21 @@ fun G1TelepromptRoute(
                     // 2) Seven-line scroll windows plus the progress tick, every ~2 s.
                     var step = 0
                     while (coroutineContext.isActive) {
-                        kotlinx.coroutines.delay(2_000)
+                        kotlinx.coroutines.delay(
+                            com.example.fahrplan.ui2.data.TelepromptLayout.windowDelayMillis(
+                                telepromptSettings.charsPerLine,
+                                telepromptSettings.wordsPerMinute
+                            )
+                        )
                         val first = lines.drop(step).take(7)
                         val second = lines.drop(step + 7).take(7)
-                        if (first.isEmpty() && second.isEmpty()) break
+                        if (first.isEmpty() && second.isEmpty()) {
+                            if (telepromptSettings.loop) {
+                                step = 0
+                                continue
+                            }
+                            break
+                        }
                         if (first.isNotEmpty()) {
                             g1.teleprompterWindow(seq++, 1, first.size, first.joinToString("\n"))
                         }

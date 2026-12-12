@@ -194,6 +194,7 @@ Brightness and Home → Settings after the swap.
 - [x] TP-02 Editor page in the same dark language
 - [x] TP-03 Start pushes page/window/tick frames captured from the original app; glasses ACK them (verified on device)
 - [x] TP-04 Stop sends the 0x09 05 exit frame
+- [x] TP-05 Settings: Scrolling Text (AI/Manual/Auto), Speed with wpm estimate, Countdown 0/5/10 s, Loop, and Text Size (chars per line) with live preview
 
 ### Companion AI - ref `09-even-ai.png`
 - [x] AI-01 History grouped by month; tap reopens a chat

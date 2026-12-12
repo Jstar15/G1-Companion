@@ -577,7 +577,7 @@ device for behaviour checks.
 | P3-02 | Settings | Notification row uses the dashboard alert glyph instead of the reference bell icon. | DONE - reference bell PNG shipped, `G1Icon` now supports PNG assets |
 | P3-03 | Settings | Rows are separated by divider lines; the original list is flat with no dividers. | DONE |
 | P3-04 | Home | Dashboard right pane showed a blue marker that read as a stuck spinner while disconnected. | DONE - dim map placeholder when disconnected, live marker when connected |
-| P3-05 | Teleprompt | Settings sheet missing: scrolling mode (AI/Manual/Auto), reading speed (wpm) and countdown (0/5/10 s). | TODO |
+| P3-05 | Teleprompt | Settings sheet missing: scrolling mode (AI/Manual/Auto), reading speed (wpm) and countdown (0/5/10 s). | DONE - themed settings page with Scrolling Text, Speed (wpm + estimate), Countdown, Loop, and an extra Text Size control that rewraps the script for the lens (live preview, 20-60 chars per line) |
 | P3-06 | Quick Note | Note titles are the generic "Quick note"; the original derives a title from the transcription. | TODO |
 | P3-07 | HeadUp | Row icon is the glasses glyph; the reference uses the protractor/angle icon. | DONE - reference angle icon shipped |
 
