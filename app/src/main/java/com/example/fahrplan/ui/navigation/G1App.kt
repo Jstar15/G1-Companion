@@ -380,45 +380,6 @@ fun G1App(
                             )
                         )
                         kotlinx.coroutines.delay(120)
-                        val now = java.time.LocalDateTime.now()
-                        val timeText = now.format(
-                            java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-                        )
-                        val dateText = now.format(
-                            java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.UK)
-                        )
-                        val glasses = repository.glassesState.value
-                        val statusText = glasses?.batteryPercentage?.let { "G1 $it%" } ?: "G1 --"
-                        val title: String
-                        val body: String
-                        var map: android.graphics.Bitmap? = null
-                        when (cfg.widget) {
-                            com.example.fahrplan.dashboard.DashboardWidget.MAP -> {
-                                title = "Map"
-                                body = ""
-                                map = navigateViewModel.miniMapPreview.value
-                            }
-                            com.example.fahrplan.dashboard.DashboardWidget.NEWS -> {
-                                title = "News"
-                                body = com.example.fahrplan.dashboard.NewsFeed.topHeadline()
-                                    ?: "No news right now"
-                            }
-                            com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE -> {
-                                title = "Quick Note"
-                                body = voiceNotesViewModel.transcripts.value.values.firstOrNull()
-                                    ?: "No quick note yet"
-                            }
-                        }
-                        repository.displayBitmap(
-                            com.example.fahrplan.core.G1BitmapRenderer.createDashboardBmp(
-                                timeText = timeText,
-                                dateText = dateText,
-                                statusText = statusText,
-                                panelTitle = title,
-                                panelBody = body,
-                                panelMap = map
-                            )
-                        )
                     }
                 }
             }
