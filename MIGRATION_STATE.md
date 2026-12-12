@@ -647,3 +647,22 @@ transcript were removed afterwards so the device keeps only real recordings.
 Q11 sends the transcript to the lens through the verified notification channel
 (`sendNotification`, title "Quick Note") and clears it after the configured Display Time. It is
 wired and unit-covered on the store/title side; the lens confirmation needs the glasses connected.
+
+### Settings navigation (2026-12-12)
+
+Settings is now a hub of **settings pages**, never a shortcut into a feature; feature entry points
+live on the Home grid.
+
+| Settings row | Opens |
+|---|---|
+| Notification | notification settings |
+| Translate | Translate settings (translate + transcribe model, voice input, HUD) |
+| Companion AI | Companion AI settings: AI model picker, clear history, open chat |
+| Navigate Settings | navigate controls (maps mirror, zoom, accessibility) |
+| Transcribe | transcribe settings (model, microphone) |
+| Teleprompt | Teleprompt settings (mode, text size, speed, countdown, loop) |
+| Quick Note | Quick Note settings (auto-transcribe toggle, clear transcripts, open notes) |
+
+Dead or duplicate rows removed: **Text Translate** left the settings list (it is a feature, reachable
+from Home and from Translate), and **Teleprompt** is no longer an inert row now that its settings page
+exists.
