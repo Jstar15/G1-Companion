@@ -95,30 +95,36 @@ class LiveTranslationViewModel(
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
+    private fun dispatchValidChunk(chunk: String, sourceLang: String, targetLang: String) {
+        val trimmedChunk = chunk.trim()
+        if (trimmedChunk.isEmpty()) return
+
+        val expectedBase = sourceLang.lowercase().take(2)
+        if (expectedBase == "en") {
+            translationEngine.queueTranslation(trimmedChunk, sourceLang, targetLang)
+            return
+        }
+
+        languageIdentifier.identifyLanguage(trimmedChunk)
+            .addOnSuccessListener { languageCode ->
+                val detected = languageCode.lowercase()
+                if (detected != "und" && detected == "en") {
+                    Log.d("LiveTranslationVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$trimmedChunk'")
+                    return@addOnSuccessListener
+                }
+                translationEngine.queueTranslation(trimmedChunk, sourceLang, targetLang)
+            }
+            .addOnFailureListener {
+                translationEngine.queueTranslation(trimmedChunk, sourceLang, targetLang)
+            }
+    }
+
     private val stabilizer = TranscriptProcessor.createStabilizer(
         sourceLangSupplier = { settings.sourceLanguage.value },
         onValidChunk = { chunk, remainder ->
-            val sourceLang = settings.sourceLanguage.value
-            val targetLang = settings.targetLanguage.value
-
-            languageIdentifier.identifyLanguage(chunk)
-                .addOnSuccessListener { languageCode ->
-                    val detected = languageCode.lowercase()
-                    val expectedBase = sourceLang.lowercase().take(2)
-
-                    if (detected != "und" && expectedBase != "en" && detected == "en") {
-                        Log.d("LiveTranslationVM", "ML Kit blocked English hallucination. Expected $sourceLang. Text: '$chunk'")
-                        activeTranscriber.updateLiveText(remainder)
-                        return@addOnSuccessListener
-                    }
-
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
-                    activeTranscriber.updateLiveText(remainder)
-                }
-                .addOnFailureListener {
-                    translationEngine.queueTranslation(chunk, sourceLang, targetLang)
-                    activeTranscriber.updateLiveText(remainder)
-                }
+            // Update committedPrefix synchronously before async ML Kit check so incoming SODA partials never re-emit `chunk`.
+            activeTranscriber.updateLiveText(remainder)
+            dispatchValidChunk(chunk, settings.sourceLanguage.value, settings.targetLanguage.value)
         },
         onDropChunk = { remainder ->
             activeTranscriber.updateLiveText(remainder)
@@ -126,6 +132,18 @@ class LiveTranslationViewModel(
     )
 
     init {
+        nativeSpeechTranscriber.onFinalPhrase = { finalized ->
+            val clean = finalized.trim()
+            val sourceLang = settings.sourceLanguage.value
+            val targetLang = settings.targetLanguage.value
+            stabilizer.clear()
+            if (clean.isNotEmpty() &&
+                TranscriptProcessor.isExpectedLanguage(clean, sourceLang) &&
+                !TranscriptProcessor.isGibberish(clean)
+            ) {
+                dispatchValidChunk(clean, sourceLang, targetLang)
+            }
+        }
         settings.isAutoAdaptiveAudioEnabled
             .onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }
             .launchIn(viewModelScope)
@@ -290,7 +308,7 @@ class LiveTranslationViewModel(
         translationEngine.translatedPhrases
             .onEach { phrases ->
                 if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
-                    // Deliver EVERY completed phrase in order — never skip an earlier slow translation
+                    // Deliver EVERY completed phrase in order Ã¢â‚¬â€ never skip an earlier slow translation
                     // just because a newer phrase was appended to the end of the list.
                     for (phrase in phrases) {
                         if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
@@ -309,7 +327,34 @@ class LiveTranslationViewModel(
             }.launchIn(viewModelScope)
     }
 
+    /**
+     * Immediate, user-visible "starting" state.
+     *
+     * Arming the glasses takes 1-3 s (head-lift, translate-mode handshake, mic enable, first-packet
+     * handshake). Without this the button looked dead until the service reported `isListening`, and
+     * a second tap started a second overlapping handshake.
+     */
+    private val _isStarting = MutableStateFlow(false)
+    val isStarting = _isStarting.asStateFlow()
+
     fun startLiveTranscription() {
+        if (_isStarting.value || liveTranscriptionController.isListening.value) return
+        _isStarting.value = true
+        viewModelScope.launch {
+            try {
+                beginLiveTranscription()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("LiveTranslationVM", "Error starting transcription", e)
+                _errorMessage.value = "Error starting transcription: ${e.localizedMessage ?: "Unknown error"}"
+            } finally {
+                _isStarting.value = false
+            }
+        }
+    }
+
+    private suspend fun beginLiveTranscription() {
         translationEngine.clearError()
         _errorMessage.value = null
 
@@ -397,6 +442,8 @@ class LiveTranslationViewModel(
                     repository.displayManager.stopNativeMode()
                 }
             }
+            // Wait for the handshake so the button shows "Starting..." for the real duration.
+            g1AudioJob?.join()
         } else {
             if (settings.streamToGlasses.value) {
                 g1AudioJob?.cancel()

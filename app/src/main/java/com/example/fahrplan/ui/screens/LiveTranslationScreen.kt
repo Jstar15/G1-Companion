@@ -34,6 +34,7 @@ fun LiveTranslationScreen(
     onNavigateToModels: () -> Unit = {}
 ) {
     val isListening by liveTranslationViewModel.liveTranscriptionController.isListening.collectAsStateWithLifecycle()
+val isStarting by liveTranslationViewModel.isStarting.collectAsStateWithLifecycle()
     val audioTelemetry by liveTranslationViewModel.liveTranscriptionController.audioTelemetry.collectAsStateWithLifecycle()
     val developerMode by settingsViewModel.developerMode.collectAsStateWithLifecycle()
     val isAutoAdaptiveAudio by settingsViewModel.isAutoAdaptiveAudioEnabled.collectAsStateWithLifecycle()
@@ -413,7 +414,7 @@ fun LiveTranslationScreen(
                         else liveTranslationViewModel.startLiveTranscription()
                     },
                     modifier = Modifier.weight(1f).height(52.dp),
-                    enabled = buttonEnabled,
+                    enabled = buttonEnabled && !isStarting,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
                     colors = if (isListening) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors()
@@ -423,7 +424,24 @@ fun LiveTranslationScreen(
                         MicLoopbackController.AudioSource.BLUETOOTH -> "BT"
                         MicLoopbackController.AudioSource.GLASSES -> "G1"
                     }
-                    Text(if (isListening) "Stop" else "Start from $sourceText", fontWeight = FontWeight.SemiBold)
+                    if (isStarting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Starting…", fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Text(
+                            when {
+                                isListening -> "Stop"
+                                !buttonEnabled -> "G1 connecting…"
+                                else -> "Start from $sourceText"
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 OutlinedButton(
