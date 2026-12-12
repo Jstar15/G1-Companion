@@ -828,3 +828,14 @@ which is what the reference does right after a mode switch.
 
 Open question for the next round: which byte produces Minimal / Dual, then pin the enum mapping and
 drop the probe row.
+
+### News widget source + trimmed dashboard UI (2026-12-12)
+
+- **News source:** BBC World News public RSS (`https://feeds.bbci.co.uk/news/world/rss.xml`, no key,
+  no account) with Hacker News' Firebase API as fallback. Verified live on device: the lens frame
+  carried the running BBC headline.
+- **UI trimmed:** the Panels (Calendar/Calls/Messages/Mail) and Widget Settings sections are gone from
+  the Dashboard page; they were not needed for our flow. The panel flags still go out with the
+  `04 01 00` blob on connect (calendar off), so the lens keeps the behaviour we validated.
+- Dashboard page is now: Display Mode, Widget Selection (QuickNote / News / Map), Preview
+  (Send to glasses, Try layout byte).

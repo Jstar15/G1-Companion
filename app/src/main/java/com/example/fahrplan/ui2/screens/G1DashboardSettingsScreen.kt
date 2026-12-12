@@ -40,9 +40,6 @@ import com.example.fahrplan.ui2.theme.G1Type
 fun G1DashboardSettingsScreen(
     config: DashboardConfig,
     onChange: (DashboardConfig) -> Unit,
-    onOpenCalendarSettings: (() -> Unit)? = null,
-    onOpenNewsSettings: (() -> Unit)? = null,
-    onOpenMapSettings: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
     onProbeMode: ((Int) -> Unit)? = null,
     probeByte: Int? = null,
@@ -148,45 +145,6 @@ fun G1DashboardSettingsScreen(
                     }
                 }
 
-                G1SectionHeader("Panels")
-                G1Group {
-                    DashboardSwitchRow(
-                        label = "Calendar",
-                        checked = config.calendar,
-                        onToggle = { onChange(config.copy(calendar = it)) }
-                    )
-                    DashboardSwitchRow(
-                        label = "Calls",
-                        checked = config.calls,
-                        onToggle = { onChange(config.copy(calls = it)) }
-                    )
-                    DashboardSwitchRow(
-                        label = "Messages",
-                        checked = config.messages,
-                        onToggle = { onChange(config.copy(messages = it)) }
-                    )
-                    DashboardSwitchRow(
-                        label = "Mail",
-                        checked = config.mail,
-                        onToggle = { onChange(config.copy(mail = it)) }
-                    )
-                }
-
-                if (onOpenNewsSettings != null || onOpenMapSettings != null) {
-                    G1SectionHeader("Widget Settings")
-                    G1Group {
-                        if (onOpenCalendarSettings != null) {
-                            DashboardLinkRow("Calendar", "Open", onOpenCalendarSettings)
-                        }
-                        if (onOpenNewsSettings != null) {
-                            DashboardLinkRow("News", "Open", onOpenNewsSettings)
-                        }
-                        if (onOpenMapSettings != null) {
-                            DashboardLinkRow("Map", "Open", onOpenMapSettings)
-                        }
-                    }
-                }
-
                 G1HelperText(
                     "Full shows both panels; Dual and Minimal shrink the layout. The selected widget " +
                         "fills the panel that would otherwise wait on data."
@@ -194,28 +152,6 @@ fun G1DashboardSettingsScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun DashboardSwitchRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(G1Dimens.RowHeight)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = G1Type.RowLabel,
-            color = G1Colors.TextPrimary,
-            modifier = Modifier.weight(1f)
-        )
-        com.example.fahrplan.ui2.components.G1Switch(
-            checked = checked,
-            onCheckedChange = onToggle
-        )
     }
 }
 

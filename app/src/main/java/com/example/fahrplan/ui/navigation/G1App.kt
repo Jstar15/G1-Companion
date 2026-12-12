@@ -1129,15 +1129,6 @@ fun G1App(
                         probeByte = (byte + 1) and 0x03
                     }
                 },
-                onOpenCalendarSettings = {
-                    android.widget.Toast.makeText(ctx, "Calendar events need a phone calendar feed", android.widget.Toast.LENGTH_SHORT).show()
-                },
-                onOpenNewsSettings = {
-                    android.widget.Toast.makeText(ctx, "News widget is coming next", android.widget.Toast.LENGTH_SHORT).show()
-                },
-                onOpenMapSettings = {
-                    navController.navigate(Screen.UiNavigate.route)
-                },
                 onBack = { navController.popBackStack() }
             )
         }
