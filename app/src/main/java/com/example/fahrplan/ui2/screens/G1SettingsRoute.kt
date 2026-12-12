@@ -25,7 +25,8 @@ fun G1SettingsRoute(
     onOpenModels: () -> Unit,
     onOpenApiKeys: () -> Unit,
     onOpenTheme: () -> Unit,
-    onOpenNotification: () -> Unit
+    onOpenNotification: () -> Unit,
+    onReplayIntro: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -57,6 +58,11 @@ fun G1SettingsRoute(
                 G1SettingRow(
                     label = "Read Pace",
                     value = String.format(java.util.Locale.UK, "%.2fx", hudReadPace)
+                ),
+                G1SettingRow(
+                    label = "Replay intro",
+                    icon = "icon_restore",
+                    onClick = onReplayIntro
                 ),
                 G1SettingRow(
                     label = "Developer Mode",

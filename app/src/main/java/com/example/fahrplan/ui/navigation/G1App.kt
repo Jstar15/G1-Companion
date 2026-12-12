@@ -86,6 +86,9 @@ sealed class Screen(val route: String) {
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
+    object UiSplash : Screen("ui_splash")
+    object UiOnboarding : Screen("ui_onboarding")
+    object UiConnectGuide : Screen("ui_connect")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -506,10 +509,11 @@ fun G1App(
             )
         }
         composable(Screen.Settings.route) {
+            val settingsCtx = androidx.compose.ui.platform.LocalContext.current
             SettingsScreen(
                 settingsViewModel = settingsViewModel,
                 onBack = { navController.popBackStack() },
-                onOpenUiGallery = { navController.navigate(Screen.UiHome.route) }
+                onOpenUiGallery = { navController.navigate(Screen.UiSplash.route) }
             )
         }
         composable(Screen.EventMonitor.route) {
@@ -524,6 +528,51 @@ fun G1App(
             DownloaderScreen(
                 viewModel = downloaderViewModel,
                 settingsViewModel = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiSplash.route) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            com.example.fahrplan.ui2.screens.G1SplashScreen(
+                onReady = {
+                    val onboarded = com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded
+                    navController.navigate(
+                        if (onboarded) Screen.UiHome.route else Screen.UiOnboarding.route
+                    ) {
+                        popUpTo(Screen.UiSplash.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+        composable(Screen.UiOnboarding.route) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            com.example.fahrplan.ui2.screens.G1OnboardingScreen(
+                onDone = {
+                    com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded = true
+                    navController.navigate(Screen.UiConnectGuide.route) {
+                        popUpTo(Screen.UiOnboarding.route) { inclusive = true }
+                    }
+                },
+                onSkip = {
+                    com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded = true
+                    navController.navigate(Screen.UiHome.route) {
+                        popUpTo(Screen.UiOnboarding.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+        composable(Screen.UiConnectGuide.route) {
+            val connected by connectionViewModel.isConnected.collectAsState()
+            val connecting by connectionViewModel.isConnecting.collectAsState()
+            com.example.fahrplan.ui2.screens.G1ConnectGuideScreen(
+                isConnected = connected,
+                isConnecting = connecting,
+                onConnect = { connectionViewModel.connectToGlasses() },
+                onContinue = {
+                    navController.navigate(Screen.UiHome.route) {
+                        popUpTo(Screen.UiConnectGuide.route) { inclusive = true }
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -611,6 +660,7 @@ fun G1App(
             )
         }
         composable(Screen.UiSettings.route) {
+            val settingsCtx = androidx.compose.ui.platform.LocalContext.current
             com.example.fahrplan.ui2.screens.G1SettingsRoute(
                 settings = settingsViewModel,
                 onBack = { navController.popBackStack() },
@@ -623,7 +673,11 @@ fun G1App(
                 onOpenModels = { navController.navigate(Screen.Downloader.route) },
                 onOpenApiKeys = { navController.navigate(Screen.Settings.route) },
                 onOpenTheme = { navController.navigate(Screen.UiTheme.route) },
-                onOpenNotification = { navController.navigate(Screen.UiNotification.route) }
+                onOpenNotification = { navController.navigate(Screen.UiNotification.route) },
+                onReplayIntro = {
+                    com.example.fahrplan.ui2.data.UiPrefs(settingsCtx).onboarded = false
+                    navController.navigate(Screen.UiSplash.route)
+                }
             )
         }
         composable(Screen.UiTranslateSettings.route) {

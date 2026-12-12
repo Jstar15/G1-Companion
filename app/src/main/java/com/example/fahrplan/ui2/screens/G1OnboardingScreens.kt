@@ -1,0 +1,273 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.R
+import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1PrimaryAction
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** One onboarding slide: their own artwork plus our copy. */
+data class G1OnboardingPage(
+    val imageRes: Int,
+    val title: String,
+    val body: String
+)
+
+val G1OnboardingPages: List<G1OnboardingPage> = listOf(
+    G1OnboardingPage(
+        imageRes = R.drawable.onb_g1_a_grey1,
+        title = "Meet your G1",
+        body = "A heads-up display that keeps you present. Everything you need, nothing you don't."
+    ),
+    G1OnboardingPage(
+        imageRes = R.drawable.onb_touchpad,
+        title = "Control it with a tap",
+        body = "Tap, double-tap or press and hold the TouchBar to move through features."
+    ),
+    G1OnboardingPage(
+        imageRes = R.drawable.onb_pairing,
+        title = "Pair once",
+        body = "Keep the glasses in the case for pairing, then connect whenever you put them on."
+    )
+)
+
+/**
+ * Splash: brandmark on the page background, then straight into the flow. No spinner, matching the
+ * reference's short, quiet launch.
+ */
+@Composable
+fun G1SplashScreen(onReady: () -> Unit) {
+    G1Theme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(G1Colors.Background),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                G1Icon(
+                    name = "brandmark",
+                    modifier = Modifier.size(96.dp),
+                    tint = G1Colors.TextBright
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(text = "Companion", style = G1Type.RowValue, color = G1Colors.TextSecondary)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(700)
+        onReady()
+    }
+}
+
+/** Onboarding carousel: artwork, headline, body, dots, and a single Continue action. */
+@Composable
+fun G1OnboardingScreen(
+    pages: List<G1OnboardingPage> = G1OnboardingPages,
+    onDone: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val scope = rememberCoroutineScope()
+    val lastPage = pagerState.currentPage == pages.lastIndex
+
+    G1Theme {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(G1Colors.Background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = G1Dimens.ScreenPadding)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(G1Dimens.HeaderHeight),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "Skip",
+                    style = G1Type.RowValue,
+                    color = G1Colors.TextSecondary,
+                    modifier = Modifier
+                        .clickable(onClick = onSkip)
+                        .padding(8.dp)
+                )
+            }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) { index ->
+                val page = pages[index]
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Image(
+                        painter = painterResource(page.imageRes),
+                        contentDescription = page.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(G1Dimens.CardRadius))
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Text(text = page.title, style = G1Type.PageTitle, color = G1Colors.TextPrimary)
+                    Spacer(Modifier.height(12.dp))
+                    Text(text = page.body, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                pages.indices.forEach { index ->
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(if (index == pagerState.currentPage) 8.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (index == pagerState.currentPage) G1Colors.TextBright
+                                else G1Colors.TextDim
+                            )
+                    )
+                }
+            }
+
+            G1PrimaryAction(
+                label = if (lastPage) "Get started" else "Continue",
+                onClick = {
+                    if (lastPage) {
+                        onDone()
+                    } else {
+                        scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                    }
+                }
+            )
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** Connect guide: numbered steps plus a real pairing action driven by the BLE repository. */
+@Composable
+fun G1ConnectGuideScreen(
+    isConnected: Boolean,
+    isConnecting: Boolean,
+    onConnect: () -> Unit,
+    onContinue: () -> Unit,
+    onBack: () -> Unit
+) {
+    G1Theme {
+        G1Scaffold(title = "Connect", onBack = onBack) { modifier ->
+            Column(modifier = modifier.fillMaxSize()) {
+                Column(modifier = Modifier.weight(1f)) {
+                    StepRow(
+                        1,
+                        "Keep the glasses in the case",
+                        "Pairing needs both stems powered while they are in the case."
+                    )
+                    StepRow(
+                        2,
+                        "Tap Connect and allow Bluetooth",
+                        "The glasses appear as two stems; accept both prompts."
+                    )
+                    StepRow(
+                        3,
+                        "Put them on",
+                        "A head-up gesture opens Companion whenever you need it."
+                    )
+                    if (isConnected) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(text = "Connected.", style = G1Type.RowLabel, color = G1Colors.Success)
+                    }
+                }
+                G1PrimaryAction(
+                    label = when {
+                        isConnected -> "Continue"
+                        isConnecting -> "Connectingâ€¦"
+                        else -> "Connect"
+                    },
+                    enabled = !isConnecting,
+                    onClick = { if (isConnected) onContinue() else onConnect() }
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepRow(number: Int, title: String, body: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 20.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(G1Colors.SurfaceAlt),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = number.toString(),
+                style = G1Type.RowValue,
+                color = G1Colors.TextPrimary,
+                textAlign = TextAlign.Center
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(text = body, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+        }
+    }
+}

@@ -156,7 +156,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G13 (Teleprompt) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G16 (Theme) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G15 (Notification) | ✅ | ✅ | ⚠️ layout-only | ⏳ | ⏳ |
+| G1–G3 (Splash, Onboarding, Connect) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G1–G3 notes:** the preview entry now opens a real first-run flow — 700 ms brandmark splash →
+three-slide onboarding carousel (their own artwork, page dots, `Skip`/`Continue`/`Get started`) →
+numbered connect guide whose `Connect` button drives the existing BLE pairing. `UiPrefs.onboarded`
+gates the flow; `Settings → Companion → Replay intro` clears it and replays. Verified end to end on
+device: fresh install → preview → splash → onboarding → Skip → Home with live battery.
+Incident: a PowerShell text edit ballooned `G1App.kt` to 30 MB (repeated in-place replacement);
+restored from git and re-applied through the editor tools — nav file is 588 KB and builds clean.
 
 **G16/G15 notes:** Theme maps the reference's Automatic / Bright Mode / Dark Mode onto our stored
 `theme_mode` (`system`/`light`/`dark`) and writes through `setThemeMode`, tick on the active option.
