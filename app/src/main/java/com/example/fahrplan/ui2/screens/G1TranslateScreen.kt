@@ -75,11 +75,7 @@ fun G1TranslateScreen(
             onAction = onOpenTranslationSettings
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
  // Usage card
                 Row(
                     modifier = Modifier
@@ -94,6 +90,26 @@ fun G1TranslateScreen(
 
                 Spacer(Modifier.height(16.dp))
 
+                Spacer(Modifier.height(16.dp))
+
+                if (isListening && phrases.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        phrases.takeLast(6).forEach { line ->
+                            Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                Spacer(Modifier.weight(1f))
+            }
  // Language pair + wheels
                 Column(
                     modifier = Modifier
@@ -159,25 +175,7 @@ fun G1TranslateScreen(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-
-                if (isListening && phrases.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        phrases.takeLast(6).forEach { line ->
-                            Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-
-            }
+                Spacer(Modifier.height(12.dp))
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
                     if (isListening) {
                         Box(
@@ -210,7 +208,7 @@ fun G1TranslateScreen(
 @Composable
 private fun UsageMetric(value: String, caption: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = G1Type.Metric, color = G1Colors.TextPrimary)
+        Text(text = value, style = G1Type.UsageValue, color = G1Colors.TextPrimary)
         Text(
             text = caption,
             style = G1Type.MetricCaption,

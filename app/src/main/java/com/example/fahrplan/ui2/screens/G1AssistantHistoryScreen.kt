@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.g1Pressable
+import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.data.AssistantConversation
@@ -114,6 +116,13 @@ fun G1AssistantHistoryScreen(
                                             color = G1Colors.TextSecondary
                                         )
                                     }
+                                    G1Icon(
+                                        name = "icon_s_arrow_right",
+                                        modifier = Modifier
+                                            .padding(start = 12.dp)
+                                            .size(G1Dimens.Chevron),
+                                        tint = G1Colors.TextSecondary
+                                    )
                                 }
                             }
                         }

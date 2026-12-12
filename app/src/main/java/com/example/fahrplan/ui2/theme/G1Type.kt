@@ -47,6 +47,10 @@ object G1Type {
     val Metric = TextStyle(
         fontFamily = Roster, fontWeight = FontWeight.Normal, fontSize = 24.sp, lineHeight = 30.sp
     )
+    /** Usage numerals: light grotesk, not the pixel face (reference Translate/Transcribe cards). */
+    val UsageValue = TextStyle(
+        fontFamily = Grotesk, fontWeight = FontWeight.Light, fontSize = 26.sp, lineHeight = 32.sp
+    )
     val MetricCaption = TextStyle(
         fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp
     )
