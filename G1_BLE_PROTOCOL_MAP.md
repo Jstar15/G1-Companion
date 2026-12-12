@@ -185,3 +185,100 @@ Example: `1e 1c 00 7c 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
    - Left stem double-tap emits no `0xF5` event while idle; Left triple-tap (`0xF5 0x04`) toggles hardware Silent Mode; Left press & hold emits `0xF5 0x17` (held) and `0xF5 0x18` (released) on the Left lens only. Triggering custom shortcuts on `0xF5 0x18` prevents native Even AI from overwriting the HUD on release.
 9. **Navigate (`0x0A`) Packet Priority:**
    - Send the 11-packet mini-map (`sub=0x02`, ~350–400ms) **before** the 90-packet Head-Up Overview Card (`sub=0x03`) on route start so the live street mini-map appears immediately instead of queueing behind the overview bitmap.
+
+---
+
+## Dashboard & Widget Frames (decoded 2026-12-12)
+
+All frames below were captured by **driving the shipped Even app one tap at a time** and diffing its
+BLE writes, then reproduced byte-for-byte in our app (pinned by unit tests).
+
+### Display mode + widget slot
+
+```
+06 07 00 <seq> 06 <mode> <slot>
+```
+
+| Field | Values |
+|---|---|
+| `mode` | `00` Full · `01` Dual · `02` Minimal |
+| `slot` | `00` calendar · `01` quick note · `03` map · `04` news |
+
+Sent on connect, on any mode/widget change, and (in the shipped app) on head-up tilt.
+The earlier assumption that the mode lived in the trailing byte of a `06 0c` frame was wrong - that
+frame is the combine-card update, and it is why only "Full" ever appeared to work.
+
+### Dashboard content frame
+
+```
+06 0c 00 <seq> 03 01 00 01 00 00 <slot> 01
+```
+
+Sent when the lens should draw the selected widget. Firing it **without** content leaves the panel on
+"No data selected", so it must be gated on real data.
+
+### Settings blob (panel flags + dashboard mode)
+
+```
+04 01 00 {"calendar_enable":false,"call_enable":true,"msg_enable":true,"ios_mail_enable":true,
+          "dashboard_combine_mode":"full|dual|minimal",
+          "dashboard_main_widget_mode":"quick_note|news|map"}
+```
+
+JSON key names recovered from the APK strings; values are the app's Dart enum names.
+
+### Widget text (placeholder mechanism - does NOT paint the panel)
+
+```
+1e <len> 00 <seq> 03 01 00 01 00 <slot> 01 <keyLen> <key> <valLenLo> <valLenHi> <value>
+```
+
+Captured example: `1e 1c 00 32 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
+Useful for text-only HUD messages, not for the dashboard widget surface.
+
+### Display nudges
+
+```
+22 05 00 <seq> 01      display nudge, sent around dashboard updates
+39 05 00 <seq> 01      wake / mode sync
+06 16 00 <seq> 01 <epoch seconds BE32> <field2 BE32> a2 01 00 00 05 0a 00 00 02
+```
+
+The `06 16` frame accompanies dashboard updates and carries an epoch-seconds timestamp.
+
+### Bitmap widget panel (`06 bd`) - NOT decoded
+
+189-byte frames, e.g.:
+
+```
+06 bd 00 <seq> 07 1c 00 06 00 7f 00 80 01 00 00 00 00 80 3f ...
+```
+
+Contain 32-bit floats and a raster. This is the only content that actually fills the firmware's
+widget panel. **We could not recover the full payloads**: the shipped app's own log truncates every
+write to 28 bytes, and the phone's HCI snoop log (`btsnooz_hci.log`) contained **zero outgoing ATT
+writes** across three capture attempts, so the raster never reached us.
+
+## Capture methodology - what works and what does not
+
+1. **Best method:** drive the shipped app from `adb` one tap at a time, clear `logcat` before each
+   tap, and diff the writes. This is how the mode/widget frames and the teleprompter protocol were
+   decoded.
+2. **The shipped app's log truncates payloads at 28 bytes** (`ble_L`/`ble_R` tags), so large frames
+   (>= 100 bytes) can never be read from logcat - only their headers.
+3. **`adb bugreport` + btsnoop** did not help on this device: the log rotates fast (~64 KB) and the
+   captured windows contained no host->controller writes at all.
+4. **Only one app can hold the glasses at a time.** If our app is connected, the shipped app sends
+   nothing (and vice versa). Always `adb shell am force-stop <other app>` before capturing.
+
+## Telemetry events (already implemented)
+
+Case/charging/battery arrive as `F5` device events a few seconds after connecting:
+
+| Frame | Meaning |
+|---|---|
+| `F5 0A <pct>` | glasses battery |
+| `F5 0F <pct>` | case battery |
+| `F5 0E 00/01` | case charging |
+| `F5 09 00/01` | glasses-side charging |
+| `F5 08` / `F5 0B` | lid open / lid closed-charging |

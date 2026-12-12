@@ -86,3 +86,45 @@ An experimental, open-source Android companion app for the **Even Realities G1**
 ## License
 
 MIT — see `LICENSE` for details.
+
+---
+
+## Lens Dashboard
+
+The lens dashboard is a **firmware-owned surface**. This app configures it and, when needed, draws
+over it with the documented image API.
+
+**Settings -> General -> Dashboard** exposes the same controls as the official app:
+
+| Control | Values |
+|---|---|
+| Display Mode | **Full** (status + widget) · **Dual** (two panels) · **Minimal** (status only) |
+| Widget | **QuickNote** · **News** · **Map** (Stocks intentionally not cloned) |
+
+- **Minimal** hides the widget controls entirely and sends no widget traffic - matching the official
+  app, where that mode has no widget slot.
+- **QuickNote** shows your newest local transcript, **News** pulls a live English headline from BBC
+  World News RSS (no key, no account, Hacker News fallback), **Map** uses our Navigate mini-map.
+- Head-up tilt is owned by the dashboard: it no longer launches Companion AI or any other shortcut.
+- Widget content can be drawn as a **576x136 1-bit image** through `G1DisplayManager`
+  (`showDashboardBitmap`), which shares the navigation HUD's mutex, queue and snapshot dedupe. That
+  is the safe path - calling `G1.displayBitmap` directly while other frames are queued throws
+  `InvalidRequestException` and crashes the app.
+
+See **[G1_BLE_PROTOCOL_MAP.md](./G1_BLE_PROTOCOL_MAP.md)** for the decoded dashboard frames and
+**[MIGRATION_STATE.md](./MIGRATION_STATE.md)** for the full audit/parity history.
+
+## Session field notes (things that cost us hours)
+
+- **Two apps, one pair of glasses.** Our app and the official app cannot both hold the BLE link. The
+  loser sends nothing at all, which makes captures look "empty". Force-stop the other app first.
+- **The official app logs only 28 bytes of each write**, so large frames cannot be reverse-engineered
+  from logcat - only headers.
+- **Layout frames are not content frames.** Sending the mode/slot frame tells the lens *which* widget
+  to show; it does not paint it. Sending the content frame without data leaves "No data selected".
+- **Sequence matters.** Configuration blob -> layout frame -> content -> nudge. Firing them at once
+  trips the BLE request queue.
+- **Never call `G1.displayBitmap` directly** from UI code while other writes are in flight; go through
+  `G1DisplayManager` which serialises and de-duplicates.
+- **Glasses telemetry is event-based**, not queryable: case battery / lid / wear arrive as `F5`
+  events a few seconds after connecting. UI should show "Reading..." rather than "--" meanwhile.

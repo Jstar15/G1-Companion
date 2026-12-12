@@ -12,6 +12,40 @@ Related docs: `docs/SCOPE.md` (what we build / skip) · `docs/PARITY_SUGGESTIONS
 
 ---
 
+
+## Session summary - 2026-12-12 (Settings, My G1, Dashboard)
+
+### Shipped
+
+| Area | Change |
+|---|---|
+| Settings | Hub rows open **settings pages**, never features. New: Companion AI settings (model picker), Quick Note settings (auto-transcribe, clear transcripts), Teleprompt settings, Dashboard settings. Text Translate row removed. |
+| Audio | **Adaptive Sound** section in Audio & Reading: adaptive engine, neural engine, RNSS/DeepFilter (auto-managed while adaptive is on). Global - shared by Translate, Transcribe, Companion AI, Quick Note. |
+| My G1 | Hero art now depends on docking (`g1_in_case` vs `g1_out_of_case`); case battery shown beside glasses battery; "Reading..." instead of bare `--` while telemetry streams in. |
+| Home | Dashboard card shows the live lens map + "Connected · N%"; My G1 product card follows the same docking art. |
+| Lens dashboard | Display modes (Full/Dual/Minimal) decoded and matched byte-for-byte; Minimal hides widget UI and sends no widget traffic; head-up tilt no longer fires shortcuts (was launching Companion AI); dashboard image routed through `G1DisplayManager` (shared queue/dedupe). |
+| News | BBC World News RSS (keyless) with Hacker News fallback, 120-char cap. |
+| Notes | Note transcription verified end-to-end (real-time paced feed, 14.7 s for a ~10 s clip). |
+
+### Known gaps
+
+- **Widget content in the firmware panel is not implemented.** The panel is painted by proprietary
+  `06 bd` raster frames we could not capture (official app truncates logs at 28 bytes; device HCI
+  snoop recorded no outgoing writes).
+- Adaptive sound does not yet cover the Quick Note recorder (`AudioRecorderService`), only the live
+  ASR path.
+
+### Commits (newest first)
+
+`b393b3c` dashboard image via display manager · `2608b26` look-up no-op revert · `a881acc` tilt owns
+no shortcuts · `cad25fc`/`e48ca2e` revert image experiments · `5f60bc3` render off main thread ·
+`d7dc0e7` own dashboard render · `5d75aef` revert tilt image · `70111ab` Minimal hides widget UI ·
+`c23cac2` restore proven burst · `6f06146` look-up burst · `21da29d` widget slots · `9a2c6ed` widget
+content · `4b71fe1` verified mode frames · `8725470` decoded layout frames · `8374eca`?/`f485a0c`
+BBC news + trimmed UI · `82b01b8` docking art · `77c99f8` adaptive sound · `7474322` home dashboard ·
+`d4aec70` dashboard tile parity · `6b6c8f4` panel settings · `48f3cdc`/`c3716d5` settings pages ·
+`8b453a9` case telemetry · `ede11fe` model management.
+
 ## PHASE 2 — Functional parity and ecosystem decoupling
 
 Phase 1 (UI port) is complete: 19 screens on the G1 theme behind
