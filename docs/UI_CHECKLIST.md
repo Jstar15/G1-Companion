@@ -145,6 +145,10 @@ Brightness and Home → Settings after the swap.
 - [x] NV-04 Honest empty states: "Acquiring GPS" while locating, "Waiting for G1 glasses connection" when unpaired
 - [x] NV-05 Formatting (distance units, cue meta, zoom label) unit-tested in `NavFormatTest`
 
+### Event Log - dev
+- [x] EL-01 Themed event log: last 50 BLE events newest-first with timestamps and Clear
+- [x] EL-02 Honest empty state when disconnected
+
 ### Reset Options - ref `probe/reset_options.png`
 - [x] RS-01 Safe resets only: shortcuts to defaults, replay onboarding
 - [x] RS-02 Local data clears: translation usage, saved notes, AI conversations

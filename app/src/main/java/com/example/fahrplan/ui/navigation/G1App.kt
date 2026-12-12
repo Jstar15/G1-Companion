@@ -96,6 +96,7 @@ sealed class Screen(val route: String) {
     object UiModels : Screen("ui_models")
     object UiQuickNote : Screen("ui_quick_note")
     object UiTextTranslate : Screen("ui_text_translate")
+    object UiEventLog : Screen("ui_event_log")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
@@ -725,6 +726,22 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiEventLog.route) {
+            val eventVm: EventMonitorViewModel = viewModel(factory = factory)
+            val events by eventVm.events.collectAsState()
+            val evConnected by connectionViewModel.isConnected.collectAsState()
+            com.example.fahrplan.ui2.screens.G1EventLogScreen(
+                rows = events.map { logged ->
+                    com.example.fahrplan.ui2.screens.G1LogRow(
+                        time = logged.timestamp,
+                        name = logged.event.javaClass.simpleName
+                    )
+                },
+                isConnected = evConnected,
+                onClear = { eventVm.clearLogs() },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiTextTranslate.route) {
             val textVm: TextTranslationViewModel = viewModel(factory = factory)
             com.example.fahrplan.ui2.screens.G1TextTranslateScreen(
@@ -1166,6 +1183,7 @@ fun G1App(
                 onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
+                onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
                 onBack = { navController.popBackStack() }
             )

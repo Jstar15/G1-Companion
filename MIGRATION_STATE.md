@@ -531,8 +531,8 @@ original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owne
 | 2 | Text Translate only existed in the classic theme | FIXED - new themed page, offline NLLB, verified translating |
 | 3 | Text Translate had no language chooser | FIXED - From/To pickers over the model's real 44 NLLB languages |
 | 4 | Reset Options could not clear teleprompt scripts | FIXED |
-| 5 | Event Monitor (BLE telemetry) unreachable from the new UI | OPEN - classic screen only |
-| 6 | Mic diagnostics / voice-notes waveform screen unreachable | OPEN - Quick Note covers recording/playback |
+| 5 | Event Monitor (BLE telemetry) unreachable from the new UI | FIXED - themed Event Log page under Settings -> Companion -> Event Log |
+| 6 | Mic diagnostics / voice-notes waveform screen unreachable | OPEN - Quick Note covers recording/playback; live level meter still classic-only |
 | 7 | Audio Lab (benchmark) still opens the classic-themed screen | OPEN - dev tool, needs a themed shell |
 | 8 | Translate feature settings lack the "original vs translated HUD" option | OPEN - needs protocol confirmation for the lens layout |
 | 9 | Notification per-app filter (original has app allow/block list) | OPEN - Q7 |
