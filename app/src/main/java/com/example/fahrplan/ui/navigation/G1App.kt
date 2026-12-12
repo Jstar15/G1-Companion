@@ -1096,11 +1096,8 @@ fun G1App(
                             ?: "No quick note yet"
                     com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
                         com.example.fahrplan.dashboard.NewsFeed.topHeadline() ?: "No news right now"
-                    com.example.fahrplan.dashboard.DashboardWidget.MAP -> null
-                }
-                if (text == null) {
-                    previewStatus = "Map uses the Navigate mirror"
-                    return
+                    com.example.fahrplan.dashboard.DashboardWidget.MAP ->
+                        "Map \u00B7 open Navigate for the live route"
                 }
                 val bytes = com.example.fahrplan.dashboard.DashboardWidgetFrame.build(
                     seq = widgetSeq,
@@ -1119,6 +1116,8 @@ fun G1App(
                 config = config,
                 onChange = { updated ->
                     val modeChanged = updated.mode != config.mode
+                    val openedMap = updated.widget == com.example.fahrplan.dashboard.DashboardWidget.MAP &&
+                        config.widget != com.example.fahrplan.dashboard.DashboardWidget.MAP
                     config = updated
                     prefs.save(updated)
                     dashboardScope.launch {
@@ -1127,6 +1126,9 @@ fun G1App(
                         }
                         repository.sendDashboardSettings(updated.toJson())
                         kotlinx.coroutines.delay(120)
+                        if (openedMap) {
+                            navController.navigate(Screen.UiNavigate.route)
+                        }
                         if (modeChanged) {
                             repository.sendDashboardLayout(
                                 com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
@@ -1136,6 +1138,9 @@ fun G1App(
                             )
                             // The reference repaints widget content right after a layout change.
                             kotlinx.coroutines.delay(120)
+                        }
+                        // Always re-push the widget so tapping the already-selected one still refreshes.
+                        if (updated.widget == config.widget || modeChanged) {
                             pushWidget()
                         }
                     }
