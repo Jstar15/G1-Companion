@@ -159,7 +159,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G1–G3 (Splash, Onboarding, Connect) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G15 (Assistant chat) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G22 (Brightness) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G26 (Silent Mode) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G26 notes:** silent mode is now a real, readable/writable device state — `G1Repository.getSilentMode`
+/ `setSilentMode` wrap the existing `0x2B` query/set calls, `DeviceSettingsViewModel` exposes
+`isSilentMode` with `fetchSilentMode`, and My G1's Control Center has a switch for it. Home's
+`Silent Mode` tile shows `On`/`Off` from the device and toggles on tap. Captured while disconnected:
+the tile reads `Off`, the My G1 switch is dimmed — the connected write path uses the same calls the
+classic app already exercises. Wear detection remains unavailable: no protocol packet exists for it,
+so that Settings row stays inert (logged).
 
 **G22 notes:** live brightness card (level 0–42 → %, `brightnessPercent` unit-tested) with a slider
 that writes through `setBrightnessLevel` (debounced in the existing view-model) and an Auto Brightness
