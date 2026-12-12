@@ -1,0 +1,158 @@
+{
+  "model": "gpt-4.1-mini",
+  "completedAtMs": 1797048489798,
+  "scenes": [
+    {
+      "id": "en_dup_echo",
+      "phraseCount": 16,
+      "avgLatencyMs": 1166.625,
+      "apiError": null,
+      "phrases": [
+        {
+          "elapsedSec": 3.2,
+          "originalText": "Mystics have understood.",
+          "initialTranslation": "Mystics have understood.",
+          "finalTranslation": "Mystics have understood.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1221
+        },
+        {
+          "elapsedSec": 8.7,
+          "originalText": "Uh the universe as conscious",
+          "initialTranslation": "Uh, the universe as conscious",
+          "finalTranslation": "Uh, the universe as conscious",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1228
+        },
+        {
+          "elapsedSec": 10.6,
+          "originalText": "Spiritual",
+          "initialTranslation": "Spiritual",
+          "finalTranslation": "Spiritual",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 972
+        },
+        {
+          "elapsedSec": 12.9,
+          "originalText": "And intentional",
+          "initialTranslation": "And intentional",
+          "finalTranslation": "And intentional",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 973
+        },
+        {
+          "elapsedSec": 17.7,
+          "originalText": "And we call this the Hermetic tradition",
+          "initialTranslation": "And we call this the Hermetic tradition.",
+          "finalTranslation": "And we call this the Hermetic tradition.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1179
+        },
+        {
+          "elapsedSec": 20.2,
+          "originalText": "or the Platonic tradition.",
+          "initialTranslation": "Or the Platonic tradition.",
+          "finalTranslation": "There are different names for this. (corrected)",
+          "wasCorrected": true,
+          "confidence": "high",
+          "latencyMs": 1041
+        },
+        {
+          "elapsedSec": 26.2,
+          "originalText": "There's different names for this.",
+          "initialTranslation": "There are different names for this.",
+          "finalTranslation": "There are different names for this.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1447
+        },
+        {
+          "elapsedSec": 26.5,
+          "originalText": "We'll go into the tradition.",
+          "initialTranslation": "We'll go into the tradition.",
+          "finalTranslation": "We'll go into the tradition.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 967
+        },
+        {
+          "elapsedSec": 36.7,
+          "originalText": "in depth throughout the series",
+          "initialTranslation": "in depth throughout the series.",
+          "finalTranslation": "in depth throughout the series.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1163
+        },
+        {
+          "elapsedSec": 36.8,
+          "originalText": "but for now i just want you to appreciate",
+          "initialTranslation": "But for now, I just want you to appreciate",
+          "finalTranslation": "But for now, I just want you to appreciate",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1405
+        },
+        {
+          "elapsedSec": 37.4,
+          "originalText": "that throughout history there have been mystics working in different conditions who believe Yeah.",
+          "initialTranslation": "That throughout history, there have been mystics working in different conditions who believe, yeah.",
+          "finalTranslation": "That throughout history, there have been mystics working in different conditions who believe, yeah.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1349
+        },
+        {
+          "elapsedSec": 42.7,
+          "originalText": "spiritual,",
+          "initialTranslation": "spiritual,",
+          "finalTranslation": "spiritual,",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1029
+        },
+        {
+          "elapsedSec": 42.8,
+          "originalText": "The universe is conscious,",
+          "initialTranslation": "The universe is conscious,",
+          "finalTranslation": "The universe is conscious,",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1185
+        },
+        {
+          "elapsedSec": 42.8,
+          "originalText": "and intentional.",
+          "initialTranslation": "and intentional.",
+          "finalTranslation": "and intentional.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 976
+        },
+        {
+          "elapsedSec": 50.7,
+          "originalText": "And what these Jewish mythics are doing is they're taking this tradition",
+          "initialTranslation": "And what these Jewish mystics are doing is they're taking this tradition",
+          "finalTranslation": "And what these Jewish mystics are doing is they're taking this tradition",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1352
+        },
+        {
+          "elapsedSec": 51.4,
+          "originalText": "and applying it to their understanding of the Bible",
+          "initialTranslation": "and applying it to their understanding of the Bible.",
+          "finalTranslation": "and applying it to their understanding of the Bible.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1179
+        }
+      ]
+    }
+  ]
+}

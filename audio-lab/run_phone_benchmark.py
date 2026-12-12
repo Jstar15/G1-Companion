@@ -33,6 +33,8 @@ DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/audio_lab"
 SETS = {
     "set1": ("trimmed_set1_train.wav", "trimmed_set1_train.json"),
     "set2": ("trimmed_set2_val.wav", "trimmed_set2_val.json"),
+    "en_set1": ("trimmed_en_set1_train.wav", "trimmed_en_set1_train.json"),
+    "en_set2": ("trimmed_en_set2_val.wav", "trimmed_en_set2_val.json"),
 }
 
 
@@ -125,8 +127,66 @@ def norm_thai(s: str) -> str:
     )
 
 
-def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:
-    r, h = norm_thai(ref), norm_thai(hyp)
+_EN_ONES = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_EN_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+
+
+def en_numbers_to_digits(tokens: list[str]) -> list[str]:
+    """Fold standalone English number words (0-9999) to digits so 'fifty' == '50'."""
+    out: list[str] = []
+    i = 0
+    n = len(tokens)
+    while i < n:
+        tok = tokens[i]
+        if tok in _EN_ONES or tok in _EN_TENS:
+            total = 0
+            cur = 0
+            j = i
+            while j < n:
+                w = tokens[j]
+                if w in _EN_ONES:
+                    cur += _EN_ONES[w]
+                elif w in _EN_TENS:
+                    cur += _EN_TENS[w]
+                elif w == "hundred" and cur > 0:
+                    cur *= 100
+                elif w == "thousand" and (cur > 0 or total > 0):
+                    total += (cur if cur > 0 else 1) * 1000
+                    cur = 0
+                else:
+                    break
+                j += 1
+            out.append(str(total + cur))
+            i = j
+        else:
+            out.append(tok)
+            i += 1
+    return out
+
+
+def norm_en_words(s: str) -> list[str]:
+    """Normalize English text into lowercase alphanumeric/contraction tokens for WER."""
+    s = s.lower().replace("\u2019", "'").replace("\u2018", "'")
+    s = re.sub(r"[-/]+", " ", s)
+    s = re.sub(r"[^a-z0-9'\s]", " ", s)
+    raw_tokens = [t.strip("'") for t in s.split() if t.strip("'")]
+    return en_numbers_to_digits(raw_tokens)
+
+
+def norm_en_chars(s: str) -> str:
+    """Normalize English text into space-separated lowercase tokens for CER."""
+    return " ".join(norm_en_words(s))
+
+
+def _dp_edit_ops(r, h) -> tuple[int, int, int, int]:
     n, m = len(r), len(h)
     if n == 0:
         return (0, 0, m, 0)
@@ -144,15 +204,28 @@ def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:
                 sub = dp[i - 1][j - 1]
                 dele = dp[i - 1][j]
                 ins = dp[i][j - 1]
-                best = min(
+                dp[i][j] = min(
                     (sub[0] + 1, sub[1] + 1, sub[2], sub[3]),
                     (dele[0] + 1, dele[1], dele[2] + 1, dele[3]),
                     (ins[0] + 1, ins[1], ins[2], ins[3] + 1),
                     key=lambda t: t[0],
                 )
-                dp[i][j] = best
-    dist, subs, dels, ins_c = dp[n][m]
+    _, subs, dels, ins_c = dp[n][m]
     return subs, dels, ins_c, n
+
+
+def edit_ops(ref: str, hyp: str) -> tuple[int, int, int, int]:
+    return _dp_edit_ops(norm_thai(ref), norm_thai(hyp))
+
+
+def edit_ops_en(ref: str, hyp: str) -> tuple[int, int, int, int]:
+    """Word-level S/D/I/N for English WER."""
+    return _dp_edit_ops(norm_en_words(ref), norm_en_words(hyp))
+
+
+def edit_ops_en_cer(ref: str, hyp: str) -> tuple[int, int, int, int]:
+    """Character-level S/D/I/N for English CER."""
+    return _dp_edit_ops(norm_en_chars(ref), norm_en_chars(hyp))
 
 
 def get_remote_mtime(remote_path: str, device: str | None) -> str:
@@ -191,7 +264,7 @@ def run_mode(wav_name: str, mode: str, lang: str, device: str | None, timeout_se
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--set", choices=["set1", "set2"], default="set1")
+    parser.add_argument("--set", choices=sorted(SETS.keys()), default="set1")
     parser.add_argument("--wav", default=None, help="Optional custom WAV in audio-lab/data/ (e.g. real_pixel7_mic_set1.wav)")
     parser.add_argument(
         "--meta",
@@ -211,10 +284,15 @@ def main():
         choices=["phone", "bluetooth", "glasses"],
         help="Which MicCalibration profile the AGC should use for this run (does not change capture).",
     )
-    parser.add_argument("--lang", default="th")
+    parser.add_argument("--lang", default=None, help="ASR language code (defaults to 'en' for en_set*, else 'th')")
     parser.add_argument("--run-id", default="v1-silero")
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
+    if args.lang is None:
+        args.lang = "en" if args.set.startswith("en_") else "th"
+    is_en = args.lang.lower().startswith("en")
+    score_fn = edit_ops_en if is_en else edit_ops
+    metric_label = "EN WER" if is_en else "Thai CER"
 
     default_wav, meta_name = SETS[args.set]
     wav_name = args.wav or default_wav
@@ -240,33 +318,46 @@ def main():
     for mode in args.modes:
         result = run_mode(wav_name, mode, args.lang, args.device, mic_source=args.source)
         hyp = result.get("fullTranscript", "")
-        subs, dels, ins_c, ref_len = edit_ops(ref_full, hyp)
-        cer = (subs + dels + ins_c) / max(ref_len, 1)
+        subs, dels, ins_c, ref_len = score_fn(ref_full, hyp)
+        err_rate = (subs + dels + ins_c) / max(ref_len, 1)
+        cer_pct_val = round(err_rate * 100.0, 2)
+        if is_en:
+            cs, cd, ci, cn = edit_ops_en_cer(ref_full, hyp)
+            en_cer_pct = round(((cs + cd + ci) / max(cn, 1)) * 100.0, 2)
+        else:
+            en_cer_pct = cer_pct_val
 
-        # Per-environment Thai CER using utterance [start, end] vs phrase elapsedSec
-        env_cer = {}
+        # Per-environment error rate using utterance [start, end] vs phrase elapsedSec
+        env_err = {}
         phrases = result.get("phrases", [])
         envs = sorted({u.get("environment", "unknown") for u in utterances})
+        last_env = max(envs, key=lambda e: max(float(u.get("end", 0.0)) for u in utterances if u.get("environment", "unknown") == e)) if envs else None
         for env in envs:
             env_utts = [u for u in utterances if u.get("environment", "unknown") == env]
             env_ref = " ".join(u["text"] for u in env_utts)
             t_min = min(float(u.get("start", 0.0)) for u in env_utts)
-            t_max = max(float(u.get("end", 9999.0)) for u in env_utts) + 2.5
+            # AudioBenchmarkRunner streams 6.0s of trailing silence before flushing the last partial
+            tail_pad = 9.0 if env == last_env else 2.5
+            t_max = max(float(u.get("end", 9999.0)) for u in env_utts) + tail_pad
             env_hyp = " ".join(p["text"] for p in phrases if t_min <= float(p.get("elapsedSec", 0.0)) <= t_max)
-            es, ed, ei, er = edit_ops(env_ref, env_hyp)
-            env_cer[env] = round(((es + ed + ei) / max(er, 1)) * 100.0, 1)
+            es, ed, ei, er = score_fn(env_ref, env_hyp)
+            env_err[env] = round(((es + ed + ei) / max(er, 1)) * 100.0, 1)
 
         row = {
             "ts": datetime.now(timezone.utc).isoformat(),
             "run_id": args.run_id,
             "set": args.set,
+            "lang": args.lang,
             "mode": mode,
-            "cer_pct": round(cer * 100.0, 2),
+            "metric": "wer" if is_en else "cer",
+            "err_pct": cer_pct_val,
+            "cer_pct": en_cer_pct,
             "subs": subs,
             "dels": dels,
             "ins": ins_c,
-            "ref_chars": ref_len,
-            "env_cer": env_cer,
+            "ref_units": ref_len,
+            "ref_chars": ref_len if not is_en else len(norm_en_chars(ref_full)),
+            "env_cer": env_err,
             "sent_pct": round(float(result.get("sentPct", 100.0)), 1),
             "avg_infer_ms": round(float(result.get("avgInferMs", 0.0)), 3),
             "external_pipe": result.get("useExternalAudioPipe", False),
@@ -277,17 +368,17 @@ def main():
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     print("\n================ PIXEL 7 NATIVE ANDROID BENCHMARK ================")
-    print(f"Dataset: {args.set} ({wav_name}) | Run ID: {args.run_id}")
-    print(f"{'Mode':<8} | {'Thai CER':>8} | {'Sub':>4} {'Del':>4} {'Ins':>4} | {'Sent%':>6} | {'Infer ms':>8} | {'Pipe':>5} | {'Phrases':>7}")
+    print(f"Dataset: {args.set} ({wav_name}) | Lang: {args.lang} | Run ID: {args.run_id}")
+    print(f"{'Mode':<8} | {metric_label:>8} | {'Sub':>4} {'Del':>4} {'Ins':>4} | {'Sent%':>6} | {'Infer ms':>8} | {'Pipe':>5} | {'Phrases':>7}")
     print("-" * 78)
     for r in summary_rows:
         print(
-            f"{r['mode']:<8} | {r['cer_pct']:>7.2f}% | {r['subs']:>4} {r['dels']:>4} {r['ins']:>4} | "
+            f"{r['mode']:<8} | {r['err_pct']:>7.2f}% | {r['subs']:>4} {r['dels']:>4} {r['ins']:>4} | "
             f"{r['sent_pct']:>5.1f}% | {r['avg_infer_ms']:>8.3f} | {str(r['external_pipe']):>5} | {r['phrases']:>7}"
         )
     if summary_rows and summary_rows[0].get("env_cer"):
         envs = list(summary_rows[0]["env_cer"].keys())
-        print("\nPer-Environment Thai CER (%):")
+        print(f"\nPer-Environment {metric_label} (%):")
         header = f"{'Mode':<8} | " + " | ".join(f"{e[:14]:>14}" for e in envs)
         print(header)
         print("-" * len(header))

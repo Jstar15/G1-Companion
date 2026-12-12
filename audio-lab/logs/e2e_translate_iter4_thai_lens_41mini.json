@@ -1,0 +1,759 @@
+{
+  "model": "gpt-4.1-mini",
+  "completedAtMs": 1796674208757,
+  "scenes": [
+    {
+      "id": "drama_scene1",
+      "phraseCount": 17,
+      "avgLatencyMs": 1200.7058823529412,
+      "apiError": null,
+      "phrases": [
+        {
+          "elapsedSec": 9.696,
+          "originalText": "พี่นิด",
+          "initialTranslation": "Nid.",
+          "finalTranslation": "Nid.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1220
+        },
+        {
+          "elapsedSec": 17.154,
+          "originalText": "ส่วนนี้คงเป็นความวุ่นวายเดียวที่ผมอนุญาตและยินดีมากมากที่จะมีเธออยู่ในชีวิตยายพลับ",
+          "initialTranslation": "This is probably the only kind of chaos I'm willing and really happy to have you in my life, Yai Plub.",
+          "finalTranslation": "This is probably the only kind of chaos I'm willing and really happy to have you in my life, Yai Plub.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1123
+        },
+        {
+          "elapsedSec": 27.04,
+          "originalText": "น้องสาวผมเองเนี่ยถ้าไม่ได้เส้นของคุณพลับนะพี่คงไม่ได้ตากล้องระดับประเทศอ่ะมาช่วยงานโปรเจกต์นี้หรอกไม่ขนาดนั้นหรอกครับรอบเนี้ยผมทั้ง",
+          "initialTranslation": "My own little sister, if it weren't for Khun Plub's connections, I probably wouldn't have become a national-level photographer. I wouldn't have come to help with this project, not to that extent. Right now, I'm...",
+          "finalTranslation": "My own little sister, if it weren't for Khun Plub's connections, I probably wouldn't have become a national-level photographer. I wouldn't have come to help with this project, not to that extent. Right now, I'm...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1533
+        },
+        {
+          "elapsedSec": 37.036,
+          "originalText": "เมลไปแล้วก็ติดต่อเบอร์ไปก็ดิวคุณพีชไม่ได้สักทีส่วนพับเนี่ยนะก็นั่งอมขี้ฟันอยู่ได้ไม่ยอมบอกว่าเป็นน้องสาวแกมันไม่มีความสามารถเองอ่ะโน้ตช่วยไม่ได้จ้า",
+          "initialTranslation": "I've already emailed and called, but I can't get in touch with Peach. As for Plub, she's just sitting there sulking, not admitting she's my sister. She just doesn't have the skills, so there's nothing I can do to help.",
+          "finalTranslation": "I've already emailed and called, but I can't get in touch with Peach. As for Plub, she's just sitting there sulking, not admitting she's my sister. She just doesn't have the skills, so there's nothing I can do to help.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1555
+        },
+        {
+          "elapsedSec": 39.454,
+          "originalText": "ก็ไม่ต้องเรียกคุณหรอกครับ",
+          "initialTranslation": "You don't have to call her 'Khun' (Miss) anyway.",
+          "finalTranslation": "You don't have to call her 'Khun' (Miss) anyway.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1227
+        },
+        {
+          "elapsedSec": 40.915,
+          "originalText": "แล้วก็",
+          "initialTranslation": "And then...",
+          "finalTranslation": "And then...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 914
+        },
+        {
+          "elapsedSec": 44.626,
+          "originalText": "น่าจะติดต่อมาตอนที่กำลังพักพอดีอะครับ",
+          "initialTranslation": "She probably tried to get in touch while I was taking a break.",
+          "finalTranslation": "She probably tried to get in touch while I was taking a break.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1242
+        },
+        {
+          "elapsedSec": 52.273,
+          "originalText": "ต้องขอโทษด้วยนะไม่เป็นไรครับคือพี่ชายหนูเขาติ๊ดนะคะพี่นุษย์เป็นฟิลฟรีแลนรับน้ำตาอารมณ์",
+          "initialTranslation": "Sorry about that. It's okay. My brother is a bit quirky. I'm a freelance artist who works with emotions and tears.",
+          "finalTranslation": "Sorry about that. It's okay. My brother is a bit quirky. I'm a freelance artist who works with emotions and tears.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 1108
+        },
+        {
+          "elapsedSec": 64.74,
+          "originalText": "ยังไงอ่ะขอบคุณน้องพีชมากเลยนะจ๊ะที่มีอารมณ์มารับงานของพี่ถ้าไม่ได้น้องพีชแล้วพี่แย่แน่เลยคุณอลันอ่ะเขารีดเควสมาเลยนะว่าต้องไปตัดกล้องที่เขาสนิทด้วยนั่นก็คือ",
+          "initialTranslation": "Anyway, thanks so much, Peach, for being willing to take on my project. Without you, I'd be in real trouble. Alan actually pushed hard, saying we have to go shoot with someone he's close to, which is...",
+          "finalTranslation": "Anyway, thanks so much, Peach, for being willing to take on my project. Without you, I'd be in real trouble. Alan actually pushed hard, saying we have to go shoot with someone he's close to, which is...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1656
+        },
+        {
+          "elapsedSec": 66.718,
+          "originalText": "พี่",
+          "initialTranslation": "...my brother.",
+          "finalTranslation": "...my brother.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 1244
+        },
+        {
+          "elapsedSec": 78.715,
+          "originalText": "อืมดีเลยดีดีนี่ก็ดีดีเลยลันเปลี่ยนโพสต์ให้หน่อยถามตามมาหน่อยหนึ่งสองสามสี่",
+          "initialTranslation": "Hmm, that's great, really good. Alan, please change the post and follow up a bit—one, two, three, four.",
+          "finalTranslation": "Hmm, that's great, really good. Alan, please change the post and follow up a bit—one, two, three, four.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1507
+        },
+        {
+          "elapsedSec": 81.837,
+          "originalText": "โอเคละรอบนี้อยากให้ชิมของผมฟิลตามกลิ่นเลย",
+          "initialTranslation": "Okay, this time I want you to taste my work, feel it according to the scent.",
+          "finalTranslation": "Okay, this time I want you to taste my work, feel it according to the scent.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1027
+        },
+        {
+          "elapsedSec": 84.604,
+          "originalText": "ตามไทมมิ่งนะ๑๒๓นี่",
+          "initialTranslation": "Just follow the timing—one, two, three.",
+          "finalTranslation": "Just follow the timing—one, two, three.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 971
+        },
+        {
+          "elapsedSec": 87.041,
+          "originalText": "เก๋สามชอบ",
+          "initialTranslation": "Kae Sam likes it.",
+          "finalTranslation": "Kae Sam likes it.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 963
+        },
+        {
+          "elapsedSec": 89.429,
+          "originalText": "โอเค",
+          "initialTranslation": "Okay.",
+          "finalTranslation": "Okay.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1026
+        },
+        {
+          "elapsedSec": 93.213,
+          "originalText": "อ่ะเซนต์นี้น่าจะอยู่แล้วเปลี่ยนรีเฟคให้ผมหน่อยเป็นซอฟบล็อก",
+          "initialTranslation": "This scent should be good now. Please change the ref to a soft block for me.",
+          "finalTranslation": "This scent should be good now. Please change the ref to a soft block for me.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1022
+        },
+        {
+          "elapsedSec": 94.266,
+          "originalText": "ขอบคุณครับ",
+          "initialTranslation": "Thank you.",
+          "finalTranslation": "Thank you.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1074
+        }
+      ]
+    },
+    {
+      "id": "drama_scene2",
+      "phraseCount": 30,
+      "avgLatencyMs": 999.2,
+      "apiError": null,
+      "phrases": [
+        {
+          "elapsedSec": 6.878,
+          "originalText": "งานเรียนฟอร์คอลเลคชั่นในคืนนี้",
+          "initialTranslation": "Tonight's work is on the fall collection.",
+          "finalTranslation": "Tonight's work is on the fall collection.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1121
+        },
+        {
+          "elapsedSec": 8.287,
+          "originalText": "เริ่มตอน๒ทุ่มแล้วครับ",
+          "initialTranslation": "It starts at 8 PM.",
+          "finalTranslation": "It starts at 8 PM.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 914
+        },
+        {
+          "elapsedSec": 12.985,
+          "originalText": "ฟังเสียงคนที่งานบอสจะต้องขึ้นไปกล่าวนายก็รู้ว่าฉันจะไม่ทำอะไรแบบนั้น",
+          "initialTranslation": "Listen, the boss at the event will have to go up and speak. You know I wouldn't do something like that.",
+          "finalTranslation": "Listen, the boss at the event will have to go up and speak. You know I wouldn't do something like that.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1079
+        },
+        {
+          "elapsedSec": 14.355,
+          "originalText": "โมโห",
+          "initialTranslation": "He's angry.",
+          "finalTranslation": "He's angry.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 850
+        },
+        {
+          "elapsedSec": 17.02,
+          "originalText": "อย่าทำเป็นไม่รู้",
+          "initialTranslation": "Don't pretend you don't know.",
+          "finalTranslation": "Don't pretend you don't know.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1141
+        },
+        {
+          "elapsedSec": 20.054,
+          "originalText": "เพราะว่าเพราะอะไรฉันถึงต้องไปงานเลี้ยงในคืนนี้",
+          "initialTranslation": "Why do I have to go to the party tonight?",
+          "finalTranslation": "Why do I have to go to the party tonight?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 985
+        },
+        {
+          "elapsedSec": 22.671,
+          "originalText": "ทั้งที่คนอย่างฉัน",
+          "initialTranslation": "Even though someone like me...",
+          "finalTranslation": "Even though someone like me...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 838
+        },
+        {
+          "elapsedSec": 24.836,
+          "originalText": "เกลียดแสนเกลียด",
+          "initialTranslation": "I really hate it, absolutely hate it.",
+          "finalTranslation": "I really hate it, absolutely hate it.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 927
+        },
+        {
+          "elapsedSec": 26.919,
+          "originalText": "และอึดอัดจนแทบป้า",
+          "initialTranslation": "And I feel so uncomfortable, almost suffocated.",
+          "finalTranslation": "And I feel so uncomfortable, almost suffocated.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1235
+        },
+        {
+          "elapsedSec": 30.701,
+          "originalText": "เวลาที่ต้องอยู่ท่ามกลางผู้คนมากมาย",
+          "initialTranslation": "When I have to be surrounded by so many people",
+          "finalTranslation": "When I have to be surrounded by so many people",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 911
+        },
+        {
+          "elapsedSec": 34.741,
+          "originalText": "ที่เข้ามาเพื่อแค่หวังผลประโยชน์จากอำนาจของฉัน",
+          "initialTranslation": "who only come to seek benefits from my power.",
+          "finalTranslation": "who only come to seek benefits from my power.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1015
+        },
+        {
+          "elapsedSec": 39.959,
+          "originalText": "ทางนั้นแจ้งมาว่า",
+          "initialTranslation": "They just informed me that...",
+          "finalTranslation": "They just informed me that...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1067
+        },
+        {
+          "elapsedSec": 42.051,
+          "originalText": "คุณอลลานอยู่ในงานแล้วนะครับ",
+          "initialTranslation": "You, Allan, are already at the event.",
+          "finalTranslation": "You, Allan, are already at the event.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 901
+        },
+        {
+          "elapsedSec": 46.575,
+          "originalText": "นี่สิ",
+          "initialTranslation": "That's the thing.",
+          "finalTranslation": "That's the thing.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 750
+        },
+        {
+          "elapsedSec": 48.644,
+          "originalText": "สิ่งที่ฉันอยากได้ยิน",
+          "initialTranslation": "That's what I want to hear.",
+          "finalTranslation": "That's what I want to hear.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 965
+        },
+        {
+          "elapsedSec": 62.865,
+          "originalText": "งั้นเดี๋ยวเราไปห้องน้ำกันนะพี่",
+          "initialTranslation": "Then let's go to the bathroom together, okay?",
+          "finalTranslation": "Then let's go to the bathroom together, okay?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1065
+        },
+        {
+          "elapsedSec": 64.451,
+          "originalText": "ห้ามหนีกลับนะ",
+          "initialTranslation": "Don't run off and leave, okay?",
+          "finalTranslation": "Don't run off and leave, okay?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 989
+        },
+        {
+          "elapsedSec": 67.896,
+          "originalText": "โน๊ตขออีกแก้วอ๋อได้เลยครับนี่",
+          "initialTranslation": "Note, can I have another drink? Oh, sure, no problem.",
+          "finalTranslation": "Note, can I have another drink? Oh, sure, no problem.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1011
+        },
+        {
+          "elapsedSec": 70.878,
+          "originalText": "ไว้นะอย่าให้กลับได้ครับเดี๋ยวผมดูให้",
+          "initialTranslation": "Don't let them leave, I'll take care of it.",
+          "finalTranslation": "Don't let them leave, I'll take care of it.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1016
+        },
+        {
+          "elapsedSec": 71.778,
+          "originalText": "จะเอา",
+          "initialTranslation": "Do you want it?",
+          "finalTranslation": "Do you want it?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1067
+        },
+        {
+          "elapsedSec": 73.007,
+          "originalText": "เจ๊มาสิ",
+          "initialTranslation": "Come on, sis.",
+          "finalTranslation": "Come on, sis.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1122
+        },
+        {
+          "elapsedSec": 78.101,
+          "originalText": "โน้ต",
+          "initialTranslation": "Note",
+          "finalTranslation": "Note",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 903
+        },
+        {
+          "elapsedSec": 79.41,
+          "originalText": "ครับ",
+          "initialTranslation": "Okay.",
+          "finalTranslation": "Okay.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1330
+        },
+        {
+          "elapsedSec": 83.146,
+          "originalText": "อ่ะไอ้พับมันงานงอกอะพี่มันเลยอดมา",
+          "initialTranslation": "Ah, that damn guy caused trouble, bro, so he couldn't make it.",
+          "finalTranslation": "Ah, that damn guy caused trouble, bro, so he couldn't make it.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1117
+        },
+        {
+          "elapsedSec": 85.1,
+          "originalText": "เออ",
+          "initialTranslation": "Yeah.",
+          "finalTranslation": "Yeah.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 852
+        },
+        {
+          "elapsedSec": 87.583,
+          "originalText": "ไม่เป็นไรนะพี่",
+          "initialTranslation": "It's okay, bro.",
+          "finalTranslation": "It's okay, bro.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1123
+        },
+        {
+          "elapsedSec": 89.761,
+          "originalText": "เดี๋ยววันนี้ผมดูแลพี่พีชเอง",
+          "initialTranslation": "Today, I'll take care of you, Peach.",
+          "finalTranslation": "Today, I'll take care of you, Peach.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1015
+        },
+        {
+          "elapsedSec": 90.869,
+          "originalText": "มาครับ",
+          "initialTranslation": "I'm here.",
+          "finalTranslation": "I'm here.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 802
+        },
+        {
+          "elapsedSec": 91.761,
+          "originalText": "ชน",
+          "initialTranslation": "Hey!",
+          "finalTranslation": "Hey!",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 851
+        },
+        {
+          "elapsedSec": 93.098,
+          "originalText": "นิดนึงครับ",
+          "initialTranslation": "Just a little bit.",
+          "finalTranslation": "Just a little bit.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1014
+        }
+      ]
+    },
+    {
+      "id": "drama_scene3",
+      "phraseCount": 34,
+      "avgLatencyMs": 984.7941176470588,
+      "apiError": null,
+      "phrases": [
+        {
+          "elapsedSec": 5.704,
+          "originalText": "คน",
+          "initialTranslation": "Someone",
+          "finalTranslation": "Someone",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 907
+        },
+        {
+          "elapsedSec": 7.326,
+          "originalText": "ทำไมคุณพูดหมาอย่างนั้นวะ",
+          "initialTranslation": "Why are you talking like that, man?",
+          "finalTranslation": "Why are you talking like that, man?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1009
+        },
+        {
+          "elapsedSec": 8.976,
+          "originalText": "เจ้านายคุณอยู่ไหน",
+          "initialTranslation": "Where's your boss?",
+          "finalTranslation": "Where's your boss?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1070
+        },
+        {
+          "elapsedSec": 18.385,
+          "originalText": "เฮ้ยคุณ",
+          "initialTranslation": "Hey, you!",
+          "finalTranslation": "Hey, you!",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1174
+        },
+        {
+          "elapsedSec": 20.023,
+          "originalText": "ละครเยอะมากเลยป่ะ",
+          "initialTranslation": "Isn't there way too much drama?",
+          "finalTranslation": "Isn't there way too much drama?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 962
+        },
+        {
+          "elapsedSec": 22.628,
+          "originalText": "คือคิดว่าทุกคนจะซื้อได้เหมือนผักเหมือนปลาอย่างนี้",
+          "initialTranslation": "I thought everyone could just buy it like vegetables or fish.",
+          "finalTranslation": "I thought everyone could just buy it like vegetables or fish.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1014
+        },
+        {
+          "elapsedSec": 25.057,
+          "originalText": "ตัวเลขในนั้นมันไม่มากพอเลยไง",
+          "initialTranslation": "The numbers in there just aren't enough.",
+          "finalTranslation": "The numbers in there just aren't enough.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1012
+        },
+        {
+          "elapsedSec": 26.62,
+          "originalText": "เช็คเปล่าดีไหม",
+          "initialTranslation": "Should we double-check it?",
+          "finalTranslation": "Should we double-check it?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 961
+        },
+        {
+          "elapsedSec": 29.321,
+          "originalText": "แล้วค่อยไปใส่ตัวเลขเอา",
+          "initialTranslation": "Then we'll add the numbers later.",
+          "finalTranslation": "Then we'll add the numbers later.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 902
+        },
+        {
+          "elapsedSec": 38.683,
+          "originalText": "เฮ้ย",
+          "initialTranslation": "Hey!",
+          "finalTranslation": "Hey!",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1110
+        },
+        {
+          "elapsedSec": 39.782,
+          "originalText": "อะไรอีก",
+          "initialTranslation": "What else?",
+          "finalTranslation": "What else?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 853
+        },
+        {
+          "elapsedSec": 40.708,
+          "originalText": "มึง",
+          "initialTranslation": "You",
+          "finalTranslation": "You",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 685
+        },
+        {
+          "elapsedSec": 42.175,
+          "originalText": "แล้วทำไมอ่ะ",
+          "initialTranslation": "So why is that?",
+          "finalTranslation": "So why is that?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1009
+        },
+        {
+          "elapsedSec": 46.836,
+          "originalText": "เสียดายไม่ได้ด่า",
+          "initialTranslation": "It's a shame I didn't get to insult them.",
+          "finalTranslation": "It's a shame I didn't get to insult them.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 956
+        },
+        {
+          "elapsedSec": 48.223,
+          "originalText": "ผักลมซะก่อน",
+          "initialTranslation": "Let's clear the air first.",
+          "finalTranslation": "Let's clear the air first.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 802
+        },
+        {
+          "elapsedSec": 49.503,
+          "originalText": "ด่า",
+          "initialTranslation": "Insult",
+          "finalTranslation": "Insult",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 694
+        },
+        {
+          "elapsedSec": 50.779,
+          "originalText": "หลาน",
+          "initialTranslation": "Nephew\/niece",
+          "finalTranslation": "Nephew\/niece",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 958
+        },
+        {
+          "elapsedSec": 53.544,
+          "originalText": "ลันไม่เห็นหรอกว่าพวกนั้นเขามีปืนอ่ะ",
+          "initialTranslation": "I didn't see that they had guns.",
+          "finalTranslation": "I didn't see that they had guns.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1007
+        },
+        {
+          "elapsedSec": 55.518,
+          "originalText": "ก็เห็น",
+          "initialTranslation": "I did see.",
+          "finalTranslation": "I did see.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1015
+        },
+        {
+          "elapsedSec": 59.17,
+          "originalText": "จะเห็นตอนจะต่อยหน้าเจ้านายมันอยู่แล้วดิ",
+          "initialTranslation": "You'll only see it when you're about to punch their boss in the face.",
+          "finalTranslation": "You'll only see it when you're about to punch their boss in the face.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 907
+        },
+        {
+          "elapsedSec": 60.596,
+          "originalText": "ถูก",
+          "initialTranslation": "Exactly.",
+          "finalTranslation": "Exactly.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1645
+        },
+        {
+          "elapsedSec": 62.167,
+          "originalText": "อะไรเลย",
+          "initialTranslation": "Not at all.",
+          "finalTranslation": "Not at all.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 853
+        },
+        {
+          "elapsedSec": 65.864,
+          "originalText": "เฮ้ยเฮ้ยพีช",
+          "initialTranslation": "Hey, Peach!",
+          "finalTranslation": "Hey, Peach!",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 907
+        },
+        {
+          "elapsedSec": 68.19,
+          "originalText": "ตวนทำอะไรอ่ะ",
+          "initialTranslation": "What are you doing, Tuan?",
+          "finalTranslation": "What are you doing, Tuan?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 793
+        },
+        {
+          "elapsedSec": 70.535,
+          "originalText": "ถ้าพี่ไม่รับโทรศัพท์เนี่ย",
+          "initialTranslation": "If you don't answer the phone,",
+          "finalTranslation": "If you don't answer the phone,",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 858
+        },
+        {
+          "elapsedSec": 72.19,
+          "originalText": "เขามาอยู่กับช่างภาพเนี่ยนะ",
+          "initialTranslation": "he's with the photographer now?",
+          "finalTranslation": "he's with the photographer now?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1015
+        },
+        {
+          "elapsedSec": 74.814,
+          "originalText": "พี่โอเคไหมอ่ะ",
+          "initialTranslation": "Are you okay?",
+          "finalTranslation": "Are you okay?",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 791
+        },
+        {
+          "elapsedSec": 76.096,
+          "originalText": "ไม่เป็นไร",
+          "initialTranslation": "It's okay.",
+          "finalTranslation": "It's okay.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1223
+        },
+        {
+          "elapsedSec": 81.336,
+          "originalText": "พี่พีชเขาช่วยเอาไว้นะช่วยอ่ะก็เห็นจะกอดกันอยู่ไม่ใช่เหรอมีเหตุผลในรีตะวัน",
+          "initialTranslation": "Peach helped hold him back, right? They were hugging, weren't they? There's a reason in Rittawan.",
+          "finalTranslation": "Peach helped hold him back, right? They were hugging, weren't they? There's a reason in Rittawan.",
+          "wasCorrected": false,
+          "confidence": "medium",
+          "latencyMs": 1174
+        },
+        {
+          "elapsedSec": 84.211,
+          "originalText": "เรายังไม่ได้เป็นอะไรกันนะ",
+          "initialTranslation": "We're not together yet.",
+          "finalTranslation": "We're not together yet.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 904
+        },
+        {
+          "elapsedSec": 89.458,
+          "originalText": "ถ้าจะใจร้อนไม่ฟังอะไรเลยอย่างนี้ก็กลับไปเลย",
+          "initialTranslation": "If you're going to be so impatient and not listen at all, then just go back.",
+          "finalTranslation": "If you're going to be so impatient and not listen at all, then just go back.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1329
+        },
+        {
+          "elapsedSec": 91.939,
+          "originalText": "หรือถ้ามีสติจะคุยอ่ะ",
+          "initialTranslation": "Or if you can stay calm, we can talk.",
+          "finalTranslation": "Or if you can stay calm, we can talk.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 904
+        },
+        {
+          "elapsedSec": 93.603,
+          "originalText": "ก็ไปรอที่รถ",
+          "initialTranslation": "Then go wait in the car.",
+          "finalTranslation": "Then go wait in the car.",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 956
+        },
+        {
+          "elapsedSec": 94.875,
+          "originalText": "หรือถ้าไม่งั้นอ่ะ",
+          "initialTranslation": "Or if not, then...",
+          "finalTranslation": "Or if not, then...",
+          "wasCorrected": false,
+          "confidence": "high",
+          "latencyMs": 1124
+        }
+      ]
+    }
+  ]
+}

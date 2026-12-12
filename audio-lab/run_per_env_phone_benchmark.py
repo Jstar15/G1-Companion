@@ -19,7 +19,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from run_phone_benchmark import DEVICE_DIR, LOGS_DIR, DATA_DIR, adb, edit_ops, run_mode
+from run_phone_benchmark import DEVICE_DIR, LOGS_DIR, DATA_DIR, adb, edit_ops, edit_ops_en, run_mode
 
 
 def main():
@@ -36,6 +36,10 @@ def main():
     parser.add_argument("--run-id", default="per-env")
     parser.add_argument("--device", default=None)
     args = parser.parse_args()
+
+    is_en = args.lang.lower().startswith("en")
+    score_fn = edit_ops_en if is_en else edit_ops
+    err_label = "WER" if is_en else "CER"
 
     manifest_path = DATA_DIR / args.manifest
     if not manifest_path.exists():
@@ -61,7 +65,7 @@ def main():
             res = run_mode(info["wav"], mode, args.lang, args.device, timeout_sec=180, mic_source=args.source)
             hyp = res.get("fullTranscript", "")
             ref = info["text"]
-            s, d, ins_c, rlen = edit_ops(ref, hyp)
+            s, d, ins_c, rlen = score_fn(ref, hyp)
             cer = (s + d + ins_c) / max(rlen, 1)
             acc = max(0.0, (1.0 - cer) * 100.0)
             per_env[env_name] = {
@@ -102,8 +106,8 @@ def main():
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     env_names = list(envs.keys())
-    print(f"\n================ ZERO-BLEED PER-ENV PIXEL 7 BENCHMARK ({args.run_id}) ================")
-    header = f"{'Mode':<9} | {'Overall Acc':>11} | {'CER':>6} | " + " | ".join(f"{e[:13]:>13}" for e in env_names)
+    print(f"\n================ ZERO-BLEED PER-ENV PIXEL 7 BENCHMARK ({args.run_id} | {args.lang}) ================")
+    header = f"{'Mode':<9} | {'Overall Acc':>11} | {err_label:>6} | " + " | ".join(f"{e[:13]:>13}" for e in env_names)
     print(header)
     print("-" * len(header))
     for mode in args.modes:

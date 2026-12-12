@@ -1,0 +1,1 @@
+{"gen": 0, "ts": "2026-12-08T14:24:44.764150+00:00", "kind": "seed", "policy": "audio-lab/models/adaptive_audio_policy_v3.onnx (champion v4.0-multiknob-zipformer)", "pc": {"manifest": "set4_hard_stress_manifest.json", "mean_cand_acc": 77.09, "mean_anchor_acc": 77.48}, "decision": "baseline", "notes": "Seeded from logs/v3_multiknob_eval.json"}

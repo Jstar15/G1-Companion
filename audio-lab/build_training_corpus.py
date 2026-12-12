@@ -1,21 +1,28 @@
 import json
+import re
 import subprocess
+import sys
 import wave
 from pathlib import Path
 import numpy as np
-from faster_whisper import WhisperModel
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 BASE_DIR = Path(r"C:\Users\Jordan\workspace\G1-Companion\audio-lab\data\corpus")
 RAW_DIR = BASE_DIR / "raw"
 RAW_DIR.mkdir(parents=True, exist_ok=True)
 SR = 16_000
 
-# 4 distinct clean Thai speakers (male + female) for studio-clean ground-truth Thai speech
+# 7 distinct clean Thai speakers (male + female + news + heavy podcast dialogue) for studio-clean ground-truth Thai speech
 CLEAN_SPEECH_SOURCES = [
     ("sp1_male_std", "XJIZyCYvQx8", 360, 75),
     ("sp2_male_sec", "wLkZRa5eNyI", 360, 75),
     ("sp3_fem_bestie", "dQNOFhxdycA", 240, 75),
     ("sp4_mixed_woody", "5QmaVImK37w", 300, 75),
+    ("sp5_news_thaipbs", "6pw74gl4kww", 600, 75),
+    ("sp6_pod_8min", "Cu-9xYjwwr4", 360, 75),
+    ("sp7_pod_mm", "Wo9DHyqrKGw", 360, 75),
 ]
 
 # 3 real background noise / music beds (90s each)
@@ -87,6 +94,55 @@ def write_wav_16k(path: Path, samples: np.ndarray):
         wf.writeframes(clipped.tobytes())
 
 
+def to_sec(ts: str) -> float:
+    h, m, rest = ts.split(":")
+    s, ms = rest.replace(".", ",").split(",")
+    return int(h) * 3600 + int(m) * 60 + int(s) + int(ms) / 1000.0
+
+
+def download_th_srt(name: str, vid: str) -> Path | None:
+    existing = list(RAW_DIR.glob(f"{name}_{vid}*.th.srt"))
+    if existing:
+        return existing[0]
+    url = f"https://www.youtube.com/watch?v={vid}"
+    run([
+        "yt-dlp",
+        "--skip-download",
+        "--write-sub",
+        "--write-auto-sub",
+        "--sub-lang", "th",
+        "--sub-format", "srt",
+        "-o", str(RAW_DIR / f"{name}_{vid}"),
+        url,
+    ], check=False)
+    found = list(RAW_DIR.glob(f"{name}_{vid}*.th.srt"))
+    return found[0] if found else None
+
+
+def load_srt_segments(srt_path: Path, slice_start: float, slice_dur: float) -> list[dict]:
+    raw = srt_path.read_text(encoding="utf-8", errors="replace")
+    blocks = re.split(r"\r?\n\r?\n+", raw.strip())
+    segs: list[dict] = []
+    slice_end = slice_start + slice_dur
+    for b in blocks:
+        lines = [ln.strip() for ln in b.splitlines() if ln.strip()]
+        if len(lines) < 3 or "-->" not in lines[1]:
+            continue
+        a_s, b_s = [p.strip().split()[0] for p in lines[1].split("-->")]
+        s0, s1 = to_sec(a_s), to_sec(b_s)
+        if s1 <= slice_start or s0 >= slice_end:
+            continue
+        txt = re.sub(r"<[^>]+>", "", " ".join(lines[2:])).strip()
+        txt = re.sub(r"\[[^\]]*\]", "", txt).strip()
+        if txt and (not segs or txt != segs[-1]["text"]):
+            segs.append({
+                "start": max(0.0, s0 - slice_start),
+                "end": min(slice_dur, s1 - slice_start),
+                "text": txt,
+            })
+    return segs
+
+
 def main():
     print("=== 1. Downloading 3 real background noise/music beds ===", flush=True)
     noise_map = {}
@@ -94,42 +150,53 @@ def main():
         wav_p = download_wav_slice(f"noise_{key}", vid, start_sec, dur_sec)
         noise_map[key] = str(wav_p)
 
-    print("\n=== 2. Downloading 4 clean Thai speakers ===", flush=True)
-    speech_wavs = []
+    print(f"\n=== 2. Downloading {len(CLEAN_SPEECH_SOURCES)} clean Thai speakers ===", flush=True)
+    speech_specs = []
     for key, vid, start_sec, dur_sec in CLEAN_SPEECH_SOURCES:
         try:
             wav_p = download_wav_slice(key, vid, start_sec, dur_sec)
-            speech_wavs.append((key, wav_p))
+            speech_specs.append((key, vid, start_sec, dur_sec, wav_p))
         except Exception as e:
             print(f"[WARN] Skipped {key}: {e}", flush=True)
 
-    print("\n=== 3. Extracting dense speech-only Thai utterances (no long silences!) ===", flush=True)
-    model = WhisperModel("small", device="cpu", compute_type="int8")
+    print("\n=== 3. Extracting dense speech-only Thai utterances via YouTube source SRT ===", flush=True)
+    manifest_path = BASE_DIR / "corpus_manifest.json"
+    existing_by_speaker: dict[str, list[dict]] = {}
+    if manifest_path.exists():
+        prev = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for u in prev.get("utterances", []):
+            if Path(u["wav"]).exists():
+                existing_by_speaker.setdefault(u["speaker"], []).append(u)
 
     utterances = []
     utts_dir = BASE_DIR / "clean_utterances"
     utts_dir.mkdir(parents=True, exist_ok=True)
 
     total_speech_sec = 0.0
-    for sp_key, wav_p in speech_wavs:
+    for sp_key, vid, start_sec, dur_sec, wav_p in speech_specs:
+        if sp_key in existing_by_speaker:
+            prev_utts = existing_by_speaker[sp_key]
+            utterances.extend(prev_utts)
+            total_speech_sec += sum(u["duration_sec"] for u in prev_utts)
+            print(f"  [CACHE] {sp_key}: {len(prev_utts)} existing utterances", flush=True)
+            continue
+
+        srt_p = download_th_srt(sp_key, vid)
+        if srt_p is None:
+            print(f"  [SKIP] {sp_key}: no YouTube Thai SRT available", flush=True)
+            continue
+
         audio = read_wav_16k(wav_p)
-        segs_iter, _ = model.transcribe(
-            str(wav_p),
-            language="th",
-            beam_size=5,
-            vad_filter=True,
-            vad_parameters=dict(min_silence_duration_ms=500, speech_pad_ms=200),
-        )
-        segs = [s for s in segs_iter if s.text.strip()]
+        segs = load_srt_segments(srt_p, float(start_sec), float(dur_sec))
 
         # Merge into tight 4s - 9s dense speech utterances (dropping all long silences!)
         grouped = []
         for s in segs:
-            if grouped and (s.start - grouped[-1]["end"]) <= 0.8 and (s.end - grouped[-1]["start"]) <= 9.0:
-                grouped[-1]["end"] = float(s.end)
-                grouped[-1]["text"] = (grouped[-1]["text"] + " " + s.text.strip()).strip()
+            if grouped and (s["start"] - grouped[-1]["end"]) <= 0.8 and (s["end"] - grouped[-1]["start"]) <= 9.0:
+                grouped[-1]["end"] = float(s["end"])
+                grouped[-1]["text"] = (grouped[-1]["text"] + " " + s["text"]).strip()
             else:
-                grouped.append({"start": float(s.start), "end": float(s.end), "text": s.text.strip()})
+                grouped.append({"start": float(s["start"]), "end": float(s["end"]), "text": s["text"]})
 
         sp_count = 0
         for g in grouped:
@@ -139,6 +206,8 @@ def main():
             s_idx = max(0, int((g["start"] - 0.25) * SR))
             e_idx = min(len(audio), int((g["end"] + 0.25) * SR))
             chunk = audio[s_idx:e_idx]
+            if len(chunk) < int(2.0 * SR):
+                continue
             # Normalize clean utterance to -18 dBFS so synthetic SNR mixing is mathematically exact
             rms = float(np.sqrt(np.mean(chunk ** 2))) + 1e-8
             chunk = np.clip(chunk * (0.125 / rms), -0.95, 0.95)
@@ -155,7 +224,7 @@ def main():
             })
             total_speech_sec += len(chunk) / SR
             sp_count += 1
-        print(f"  [OK] {sp_key}: {sp_count} dense Thai utterances", flush=True)
+        print(f"  [OK] {sp_key}: {sp_count} dense Thai utterances (YouTube SRT)", flush=True)
 
     manifest = {
         "total_clean_utterances": len(utterances),
@@ -163,7 +232,6 @@ def main():
         "noise_beds": noise_map,
         "utterances": utterances,
     }
-    manifest_path = BASE_DIR / "corpus_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n=== CORPUS READY: {len(utterances)} dense Thai utterances ({total_speech_sec:.1f}s) + 3 noise beds ===")
     print(f"Manifest: {manifest_path}")

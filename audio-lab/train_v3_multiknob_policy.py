@@ -90,8 +90,9 @@ class MultiKnobPolicyNetV3(nn.Module):
         return self.net(x)
 
 
-def build_dataset() -> tuple[np.ndarray, np.ndarray]:
-    manifest = json.loads((CORPUS_DIR / "corpus_manifest.json").read_text(encoding="utf-8"))
+def build_dataset(manifest_path: Path | None = None) -> tuple[np.ndarray, np.ndarray]:
+    resolved_manifest = manifest_path or (CORPUS_DIR / "corpus_manifest.json")
+    manifest = json.loads(resolved_manifest.read_text(encoding="utf-8"))
     utts = manifest["utterances"]
     street = read_wav_16k(Path(manifest["noise_beds"]["street"]))
     cafe = read_wav_16k(Path(manifest["noise_beds"]["cafe"]))
@@ -477,8 +478,25 @@ def verify_on_hard_stress(train_metrics: dict) -> dict:
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--manifest",
+        type=Path,
+        default=None,
+        help="Optional corpus manifest JSON path (defaults to corpus_manifest.json)",
+    )
+    parser.add_argument(
+        "--bilingual",
+        action="store_true",
+        help="Train on bilingual_corpus_manifest.json (Thai + English)",
+    )
+    args = parser.parse_args()
+    manifest_arg = (CORPUS_DIR / "bilingual_corpus_manifest.json") if args.bilingual else args.manifest
+
     t0 = time.time()
-    X, Y = build_dataset()
+    X, Y = build_dataset(manifest_arg)
     _, metrics = train_and_export(X, Y)
     verify_on_hard_stress(metrics)
     print(f"[DONE] v3 multi-knob training + verification finished in {time.time() - t0:.1f}s", flush=True)

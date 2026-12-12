@@ -1,0 +1,48 @@
+[1/10] set4_short_phrases :: zipformer_onnx
+[1/10] set4_short_phrases :: onnx
+[1/10] set4_short_phrases :: cloud_onnx
+[2/10] set4_quiet_convo :: zipformer_onnx
+[2/10] set4_quiet_convo :: onnx
+[2/10] set4_quiet_convo :: cloud_onnx
+[3/10] set4_busy_street :: zipformer_onnx
+[3/10] set4_busy_street :: onnx
+[3/10] set4_busy_street :: cloud_onnx
+[4/10] set4_cafe_music :: zipformer_onnx
+[4/10] set4_cafe_music :: onnx
+[4/10] set4_cafe_music :: cloud_onnx
+[5/10] set4_reverb_drama :: zipformer_onnx
+[5/10] set4_reverb_drama :: onnx
+[5/10] set4_reverb_drama :: cloud_onnx
+[6/10] stress_noisy_short_phrases :: zipformer_onnx
+[6/10] stress_noisy_short_phrases :: onnx
+[6/10] stress_noisy_short_phrases :: cloud_onnx
+[7/10] stress_heavy_street :: zipformer_onnx
+[7/10] stress_heavy_street :: onnx
+[7/10] stress_heavy_street :: cloud_onnx
+[8/10] stress_loud_cafe_chatter :: zipformer_onnx
+[8/10] stress_loud_cafe_chatter :: onnx
+[8/10] stress_loud_cafe_chatter :: cloud_onnx
+[9/10] stress_distant_reverb :: zipformer_onnx
+[9/10] stress_distant_reverb :: onnx
+[9/10] stress_distant_reverb :: cloud_onnx
+[10/10] stress_loud_music_bar :: zipformer_onnx
+[10/10] stress_loud_music_bar :: onnx
+[10/10] stress_loud_music_bar :: cloud_onnx
+
+## Aggregate
+
+| Engine | Mean CER | Mean accuracy | Deletions | Insertions | Substitutions | Mean infer ms |
+|---|---|---|---|---|---|---|
+| zipformer_onnx | **17.28%** | **82.72%** | 330 | 118 | 137 | 3.49 |
+| onnx | **26.93%** | **73.07%** | 794 | 67 | 96 | 3.37 |
+| cloud_onnx | **21.23%** | **78.77%** | 383 | 80 | 246 | 3.90 |
+
+## Clean/moderate vs hard-stress split
+
+| Engine | Clean (5 clips) | Hard stress (5 clips) |
+|---|---|---|
+| zipformer_onnx | 12.52% | 22.04% |
+| onnx | 20.89% | 32.98% |
+| cloud_onnx | 13.10% | 29.36% |
+
+[OUT] C:\Users\Jordan\workspace\G1-Companion\audio-lab\DEVICE_ENGINE_BENCH.md
