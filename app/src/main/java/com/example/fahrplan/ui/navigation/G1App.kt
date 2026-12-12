@@ -347,7 +347,14 @@ fun G1App(
                     return@collect
                 }
                 ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
-                    if (settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE) {
+                    // The dashboard owns head-up tilt: looking up must never also fire a shortcut
+                    // (it was launching Companion AI every time the user tilted their head up).
+                    val ownedByDashboard =
+                        trigger == G1ShortcutTrigger.HEAD_UP_TILT &&
+                            event is com.example.fahrplan.core.G1Event.OpenDashboard
+                    if (!ownedByDashboard &&
+                        settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE
+                    ) {
                         Log.i("G1Shortcuts", "Left stem event=$event -> $trigger")
                         dispatchShortcut(trigger)
                     }
