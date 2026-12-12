@@ -591,6 +591,13 @@ device for behaviour checks.
 
 ### Phase 3 questions
 
+- **Q13 - Bright Mode.** The reference offers Automatic / Bright Mode / Dark Mode. Our clone is dark-first:
+  the preference is stored and both pages now agree on it, but the palette itself is still dark. Making
+  Bright Mode real means converting `G1Colors` from static tokens to a CompositionLocal and rebuilding
+  the light variants of every screen - a sizeable pass. Do you want the light palette built, or should
+  the Theme page offer Dark only and drop the other two options?
+
+
 - **Q11 - Displaying a note on the glasses.** The original has `QuickNoteListControllerActions|displayButtonTapped`
   and `QuickNoteEx|get#isCanDisplay`, i.e. a note can be pushed to the lens. I have not captured that
   packet yet, so our detail screen deliberately has no Display action rather than a dead button.
@@ -600,4 +607,4 @@ device for behaviour checks.
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.
-| P3-11 | All | Remaining per-screen parity pass | IN PROGRESS - My G1, Teleprompt, Settings done; Navigate re-paletteed to the reference grey map with a blue position arrow, square map card, frame removed; Translate now matches the reference (light usage numerals, language card + Engage pinned to the bottom); Companion AI history rows carry the reference chevron; Transcribe, Theme, Notification, Companion still to review |
+| P3-11 | All | Remaining per-screen parity pass | IN PROGRESS - My G1, Teleprompt, Settings done; Navigate re-paletteed to the reference grey map with a blue position arrow, square map card, frame removed; Translate now matches the reference (light usage numerals, language card + Engage pinned to the bottom); Companion AI history rows carry the reference chevron; Transcribe rebuilt to the reference row (single meta line, chevron, `N Records` footer); Theme flattened with the real selected mode wired into the Settings row; Notification + Companion settings still to review |

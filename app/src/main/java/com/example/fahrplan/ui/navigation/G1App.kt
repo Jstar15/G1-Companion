@@ -1109,7 +1109,10 @@ fun G1App(
         }
         composable(Screen.UiSettings.route) {
             val settingsCtx = androidx.compose.ui.platform.LocalContext.current
+            val themeMode by settingsViewModel.themeMode.collectAsState()
             com.example.fahrplan.ui2.screens.G1SettingsRoute(
+                themeLabel = com.example.fahrplan.ui2.screens.G1ThemeOptions
+                    .firstOrNull { it.first == themeMode }?.second ?: "Automatic",
                 settings = settingsViewModel,
                 onBack = { navController.popBackStack() },
                 onOpenTranslateSettings = { navController.navigate(Screen.UiTranslateSettings.route) },

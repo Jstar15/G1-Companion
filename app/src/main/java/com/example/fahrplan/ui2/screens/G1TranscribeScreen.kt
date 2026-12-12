@@ -18,8 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
@@ -116,6 +118,17 @@ fun G1TranscribeScreen(
                             }
                         }
                     }
+                    if (notes.isNotEmpty() && !isListening) {
+                        Text(
+                            text = "${notes.size} Records",
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 20.dp),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Spacer(Modifier.height(16.dp))
                 }
 
@@ -137,29 +150,34 @@ fun G1TranscribeScreen(
 
 @Composable
 private fun NoteRow(note: TranscriptionNote) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = "Note", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = NoteFormat.clock(note.startedAtMillis),
-            style = G1Type.RowLabel,
-            color = G1Colors.TextPrimary
-        )
-        Spacer(Modifier.height(2.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "Note", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+            Spacer(Modifier.height(4.dp))
+            // Reference meta line: "15:32  05/12/2026 \u00B7 12 sec"
             Text(
-                text = "${NoteFormat.date(note.startedAtMillis)} \u00B7 ${NoteFormat.duration(note.durationSeconds)}",
+                text = "${NoteFormat.clock(note.startedAtMillis)}  " +
+                    "${NoteFormat.date(note.startedAtMillis)} \u00B7 " +
+                    NoteFormat.duration(note.durationSeconds),
                 style = G1Type.RowValue,
                 color = G1Colors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
+        G1Icon(
+            name = "icon_s_arrow_right",
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .size(G1Dimens.Chevron),
+            tint = G1Colors.TextSecondary
+        )
     }
 }

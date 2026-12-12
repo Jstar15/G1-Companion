@@ -59,7 +59,6 @@ fun G1ThemeSettingsScreen(
                 Spacer(Modifier.height(G1Dimens.GroupGap))
                 G1Group {
                     G1ThemeOptions.forEachIndexed { index, (mode, label) ->
-                        if (index > 0) G1GroupDivider(indent = false)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -77,14 +76,13 @@ fun G1ThemeSettingsScreen(
                             if (mode == selectedMode) {
                                 G1Icon(
                                     name = "icon_checkmark",
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(22.dp),
                                     tint = G1Colors.TextPrimary
                                 )
                             }
                         }
                     }
                 }
-                G1HelperText("Automatic follows the phone's appearance setting.")
                 Spacer(Modifier.height(24.dp))
             }
         }
