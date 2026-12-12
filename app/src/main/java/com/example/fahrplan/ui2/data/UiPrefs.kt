@@ -10,7 +10,13 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_ONBOARDED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDED, value).apply()
 
+    /** Transcribe new Quick Notes automatically (Quick Note settings). */
+    var autoTranscribeNotes: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_TRANSCRIBE, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_TRANSCRIBE, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
+        const val KEY_AUTO_TRANSCRIBE = "auto_transcribe_notes"
     }
 }

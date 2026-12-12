@@ -60,6 +60,10 @@ class NoteTranscripts(context: Context) {
 
     fun remove(noteKey: String) = put(noteKey, "")
 
+    fun clear() {
+        runCatching { if (file.exists()) file.delete() }
+    }
+
     fun rename(oldKey: String, newKey: String) {
         val current = all().toMutableMap()
         val value = current.remove(oldKey) ?: return

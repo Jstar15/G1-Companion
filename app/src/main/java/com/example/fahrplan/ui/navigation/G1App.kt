@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -89,6 +90,10 @@ sealed class Screen(val route: String) {
     object UiHeadUp : Screen("ui_headup")
     object UiAssistant : Screen("ui_assistant")
     object UiAssistantChat : Screen("ui_assistant_chat")
+    object UiAssistantSettings : Screen("ui_assistant_settings")
+    object UiAssistantModel : Screen("ui_assistant_model")
+    object UiQuickNoteSettings : Screen("ui_quick_note_settings")
+    object UiTelepromptSettings : Screen("ui_teleprompt_settings")
     object UiBrightness : Screen("ui_brightness")
     object UiNavigate : Screen("ui_navigate")
     object UiDisplay : Screen("ui_display")
@@ -1124,6 +1129,76 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiAssistantSettings.route) {
+            val model by aiAssistantViewModel.selectedModel.collectAsState()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val store = androidx.compose.runtime.remember { com.example.fahrplan.ui2.data.AssistantHistoryStore(ctx) }
+            var historyCount by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(store.all().size)
+            }
+            com.example.fahrplan.ui2.screens.G1AssistantSettingsScreen(
+                model = model,
+                historyCount = historyCount,
+                onModel = { navController.navigate(Screen.UiAssistantModel.route) },
+                onClearHistory = {
+                    store.clear()
+                    historyCount = 0
+                },
+                onOpenChat = { navController.navigate(Screen.UiAssistant.route) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiAssistantModel.route) {
+            val model by aiAssistantViewModel.selectedModel.collectAsState()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "AI Model",
+                options = aiAssistantViewModel.aiModelOptions,
+                selected = model,
+                onSelect = {
+                    aiAssistantViewModel.setModel(it)
+                    navController.popBackStack()
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiQuickNoteSettings.route) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val prefs = androidx.compose.runtime.remember {
+                com.example.fahrplan.ui2.data.UiPrefs(ctx)
+            }
+            var autoTranscribe by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(prefs.autoTranscribeNotes)
+            }
+            val transcripts by voiceNotesViewModel.transcripts.collectAsState()
+            com.example.fahrplan.ui2.screens.G1QuickNoteSettingsScreen(
+                autoTranscribe = autoTranscribe,
+                transcriptCount = transcripts.size,
+                onToggleAutoTranscribe = {
+                    autoTranscribe = it
+                    prefs.autoTranscribeNotes = it
+                },
+                onClearTranscripts = { voiceNotesViewModel.clearTranscripts() },
+                onOpenNotes = { navController.navigate(Screen.UiQuickNote.route) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTelepromptSettings.route) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var settings by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    com.example.fahrplan.ui2.data.TelepromptPreferences.load(ctx)
+                )
+            }
+            com.example.fahrplan.ui2.screens.G1TelepromptSettingsScreen(
+                settings = settings,
+                wordCount = 0,
+                onChange = {
+                    settings = it
+                    com.example.fahrplan.ui2.data.TelepromptPreferences.save(ctx, it)
+                },
+                onDone = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiHeadUp.route) {
             val headUpVm: DeviceSettingsViewModel = viewModel(factory = factory)
             val angle by headUpVm.headUpAngle.collectAsState()
@@ -1167,7 +1242,7 @@ fun G1App(
                 onBack = { navController.popBackStack() },
                 onOpenTranslateSettings = { navController.navigate(Screen.UiTranslateSettings.route) },
                 onOpenTranscribeSettings = { navController.navigate(Screen.UiTranscribeSettings.route) },
-                onOpenAssistant = { navController.navigate(Screen.UiAssistant.route) },
+                onOpenAssistantSettings = { navController.navigate(Screen.UiAssistantSettings.route) },
                 onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenHeadUp = { navController.navigate(Screen.UiHeadUp.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
@@ -1183,8 +1258,8 @@ fun G1App(
                 onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
-                onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
-                onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) }
+                onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
+                onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {

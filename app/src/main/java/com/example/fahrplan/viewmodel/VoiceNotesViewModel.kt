@@ -236,10 +236,18 @@ class VoiceNotesViewModel(
             }
             delay(500)
             refreshVoiceNotes()
-            // Transcribe the note we just recorded, then refresh titles in the list.
-            _voiceNotes.value.firstOrNull { it.name !in _transcripts.value.keys }
-                ?.let { note -> transcribeNote(note) }
+            // Transcribe the note we just recorded, unless the user turned that off.
+            if (com.example.fahrplan.ui2.data.UiPrefs(getApplication()).autoTranscribeNotes) {
+                _voiceNotes.value.firstOrNull { it.name !in _transcripts.value.keys }
+                    ?.let { note -> transcribeNote(note) }
+            }
         }
+    }
+
+    /** Removes every stored transcript (Quick Note settings). */
+    fun clearTranscripts() {
+        transcriptsStore.clear()
+        _transcripts.value = emptyMap()
     }
 
     /** Transcribes [note] (on device) and stores the text so the title can be derived from it. */

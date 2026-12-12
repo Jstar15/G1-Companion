@@ -18,7 +18,7 @@ fun G1SettingsRoute(
     onBack: () -> Unit,
     onOpenTranslateSettings: () -> Unit,
     onOpenTranscribeSettings: () -> Unit,
-    onOpenAssistant: () -> Unit,
+    onOpenAssistantSettings: () -> Unit,
     onOpenNavigate: () -> Unit,
     onOpenHeadUp: () -> Unit,
     onOpenAudioLab: () -> Unit,
@@ -32,8 +32,8 @@ fun G1SettingsRoute(
     onOpenCompanion: () -> Unit,
     onOpenDisplay: () -> Unit,
     onOpenReset: () -> Unit,
-    onOpenTextTranslate: () -> Unit,
-    onOpenQuickNote: () -> Unit
+    onOpenQuickNoteSettings: () -> Unit,
+    onOpenTelepromptSettings: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -44,12 +44,15 @@ fun G1SettingsRoute(
             "Features" to listOf(
                 G1SettingRow(label = "Notification", icon = "os_notification_bell.png", onClick = onOpenNotification),
                 G1SettingRow(label = "Translate", icon = "icon_trans", onClick = onOpenTranslateSettings),
-                G1SettingRow(label = "Companion AI", icon = "icon_ai", onClick = onOpenAssistant),
-                G1SettingRow(label = "Navigate", icon = "icon_navigate", onClick = onOpenNavigate),
+                G1SettingRow(label = "Companion AI", icon = "icon_ai", onClick = onOpenAssistantSettings),
+                G1SettingRow(label = "Navigate Settings", icon = "icon_navigate", onClick = onOpenNavigate),
                 G1SettingRow(label = "Transcribe", icon = "icon_transcribe", onClick = onOpenTranscribeSettings),
-                G1SettingRow(label = "Teleprompt", icon = "icon_teleprompt"),
-                G1SettingRow(label = "Quick Note", icon = "icon_quick_note", onClick = onOpenQuickNote),
-                G1SettingRow(label = "Text Translate", icon = "icon_language", onClick = onOpenTextTranslate)
+                G1SettingRow(
+                    label = "Teleprompt",
+                    icon = "icon_teleprompt",
+                    onClick = onOpenTelepromptSettings
+                ),
+                G1SettingRow(label = "Quick Note", icon = "icon_quick_note", onClick = onOpenQuickNoteSettings),
             ),
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
