@@ -64,6 +64,7 @@ fun G1HomeScreen(
     isConnected: Boolean,
     batteryPercent: Int?,
     hudMap: androidx.compose.ui.graphics.ImageBitmap? = null,
+    isNavigating: Boolean = false,
     glassesInCase: Boolean = false,
     onOpenMyGlasses: () -> Unit,
     onOpenTranslate: () -> Unit,
@@ -115,7 +116,8 @@ fun G1HomeScreen(
                 HudPreviewCard(
                     isConnected = isConnected,
                     batteryPercent = batteryPercent,
-                    hudMap = hudMap
+                    hudMap = hudMap,
+                    isNavigating = isNavigating
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
@@ -277,7 +279,8 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
 private fun HudPreviewCard(
     isConnected: Boolean,
     batteryPercent: Int?,
-    hudMap: androidx.compose.ui.graphics.ImageBitmap?
+    hudMap: androidx.compose.ui.graphics.ImageBitmap?,
+    isNavigating: Boolean
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -340,7 +343,7 @@ private fun HudPreviewCard(
                     .fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                if (hudMap != null) {
+                if (isNavigating && hudMap != null) {
                     // The same grey map the lens receives, so the preview matches the HUD.
                     Image(
                         bitmap = hudMap,
@@ -351,6 +354,7 @@ private fun HudPreviewCard(
                             .padding(start = 8.dp, top = 8.dp, bottom = 8.dp)
                     )
                 } else {
+                    // The dashboard only carries a map while a route is live; otherwise stay idle.
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         G1Icon(
                             name = if (isConnected) "current_position" else "icon_max_map",
@@ -359,7 +363,11 @@ private fun HudPreviewCard(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = if (isConnected) "Start a route" else "No map",
+                            text = when {
+                                !isConnected -> "No map"
+                                isNavigating -> "Loading map\u2026"
+                                else -> "Start a route"
+                            },
                             style = G1Type.RowValue,
                             color = G1Colors.TextDim
                         )

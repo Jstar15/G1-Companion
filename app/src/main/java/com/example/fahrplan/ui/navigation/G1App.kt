@@ -563,16 +563,22 @@ fun G1App(
                 }
             }
             val hudMapBitmap by navigateViewModel.miniMapPreview.collectAsState()
+            val navCue by navigateViewModel.currentCue.collectAsState()
+            val isNavigating = navCue != null
             val homeTelemetry by repository.telemetry.collectAsState()
-            // Keep the dashboard's HUD map alive while Home is visible, like the reference dashboard.
-            androidx.compose.runtime.DisposableEffect(connected) {
-                if (connected) navigateViewModel.startMapPreview()
-                onDispose { navigateViewModel.stopMapPreview() }
+            // The dashboard only carries a map while a route is live; idle Home stays off GPS.
+            androidx.compose.runtime.LaunchedEffect(connected, isNavigating) {
+                if (connected && isNavigating) {
+                    navigateViewModel.startMapPreview()
+                } else {
+                    navigateViewModel.stopMapPreview()
+                }
             }
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
-                hudMap = hudMapBitmap?.asImageBitmap(),
+                hudMap = if (isNavigating) hudMapBitmap?.asImageBitmap() else null,
+                isNavigating = isNavigating,
                 glassesInCase = homeTelemetry.worn != true &&
                     (homeTelemetry.lidOpen != null || homeTelemetry.caseBatteryPercent != null),
                 onOpenMyGlasses = {
