@@ -375,12 +375,17 @@ fun G1App(
                         com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
                     }
                     runCatching {
+                        // Assert the whole configuration, not just the layout frame: the lens reads
+                        // dashboard_combine_mode / dashboard_main_widget_mode from this blob.
+                        repository.sendDashboardSettings(cfg.toJson())
+                        kotlinx.coroutines.delay(120)
                         repository.sendDashboardLayout(
                             com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
                                 seq = (dashboardSeq.getAndIncrement() and 0xFF),
                                 modeByte = modeByte
                             )
                         )
+                        kotlinx.coroutines.delay(120)
                         repository.wakeSync()
                     }
                 }
@@ -1126,7 +1131,11 @@ fun G1App(
                     config = updated
                     prefs.save(updated)
                     dashboardScope.launch {
+                        if (!dashConnected) {
+                            previewStatus = "Saved - connect the glasses to apply"
+                        }
                         repository.sendDashboardSettings(updated.toJson())
+                        kotlinx.coroutines.delay(120)
                         if (modeChanged) {
                             val modeByte = when (updated.mode) {
                                 com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
@@ -1140,6 +1149,7 @@ fun G1App(
                                 )
                             )
                             // The reference repaints widget content right after a layout change.
+                            kotlinx.coroutines.delay(120)
                             repository.wakeSync()
                             pushWidget()
                         }

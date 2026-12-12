@@ -54,7 +54,7 @@ class DashboardPrefs(context: Context) {
         widget = runCatching {
             DashboardWidget.valueOf(prefs.getString("widget", DashboardWidget.QUICK_NOTE.name)!!)
         }.getOrDefault(DashboardWidget.QUICK_NOTE),
-        calendar = prefs.getBoolean("calendar", false),
+        calendar = false, // calendar panel stays off: we have no phone calendar feed to fill it
         calls = prefs.getBoolean("calls", true),
         messages = prefs.getBoolean("messages", true),
         mail = prefs.getBoolean("mail", true)
