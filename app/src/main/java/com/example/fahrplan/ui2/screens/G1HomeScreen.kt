@@ -30,7 +30,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +51,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Home, rebuilt against `docs/ui-reference/01-home-top.png`.
@@ -72,11 +75,23 @@ fun G1HomeScreen(
     onOpenShortcuts: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenBrightness: () -> Unit,
+    brightnessLevel: Int? = null,
+    isAutoBrightness: Boolean = false,
     isSilentMode: Boolean,
     onToggleSilentMode: () -> Unit,
     onOpenQuickNote: () -> Unit,
     onOpenTextTranslate: () -> Unit
 ) {
+    // 0..1 brightness fraction drives the sun tint and the tile's subtle surface lift.
+    val brightnessFraction = if (isConnected && brightnessLevel != null) {
+        (brightnessPercent(brightnessLevel) / 100f).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    val brightnessTileColor = brightnessFraction?.let { fraction ->
+        lerp(G1Colors.Surface, Color.White, 0.07f * fraction)
+    } ?: G1Colors.Surface
+
     G1Theme {
         Column(
             modifier = Modifier
@@ -129,12 +144,21 @@ fun G1HomeScreen(
                             label = "Brightness",
                             icon = "icon_auto_brightness",
                             modifier = Modifier.weight(1f),
+                            subtitle = brightnessFraction?.let {
+                                "${(it * 100).roundToInt()}%"
+                            } ?: "\u2014",
+                            subtitleIcon = if (isConnected && isAutoBrightness) "icon_access_control" else null,
+                            iconTint = brightnessFraction?.let {
+                                lerp(G1Colors.TextDim, G1Colors.TextBright, it)
+                            } ?: G1Colors.TextDim,
+                            containerColor = brightnessTileColor,
                             onClick = onOpenBrightness
                         )
                         G1CompactTile(
                             label = "Silent Mode",
                             icon = "icon_silent_mode",
                             modifier = Modifier.weight(1f),
+                            subtitle = if (isSilentMode) "On" else "Off",
                             iconTint = if (isSilentMode) G1Colors.Highlight else G1Colors.TextPrimary,
                             onClick = onToggleSilentMode
                         )

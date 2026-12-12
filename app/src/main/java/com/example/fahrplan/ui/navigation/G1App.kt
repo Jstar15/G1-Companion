@@ -155,6 +155,8 @@ fun G1App(
     }
     // Hoisted ViewModels so hardware shortcuts (AI, Translate, Transcribe, Cancel All) work from anywhere
     val connectionViewModel: ConnectionViewModel = viewModel(factory = factory)
+    // Shared so Home's Brightness/Silent tiles reflect changes made on the detail screens.
+    val deviceSettingsViewModel: DeviceSettingsViewModel = viewModel(factory = factory)
     val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
     val navigateViewModel: NavigateViewModel = viewModel(factory = factory)
     val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
@@ -550,10 +552,15 @@ fun G1App(
         composable(Screen.UiHome.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val glasses by repository.glassesState.collectAsState()
-            val silentVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val silentVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val silentMode by silentVm.isSilentMode.collectAsState()
+            val brightnessLevel by silentVm.brightnessLevel.collectAsState()
+            val isAutoBrightness by silentVm.isAutoBrightness.collectAsState()
             androidx.compose.runtime.LaunchedEffect(connected) {
-                if (connected) silentVm.fetchSilentMode()
+                if (connected) {
+                    silentVm.fetchSilentMode()
+                    silentVm.fetchBrightness()
+                }
             }
             val hudMapBitmap by navigateViewModel.miniMapPreview.collectAsState()
             val homeTelemetry by repository.telemetry.collectAsState()
@@ -582,6 +589,8 @@ fun G1App(
                 onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
+                brightnessLevel = brightnessLevel,
+                isAutoBrightness = isAutoBrightness,
                 isSilentMode = silentMode,
                 onToggleSilentMode = { silentVm.setSilentMode(!silentMode) },
                 onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
@@ -1072,7 +1081,7 @@ fun G1App(
             )
         }
         composable(Screen.UiBrightness.route) {
-            val brightnessVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val brightnessVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val level by brightnessVm.brightnessLevel.collectAsState()
             val auto by brightnessVm.isAutoBrightness.collectAsState()
             val connected by connectionViewModel.isConnected.collectAsState()
@@ -1409,7 +1418,7 @@ fun G1App(
             val connected by connectionViewModel.isConnected.collectAsState()
             val glasses by repository.glassesState.collectAsState()
             val telemetry by repository.telemetry.collectAsState()
-            val silentVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val silentVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val silentMode by silentVm.isSilentMode.collectAsState()
             androidx.compose.runtime.LaunchedEffect(connected) {
                 if (connected) silentVm.fetchSilentMode()

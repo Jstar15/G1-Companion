@@ -180,47 +180,76 @@ fun G1GridCard(
 
 /**
  * Half-height tile used when two shortcuts share one grid cell (reference: Brightness above
- * Silent Mode). Icon and label sit on one row so both fit in the ~64 dp slot.
+ * Silent Mode). A second line carries live state (brightness %, On/Off) and an optional glyph
+ * (the padlock when brightness is locked to auto).
  */
 @Composable
 fun G1CompactTile(
     label: String,
     icon: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    subtitleIcon: String? = null,
     iconTint: Color = G1Colors.TextPrimary,
+    containerColor: Color = G1Colors.Surface,
     onClick: () -> Unit
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .background(containerColor, RoundedCornerShape(G1Dimens.CardRadius))
             .clip(RoundedCornerShape(G1Dimens.CardRadius))
             .g1Pressable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             G1Icon(
                 name = icon,
                 modifier = Modifier.size(22.dp),
                 tint = iconTint
             )
-            Text(
-                text = label,
-                style = G1Type.CardLabel,
-                color = G1Colors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = label,
+                    style = G1Type.WheelRow,
+                    color = G1Colors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle != null || subtitleIcon != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (subtitleIcon != null) {
+                            G1Icon(
+                                name = subtitleIcon,
+                                modifier = Modifier.size(12.dp),
+                                tint = G1Colors.TextSecondary
+                            )
+                        }
+                        if (subtitle != null) {
+                            Text(
+                                text = subtitle,
+                                style = G1Type.MetricCaption,
+                                color = G1Colors.TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/** Full-width primary action (`Engage`), flat card surface with 48 dp height. */@Composable
+/** Full-width primary action (`Engage`), flat card surface with 48 dp height. */
+@Composable
 fun G1PrimaryAction(
     label: String,
     modifier: Modifier = Modifier,
