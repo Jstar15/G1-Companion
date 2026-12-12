@@ -148,6 +148,7 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G6 (My G1) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G10 (Translate) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G11 (Transcribe) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G20 (Settings hub) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
 
 **G11 notes:** month-grouped note list backed by a new offline `TranscriptionNoteStore` (a finished

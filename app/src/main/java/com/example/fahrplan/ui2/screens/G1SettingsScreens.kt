@@ -34,12 +34,15 @@ import com.example.fahrplan.ui2.theme.G1Type
 data class G1SettingRow(
     val label: String,
     val value: String? = null,
-    val onClick: (() -> Unit)? = null
+    val icon: String? = null,
+    val switchValue: Boolean? = null,
+    val onClick: (() -> Unit)? = null,
+    val onToggle: ((Boolean) -> Unit)? = null
 )
 
 /**
- * Per-feature settings page: a titled screen whose groups list `label â†’ value â€º` rows.
- * Mirrors the reference's feature-settings pages (e.g. Translate â†’ HeadUp Display / Voice Input).
+ * Per-feature settings page: a titled screen whose groups list `label Ã¢â€ â€™ value Ã¢â‚¬Âº` rows.
+ * Mirrors the reference's feature-settings pages (e.g. Translate Ã¢â€ â€™ HeadUp Display / Voice Input).
  */
 @Composable
 fun G1FeatureSettingsScreen(
@@ -71,6 +74,13 @@ fun G1FeatureSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (row.icon != null) {
+                                    G1Icon(
+                                        name = row.icon,
+                                        modifier = Modifier.size(G1Dimens.RowIcon),
+                                        tint = G1Colors.TextPrimary
+                                    )
+                                }
                                 Text(
                                     text = row.label,
                                     style = G1Type.RowLabel,
@@ -89,7 +99,12 @@ fun G1FeatureSettingsScreen(
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                 }
-                                if (row.onClick != null) {
+                                if (row.switchValue != null && row.onToggle != null) {
+                                    androidx.compose.material3.Switch(
+                                        checked = row.switchValue,
+                                        onCheckedChange = row.onToggle
+                                    )
+                                } else if (row.onClick != null) {
                                     G1Icon(
                                         name = "icon_s_arrow_right",
                                         modifier = Modifier.size(G1Dimens.Chevron),
