@@ -1,0 +1,131 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1PrimaryAction
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+
+/** A single transcript line, decoupled from the view-model type so the screen stays previewable. */
+data class G1ChatLine(val isUser: Boolean, val text: String)
+
+/**
+ * Companion AI chat, styled after the reference's assistant surface: user lines right-aligned in the
+ * accent-tinted card, assistant lines left-aligned on the plain surface, `Engage`/`Stop` pinned at the
+ * bottom, and the active model shown as a header action.
+ */
+@Composable
+fun G1AssistantChatScreen(
+    lines: List<G1ChatLine>,
+    streamingText: String,
+    statusText: String,
+    isListening: Boolean,
+    selectedModel: String,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onOpenModels: () -> Unit,
+    onBack: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(lines.size, streamingText) {
+        scrollState.animateScrollTo(scrollState.maxValue)
+    }
+
+    G1Theme {
+        G1Scaffold(
+            title = "Companion AI",
+            onBack = onBack,
+            actions = {
+                Text(
+                    text = selectedModel,
+                    style = G1Type.RowValue,
+                    color = G1Colors.TextSecondary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenModels)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+            }
+        ) { modifier ->
+            Column(modifier = modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(scrollState),
+                    verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)
+                ) {
+                    if (lines.isEmpty() && streamingText.isEmpty()) {
+                        Text(
+                            text = statusText,
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 48.dp, start = 16.dp, end = 16.dp)
+                        )
+                    }
+                    lines.forEach { line -> ChatBubble(line) }
+                    if (streamingText.isNotEmpty()) {
+                        ChatBubble(G1ChatLine(isUser = false, text = streamingText))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+
+                G1PrimaryAction(
+                    label = if (isListening) "Stop" else "Engage",
+                    onClick = { if (isListening) onStop() else onStart() }
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(line: G1ChatLine) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (line.isUser) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 300.dp)
+                .background(
+                    if (line.isUser) G1Colors.SurfaceAlt else G1Colors.Surface,
+                    RoundedCornerShape(G1Dimens.CardRadius)
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = line.text,
+                style = G1Type.RowLabel,
+                color = G1Colors.TextPrimary
+            )
+        }
+    }
+}
+

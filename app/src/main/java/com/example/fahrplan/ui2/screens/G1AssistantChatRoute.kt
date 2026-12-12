@@ -1,0 +1,53 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.fahrplan.viewmodel.AIAssistantViewModel
+
+/**
+ * Binds the reference-styled chat to the live assistant session: transcript, streaming response,
+ * status line, and a model picker that writes through to the shared settings.
+ */
+@Composable
+fun G1AssistantChatRoute(
+    aiAssistant: AIAssistantViewModel,
+    onBack: () -> Unit
+) {
+    val messages by aiAssistant.messages.collectAsState()
+    val streaming by aiAssistant.streamingResponse.collectAsState()
+    val status by aiAssistant.statusText.collectAsState()
+    val isListening by aiAssistant.liveTranscriptionController.isListening.collectAsState()
+    val selectedModel by aiAssistant.selectedModel.collectAsState()
+
+    var pickingModel by remember { mutableStateOf(false) }
+
+    if (pickingModel) {
+        G1SingleSelectScreen(
+            title = "Model",
+            options = aiAssistant.aiModelOptions,
+            selected = selectedModel,
+            onSelect = { model ->
+                aiAssistant.setModel(model)
+                pickingModel = false
+            },
+            onBack = { pickingModel = false }
+        )
+        return
+    }
+
+    G1AssistantChatScreen(
+        lines = messages.map { G1ChatLine(isUser = it.isUser, text = it.text) },
+        streamingText = streaming,
+        statusText = status,
+        isListening = isListening,
+        selectedModel = selectedModel,
+        onStart = { aiAssistant.startSession() },
+        onStop = { aiAssistant.stopSession() },
+        onOpenModels = { pickingModel = true },
+        onBack = onBack
+    )
+}

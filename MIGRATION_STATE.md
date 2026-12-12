@@ -157,7 +157,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G16 (Theme) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G15 (Notification) | ✅ | ✅ | ⚠️ layout-only | ⏳ | ⏳ |
 | G1–G3 (Splash, Onboarding, Connect) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G15 (Assistant chat) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G15 chat notes:** the assistant now runs entirely in the new UI — transcript bubbles (user right,
+assistant left), streaming text, live status line, `Engage`/`Stop`, and a header action that opens the
+in-theme model picker (`setModel`). History rows and `+` open this chat instead of bridging to the
+classic screen. Verified on device in the disconnected state (real status text, controls disabled).
+Housekeeping: `G1App.kt` carried a corrupted comment line inflated to **1.2 MB** by repeated
+PowerShell re-encoding; repaired to plain ASCII — the nav file went from 588 KB to **40 KB**, no
+behaviour change.
 
 **G1–G3 notes:** the preview entry now opens a real first-run flow — 700 ms brandmark splash →
 three-slide onboarding carousel (their own artwork, page dots, `Skip`/`Continue`/`Get started`) →
