@@ -38,6 +38,7 @@ fun G1ResetScreen(
     onClearUsage: () -> Unit,
     onClearNotes: () -> Unit,
     onClearConversations: () -> Unit,
+    onClearTeleprompts: () -> Unit,
     onReplayOnboarding: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -88,6 +89,13 @@ fun G1ResetScreen(
                         action = "Clear",
                         destructive = true,
                         onClick = onClearConversations
+                    )
+                    G1GroupDivider(indent = false)
+                    ResetRow(
+                        label = "Clear teleprompt scripts",
+                        action = "Clear",
+                        destructive = true,
+                        onClick = onClearTeleprompts
                     )
                 }
 

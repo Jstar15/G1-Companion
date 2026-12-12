@@ -806,6 +806,9 @@ fun G1App(
                 onClearConversations = {
                     com.example.fahrplan.ui2.data.AssistantHistoryStore(resetCtx).clear()
                 },
+                onClearTeleprompts = {
+                    com.example.fahrplan.ui2.data.TelepromptStore(resetCtx).clear()
+                },
                 onReplayOnboarding = {
                     com.example.fahrplan.ui2.data.UiPrefs(resetCtx).onboarded = false
                     navController.navigate(Screen.UiSplash.route)

@@ -54,6 +54,9 @@ class TelepromptStore(context: Context) {
 
     fun delete(id: Long) = write(all().filterNot { it.id == id })
 
+    /** Removes every saved script (used by Reset Options). */
+    fun clear() = write(emptyList())
+
     private fun write(scripts: List<TelepromptScript>) {
         val array = JSONArray()
         scripts.forEach { s ->
