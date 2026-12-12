@@ -42,13 +42,24 @@ class G1ThemeTokensTest {
         assertEquals(true, surfaceLuma < backgroundLuma)
     }
 
+    /**
+     * Re-measured against docs/ui-reference at the device density override (356 dpi = 2.225 px/dp):
+     * the reference cards sit at 20 dp, rows are 165 px apart (74 dp) and chevrons are 24 dp.
+     */
     @Test
     fun `layout metrics match the measured dp values`() {
-        assertEquals(24f, G1Dimens.ScreenPadding.value)
+        assertEquals(20f, G1Dimens.ScreenPadding.value)
         assertEquals(12f, G1Dimens.Gutter.value)
         assertEquals(56f, G1Dimens.HeaderHeight.value)
-        assertEquals(56f, G1Dimens.RowHeight.value)
+        assertEquals(74f, G1Dimens.RowHeight.value)
         assertEquals(14f, G1Dimens.CardRadius.value)
         assertEquals(140f, G1Dimens.GridCardFixedHeight.value)
+        assertEquals(24f, G1Dimens.Chevron.value)
+    }
+
+    @Test
+    fun `row labels match the reference text size`() {
+        assertEquals(19f, G1Type.RowLabel.fontSize.value)
+        assertEquals(15.5f, G1Type.SectionHeader.fontSize.value)
     }
 }
