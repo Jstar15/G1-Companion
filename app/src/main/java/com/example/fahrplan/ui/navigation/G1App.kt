@@ -98,6 +98,7 @@ sealed class Screen(val route: String) {
     object UiTextTranslate : Screen("ui_text_translate")
     object UiEventLog : Screen("ui_event_log")
     object UiNotifApps : Screen("ui_notif_apps")
+    object UiMicTest : Screen("ui_mic_test")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
@@ -729,6 +730,47 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiMicTest.route) {
+            val micVm = voiceNotesViewModel
+            val recording by micVm.micLoopbackController.isRecording.collectAsState()
+            val amplitude by micVm.micLoopbackController.amplitude.collectAsState()
+            val detections by micVm.detectedEvents.collectAsState()
+            val sourceState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(micVm.micLoopbackController.activeSource)
+            }
+            val filesBefore = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(emptySet<String>())
+            }
+            val micScope = androidx.compose.runtime.rememberCoroutineScope()
+            com.example.fahrplan.ui2.screens.G1MicTestScreen(
+                sourceLabel = when (sourceState.value) {
+                    com.example.fahrplan.controller.MicLoopbackController.AudioSource.GLASSES -> "G1 Glasses"
+                    com.example.fahrplan.controller.MicLoopbackController.AudioSource.BLUETOOTH -> "Bluetooth"
+                    else -> "Phone"
+                },
+                isRecording = recording,
+                amplitude = amplitude,
+                detectedEvents = detections,
+                onStart = {
+                    sourceState.value = micVm.micLoopbackController.activeSource
+                    filesBefore.value = micVm.voiceNotes.value.map { it.file.absolutePath }.toSet()
+                    micVm.startMicRecording()
+                },
+                onStop = {
+                    micVm.stopMicRecording()
+                    // The recorder finishes asynchronously; wait before discarding the test file so it
+                    // never appears in Quick Note.
+                    micScope.launch {
+                        kotlinx.coroutines.delay(1_500)
+                        micVm.refreshVoiceNotes()
+                        micVm.voiceNotes.value
+                            .filterNot { it.file.absolutePath in filesBefore.value }
+                            .forEach { micVm.deleteNote(it) }
+                    }
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiNotifApps.route) {
             val appsCtx = androidx.compose.ui.platform.LocalContext.current
             val appsState = androidx.compose.runtime.remember {
@@ -1201,6 +1243,7 @@ fun G1App(
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
+                onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },
                 onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
                 onBack = { navController.popBackStack() }
             )

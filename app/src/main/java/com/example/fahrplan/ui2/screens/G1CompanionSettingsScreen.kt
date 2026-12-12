@@ -39,6 +39,7 @@ fun G1CompanionSettingsScreen(
     onOpenAudioLab: () -> Unit,
     onOpenApiKeys: () -> Unit,
     onOpenEventLog: () -> Unit,
+    onOpenMicTest: () -> Unit,
     onToggleDeveloperMode: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
@@ -92,7 +93,7 @@ fun G1CompanionSettingsScreen(
             "Developer" to listOf(
                 G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
                 G1SettingRow(label = "Event Log", icon = "icon_list", onClick = onOpenEventLog),
-                G1SettingRow(label = "Audio Lab", icon = "icon_mic", onClick = onOpenAudioLab),
+                G1SettingRow(label = "Mic Test", icon = "icon_mic", onClick = onOpenMicTest),
                 G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),
                 G1SettingRow(
                     label = "Developer Mode",

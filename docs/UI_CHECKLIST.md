@@ -145,6 +145,10 @@ Brightness and Home → Settings after the swap.
 - [x] NV-04 Honest empty states: "Acquiring GPS" while locating, "Waiting for G1 glasses connection" when unpaired
 - [x] NV-05 Formatting (distance units, cue meta, zoom label) unit-tested in `NavFormatTest`
 
+### Mic Test - dev
+- [x] MT-01 Themed mic test: input source, live level bar, detected sound classes
+- [x] MT-02 Test audio is discarded so it never appears in Quick Note (verified on device)
+
 ### Event Log - dev
 - [x] EL-01 Themed event log: last 50 BLE events newest-first with timestamps and Clear
 - [x] EL-02 Honest empty state when disconnected
