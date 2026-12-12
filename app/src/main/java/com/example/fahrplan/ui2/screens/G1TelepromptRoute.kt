@@ -132,12 +132,15 @@ fun G1TelepromptRoute(
                     }
                     countdown = 0
                     running = true
-                    // The FW 1.6.6 `0x09` teleprompt frames are ACKed but never painted, so drive the
-                    // proven 0x4E text page (the same HUD path Even AI uses) with a rolling 4-line
-                    // window. Each step advances one line at the configured reading pace.
-                    g1.stopDisplaying()
+                    // The proven FW 1.6.6 recipe: enter the glasses' built-in teleprompter with
+                    // `0x09 01` (init text) and paint the same four-line window with `0x4E`; later
+                    // steps use `0x09 03` (update text) plus the same 0x4E page.
                     val windowSize = 4
-                    g1.displayTextPage(lines.take(windowSize))
+                    fun windowAt(start: Int): String =
+                        lines.drop(start).take(windowSize).joinToString("\n")
+                    val first = windowAt(0)
+                    g1.initTeleprompter(first)
+                    g1.displayTextPage(listOf(first))
                     var step = 0
                     while (coroutineContext.isActive) {
                         kotlinx.coroutines.delay(
@@ -154,8 +157,9 @@ fun G1TelepromptRoute(
                                 break
                             }
                         }
-                        val window = lines.drop(step).take(windowSize)
-                        g1.displayTextPage(window.ifEmpty { listOf(" ") })
+                        val window = windowAt(step)
+                        g1.updateTeleprompterText(window)
+                        g1.displayTextPage(listOf(window))
                     }
                 }
             },
@@ -163,6 +167,7 @@ fun G1TelepromptRoute(
                 scrollJob?.cancel()
                 scrollJob = null
                 scope.launch {
+                    g1Provider()?.exitTeleprompter()
                     g1Provider()?.stopDisplaying()
                     running = false
                 }
