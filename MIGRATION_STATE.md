@@ -165,7 +165,18 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G31 (Companion settings) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G3 (Connect / scan) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G0 (press feedback) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| G0 (review guide) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**REVIEW-READY (2026-12-12).** 19 screens ported in the reference's visual language, all reachable
+behind `Settings -> Developer -> Open new UI preview`, with the classic app untouched underneath.
+Review artefacts: `docs/REVIEW_GUIDE.md` (10-minute walkthrough + decisions needed),
+`docs/ui-shots/contact-sheet.jpg` (all screens in one image), `docs/UI_CHECKLIST.md` (sections 1-4
+fully verified; section 5 per-page with reasons for every gap), and `audio-lab/ui_shots.py` to
+regenerate evidence. 29 ui2 unit tests green. Open items are all documented, none silent: Navigate
+(blocked on a map-renderer decision), PR-01 per-stem scan list, notification forwarding, head-up
+master toggle/default angle, firmware/warranty rows, inert General rows, excluded Inbox/Store, and
+the dashboard config pages.
 
 **Press feedback notes:** the reference has no ripple — surfaces simply dim under the finger. Added
 `Modifier.g1Pressable` (indication = null, animated alpha to 0.62 while pressed) and replaced every
