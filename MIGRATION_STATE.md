@@ -3,180 +3,186 @@
 **Project:** port the Even G1 application's UI/theme onto **G1 Companion**
 **Role:** Senior UI Migration Engineer (strict SDLC state machine)
 **Last updated:** 2026-12-12
-**Current stage:** `Goal 0 — Stage 1: PLAN` (in progress, blocked on one input — see §2)
+**Current stage:** `Goal 0 — Stage 1: PLAN` — inventory now **route-backed** (was screenshot-only)
 **No application code may be written until Goal 0 stages 1–2 are complete.**
 
 ---
 
-## 1. Workspace inspection (Stage 1 evidence)
+## 1. Workspace inspection
 
 ### Target app — `G1-Companion` (`C:\Users\Jordan\workspace\G1-Companion`)
 ```
-app/src/main/java/com/example/fahrplan/
-├─ ui/components/   AutoAudioTelemetryCard.kt · SharedComponents.kt
-├─ ui/navigation/   G1App.kt                 (14 routes, single NavHost)
-├─ ui/screens/      14 screens (list below)
-└─ ui/theme/        Color.kt · Type.kt · Shape.kt · Theme.kt   (Material 3, light+dark Apple-ish)
-app/src/test/java/...  59 unit tests (JVM)
-audio-lab/              device + PC benchmark harnesses (adb, sherpa-onnx, python)
+ui/{components,navigation,screens,theme}   14 screens · 14 routes · Material 3 (Apple-ish colours)
+audio-lab/                                 device + PC harnesses (adb, sherpa-onnx, python)
+app/src/test/                              59 JVM unit tests
+docs/ui-reference/                         13 captured screens + element dumps
 ```
-Existing routes: `splash · home · live_translation · text_translation · live_transcription ·
-ai_assistant · navigate · mic_loopback · downloader · settings · device_settings · shortcuts ·
-event_monitor · audio_benchmark`.
+Current tokens do **not** match the target (`Color.kt`: `#F5F5F7`/`#0B0E14`, primary `#0066CC`).
 
-Existing theme tokens are Material-3 and **do not match** the target (`Color.kt` is Apple
-light/dark: `#F5F5F7`, `#0B0E14`, primary `#0066CC`/`#0A84FF`). The clone needs its own token layer.
+### Source app — **resolved to option C (decompile)**
+`com.even.g1` 1.6.5 (versionCode 84, minSdk 28, targetSdk 35). APKs pulled from the device to
+`.reference/` (gitignored): `base.apk` 83.5 MB · `split_config.arm64_v8a.apk` 122.7 MB ·
+`en` / `xxhdpi` splits.
 
-### Source app — `Even G1` (`com.even.g1`, versionName 1.6.5)
-- Installed on the Pixel 7 (`29151FDH2002KJ`), **no source tree available anywhere on disk**
-  (checked `C:\Users\Jordan\workspace` and `C:\Users\Jordan\Downloads`).
-- Distribution is a signed APK; the only non-reverse-engineering access is the running app.
+**It is a Flutter app**, which makes this far more tractable than native:
 
----
+| Finding | Detail |
+|---|---|
+| Framework | Flutter (`assets/flutter_assets/**`, `libapp.so` 27.4 MB in the arm64 split) |
+| Assets extracted | **1075 files** → 498 SVG · 320 PNG · 125 dashboard · 29 Lottie JSON · 11 fonts · 3 video |
+| Fonts bundled | `FKGroteskNeue-{Light,Regular,Medium}.otf` (UI face) · `EvenRosterGrotesk.ttf` · `EvenFZXS18` (6 MB dot/pixel GB) · `Even_KH-Dot-Kodenmachou` (JP dot) · `Even_MiraeroNormal` (KR) · `Roboto-Light` · `NotoSans-Light` · `checkmarkandbox-Regular.otf` (the ✓ glyph) |
+| Palette in SVG assets | `#232323` ×2442 · `#D3D3D3` ×2140 · `#FEF991` ×892 · `#919191` · `#656565` · `#FF453A` · `#4F4F4F` |
+| Animations | Lottie `motion_chevron/_head_up/_listening` black+white pairs |
+| Route table | **159 route strings** recovered from `libapp.so` → `.reference/routes.txt` |
 
-## 2. CONSTRAINT — "inspect the source code" is not possible as written
-
-Core Rule #1 says *"inspect the actual source code (routes, screens, views, styles, theme files)"*
-of `[PATH_TO_G1_APP]`. That path does not exist: the G1 app is a closed-source APK.
-
-Existing evidence base (already captured, machine-readable):
-`docs/ui-reference/*.png` · `docs/ui-reference/probe/*.png` + `*.txt` (uiautomator element trees with
-bounds) · `docs/UI_SPEC.md` (dp-accurate anatomy) · `audio-lab/ui_probe.py` (repeatable capture).
-
-**Decision required (blocks Goal 0 Stage 2):**
-| Option | Meaning | Trade-off |
-|---|---|---|
-| **A (default, recommended)** | Device capture is the source of truth: screenshots + element trees, no decompilation | matches the earlier "by eye, not their code" instruction; cannot read exact hex/vector values, only sampled ones |
-| B | You provide the G1 source repo or path | satisfies Rule #1 literally; needs the path |
-| C | I pull the APK and statically inspect resources (decompile) | contradicts the earlier instruction and carries IP/legal risk |
-
-Until A/B/C is chosen, Goal 0 Stage 2 (DESIGN) must not start. Stage 1 inventory below is
-therefore **evidence-backed but capture-derived**.
+Colours for surfaces are Compose/Dart constants (not in `resources.arsc`), so exact surface hex is
+sampled from screenshots and cross-checked against asset fills; the *vector + font* layer is exact.
 
 ---
 
-## 3. Goal 0 — Page inventory (Stage 1 deliverable)
+## 2. Goal 0 — Stage 1 inventory (route-backed)
 
-Every page, modal, sheet and sub-view found so far, with the evidence that proves it exists and the
-target file in our app. `captured` = screenshot + element dump already in
-`docs/ui-reference/probe/`.
+Route column = string recovered from the shipped binary. `cap` = screenshot + element dump captured.
 
-| ID | G1 page / view | Evidence | Captured | Our target (new file) | Wave |
+### Auth / onboarding
+| ID | Route | Page | cap | Target | Goal |
 |---|---|---|---|---|---|
-| P01 | Home (grid + HUD preview + top bar) | `probe/home.png` | ✅ | `ui2/screens/HomeScreen.kt` | 1 |
-| P02 | My G1 (device page) | `probe/my_g1.png` | ✅ | `ui2/screens/MyG1Screen.kt` | 1 |
-| P03 | Device Info (key/value table + Unpair) | `probe/device_info.png` | ✅ | `ui2/screens/DeviceInfoScreen.kt` | 2 |
-| P04 | Translate (usage card + wheel pair + Engage) | `probe/translate_page.png` | ✅ | `ui2/screens/TranslateScreen.kt` | 1 |
-| P05 | Translate — feature settings (HeadUp Display, Voice Input) | `probe/settings_translate.png` | ✅ | `ui2/screens/feature/TranslateSettings.kt` | 1 |
-| P06 | Language wheel picker (2-column wheel) | `probe/picker_left.png` | ✅ | `ui2/components/LanguageWheel.kt` | 1 |
-| P07 | Transcribe (month-grouped notes) | `probe/transcribe.png` | ✅ | `ui2/screens/TranscribeScreen.kt` | 1 |
-| P08 | Transcribe — note detail | — | ❌ | `ui2/screens/NoteDetailScreen.kt` | 3 |
-| P09 | Teleprompt (Files list, New, Import) | `probe/teleprompt.png` | ✅ | `ui2/screens/TelepromptScreen.kt` | 1 |
-| P10 | Teleprompt — editor | — | ❌ | `ui2/screens/TelepromptEditorScreen.kt` | 3 |
-| P11 | Even AI — history list | `probe/even_ai.png` | ✅ | `ui2/screens/AssistantScreen.kt` | 1 |
-| P12 | Even AI — chat interior | — | ❌ | `ui2/screens/AssistantChatScreen.kt` | 2 |
-| P13 | Navigate (map, search, favorites) | `probe/navigate.png` | ✅ | `ui2/screens/NavigateScreen.kt` | 1 |
-| P14 | Settings (Features + General) | `probe/settings.png` | ✅ | `ui2/screens/SettingsScreen.kt` | 1 |
-| P15 | Settings → Notification | `probe/settings_notification.png` | ✅ | `ui2/screens/settings/NotificationSettings.kt` | 2 |
-| P16 | Settings → Notification → Display Time picker | — | ❌ | (inside P15) | 3 |
-| P17 | Settings → Theme (Automatic/Bright/Dark) | `probe/settings_theme.png` | ✅ | `ui2/screens/settings/ThemeSettings.kt` | 2 |
-| P18 | Settings → Access Control | probe opened Android app-info (bad tap) | ❌ | `ui2/screens/settings/AccessControl.kt` | 3 |
-| P19 | Settings → Reset Options | — | ❌ | `ui2/screens/settings/ResetOptions.kt` | 3 |
-| P20 | Settings → Wear Detection | row seen only | ❌ | `ui2/screens/settings/WearDetection.kt` | 3 |
-| P21 | Settings → System Language (wheel?) | row seen only | ❌ | `ui2/screens/settings/SystemLanguage.kt` | 3 |
-| P22 | Settings → Speech Language (wheel?) | row seen only | ❌ | `ui2/screens/settings/SpeechLanguage.kt` | 3 |
-| P23 | HeadUp Settings (angle, recalibrate, default) | `probe/headup_settings.png` | ✅ | `ui2/screens/HeadUpScreen.kt` | 2 |
-| P24 | TouchBar Control (guide, customization, default table) | `probe/touchbar_control.png` | ✅ | `ui2/screens/TouchBarScreen.kt` | 1 |
-| P25 | Inbox | row seen only | ❌ | `ui2/screens/InboxScreen.kt` | 3 |
-| P26 | Store | row seen only | ❌ | inert row (no screen) | — |
-| P27 | Pairing / scan flow | partial (our flow only) | ❌ | `ui2/screens/PairingSheet.kt` | 1 |
-| P28 | Dashboard / HUD preview detail | card seen, detail unopened | ❌ | `ui2/screens/DashboardScreen.kt` | 2 |
-| P29 | Notification bell sheet | icon seen only | ❌ | `ui2/components/NotificationSheet.kt` | 2 |
-| P30 | Top-left menu / drawer | icon seen only | ❌ | `ui2/components/NavDrawer.kt` | 2 |
-| P31 | "Engaged" running states (Translate, Transcribe, Teleprompt) | — | ❌ | part of P04/P07/P09 | 2 |
-| P32 | Offline / error / permission states | — | ❌ | cross-cutting | 2 |
-| P33 | QuickNote | card seen | — | **dropped** (decision D3) | — |
-| P34 | Our extras (Audio Lab, Models, API keys, Dev, Read Pace, Audio UI) | our app | n/a | `ui2/screens/settings/Companion*.kt` | 1 |
+| P00 | `/splash_screen` | Splash | ❌ | `ui2/onboarding/SplashScreen.kt` | G1 |
+| P01 | `/onboarding_page` | Onboarding carousel | ❌ | `ui2/onboarding/OnboardingScreen.kt` | G2 |
+| P02 | `/onboarding_page_simple` | Onboarding (simple variant) | ❌ | same, variant flag | G2 |
+| P03 | `/guide/connect_glasses` | Pairing guide | ❌ | `ui2/onboarding/ConnectGuideScreen.kt` | G3 |
+| P04 | `/login` | Login | ❌ | `ui2/account/LoginScreen.kt` | G4 |
+| P05 | `/sign_up` + `/sign_up/email` + `/sign_up/region_select` | Sign-up flow (3 steps) | ❌ | `ui2/account/SignUpScreen.kt` | G4 |
+| P06 | `/forget_password` | Reset password | ❌ | `ui2/account/ForgotPasswordScreen.kt` | G4 |
 
-**Inventory is not final.** Any page discovered later forces a rollback to Goal 0 / Stage 1 (§7).
+### Core
+| ID | Route | Page | cap | Target | Goal |
+|---|---|---|---|---|---|
+| P07 | `/home_page` | Home (HUD preview + grid) | ✅ | `ui2/screens/HomeScreen.kt` | G5 |
+| P08 | `/my_glasses` | My G1 | ✅ | `ui2/screens/MyGlassesScreen.kt` | G6 |
+| P09 | `/my_glasses/inbox` | Inbox list | ❌ | `ui2/screens/InboxScreen.kt` | G7 |
+| P10 | `/my_glasses/inbox_detail` | Inbox detail | ❌ | `ui2/screens/InboxDetailScreen.kt` | G7 |
+| P11 | `/my_glasses/learn_explore` | Learn & explore | ❌ | `ui2/screens/LearnExploreScreen.kt` | G8 |
+| P12 | `/store_page` | Store | ❌ | `ui2/screens/StoreScreen.kt` (webview) | G9 |
+| P13 | `/refer_a_friend_page` | Refer a friend | ❌ | `ui2/screens/ReferFriendScreen.kt` | G9 |
+
+### Features
+| ID | Route | Page | cap | Target | Goal |
+|---|---|---|---|---|---|
+| P14 | `/translate_page` | Translate (usage · wheel · Engage) | ✅ | `ui2/features/translate/TranslateScreen.kt` | G10 |
+| P15 | `/transcribe_page` | Transcribe (note list) | ✅ | `ui2/features/transcribe/TranscribeScreen.kt` | G11 |
+| P16 | `/transcribe_detail_page` | Transcribe note detail | ❌ | `.../TranscribeDetailScreen.kt` | G12 |
+| P17 | `/telepromt_page` | Teleprompt list | ✅ | `ui2/features/teleprompt/TelepromptScreen.kt` | G13 |
+| P18 | `/even_ai_list` | Even AI history | ✅ | `ui2/features/ai/AssistantListScreen.kt` | G14 |
+| P19 | AI chat (route in `/debug/ai_chat`; live page inside list) | Even AI chat | ❌ | `.../AssistantChatScreen.kt` | G15 |
+| P20 | `/quick_note_list` | QuickNote list | ❌ | `.../quicknote/QuickNoteListScreen.kt` | G16 *(decision D3 revisit)* |
+| P21 | `/quick_note_detail_edit` | QuickNote editor | ❌ | `.../QuickNoteEditScreen.kt` | G16 |
+| P22 | `/notification_experience_page` | Notification experience | ❌ | `ui2/screens/NotificationExperience.kt` | G17 |
+| P23 | `/hand_out_map_setting` | Hand-out map setting | ❌ | `ui2/settings/MapHandoutSetting.kt` | G17 |
+| P24 | `/pdfview` | PDF viewer | ❌ | `ui2/screens/PdfViewerScreen.kt` | G18 |
+| P25 | `/webview` | Web view | ❌ | `ui2/screens/WebViewScreen.kt` | G18 |
+
+### Dashboard (glasses HUD configuration)
+| ID | Route | Page | cap | Target | Goal |
+|---|---|---|---|---|---|
+| P26 | `/dashboard_config` | Dashboard config hub | ✅ (card) | `ui2/dashboard/DashboardConfigScreen.kt` | G19 |
+| P27 | `/dashboard_calendar_setting` | Calendar source | ❌ | `.../CalendarSetting.kt` | G19 |
+| P28 | `/dashboard_health_setting` | Health data | ❌ | `.../HealthSetting.kt` | G19 |
+| P29 | `/dashboard_news_setting` + `/dashboard_news_source` | News sources | ❌ | `.../NewsSetting.kt` | G19 |
+| P30 | `/dashboard_stocks_setting` | Stocks | ❌ | `.../StocksSetting.kt` | G19 |
+| P31 | `/dashboard_temp_unit_setting` | Temperature unit | ❌ | `.../TempUnitSetting.kt` | G19 |
+| P32 | `/dashboard_time_format_setting` | Time format | ❌ | `.../TimeFormatSetting.kt` | G19 |
+
+### Settings
+| ID | Route | Page | cap | Goal |
+|---|---|---|---|---|
+| P33 | `/settings` | Settings hub | ✅ | G20 |
+| P34 | `/settings/about_my_device` (+`/device_name`,`/firmware_version`,`/software_version`) | Device info | ✅ | G21 |
+| P35 | `/settings/brightness_calibration` | Brightness calibration | ❌ | G22 |
+| P36 | `/settings/head_up_control` | HeadUp control | ❌ | G23 |
+| P37 | `/settings/headup_settings` + `/headup_settings_recalibrate` | HeadUp settings | ✅ | G23 |
+| P38 | `/settings/touch_bar_control` + `/double_tap_control` + `/press_and_hold` | TouchBar control | ✅ | G24 |
+| P39 | `/settings/navigate_settings` | Navigate settings | ❌ | G25 |
+| P40 | `/settings/transcribe` | Transcribe settings | ❌ | G25 |
+| P41 | `/settings/teleprompt_setting` | Teleprompt settings | ❌ | G25 |
+| P42 | `/settings/notification_page` | Notification settings | ✅ | G26 |
+| P43 | `/settings/wear_detection` | Wear detection | ❌ | G26 |
+| P44 | `/settings/voice_control` | Voice control | ❌ | G27 |
+| P45 | `/settings/common_single_select` | Generic single-select picker (shared) | ❌ | G0 primitive |
+| P46 | `/settings/privacy_legal` | Privacy & legal | ❌ | G28 |
+| P47 | `/settings/reset_option` | Reset options | ❌ | G28 |
+| P48 | `/settings/whats_new` | What's new | ❌ | G28 |
+
+### Account
+| ID | Route | Page | cap | Goal |
+|---|---|---|---|---|
+| P49 | `/account` | Account hub | ❌ | G29 |
+| P50 | `/account/nick_name` · `/email` · `/birthday` · `/password` | 4 edit pages | ❌ | G29 |
+
+### Shared / cross-cutting
+| ID | Item | Evidence | Goal |
+|---|---|---|---|
+| P51 | Language wheel picker | ✅ `probe/picker_left.png` | G0 primitive |
+| P52 | "Engaged" running states (translate/transcribe/teleprompt) | route strings `*_create/_update` | G30 |
+| P53 | Offline / error / permission states | — | G30 |
+| P54 | Dev-only routes (`/debug/*`, `/health`, `/log`, `/firmware`, `/common`) | routes | out of scope (not user-facing) |
+| P55 | Our extras (Audio Lab, Models, API keys, Dev mode, Read pace, Audio UI) | our app | G31 |
 
 ---
 
-## 4. Goal queue
-
-Each Goal = one page (or one shared primitive for Goal 0) and must pass all 5 stages.
+## 3. Goal queue
 
 | Goal | Scope | Wave | Status |
 |---|---|---|---|
-| **G0** | Foundation: tokens (colour/type/shape/space), pixel font (decision D1 = A), shared primitives (`ScreenScaffold`, `SectionHeader`, `GroupCard`, `ListRow`, `GridCard`, `WheelPicker`, `ToggleRow`, `ChevronRow`, icon set) | 1 | **Stage 1 in progress** |
-| G1 | Home (P01) | 1 | PENDING |
-| G2 | My G1 (P02) | 1 | PENDING |
-| G3 | Device Info (P03) | 2 | PENDING |
-| G4 | Translate (P04) | 1 | PENDING |
-| G5 | Language wheel picker (P06) | 1 | PENDING |
-| G6 | Translate feature settings (P05) | 1 | PENDING |
-| G7 | Transcribe (P07) | 1 | PENDING |
-| G8 | Note detail (P08) | 3 | PENDING |
-| G9 | Teleprompt list (P09) | 1 | PENDING |
-| G10 | Teleprompt editor (P10) | 3 | PENDING |
-| G11 | Assistant history (P11) | 1 | PENDING |
-| G12 | Assistant chat (P12) | 2 | PENDING |
-| G13 | Navigate (P13) | 1 | PENDING |
-| G14 | Settings shell (P14) | 1 | PENDING |
-| G15 | Notification settings (P15/P16) | 2 | PENDING |
-| G16 | Theme settings (P17) | 2 | PENDING |
-| G17 | HeadUp settings (P23) | 2 | PENDING |
-| G18 | TouchBar/Shortcuts (P24) | 1 | PENDING |
-| G19 | Pairing sheet (P27) | 1 | PENDING |
-| G20 | Companion settings group (P34) | 1 | PENDING |
-| G21 | Dashboard preview (P28) | 2 | PENDING |
-| G22 | Notification sheet (P29) | 2 | PENDING |
-| G23 | Nav drawer (P30) | 2 | PENDING |
-| G24 | Wear detection (P20) | 3 | PENDING |
-| G25 | System/Speech language (P21/P22) | 3 | PENDING |
-| G26 | Access control (P18) | 3 | PENDING |
-| G27 | Reset options (P19) | 3 | PENDING |
-| G28 | Inbox (P25) | 3 | PENDING |
-| G29 | Engaged states (P31) | 2 | PENDING |
-| G30 | Offline/error states (P32) | 2 | PENDING |
+| **G0** | Foundation: tokens + fonts (FKGroteskNeue + EvenFZXS18 dot face), SVG→VectorDrawable pipeline, Lottie, primitives (`ScreenScaffold`, `SectionHeader`, `GroupCard`, `ListRow`, `GridCard`, `WheelPicker`, `SingleSelectPage`, toggle/chevron rows, icon set) | 1 | **Stage 1 in progress** |
+| G1–G4 | Splash, onboarding (2 variants), connect-guide, auth (login/signup/forgot) | 2 | PENDING |
+| G5–G9 | Home, My G1, Inbox (+detail), Learn & explore, Store/Refer | 1 | PENDING |
+| G10–G18 | Translate, Transcribe (+detail), Teleprompt, Even AI list (+chat), QuickNote (2), Notification experience, PDF/Web | 1–3 | PENDING |
+| G19 | Dashboard config suite (hub + 6 sub-pages) | 2 | PENDING |
+| G20–G28 | Settings hub + about device, brightness, head-up, touchbar, per-feature settings, notification/wear, voice control, privacy/reset/what's new | 1–3 | PENDING |
+| G29 | Account hub + 4 edit pages | 3 | PENDING |
+| G30 | Engaged + offline/error states | 2 | PENDING |
+| G31 | Companion settings group (our extras) | 1 | PENDING |
+
+Full per-page acceptance rules: `docs/UI_CHECKLIST.md`. Anatomy: `docs/UI_SPEC.md`.
 
 ---
 
-## 5. SDLC board
+## 4. SDLC board
 
-| Goal | 1 PLAN | 2 DESIGN | 3 IMPLEMENT | 4 TEST | 5 REVIEW |
+| Goal | PLAN | DESIGN | IMPLEMENT | TEST | REVIEW |
 |---|---|---|---|---|---|
 | G0 | 🔄 | ⏳ | ⏳ | ⏳ | ⏳ |
-| G1…G30 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
-
-Legend: 🔄 in progress · ⏳ pending · ✅ done. Review sign-off is the acceptance checklist in
-`docs/UI_CHECKLIST.md` (100 % of sections 1–4 + all pages in the wave).
+| G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
 
 ---
 
-## 6. Decisions log
+## 5. Decisions log
 
 | ID | Decision | Impact |
 |---|---|---|
-| D1 | **Pixel face: option A** — bundle an OFL pixel font (VT323 or DotGothic16) for language codes + HUD clock only | `res/font/`, typography token `pixel` |
-| D2 | Dark-first clone; Bright Mode deferred (G16) | theme layer |
-| D3 | QuickNote dropped (P33) | home grid has 8 cards |
-| D4 | Our extras live under `Settings → Companion`; nothing deleted | G20 |
-| D5 | Build in a new `ui2/` package; existing ViewModels untouched; ship behind `UI: Classic/New` flag | protects audio pipeline |
-| D6 | Acceptance checklist `docs/UI_CHECKLIST.md` is the Review-stage contract | G0…G30 sign-off |
+| D1 | Pixel face = **option A**: bundle `EvenFZXS18` / `EvenRosterGrotesk` from the APK for codes + HUD clock | `res/font/` |
+| D2 | Dark-first clone; Bright Mode later | theme layer |
+| D3 | QuickNote: **revisit** — P20/P21 exist as goals (was "dropped" in the screenshot-only plan) | G16 |
+| D4 | Our extras under `Settings → Companion`; nothing deleted | G31 |
+| D5 | New `ui2/` package; existing ViewModels untouched; `UI: Classic/New` flag | protects audio pipeline |
+| D6 | `UI_CHECKLIST.md` is the Review-stage contract | all goals |
+| D7 | Source of truth = decompiled APK + captured screenshots (option C), assets reused (fonts, SVG, Lottie) | fidelity |
+| D8 | **Auth pages (P04–P06) are UI-only** — no Even backend; needs a decision on local account behaviour | G4 |
 
 ---
 
-## 7. Rollback log
+## 6. Rollback log
 
 | # | Goal | From → To | Reason | Resolution |
 |---|---|---|---|---|
-| — | — | — | none yet | — |
+| 1 | G0 | Stage 1 (PLAN) → Stage 1 (PLAN) | Inventory was screenshot-only; route table recovered from `libapp.so` proved 20+ additional pages (dashboard suite, account, onboarding, inbox detail, learn/explore, pdf/web) | inventory replaced with route-backed list (§2) |
 
 ---
 
-## 8. Blockers
+## 7. Blockers
 
 | # | Blocker | Owner | Status |
 |---|---|---|---|
-| B1 | `[PATH_TO_G1_APP]` does not exist — G1 is a closed-source APK. Choose option A/B/C (§2) before Goal 0 Stage 2. | Jordan | **OPEN** |
+| B1 | ~~No source for the G1 app~~ | — | **CLOSED** — option C accepted; APK decompiled, assets + routes extracted |
+| B2 | Auth/backend pages have no Even backend behind them | Jordan | OPEN — UI-only clone or skip? (D8) |

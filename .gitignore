@@ -38,3 +38,6 @@ audio-lab/models/openthai/
 .artifacts/
 audio-lab/models/diarization/
 audio-lab/logs/device_corpus/
+
+# decompiled reference material (APK, extracted assets, routes)
+.reference/
