@@ -158,7 +158,15 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G15 (Notification) | ✅ | ✅ | ⚠️ layout-only | ⏳ | ⏳ |
 | G1–G3 (Splash, Onboarding, Connect) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G15 (Assistant chat) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G22 (Brightness) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G22 notes:** live brightness card (level 0–42 → %, `brightnessPercent` unit-tested) with a slider
+that writes through `setBrightnessLevel` (debounced in the existing view-model) and an Auto Brightness
+switch (`setAutoBrightness`); level is read from the glasses on entry. Home's `Brightness` tile now
+opens it instead of bouncing to Settings. Verified on device showing 100% from the hardware value.
+Silent Mode remains a Settings hop: the repo only forces silent mode off on connect and exposes no
+read/write API yet — logged for that pass.
 
 **G15 chat notes:** the assistant now runs entirely in the new UI — transcript bubbles (user right,
 assistant left), streaming text, live status line, `Engage`/`Stop`, and a header action that opens the

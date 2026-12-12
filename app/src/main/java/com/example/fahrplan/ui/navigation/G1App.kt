@@ -84,6 +84,7 @@ sealed class Screen(val route: String) {
     object UiHeadUp : Screen("ui_headup")
     object UiAssistant : Screen("ui_assistant")
     object UiAssistantChat : Screen("ui_assistant_chat")
+    object UiBrightness : Screen("ui_brightness")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
@@ -591,7 +592,8 @@ fun G1App(
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
-                onOpenModels = { navController.navigate(Screen.Downloader.route) }
+                onOpenModels = { navController.navigate(Screen.Downloader.route) },
+                onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) }
             )
         }
         composable(Screen.UiTranscribe.route) {
@@ -619,6 +621,21 @@ fun G1App(
         composable(Screen.UiTeleprompt.route) {
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiBrightness.route) {
+            val brightnessVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val level by brightnessVm.brightnessLevel.collectAsState()
+            val auto by brightnessVm.isAutoBrightness.collectAsState()
+            val connected by connectionViewModel.isConnected.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(Unit) { brightnessVm.fetchBrightness() }
+            com.example.fahrplan.ui2.screens.G1BrightnessScreen(
+                level = level,
+                isAuto = auto,
+                isConnected = connected,
+                onSetLevel = { brightnessVm.setBrightnessLevel(it) },
+                onSetAuto = { brightnessVm.setAutoBrightness(it) },
                 onBack = { navController.popBackStack() }
             )
         }

@@ -65,7 +65,8 @@ fun G1HomeScreen(
     onOpenTeleprompt: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     onOpenShortcuts: () -> Unit,
-    onOpenModels: () -> Unit
+    onOpenModels: () -> Unit,
+    onOpenBrightness: () -> Unit
 ) {
     G1Theme {
         Column(
@@ -107,7 +108,7 @@ fun G1HomeScreen(
                         label = "Brightness",
                         icon = "icon_auto_brightness",
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenSettings
+                        onClick = onOpenBrightness
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
