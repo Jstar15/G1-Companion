@@ -150,7 +150,14 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G11 (Transcribe) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G20 (Settings hub) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G18 (TouchBar) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G21 (Device Info) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G21 notes:** rows show real device identity — Bluetooth name, model, app version, both-stem
+serial, colon-formatted MAC (`formatMac`, unit-tested) — with the destructive `Unpair` row wired to
+`G1Repository.disconnect()`. Firmware version and warranty date are **not available**: the BLE
+protocol we implement has no firmware/version packet, so firmware renders as an em dash and the
+warranty row is omitted rather than invented (logged for review).
 
 **G18 notes:** Guide uses the APK's own onboarding photograph
 (`image_onboarding_touchpad.png`) with the reference's overlay label; Customization rows drive our
