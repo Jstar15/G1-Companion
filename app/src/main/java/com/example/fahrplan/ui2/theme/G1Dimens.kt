@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 
 /** Spacing/shape tokens measured from the reference app (1 dp = 2.75 px at 1080x2400). */
 object G1Dimens {
-    val ScreenPadding = 24.dp
+    val ScreenPadding = 20.dp
     val Gutter = 12.dp
 
     val HeaderHeight = 56.dp
@@ -14,9 +14,9 @@ object G1Dimens {
     val CardRadius = 14.dp
     val ButtonRadius = 14.dp
 
-    val RowHeight = 56.dp
-    val RowIcon = 24.dp
-    val Chevron = 16.dp
+    val RowHeight = 74.dp
+    val RowIcon = 26.dp
+    val Chevron = 24.dp
 
     val SectionGap = 24.dp
     val GroupGap = 12.dp

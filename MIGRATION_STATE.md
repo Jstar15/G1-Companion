@@ -585,8 +585,8 @@ device for behaviour checks.
 
 | ID | Screen | Gap | Status |
 |---|---|---|---|
-| P3-08 | Settings | Row typography/height slightly smaller and lighter than the reference. | TODO |
-| P3-09 | Home | Dashboard background lacks the dot-matrix texture layer. | TODO |
+| P3-08 | Settings | Row typography/height slightly smaller and lighter than the reference. | DONE - measured against the reference at 2.225 px/dp: rows 19 sp Medium with 0.2 sp tracking, 74 dp pitch, section headers 15.5 sp, cards at 20 dp margins, 24 dp chevrons. Label ink 32 px vs reference 31 px, width 161 vs 157 px, row pitch 165 vs 165 px. |
+| P3-09 | Home | Dashboard background lacks the dot-matrix texture layer. | DONE - dashboard uses the reference `bg_home_live_dark` texture; My G1 tile carries the reference product shot as a product-card layout (label + battery on top, artwork below) |
 | P3-10 | Quick Note | List rows show inline Play/Delete text buttons; detail-level actions read cleaner. | DONE - row taps open the note detail, quick Play/Delete stay for one-tap use |
 
 ### Phase 3 questions
@@ -600,3 +600,4 @@ device for behaviour checks.
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.
+| P3-11 | All | Remaining per-screen parity pass: My G1, Navigate, Translate, Transcribe, Teleprompt, Even AI, Theme, Notification, Companion | IN PROGRESS |

@@ -1,5 +1,9 @@
 package com.example.fahrplan.ui2.components
 
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -125,23 +130,51 @@ fun G1GridCard(
     label: String,
     icon: String,
     modifier: Modifier = Modifier,
+    artworkRes: Int? = null,
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
-    Column(
+    Box(
         modifier = modifier
             .height(G1Dimens.GridCardFixedHeight)
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .clip(RoundedCornerShape(G1Dimens.CardRadius))
             .then(if (onClick != null) Modifier.g1Pressable(onClick = onClick) else Modifier)
-            .padding(20.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            G1Icon(name = icon, modifier = Modifier.size(G1Dimens.IconDefault), tint = G1Colors.TextPrimary)
-            Spacer(Modifier.weight(1f))
-            trailing?.invoke()
+        Column(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+            if (artworkRes != null) {
+                // Product-card layout (reference "My G1"): label and status on top, artwork below.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = label, style = G1Type.CardLabel, color = G1Colors.TextPrimary)
+                    Spacer(Modifier.weight(1f))
+                    trailing?.invoke()
+                }
+                Image(
+                    painter = painterResource(artworkRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    alignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    G1Icon(
+                        name = icon,
+                        modifier = Modifier.size(G1Dimens.IconDefault),
+                        tint = G1Colors.TextPrimary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    trailing?.invoke()
+                }
+                Spacer(Modifier.weight(1f))
+                Text(text = label, style = G1Type.CardLabel, color = G1Colors.TextPrimary)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        Text(text = label, style = G1Type.CardLabel, color = G1Colors.TextPrimary)
     }
 }
 

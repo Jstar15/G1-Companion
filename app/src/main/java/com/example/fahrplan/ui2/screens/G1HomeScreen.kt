@@ -99,6 +99,7 @@ fun G1HomeScreen(
                     G1GridCard(
                         label = "My G1",
                         icon = "icon_glasses",
+                        artworkRes = R.drawable.g1_home_pair,
                         modifier = Modifier.weight(1f),
                         onClick = onOpenMyGlasses,
                         trailing = {

@@ -29,16 +29,20 @@ object G1Type {
         fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp
     )
     val SectionHeader = TextStyle(
-        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp
+        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 15.5.sp, lineHeight = 20.sp
     )
     val CardLabel = TextStyle(
-        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 24.sp
+        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 18.sp, lineHeight = 24.sp
     )
     val RowLabel = TextStyle(
-        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 24.sp
+        fontFamily = Grotesk,
+        fontWeight = FontWeight.Medium,
+        fontSize = 19.sp,
+        lineHeight = 26.sp,
+        letterSpacing = 0.2.sp
     )
     val RowValue = TextStyle(
-        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp
+        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 22.sp
     )
     val Metric = TextStyle(
         fontFamily = Roster, fontWeight = FontWeight.Normal, fontSize = 24.sp, lineHeight = 30.sp
@@ -50,7 +54,7 @@ object G1Type {
         fontFamily = Roster, fontWeight = FontWeight.Normal, fontSize = 48.sp, lineHeight = 56.sp
     )
     val Helper = TextStyle(
-        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 22.sp
+        fontFamily = Grotesk, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp
     )
     /** Language codes: dot/pixel face, wide tracking. */
     val Code = TextStyle(
