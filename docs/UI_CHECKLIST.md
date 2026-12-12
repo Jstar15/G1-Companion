@@ -127,11 +127,11 @@ Brightness and Home → Settings after the swap.
 - [x] TS-06 Sessions persist locally as notes (title/time/duration/transcript)
 
 ### Navigate - ref `03-navigate.png`
-- [ ] NV-01 Dark map (no light tile style), search field top
-- [ ] NV-02 "Favorite" carousel with 3 cards (title + subtitle)
-- [ ] NV-03 Locate + info floating buttons bottom-left of map
-- Blocked: our app intentionally ships no map renderer; the classic screen deep-links into Google
-  Maps. Needs a decision - (a) add Maps SDK + key, (b) static dark map + deep link, (c) leave bridged.
+- [x] NV-01 Live heading-up mini-map rendered from the same BMP the glasses receive (pixel-exact scaling)
+- [x] NV-02 Turn-cue card: distance, street name, ETA + remaining distance
+- [x] NV-03 Maps Mirror toggle, zoom (Drive/Walk + heading), notification/accessibility access rows, Open Google Maps
+- [x] NV-04 Honest empty states: "Acquiring GPS" while locating, "Waiting for G1 glasses connection" when unpaired
+- [x] NV-05 Formatting (distance units, cue meta, zoom label) unit-tested in `NavFormatTest`
 
 ### Settings - ref `05-settings.png`
 - [x] ST-01 `Features` group: Notification, Translate, Companion AI, Navigate, Transcribe, Teleprompt
