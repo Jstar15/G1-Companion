@@ -115,13 +115,15 @@ class NoteTranscriber(
             }
             // Give the recogniser a short window after the clip is consumed: it needs a moment to
             // flush the last utterance, and the pipe writer paces the audio in real time.
+            val audioMs = (pcm.size / 2) * 1000L / 48_000L
+            val silenceDeadlineMs = audioMs + 6_000L
             val deadline = System.currentTimeMillis() + timeoutSeconds * 1_000L
             while (System.currentTimeMillis() < deadline) {
                 delay(200)
                 val text = synchronized(lock) { result.toString().trim() }
                 val quietSince = synchronized(lock) { lastPhraseAt }
                 if (text.isNotEmpty() && System.currentTimeMillis() - quietSince > 1_200) break
-                if (text.isEmpty() && System.currentTimeMillis() - startAt > 6_000) break
+                if (text.isEmpty() && System.currentTimeMillis() - startAt > silenceDeadlineMs) break
             }
             withContext(Dispatchers.Main) { engine.stop() }
             // `stop()` can flush one last final phrase.
