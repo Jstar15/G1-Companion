@@ -131,31 +131,13 @@ fun G1TelepromptRoute(
                         kotlinx.coroutines.delay(1_000)
                     }
                     countdown = 0
-                    // FW 1.6.6 only accepts 0x09 frames inside an initialised session (0x39/0x50).
-                    if (!g1.startNativeTeleprompt()) {
-                        running = false
-                        return@launch
-                    }
                     running = true
-                    // 1) Init page: the first seven-line window, with the 0x8000 init flag.
-                    val firstWindow = lines.take(7)
-                    var seq = 1
-                    g1.teleprompterPage(
-                        seq = seq++,
-                        page = 1,
-                        lines = firstWindow.size,
-                        text = firstWindow.joinToString("\n"),
-                        flags = 0x8000
-                    )
-                    // 2) Paint the first seven-line window immediately (init alone leaves the lens
-                    //    blank on FW 1.6.6), then scroll one line at a time.
-                    g1.teleprompterWindow(
-                        seq = seq++,
-                        page = 1,
-                        lines = 7,
-                        text = firstWindow.joinToString("\n")
-                    )
-                    g1.teleprompterTick(0)
+                    // The FW 1.6.6 `0x09` teleprompt frames are ACKed but never painted, so drive the
+                    // proven 0x4E text page (the same HUD path Even AI uses) with a rolling 4-line
+                    // window. Each step advances one line at the configured reading pace.
+                    g1.stopDisplaying()
+                    val windowSize = 4
+                    g1.displayTextPage(lines.take(windowSize))
                     var step = 0
                     while (coroutineContext.isActive) {
                         kotlinx.coroutines.delay(
@@ -165,21 +147,15 @@ fun G1TelepromptRoute(
                             )
                         )
                         step++
-                        val window = lines.drop(step).take(7)
-                        if (window.isEmpty()) {
+                        if (step > lines.lastIndex) {
                             if (telepromptSettings.loop) {
                                 step = 0
-                                continue
+                            } else {
+                                break
                             }
-                            break
                         }
-                        g1.teleprompterWindow(
-                            seq = seq++,
-                            page = 1,
-                            lines = 7,
-                            text = window.joinToString("\n")
-                        )
-                        g1.teleprompterTick(step)
+                        val window = lines.drop(step).take(windowSize)
+                        g1.displayTextPage(window.ifEmpty { listOf(" ") })
                     }
                 }
             },
@@ -187,8 +163,6 @@ fun G1TelepromptRoute(
                 scrollJob?.cancel()
                 scrollJob = null
                 scope.launch {
-                    g1Provider()?.exitTeleprompter()
-                    // Fully close the native session so the next Start can re-initialise it.
                     g1Provider()?.stopDisplaying()
                     running = false
                 }
