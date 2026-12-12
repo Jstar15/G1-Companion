@@ -162,7 +162,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G26 (Silent Mode) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G0 (Lottie motion) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G0 (visual-diff harness) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| G31 (Companion settings) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G31 notes:** new `Companion` page collects the controls that are ours rather than the reference's:
+**Mic Source** (Phone / Bluetooth / G1 Glasses → `setDefaultMicSource`), **Read Pace**
+(0.8x–2.0x → `setHudReadPace`), and the developer block (Speech Models, Audio Lab, API Keys,
+Developer Mode). Both pickers use the in-theme single-select. Read pace labels are unit-tested.
+Hub's redundant Read Pace / Developer Mode rows removed in favour of the group entry. Checklist §6 is
+now 7/8 `[x]` with FUN-01 marked `[-]` (no audio-UI overlay feature ever existed — the waveform lives
+inside the feature screens). Harness now captures 19 screens.
 
 **Harness notes:** `audio-lab/ui_shots.py` captures every ported screen through a debug-only
 `--es ui_route <route>` deep link (no tap coordinates), writes `docs/ui-shots/*.png` and a labelled

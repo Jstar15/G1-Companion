@@ -27,7 +27,8 @@ fun G1SettingsRoute(
     onOpenTheme: () -> Unit,
     onOpenNotification: () -> Unit,
     onReplayIntro: () -> Unit,
-    onOpenGallery: () -> Unit
+    onOpenGallery: () -> Unit,
+    onOpenCompanion: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -53,13 +54,9 @@ fun G1SettingsRoute(
                 G1SettingRow(label = "Reset Options", icon = "icon_restore")
             ),
             "Companion" to listOf(
-                G1SettingRow(label = "Audio Lab", icon = "icon_mic", onClick = onOpenAudioLab),
+                G1SettingRow(label = "Audio & Reading", icon = "icon_mic", onClick = onOpenCompanion),
                 G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
                 G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),
-                G1SettingRow(
-                    label = "Read Pace",
-                    value = String.format(java.util.Locale.UK, "%.2fx", hudReadPace)
-                ),
                 G1SettingRow(
                     label = "Replay intro",
                     icon = "icon_restore",
@@ -69,11 +66,6 @@ fun G1SettingsRoute(
                     label = "UI style guide",
                     icon = "icon_list",
                     onClick = onOpenGallery
-                ),
-                G1SettingRow(
-                    label = "Developer Mode",
-                    switchValue = developerMode,
-                    onToggle = { settings.setDeveloperMode(it) }
                 )
             )
         ),

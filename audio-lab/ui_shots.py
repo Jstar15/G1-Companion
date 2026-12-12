@@ -43,6 +43,7 @@ ROUTES: list[tuple[str, str]] = [
     ("ui_headup", "HeadUp"),
     ("ui_theme", "Theme"),
     ("ui_notification", "Notification"),
+    ("ui_companion", "Companion settings"),
     ("ui_gallery", "Style guide"),
 ]
 

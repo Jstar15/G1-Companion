@@ -70,6 +70,7 @@ sealed class Screen(val route: String) {
     object Shortcuts : Screen("shortcuts")
     object AudioBenchmark : Screen("audio_benchmark")
     object UiGallery : Screen("ui_gallery")
+    object UiCompanionSettings : Screen("ui_companion")
     object UiHome : Screen("ui_home")
     object UiMyG1 : Screen("ui_my_g1")
     object UiTranslate : Screen("ui_translate")
@@ -721,7 +722,8 @@ fun G1App(
                     com.example.fahrplan.ui2.data.UiPrefs(settingsCtx).onboarded = false
                     navController.navigate(Screen.UiSplash.route)
                 },
-                onOpenGallery = { navController.navigate(Screen.UiGallery.route) }
+                onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
+                onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {
@@ -812,6 +814,27 @@ fun G1App(
             )
         }
 
+        composable(Screen.UiCompanionSettings.route) {
+            val micSource by settingsViewModel.defaultMicSource.collectAsState()
+            val readPace by settingsViewModel.hudReadPace.collectAsState()
+            val developer by settingsViewModel.developerMode.collectAsState()
+            com.example.fahrplan.ui2.screens.G1CompanionSettingsScreen(
+                micSource = micSource.name,
+                readPace = readPace,
+                developerMode = developer,
+                onSetMicSource = { name ->
+                    runCatching {
+                        com.example.fahrplan.controller.MicLoopbackController.AudioSource.valueOf(name)
+                    }.getOrNull()?.let { settingsViewModel.setDefaultMicSource(it) }
+                },
+                onSetReadPace = { settingsViewModel.setHudReadPace(it) },
+                onOpenModels = { navController.navigate(Screen.Downloader.route) },
+                onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
+                onOpenApiKeys = { navController.navigate(Screen.Settings.route) },
+                onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiGallery.route) {
             com.example.fahrplan.ui2.demo.G1GalleryScreen(
                 onBack = { navController.popBackStack() }

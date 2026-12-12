@@ -132,7 +132,7 @@ SHP-06 is unverified: Compose's default `clickable` indication is still in use o
 ### Settings - ref `05-settings.png`
 - [x] ST-01 `Features` group: Notification, Translate, Companion AI, Navigate, Transcribe, Teleprompt
 - [x] ST-02 `General` group: HeadUp Settings, Wear Detection, System Language, Speech Language, Theme, Access Control, Reset Options
-- [x] ST-03 `Companion` group: Audio Lab, Speech Models, API Keys, Read Pace, Replay intro, UI style guide, Developer Mode
+- [x] ST-03 `Companion` group: Audio & Reading (mic source, read pace) · Speech Models · API Keys · Replay intro · UI style guide
 - [x] ST-04 Trailing values right-aligned in secondary colour ("On", "English", "Automatic")
 - [x] ST-05 Theme page offers Automatic / Bright Mode / Dark Mode with a leading tick
 - [x] ST-06 Notification page: master switch, Trigger Mode -> Auto Display, Display Time (15s), helper copy
@@ -180,14 +180,17 @@ PR-01 still uses the classic scan sheet.
 
 | ID | Feature | Where it must live | Verify |
 |---|---|---|---|
-| FUN-01 | Audio UI (waveform / telemetry overlay) | Settings -> Companion, toggle | [ ] |
-| FUN-02 | Mic source (Phone / BT / G1) | Settings -> Companion | [ ] |
+| FUN-01 | Audio UI (waveform / telemetry overlay) | Settings -> Companion, toggle | [-] |
+| FUN-02 | Mic source (Phone / BT / G1) | Settings -> Companion | [x] |
 | FUN-03 | ASR engine + model download | Settings -> Companion -> Speech Models | [x] |
 | FUN-04 | Translate engine (cloud / ML Kit / NLLB) | Settings -> Companion | [x] |
-| FUN-05 | Read pace + HUD hold policy | Settings -> Companion | [ ] |
+| FUN-05 | Read pace + HUD hold policy | Settings -> Companion | [x] |
 | FUN-06 | Shortcuts (head-up, touchbar) | My G1 -> Control Center + Settings | [x] |
 | FUN-07 | Developer mode / event monitor / benchmark | Settings -> Companion -> Developer | [x] |
 | FUN-08 | API keys | Settings -> Companion | [x] |
+
+FUN-01 is `[-]`: our app never had a global "audio UI overlay" toggle - the waveform is drawn inside
+the Translate / Transcribe / Assistant screens themselves, so nothing was removed to preserve.
 
 ---
 

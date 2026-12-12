@@ -1,0 +1,104 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import java.util.Locale
+
+/** The three mic sources our pipeline supports, with their human labels. */
+val G1MicSources: List<Pair<String, String>> = listOf(
+    "PHONE" to "Phone",
+    "BLUETOOTH" to "Bluetooth",
+    "GLASSES" to "G1 Glasses"
+)
+
+/** Read-pace presets (multiplier of the reference's dwell time). */
+val G1ReadPaces: List<Float> = listOf(0.8f, 1.0f, 1.2f, 1.5f, 2.0f)
+
+fun readPaceLabel(pace: Float): String = String.format(Locale.UK, "%.2fx", pace)
+
+private enum class CompanionPicker { Mic, Pace }
+
+/**
+ * Companion settings - the home for controls that are ours rather than the reference's: mic source,
+ * HUD read pace, and the developer surfaces (models, audio lab, API keys, developer mode).
+ *
+ * Everything here writes to the same `SettingsViewModel` the classic screens use, so behaviour is
+ * shared rather than duplicated.
+ */
+@Composable
+fun G1CompanionSettingsScreen(
+    micSource: String,
+    readPace: Float,
+    developerMode: Boolean,
+    onSetMicSource: (String) -> Unit,
+    onSetReadPace: (Float) -> Unit,
+    onOpenModels: () -> Unit,
+    onOpenAudioLab: () -> Unit,
+    onOpenApiKeys: () -> Unit,
+    onToggleDeveloperMode: (Boolean) -> Unit,
+    onBack: () -> Unit
+) {
+    var picker by remember { mutableStateOf<CompanionPicker?>(null) }
+
+    when (picker) {
+        CompanionPicker.Mic -> {
+            G1SingleSelectScreen(
+                title = "Mic Source",
+                options = G1MicSources.map { it.second },
+                selected = G1MicSources.firstOrNull { it.first == micSource }?.second ?: "Phone",
+                onSelect = { label ->
+                    G1MicSources.firstOrNull { it.second == label }?.let { onSetMicSource(it.first) }
+                    picker = null
+                },
+                onBack = { picker = null }
+            )
+            return
+        }
+        CompanionPicker.Pace -> {
+            G1SingleSelectScreen(
+                title = "Read Pace",
+                options = G1ReadPaces.map { readPaceLabel(it) },
+                selected = readPaceLabel(readPace),
+                onSelect = { label ->
+                    G1ReadPaces.firstOrNull { readPaceLabel(it) == label }?.let { onSetReadPace(it) }
+                    picker = null
+                },
+                onBack = { picker = null }
+            )
+            return
+        }
+        null -> Unit
+    }
+
+    G1FeatureSettingsScreen(
+        title = "Companion",
+        sections = listOf(
+            "Audio & Reading" to listOf(
+                G1SettingRow(
+                    label = "Mic Source",
+                    value = G1MicSources.firstOrNull { it.first == micSource }?.second ?: "Phone",
+                    onClick = { picker = CompanionPicker.Mic }
+                ),
+                G1SettingRow(
+                    label = "Read Pace",
+                    value = readPaceLabel(readPace),
+                    onClick = { picker = CompanionPicker.Pace }
+                )
+            ),
+            "Developer" to listOf(
+                G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
+                G1SettingRow(label = "Audio Lab", icon = "icon_mic", onClick = onOpenAudioLab),
+                G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),
+                G1SettingRow(
+                    label = "Developer Mode",
+                    switchValue = developerMode,
+                    onToggle = onToggleDeveloperMode
+                )
+            )
+        ),
+        onBack = onBack
+    )
+}
