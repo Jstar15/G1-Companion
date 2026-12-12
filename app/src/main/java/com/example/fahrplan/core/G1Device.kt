@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -16,11 +17,20 @@ import kotlinx.coroutines.launch
 import no.nordicsemi.android.ble.ktx.suspend
 import no.nordicsemi.android.support.v18.scanner.ScanResult
 import java.util.Date
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
 internal class G1Device(
     private val scanResult: ScanResult
 ) {
+
+    companion object {
+        /** ~0.6 s of LC3 frames per stem; enough to absorb a decode/DSP hiccup, not to lag audio. */
+        private const val MIC_PACKET_BUFFER = 32
+
+        /** Diagnostic: raw LC3 mic frames received from the glasses (all stems). */
+        val micPacketsSeen = AtomicInteger(0)
+    }
 
     @SuppressLint("MissingPermission")
     val name = scanResult.device.name
@@ -36,7 +46,14 @@ internal class G1Device(
     private val writableState = MutableStateFlow<State>(State())
     val state = writableState.asStateFlow()
 
-    private val writableMicData = MutableSharedFlow<ByteArray>()
+    private val writableMicData = MutableSharedFlow<ByteArray>(
+        // Bounded, lossy mailbox. With the default rendezvous buffer every microphone packet
+        // spawned a coroutine that suspended until the collector drained it, so a consumer that
+        // fell behind (LC3 decode + DSP + ASR buffering) piled up hundreds of suspended coroutines
+        // and megabytes of audio until the BLE stack stalled and the session died.
+        extraBufferCapacity = MIC_PACKET_BUFFER,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val micData = writableMicData.asSharedFlow()
 
     // NEW: Expose the hardware button events
@@ -75,10 +92,11 @@ internal class G1Device(
                             }
                         }
                         is MicDataPacket -> {
-                            // Suppressed logging to avoid console spam during high-speed audio stream
-                            scope.launch {
-                                writableMicData.emit(packet.data)
-                            }
+                            // Suppressed logging to avoid console spam during high-speed audio stream.
+                            // Never suspend here: tryEmit (DROP_OLDEST) discards the stalest frame
+                            // when the consumer is behind instead of blocking the BLE notification.
+                            micPacketsSeen.incrementAndGet()
+                            writableMicData.tryEmit(packet.data)
                         }
                         // NEW: Listen for the TouchBar packet and emit its state
                         is QuickNotePacket -> {

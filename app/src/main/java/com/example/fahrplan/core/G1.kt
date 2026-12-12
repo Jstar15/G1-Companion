@@ -561,6 +561,17 @@ class G1 {
         return sendRightAck(ExitRequestPacket())
     }
 
+    /**
+     * Light wake for the translate HUD: poll WAKE_SYNC and re-assert the language pair, without the
+     * destructive Exit / Silent-Mode fallbacks of [wakeAndInitSession]. Safe to call while the
+     * glasses microphone is streaming - a full session re-init drops audio packets on the floor.
+     */
+    suspend fun resumeNativeTranslate(srcLang: Int = 0x02, dstLang: Int = 0x02): Boolean {
+        val woke = sendBothSequential(WakeSyncPacket(wakeSeq++ and 0xFF))
+        val lang = sendBothSequential(TranslateSetLangPacket(srcLang, dstLang))
+        return woke && lang
+    }
+
     // --- 2. Native Transcribe (0x39 + 0x50 + 0x52 + 0x53) ---
 
     suspend fun startNativeTranscribe(): Boolean {

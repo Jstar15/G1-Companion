@@ -403,8 +403,21 @@ class LiveTranscriptionService : Service() {
             val sideTap = startSideTapIfNeeded(coroutineScope, MicLoopbackController.AudioSource.GLASSES)
 
             try {
+                var decoded = 0
+                var lastMicLogMs = System.currentTimeMillis()
                 flow.takeWhile { isListening.value && coroutineScope.isActive }
                     .collect { encodedData ->
+                        decoded++
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastMicLogMs >= 5_000L) {
+                            // Producer vs consumer counter: distinguishes "glasses stopped sending"
+                            // from "we stopped draining" when live audio appears to stall.
+                            Log.i(
+                                TAG,
+                                "MIC RX seen=${com.example.fahrplan.core.G1Device.micPacketsSeen.get()} decoded=$decoded"
+                            )
+                            lastMicLogMs = nowMs
+                        }
                         val pcm = Cpp.decodeLC3(localDecoderState, encodedData, SAMPLE_RATE)
                         if (pcm == null || pcm.isEmpty()) return@collect
 

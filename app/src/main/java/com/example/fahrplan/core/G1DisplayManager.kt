@@ -40,7 +40,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     // Reading-time hold: the HUD is blanked once the line has had time to be read, and the next
     // translation wakes it again. Without this the last page stays lit forever.
     private var translateHoldJob: Job? = null
+    private var quietKeepAliveJob: Job? = null
     @Volatile private var translateBlanked: Boolean = false
+    private var blankedWithBitmap: Boolean = false
     private var currentTranslateSourceLang: String = "en"
     @Volatile private var desiredTopText: String = ""
     @Volatile private var desiredBottomText: String = ""
@@ -269,8 +271,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         currentTranslateTargetLang = dstLang
         currentTranslateSourceLang = srcLang
         translateBlanked = false
+        blankedWithBitmap = false
         translateHoldJob?.cancel()
         translateHoldJob = null
+        quietKeepAliveJob?.cancel()
+        quietKeepAliveJob = null
         lastTopText = ""
         lastBottomText = ""
         desiredTopText = ""
@@ -328,13 +333,16 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     val g1 = connectedG1 ?: return@withLock false
 
                     if (translateBlanked) {
-                        // The page was blanked after its hold expired, so the glasses have most
-                        // likely slept. Re-enter translate mode before writing the new line.
-                        g1.startNativeTranslate(
+                        // Blanked after its hold expired. Wake the session without the full
+                        // re-init: the glasses mic rides the same BLE session and a hard reset
+                        // there freezes live audio.
+                        g1.resumeNativeTranslate(
                             toG1LangCode(currentTranslateSourceLang),
                             toG1LangCode(currentTranslateTargetLang)
                         )
                         translateBlanked = false
+                        quietKeepAliveJob?.cancel()
+                        quietKeepAliveJob = null
                         lastBottomText = ""
                     }
 
@@ -366,7 +374,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
                 if (displayed) {
                     // Keep the line up only as long as it takes to read it, then blank the panes.
-                    scheduleTranslateBlank(lastBottomText)
+                    if (ENABLE_HUD_BLANKING) scheduleTranslateBlank(lastBottomText)
                     val baseMs = if (appendedToPage) {
                         (700L + phrase.length * 24L).coerceIn(850L, 2600L)
                     } else {
@@ -444,12 +452,41 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             if (!ok) return@withLock
 
             translateBlanked = true
+            blankedWithBitmap = wasBitmap
             lastTopText = ""
             lastBottomText = ""
             desiredTopText = ""
             desiredBottomText = ""
             translateHudBuffer.clear()
+            startQuietKeepAlive()
             Log.d("G1DisplayManager", "Translate HUD blanked after read hold")
+        }
+    }
+
+    /**
+     * Keeps proving the glasses session is alive while the HUD is blank.
+     *
+     * The glasses microphone rides the same BLE session as the display, so simply stopping all
+     * traffic let the session sleep and froze live audio ~10 s after the last translation. Empty
+     * panes keep the link warm with the pixels off, which is the whole point of blanking.
+     */
+    private fun startQuietKeepAlive() {
+        quietKeepAliveJob?.cancel()
+        quietKeepAliveJob = scope.launch(Dispatchers.Default) {
+            while (isActive) {
+                delay(BLANK_KEEP_ALIVE_INTERVAL_MS)
+                if (displayMode != DisplayMode.NATIVE_TRANSLATE || !translateBlanked) break
+                displayMutex.withLock {
+                    if (displayMode != DisplayMode.NATIVE_TRANSLATE || !translateBlanked) return@withLock
+                    val g1 = connectedG1 ?: return@withLock
+                    if (blankedWithBitmap) {
+                        g1.displayBitmap(G1BitmapRenderer.createTextBmp(""))
+                    } else {
+                        g1.updateTranslatePair("", "")
+                    }
+                    lastTranslateActivityMs = System.currentTimeMillis()
+                }
+            }
         }
     }
 
@@ -783,6 +820,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeRenderJob = null
         translateHoldJob?.cancel()
         translateHoldJob = null
+        quietKeepAliveJob?.cancel()
+        quietKeepAliveJob = null
         translateBlanked = false
         navMapJob?.cancel()
         navMapJob = null
@@ -1044,6 +1083,18 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         private const val MAX_LINES = 4
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
+        /** Blanked-HUD keep-alive; must stay below the glasses' ~12 s sleep window. */
+        private const val BLANK_KEEP_ALIVE_INTERVAL_MS = 9_000L
+        /**
+         * Off while we isolate the live-audio stall: blanking the panes is the newest change in the
+         * translate HUD path and must be proven innocent/guilty before it ships again.
+         */
+        /**
+         * Off: blanking the panes stops the glasses microphone stream ~10 s into a session (the
+         * firmware drops mic capture once the translate display goes idle), which froze live audio.
+         * The policy below is kept for a future design that does not idle the display session.
+         */
+        private const val ENABLE_HUD_BLANKING = false
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
     }
 }
