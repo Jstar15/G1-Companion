@@ -1,8 +1,8 @@
 package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,19 +24,16 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
-import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.data.NoteFormat
 import com.example.fahrplan.ui2.data.TelepromptScript
-import com.example.fahrplan.ui2.data.TelepromptText
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
 import com.example.fahrplan.ui2.theme.G1Theme
 import com.example.fahrplan.ui2.theme.G1Type
 
 /**
- * Teleprompt list, rebuilt against `docs/ui-reference/probe/teleprompt.png`.
- *
- * `Files N` count, `New` / `Import` text actions in the header, and one row per saved script.
+ * Teleprompt list, matching the reference: header menu, a `Files N` header row, script cards with
+ * their save date, and the two bottom actions (New / Import).
  */
 @Composable
 fun G1TelepromptScreen(
@@ -45,90 +42,147 @@ fun G1TelepromptScreen(
     onNew: () -> Unit,
     onImport: () -> Unit,
     onDelete: (TelepromptScript) -> Unit,
+    onSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     G1Theme {
         G1Scaffold(
             title = "Teleprompt",
             onBack = onBack,
-            actions = {
-                Text(
-                    text = "New",
-                    style = G1Type.RowValue,
-                    color = G1Colors.TextPrimary,
-                    modifier = Modifier
-                        .g1Pressable(onClick = onNew)
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                )
-                Text(
-                    text = "Import",
-                    style = G1Type.RowValue,
-                    color = G1Colors.TextPrimary,
-                    modifier = Modifier
-                        .g1Pressable(onClick = onImport)
-                        .padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
-                )
-            }
+            actionIcon = "icon_more",
+            onAction = onSettings
         ) { modifier ->
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                G1SectionHeader("Files  ${scripts.size}")
-                if (scripts.isEmpty()) {
-                    Column(
+            Column(modifier = modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                            .padding(20.dp)
+                            .padding(top = G1Dimens.SectionGap, bottom = 10.dp, start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "No scripts yet. Tap New to write one.",
-                            style = G1Type.RowLabel,
+                            text = "Files",
+                            style = G1Type.SectionHeader,
+                            color = G1Colors.TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${scripts.size}",
+                            style = G1Type.SectionHeader,
                             color = G1Colors.TextSecondary
                         )
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
-                        scripts.forEach { script ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 72.dp)
-                                    .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                                    .g1Pressable { onOpen(script) }
-                                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = script.title,
-                                        style = G1Type.RowLabel,
-                                        color = G1Colors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = "${TelepromptText.wordCount(script.body)} words \u00B7 ${NoteFormat.date(script.updatedAtMillis)}",
-                                        style = G1Type.RowValue,
-                                        color = G1Colors.TextSecondary
+                    if (scripts.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                                .padding(20.dp)
+                        ) {
+                            Text(
+                                text = "No scripts yet.",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Write one with New, or import a .txt file.",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                            scripts.forEach { script ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 76.dp)
+                                        .background(
+                                            G1Colors.Surface,
+                                            RoundedCornerShape(G1Dimens.CardRadius)
+                                        )
+                                        .g1Pressable { onOpen(script) }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = script.title,
+                                            style = G1Type.RowLabel,
+                                            color = G1Colors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = NoteFormat.date(script.updatedAtMillis),
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+                                    G1Icon(
+                                        name = "icon_s_arrow_right",
+                                        modifier = Modifier
+                                            .padding(start = 12.dp)
+                                            .size(G1Dimens.Chevron),
+                                        tint = G1Colors.TextSecondary
                                     )
                                 }
-                                G1Icon(
-                                    name = "icon_s_arrow_right",
-                                    modifier = Modifier
-                                        .padding(start = 12.dp)
-                                        .size(G1Dimens.Chevron),
-                                    tint = G1Colors.TextSecondary
-                                )
                             }
                         }
                     }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(24.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)
+                ) {
+                    TelepromptAction(
+                        label = "New",
+                        icon = "icon_add",
+                        modifier = Modifier.weight(1f),
+                        onClick = onNew
+                    )
+                    TelepromptAction(
+                        label = "Import",
+                        icon = "icon_import",
+                        modifier = Modifier.weight(1f),
+                        onClick = onImport
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun TelepromptAction(
+    label: String,
+    icon: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.ButtonRadius))
+            .g1Pressable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            G1Icon(name = icon, modifier = Modifier.size(20.dp), tint = G1Colors.TextPrimary)
+            Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
         }
     }
 }

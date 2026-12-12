@@ -388,6 +388,37 @@ class G1 {
 
     // teleprompter protocol (0x09) ----------------------------------------------------------------
 
+    /**
+     * Enters the native teleprompter session: FW 1.6.6 needs WAKE_SYNC (0x39) + SESSION_INIT (0x50)
+     * before any `0x09` frame is accepted, and the first page carries the 0x8000 init flag.
+     */
+    suspend fun startNativeTeleprompt(): Boolean {
+        // Wake both stems and clear silent mode / a leftover native mode. The firmware ignores
+        // SESSION_INIT when a session is already open, so a missing ACK must not abort the start.
+        val (lWake, rWake) = bleTxMutex.withLock {
+            val pkt = WakeSyncPacket(wakeSeq++ and 0xFF)
+            val lAck = left.sendRequestForResponse(pkt, 500L)
+            val rAck = right.sendRequestForResponse(pkt, 500L)
+            Pair(lAck, rAck)
+        }
+        val lState = lWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+        val rState = rWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+        Log.d("G1", "startNativeTeleprompt: WAKE_SYNC L=0x%02x R=0x%02x".format(lState, rState))
+        if (lState == 0x07 || rState == 0x07) {
+            setSilentMode(false)
+            delay(200L)
+        }
+        if (lState != 0x00 || rState != 0x00) {
+            stopDisplaying()
+            delay(200L)
+        }
+        val initAck = bleTxMutex.withLock {
+            right.sendRequestForResponse(SessionInitPacket(), 900L)
+        }
+        Log.d("G1", "startNativeTeleprompt: SESSION_INIT ack=${initAck != null}")
+        return true
+    }
+
     suspend fun initTeleprompter(text: String): Boolean = coroutineScope {
         val packet = TeleprompterInitPacket(text)
         awaitAll(
@@ -561,7 +592,10 @@ class G1 {
      * Silent Mode (0x07 -> 03 0A 00) or busy native transitions (0x06/0x0B -> 0x18 Exit),
      * then verifies SESSION_INIT (0x50) returns status 0x01 (accepted).
      */
-    private suspend fun wakeAndInitSession(maxAttempts: Int = 6): Boolean {
+    private suspend fun wakeAndInitSession(
+        maxAttempts: Int = 6,
+        initTimeoutMs: Long = 450L
+    ): Boolean {
         for (attempt in 1..maxAttempts) {
             val (lWake, rWake) = bleTxMutex.withLock {
                 val pkt = WakeSyncPacket(wakeSeq++ and 0xFF)
@@ -575,7 +609,7 @@ class G1 {
 
             if (lState == 0x00 && rState == 0x00) {
                 val initAck = bleTxMutex.withLock {
-                    right.sendRequestForResponse(SessionInitPacket(), 450L)
+                    right.sendRequestForResponse(SessionInitPacket(), initTimeoutMs)
                 }
                 val initStatus = initAck?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
                 Log.d("G1", "wakeAndInitSession[$attempt]: SESSION_INIT status=0x%02x".format(initStatus))

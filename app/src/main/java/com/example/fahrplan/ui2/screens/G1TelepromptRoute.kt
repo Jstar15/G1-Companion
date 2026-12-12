@@ -131,17 +131,31 @@ fun G1TelepromptRoute(
                         kotlinx.coroutines.delay(1_000)
                     }
                     countdown = 0
-                    running = true
-                    // 1) Load each line as a page, exactly like the original app's first packets.
-                    var seq = 1
-                    lines.forEachIndexed { index, line ->
-                        g1.teleprompterPage(
-                            seq = seq++,
-                            page = (index + 1).coerceAtMost(250),
-                            text = if (index == 0) "\n$line\n" else "$line\n"
-                        )
+                    // FW 1.6.6 only accepts 0x09 frames inside an initialised session (0x39/0x50).
+                    if (!g1.startNativeTeleprompt()) {
+                        running = false
+                        return@launch
                     }
-                    // 2) Seven-line scroll windows plus the progress tick, every ~2 s.
+                    running = true
+                    // 1) Init page: the first seven-line window, with the 0x8000 init flag.
+                    val firstWindow = lines.take(7)
+                    var seq = 1
+                    g1.teleprompterPage(
+                        seq = seq++,
+                        page = 1,
+                        lines = firstWindow.size,
+                        text = firstWindow.joinToString("\n"),
+                        flags = 0x8000
+                    )
+                    // 2) Paint the first seven-line window immediately (init alone leaves the lens
+                    //    blank on FW 1.6.6), then scroll one line at a time.
+                    g1.teleprompterWindow(
+                        seq = seq++,
+                        page = 1,
+                        lines = 7,
+                        text = firstWindow.joinToString("\n")
+                    )
+                    g1.teleprompterTick(0)
                     var step = 0
                     while (coroutineContext.isActive) {
                         kotlinx.coroutines.delay(
@@ -150,23 +164,22 @@ fun G1TelepromptRoute(
                                 telepromptSettings.wordsPerMinute
                             )
                         )
-                        val first = lines.drop(step).take(7)
-                        val second = lines.drop(step + 7).take(7)
-                        if (first.isEmpty() && second.isEmpty()) {
+                        step++
+                        val window = lines.drop(step).take(7)
+                        if (window.isEmpty()) {
                             if (telepromptSettings.loop) {
                                 step = 0
                                 continue
                             }
                             break
                         }
-                        if (first.isNotEmpty()) {
-                            g1.teleprompterWindow(seq++, 1, first.size, first.joinToString("\n"))
-                        }
-                        if (second.isNotEmpty()) {
-                            g1.teleprompterWindow(seq++, 2, second.size, second.joinToString("\n"))
-                        }
+                        g1.teleprompterWindow(
+                            seq = seq++,
+                            page = 1,
+                            lines = 7,
+                            text = window.joinToString("\n")
+                        )
                         g1.teleprompterTick(step)
-                        step++
                     }
                 }
             },
@@ -175,6 +188,8 @@ fun G1TelepromptRoute(
                 scrollJob = null
                 scope.launch {
                     g1Provider()?.exitTeleprompter()
+                    // Fully close the native session so the next Start can re-initialise it.
+                    g1Provider()?.stopDisplaying()
                     running = false
                 }
             },
@@ -200,6 +215,7 @@ fun G1TelepromptRoute(
                 store.delete(script.id)
                 scripts = store.all()
             },
+            onSettings = { showSettings = true },
             onBack = onBack
         )
     }
