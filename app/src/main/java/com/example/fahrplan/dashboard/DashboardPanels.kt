@@ -3,17 +3,17 @@ package com.example.fahrplan.dashboard
 import android.content.Context
 
 /** Which widget the lens dashboard shows next to the status column (Stocks intentionally absent). */
-enum class DashboardWidget(val label: String, val wireIndex: Int) {
-    QUICK_NOTE("QuickNote", 1),
-    NEWS("News", 2),
-    MAP("Map", 3)
+enum class DashboardWidget(val label: String, val wireIndex: Int, val wireName: String) {
+    QUICK_NOTE("QuickNote", 1, "quick_note"),
+    NEWS("News", 3, "news"),
+    MAP("Map", 4, "map")
 }
 
 /** Layout of the lens dashboard. */
-enum class DashboardDisplayMode(val label: String) {
-    FULL("Full"),
-    DUAL("Dual"),
-    MINIMAL("Minimal")
+enum class DashboardDisplayMode(val label: String, val wireName: String) {
+    FULL("Full", "full"),
+    DUAL("Dual", "dual"),
+    MINIMAL("Minimal", "minimal")
 }
 
 /**
@@ -34,6 +34,10 @@ data class DashboardConfig(
         append(",\"call_enable\":").append(calls)
         append(",\"msg_enable\":").append(messages)
         append(",\"ios_mail_enable\":").append(mail)
+        // Keys recovered from the APK: these are what actually move the lens between
+        // Full / Dual / Minimal and pick the main widget beside the status column.
+        append(",\"dashboard_combine_mode\":\"").append(mode.wireName).append('"')
+        append(",\"dashboard_main_widget_mode\":\"").append(widget.wireName).append('"')
         append('}')
     }
 }
