@@ -93,6 +93,8 @@ sealed class Screen(val route: String) {
     object UiNavigate : Screen("ui_navigate")
     object UiDisplay : Screen("ui_display")
     object UiReset : Screen("ui_reset")
+    object UiModels : Screen("ui_models")
+    object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
@@ -633,7 +635,7 @@ fun G1App(
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
-                onOpenModels = { navController.navigate(Screen.Downloader.route) },
+                onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
                 isSilentMode = silentMode,
                 onToggleSilentMode = { silentVm.setSilentMode(!silentMode) }
@@ -714,6 +716,35 @@ fun G1App(
         composable(Screen.UiTeleprompt.route) {
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiModels.route) {
+            val downloaderVm: DownloaderViewModel = viewModel(factory = factory)
+            val statuses by downloaderVm.downloadStatuses.collectAsState()
+            com.example.fahrplan.ui2.screens.G1ModelsScreen(
+                rows = statuses.map { status ->
+                    com.example.fahrplan.ui2.screens.G1ModelRow(
+                        name = status.name,
+                        detail = status.sizeLabel ?: status.url.substringAfterLast('/'),
+                        isDownloaded = status.isDownloaded,
+                        progress = status.progress,
+                        isDownloading = status.status == android.app.DownloadManager.STATUS_RUNNING ||
+                            status.status == android.app.DownloadManager.STATUS_PENDING
+                    )
+                },
+                onDownload = { name ->
+                    statuses.firstOrNull { it.name == name }?.let { downloaderVm.downloadSingleModel(it) }
+                },
+                onDownloadAll = { downloaderVm.startDownloads() },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiApiKeys.route) {
+            val key by settingsViewModel.apiKey.collectAsState()
+            com.example.fahrplan.ui2.screens.G1ApiKeysScreen(
+                currentKey = key,
+                onSave = { settingsViewModel.setApiKey(it) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -902,8 +933,8 @@ fun G1App(
                 onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenHeadUp = { navController.navigate(Screen.UiHeadUp.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
-                onOpenModels = { navController.navigate(Screen.Downloader.route) },
-                onOpenApiKeys = { navController.navigate(Screen.Settings.route) },
+                onOpenModels = { navController.navigate(Screen.UiModels.route) },
+                onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenTheme = { navController.navigate(Screen.UiTheme.route) },
                 onOpenNotification = { navController.navigate(Screen.UiNotification.route) },
                 onReplayIntro = {
@@ -1082,9 +1113,9 @@ fun G1App(
                     }.getOrNull()?.let { settingsViewModel.setDefaultMicSource(it) }
                 },
                 onSetReadPace = { settingsViewModel.setHudReadPace(it) },
-                onOpenModels = { navController.navigate(Screen.Downloader.route) },
+                onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
-                onOpenApiKeys = { navController.navigate(Screen.Settings.route) },
+                onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
                 onBack = { navController.popBackStack() }
             )
