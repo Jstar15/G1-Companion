@@ -1,0 +1,125 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1SectionHeader
+import com.example.fahrplan.ui2.data.AssistantConversation
+import com.example.fahrplan.ui2.data.NoteFormat
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+
+/**
+ * Assistant history, rebuilt against `docs/ui-reference/probe/even_ai.png`.
+ *
+ * Month-grouped conversation rows whose title is the first user line, plus a `New chat` action in
+ * the header. Opening a row or starting a chat goes to the live assistant screen.
+ */
+@Composable
+fun G1AssistantHistoryScreen(
+    conversations: List<AssistantConversation>,
+    onOpenConversation: (AssistantConversation) -> Unit,
+    onNewChat: () -> Unit,
+    onBack: () -> Unit
+) {
+    val groups = NoteFormat.groupByMonth(
+        conversations.map {
+            com.example.fahrplan.ui2.data.TranscriptionNote(
+                id = it.id,
+                startedAtMillis = it.startedAtMillis,
+                durationSeconds = 0L,
+                text = it.title
+            )
+        }
+    )
+    val byId = conversations.associateBy { it.id }
+
+    G1Theme {
+        G1Scaffold(
+            title = "Companion AI",
+            onBack = onBack,
+            actionIcon = "icon_add",
+            actionDescription = "New chat",
+            onAction = onNewChat
+        ) { modifier ->
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (conversations.isEmpty()) {
+                    G1SectionHeader("History")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "No conversations yet. Start one with +.",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextSecondary
+                        )
+                    }
+                } else {
+                    groups.forEach { (_, monthNotes) ->
+                        G1SectionHeader(NoteFormat.monthLabel(monthNotes.first().startedAtMillis))
+                        Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                            monthNotes.forEach { note ->
+                                val conversation = byId[note.id] ?: return@forEach
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 72.dp)
+                                        .background(
+                                            G1Colors.Surface,
+                                            RoundedCornerShape(G1Dimens.CardRadius)
+                                        )
+                                        .clickable { onOpenConversation(conversation) }
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = conversation.title,
+                                            style = G1Type.RowLabel,
+                                            color = G1Colors.TextPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${NoteFormat.clock(conversation.startedAtMillis)} · ${conversation.turns} turns",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}

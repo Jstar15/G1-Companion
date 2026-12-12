@@ -152,7 +152,13 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G18 (TouchBar) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G21 (Device Info) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G17 (HeadUp) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G14 (Assistant history) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G14 notes:** month-grouped conversation list with `+` new-chat action, backed by a local
+`AssistantHistoryStore`; a finished voice session is saved with the first user line as its title
+(`ConversationTitles`, unit-tested) and the turn count. Opening a row or `+` bridges to the existing
+AI Assistant screen until the in-theme chat view (G15) lands — logged as a temporary bridge.
 
 **G17 notes:** live angle read from the glasses, slider writes it back, recalibration sends the
 posture request; when disconnected the value shows an em dash and both controls disable (captured in

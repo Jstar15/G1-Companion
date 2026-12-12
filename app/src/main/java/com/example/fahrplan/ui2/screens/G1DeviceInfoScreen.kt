@@ -3,7 +3,6 @@ package com.example.fahrplan.ui2.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +26,9 @@ import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
 import com.example.fahrplan.ui2.theme.G1Theme
 import com.example.fahrplan.ui2.theme.G1Type
+
+/** Em dash for values we genuinely do not have; escaped so the source stays encoding-proof. */
+private const val DASH = "\u2014"
 
 /**
  * Device Info, rebuilt against `docs/ui-reference/probe/device_info.png`.
@@ -56,13 +58,13 @@ fun G1DeviceInfoScreen(
                     InfoRow("Device Name", deviceName ?: "Not connected", first = true)
                     InfoRow("Model Number", "Even G1")
                     InfoRow("Software Version", "V $appVersion")
-                    InfoRow("Firmware Version", "â€”")
-                    InfoRow("Serial Number", deviceId ?: "â€”")
+                    InfoRow("Firmware Version", DASH)
+                    InfoRow("Serial Number", deviceId ?: DASH)
                     InfoRow("Bluetooth MAC", formatMac(deviceId))
                 }
 
                 Spacer(Modifier.height(24.dp))
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
@@ -110,6 +112,6 @@ private fun InfoRow(label: String, value: String, first: Boolean = false) {
 
 /** G1 ids are the two stem MACs concatenated without separators. */
 internal fun formatMac(id: String?): String {
-    if (id.isNullOrBlank()) return "â€”"
+    if (id.isNullOrBlank()) return DASH
     return id.chunked(2).joinToString(":")
 }
