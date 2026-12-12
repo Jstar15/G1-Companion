@@ -85,62 +85,67 @@ fun G1DashboardSettingsScreen(
                     }
                 }
 
-                G1SectionHeader("Widget Selection")
-                G1Group {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        DashboardWidget.entries.forEach { widget ->
-                            val selected = config.widget == widget
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(88.dp)
-                                    .background(
-                                        if (selected) G1Colors.SelectedSegment else G1Colors.Surface,
-                                        RoundedCornerShape(10.dp)
+                // Minimal shows the status panel only; the widget controls do not apply.
+                if (config.mode != DashboardDisplayMode.MINIMAL) {
+                    G1SectionHeader("Widget Selection")
+                    G1Group {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            DashboardWidget.entries.forEach { widget ->
+                                val selected = config.widget == widget
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(88.dp)
+                                        .background(
+                                            if (selected) G1Colors.SelectedSegment else G1Colors.Surface,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .g1Pressable { onChange(config.copy(widget = widget)) }
+                                        .padding(vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    G1Icon(
+                                        name = when (widget) {
+                                            DashboardWidget.QUICK_NOTE -> "icon_quick_note"
+                                            DashboardWidget.NEWS -> "icon_list"
+                                            DashboardWidget.MAP -> "icon_navigate"
+                                        },
+                                        modifier = Modifier.size(G1Dimens.RowIcon),
+                                        tint = G1Colors.TextPrimary
                                     )
-                                    .g1Pressable { onChange(config.copy(widget = widget)) }
-                                    .padding(vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                G1Icon(
-                                    name = when (widget) {
-                                        DashboardWidget.QUICK_NOTE -> "icon_quick_note"
-                                        DashboardWidget.NEWS -> "icon_list"
-                                        DashboardWidget.MAP -> "icon_navigate"
-                                    },
-                                    modifier = Modifier.size(G1Dimens.RowIcon),
-                                    tint = G1Colors.TextPrimary
-                                )
-                                Text(
-                                    text = widget.label,
-                                    style = G1Type.RowValue,
-                                    color = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
-                                )
+                                    Text(
+                                        text = widget.label,
+                                        style = G1Type.RowValue,
+                                        color = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    if (onPreview != null) {
+                        G1SectionHeader("Preview")
+                        G1Group {
+                            DashboardLinkRow("Send to glasses", "Send", onPreview)
+                        }
+                        if (!previewStatus.isNullOrBlank()) {
+                            G1HelperText(previewStatus)
                         }
                     }
                 }
 
-                if (onPreview != null) {
-                    G1SectionHeader("Preview")
-                    G1Group {
-                        DashboardLinkRow("Send to glasses", "Send", onPreview)
-                    }
-                    if (!previewStatus.isNullOrBlank()) {
-                        G1HelperText(previewStatus)
-                    }
+                if (config.mode != DashboardDisplayMode.MINIMAL) {
+                    G1HelperText(
+                        "Full shows both panels; Dual shrinks the layout. The selected widget fills " +
+                            "the panel that would otherwise wait on data."
+                    )
                 }
-
-                G1HelperText(
-                    "Full shows both panels; Dual and Minimal shrink the layout. The selected widget " +
-                        "fills the panel that would otherwise wait on data."
-                )
                 Spacer(Modifier.height(24.dp))
             }
         }

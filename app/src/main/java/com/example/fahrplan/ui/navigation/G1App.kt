@@ -1088,6 +1088,10 @@ fun G1App(
                 androidx.compose.runtime.mutableStateOf(0x30)
             }
             suspend fun pushWidget() {
+                if (config.mode == com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
+                    previewStatus = "Minimal shows the status panel only"
+                    return
+                }
                 val widget = config.widget
                 val text = when (widget) {
                     com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
@@ -1147,15 +1151,19 @@ fun G1App(
                             )
                             kotlinx.coroutines.delay(120)
                         }
-                        repository.sendDashboardLayout(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.widget(
-                                seq = widgetSeq++,
-                                widget = updated.widget
+                        if (updated.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
+                            repository.sendDashboardLayout(
+                                com.example.fahrplan.dashboard.DashboardLayoutFrame.widget(
+                                    seq = widgetSeq++,
+                                    widget = updated.widget
+                                )
                             )
-                        )
+                        }
 
-                        // Always re-push the widget so tapping the already-selected one still refreshes.
-                        if (updated.widget == config.widget || modeChanged) {
+                        // Only refresh widget content when a widget panel is actually visible.
+                        if (updated.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL &&
+                            (updated.widget == config.widget || modeChanged)
+                        ) {
                             pushWidget()
                         }
                     }
