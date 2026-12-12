@@ -49,7 +49,8 @@ import com.example.fahrplan.ui2.theme.G1Type
 fun G1TranslateScreen(
     sourceLanguageName: String,
     targetLanguageName: String,
-    languageNames: List<String>,
+    sourceLanguageNames: List<String>,
+    targetLanguageNames: List<String>,
     monthlyMinutes: Long,
     totalMinutes: Long,
     isListening: Boolean,
@@ -61,11 +62,12 @@ fun G1TranslateScreen(
     onEngage: () -> Unit,
     onStop: () -> Unit,
     onBack: () -> Unit,
+    canSwapSource: Boolean = true,
     onOpenTranslationSettings: (() -> Unit)? = null
 ) {
     var wheelsOpen by remember { mutableStateOf(false) }
-    val sourceIndex = languageNames.indexOf(sourceLanguageName).coerceAtLeast(0)
-    val targetIndex = languageNames.indexOf(targetLanguageName).coerceAtLeast(0)
+    val sourceIndex = sourceLanguageNames.indexOf(sourceLanguageName).coerceAtLeast(0)
+    val targetIndex = targetLanguageNames.indexOf(targetLanguageName).coerceAtLeast(0)
 
     G1Theme {
         G1Scaffold(
@@ -136,10 +138,12 @@ fun G1TranslateScreen(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .g1Pressable(onClick = onSwap),
+                                .g1Pressable(enabled = canSwapSource, onClick = onSwap),
                             contentAlignment = Alignment.Center
                         ) {
-                            SwapGlyph(tint = G1Colors.TextSecondary)
+                            SwapGlyph(
+                                tint = if (canSwapSource) G1Colors.TextSecondary else G1Colors.TextDim
+                            )
                         }
                         Box(
                             modifier = Modifier
@@ -159,16 +163,16 @@ fun G1TranslateScreen(
                         Spacer(Modifier.height(12.dp))
                         Row(modifier = Modifier.fillMaxWidth()) {
                             G1Wheel(
-                                items = languageNames,
+                                items = sourceLanguageNames,
                                 selectedIndex = sourceIndex,
-                                onSelected = { onSelectSource(languageNames[it]) },
+                                onSelected = { onSelectSource(sourceLanguageNames[it]) },
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(Modifier.width(8.dp))
                             G1Wheel(
-                                items = languageNames,
+                                items = targetLanguageNames,
                                 selectedIndex = targetIndex,
-                                onSelected = { onSelectTarget(languageNames[it]) },
+                                onSelected = { onSelectTarget(targetLanguageNames[it]) },
                                 modifier = Modifier.weight(1f)
                             )
                         }

@@ -27,6 +27,7 @@ fun G1TranslateRoute(
 ) {
     val sourceCode by settings.sourceLanguage.collectAsState()
     val targetCode by settings.targetLanguage.collectAsState()
+    val whisperModel by settings.whisperModel.collectAsState()
     val isListening by translation.liveTranscriptionController.isListening.collectAsState()
     val isStarting by translation.isStarting.collectAsState()
     val phrasesState by translation.translatedPhrases.collectAsState()
@@ -46,14 +47,27 @@ fun G1TranslateRoute(
         }
     }
 
-    val nameByCode = settings.supportedLanguages
-    val languageNames = remember(nameByCode) { nameByCode.keys.sorted() }
-    val codeByName = remember(nameByCode) { nameByCode.entries.associate { it.key to it.value } }
+    // Source list follows the selected ASR model: offline Thai/English can only decode themselves.
+    val sourceByCode = remember(whisperModel) { settings.sourceLanguagesForModel(whisperModel) }
+    val targetByCode = settings.supportedLanguages
+    val sourceLanguageNames = remember(sourceByCode) { sourceByCode.keys.sorted() }
+    val targetLanguageNames = remember(targetByCode) { targetByCode.keys.sorted() }
+    val codeByName = remember(sourceByCode) { sourceByCode.entries.associate { it.key to it.value } }
+    val targetCodeByName = remember(targetByCode) {
+        targetByCode.entries.associate { it.key to it.value }
+    }
+    val sourceName = sourceByCode.entries.firstOrNull { it.value == sourceCode }?.key
+        ?: sourceLanguageNames.firstOrNull()
+        ?: "English"
 
     G1TranslateScreen(
-        sourceLanguageName = languageNames.firstOrNull { codeByName[it] == sourceCode } ?: "English",
-        targetLanguageName = languageNames.firstOrNull { codeByName[it] == targetCode } ?: "English",
-        languageNames = languageNames,
+        sourceLanguageName = sourceName,
+        targetLanguageName = targetLanguageNames
+            .firstOrNull { targetCodeByName[it] == targetCode }
+            ?: targetLanguageNames.firstOrNull()
+            ?: "English",
+        sourceLanguageNames = sourceLanguageNames,
+        targetLanguageNames = targetLanguageNames,
         monthlyMinutes = monthly,
         totalMinutes = total,
         isListening = isListening,
@@ -62,11 +76,9 @@ fun G1TranslateRoute(
             .map { it.translatedText }
             .filter { it.isNotBlank() && it != "Translating..." },
         onSelectSource = { name -> codeByName[name]?.let { settings.setSourceLanguage(it) } },
-        onSelectTarget = { name -> codeByName[name]?.let { settings.setTargetLanguage(it) } },
-        onSwap = {
-            settings.setSourceLanguage(targetCode)
-            settings.setTargetLanguage(sourceCode)
-        },
+        onSelectTarget = { name -> targetCodeByName[name]?.let { settings.setTargetLanguage(it) } },
+        onSwap = { settings.swapLanguages() },
+        canSwapSource = !SettingsViewModel.isSourceLanguageLockedForModel(whisperModel),
         onEngage = { translation.startLiveTranscription() },
         onStop = { translation.stopLiveTranscription() },
         onBack = onBack,

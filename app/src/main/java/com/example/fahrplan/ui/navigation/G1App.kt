@@ -55,6 +55,7 @@ sealed class Screen(val route: String) {
     object UiTranslateModel : Screen("ui_translate_model")
     object UiTranscribeSettings : Screen("ui_transcribe_settings")
     object UiTranscribeModel : Screen("ui_transcribe_model")
+    object UiTranscribeLanguage : Screen("ui_transcribe_language")
     object UiTranslateMic : Screen("ui_translate_mic")
     object UiTranscribeMic : Screen("ui_transcribe_mic")
     object UiSettings : Screen("ui_settings")
@@ -1317,6 +1318,7 @@ fun G1App(
         }
         composable(Screen.UiTranscribeSettings.route) {
             val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val sourceCode by settingsViewModel.sourceLanguage.collectAsState()
             val micSource by settingsViewModel.audioSource.collectAsState()
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Transcribe Settings",
@@ -1326,6 +1328,12 @@ fun G1App(
                             label = "Transcribe Model",
                             value = whisperModel,
                             onClick = { navController.navigate(Screen.UiTranscribeModel.route) }
+                        ),
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Source Language",
+                            value = settingsViewModel.supportedLanguages.entries
+                                .firstOrNull { it.value == sourceCode }?.key ?: sourceCode,
+                            onClick = { navController.navigate(Screen.UiTranscribeLanguage.route) }
                         ),
                         com.example.fahrplan.ui2.screens.G1SettingRow(
                             label = "Speech Models",
@@ -1405,6 +1413,24 @@ fun G1App(
                 },
                 onSelect = {
                     settingsViewModel.setWhisperModel(it)
+                    navController.popBackStack()
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranscribeLanguage.route) {
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val sourceCode by settingsViewModel.sourceLanguage.collectAsState()
+            val options = settingsViewModel.sourceLanguagesForModel(whisperModel)
+            val names = options.keys.sorted()
+            com.example.fahrplan.ui2.screens.G1SingleSelectScreen(
+                title = "Source Language",
+                options = names,
+                selected = options.entries.firstOrNull { it.value == sourceCode }?.key
+                    ?: names.firstOrNull() ?: "",
+                onSelect = { name ->
+                    options.entries.firstOrNull { it.key == name }
+                        ?.let { settingsViewModel.setSourceLanguage(it.value) }
                     navController.popBackStack()
                 },
                 onBack = { navController.popBackStack() }

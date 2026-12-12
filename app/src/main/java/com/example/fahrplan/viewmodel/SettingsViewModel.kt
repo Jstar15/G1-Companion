@@ -183,7 +183,26 @@ class SettingsViewModel(
 
         fun isSourceLanguageLockedForModel(model: String): Boolean =
             lockedSourceLanguageForModel(model) != null
+
+        /**
+         * The source languages a transcription model can actually decode. Offline Zipformer models
+         * are single-language (Thai only / English only); Native and cloud models take the full list.
+         */
+        fun filterSourceLanguagesForModel(
+            model: String,
+            all: Map<String, String>
+        ): Map<String, String> {
+            val locked = lockedSourceLanguageForModel(model) ?: return all
+            return all.filterValues { it == locked }
+        }
     }
+
+    /**
+     * Source languages offered for the currently selected transcription model. Language pickers use
+     * this instead of [supportedLanguages], so a Thai-only model can never be paired with English.
+     */
+    fun sourceLanguagesForModel(model: String = _whisperModel.value): Map<String, String> =
+        filterSourceLanguagesForModel(model, supportedLanguages)
 
     val whisperModelOptions = listOf(
         "Native (Android)",
@@ -294,7 +313,8 @@ class SettingsViewModel(
     }
 
     fun setSourceLanguage(code: String) {
-        if (isSourceLanguageLockedForModel(_whisperModel.value)) return
+        // Guard: never accept a language the selected model cannot decode.
+        if (sourceLanguagesForModel().values.none { it == code }) return
         _sourceLanguage.value = code 
         prefs.edit().putString("source_lang", code).apply()
     }
