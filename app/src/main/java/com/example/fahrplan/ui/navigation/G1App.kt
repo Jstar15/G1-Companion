@@ -369,10 +369,60 @@ fun G1App(
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.example.fahrplan.core.G1Event.OpenDashboard) {
-                    // The lens dashboard is firmware-owned. We deliberately send nothing on look-up:
-                    // pushing our own frames left the status panel stuck on "Loading", so the
-                    // dashboard is left exactly as the glasses draw it.
-                    android.util.Log.d("G1Dashboard", "Head-up tilt: leaving the lens dashboard alone")
+                    val prefs = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx)
+                    val cfg = prefs.load()
+                    val now = java.time.LocalDateTime.now()
+                    val timeText = now.format(
+                        java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                    )
+                    val dateText = now.format(
+                        java.time.format.DateTimeFormatter.ofPattern(
+                            "EEE d MMM",
+                            java.util.Locale.UK
+                        )
+                    )
+                    val battery = repository.glassesState.value?.batteryPercentage
+                    val statusText = battery?.let { "G1 \$it%" } ?: "G1 --"
+                    val title = when (cfg.widget) {
+                        com.example.fahrplan.dashboard.DashboardWidget.MAP -> "Map"
+                        com.example.fahrplan.dashboard.DashboardWidget.NEWS -> "News"
+                        com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE -> "Quick Note"
+                    }
+                    val body = when (cfg.widget) {
+                        com.example.fahrplan.dashboard.DashboardWidget.MAP -> ""
+                        com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
+                            com.example.fahrplan.dashboard.NewsFeed.topHeadline() ?: "No news right now"
+                        com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
+                            voiceNotesViewModel.transcripts.value.values.firstOrNull()
+                                ?: "No quick note yet"
+                    }
+                    val mapBitmap = if (cfg.widget == com.example.fahrplan.dashboard.DashboardWidget.MAP) {
+                        navigateViewModel.miniMapPreview.value
+                    } else {
+                        null
+                    }
+                    val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        runCatching {
+                            com.example.fahrplan.core.G1BitmapRenderer.createDashboardBmp(
+                                timeText = timeText,
+                                dateText = dateText,
+                                statusText = statusText,
+                                panelTitle = title,
+                                panelBody = body,
+                                panelMap = mapBitmap
+                            )
+                        }.getOrNull()
+                    }
+                    if (image != null) {
+                        runCatching {
+                            repository.displayManager.showDashboardBitmap(
+                                image,
+                                listOf(cfg.mode.name, cfg.widget.name, timeText)
+                            )
+                        }.onFailure {
+                            android.util.Log.w("G1Dashboard", "dashboard image skipped", it)
+                        }
+                    }
                 }
             }
         }

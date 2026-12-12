@@ -812,6 +812,18 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Dashboard image (clock + widget panel). Shares the same mutex, queue and snapshot dedupe as
+     * the navigation HUD, and refuses to draw while another native mode owns the display.
+     */
+    suspend fun showDashboardBitmap(bmp: ByteArray, snapshotKey: List<String>) {
+        if (displayMode != DisplayMode.LEGACY) {
+            Log.d("G1DisplayManager", "Dashboard image skipped; display owned by \$displayMode")
+            return
+        }
+        g1DisplayBitmap(bmp, listOf("dashboard") + snapshotKey)
+    }
+
     fun isNavigateModeActive(): Boolean = displayMode == DisplayMode.NATIVE_NAVIGATE
 
     fun stopNativeMode() {

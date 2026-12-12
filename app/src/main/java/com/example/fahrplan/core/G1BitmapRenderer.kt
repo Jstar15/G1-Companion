@@ -335,4 +335,78 @@ object G1BitmapRenderer {
 
         return result
     }
+
+    /**
+     * Own dashboard render: clock/date on the left, the selected widget on the right (map bitmap or
+     * wrapped text), converted to the 576x136 1-bit BMP the lens accepts.
+     */
+    fun createDashboardBmp(
+        timeText: String,
+        dateText: String,
+        statusText: String,
+        panelTitle: String,
+        panelBody: String,
+        panelMap: Bitmap?
+    ): ByteArray {
+        val bitmap = Bitmap.createBitmap(G1_WIDTH, G1_HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            isSubpixelText = false
+        }
+
+        paint.textSize = 46f
+        canvas.drawText(timeText, 12f, 58f, paint)
+        paint.textSize = 18f
+        canvas.drawText(dateText, 12f, 86f, paint)
+        paint.textSize = 15f
+        canvas.drawText(statusText, 12f, 112f, paint)
+
+        val dividerX = 240f
+        paint.strokeWidth = 1f
+        canvas.drawLine(dividerX, 8f, dividerX, (G1_HEIGHT - 8).toFloat(), paint)
+
+        val panelLeft = dividerX + 10f
+        val panelWidth = (G1_WIDTH - panelLeft - 8f).toInt()
+        val panelHeight = G1_HEIGHT - 16
+
+        if (panelMap != null) {
+            val scaled = Bitmap.createScaledBitmap(panelMap, panelWidth, panelHeight, true)
+            canvas.drawBitmap(scaled, panelLeft, 8f, null)
+        } else {
+            paint.textSize = 18f
+            canvas.drawText(panelTitle, panelLeft, 26f, paint)
+            paint.textSize = 19f
+            var y = 52f
+            for (line in wrapText(panelBody, 26)) {
+                if (y > G1_HEIGHT - 8) break
+                canvas.drawText(line, panelLeft, y, paint)
+                y += 22f
+            }
+        }
+
+        return bitmapTo1BitBmp(bitmap)
+    }
+
+    private fun wrapText(text: String, maxChars: Int): List<String> {
+        val words = text.split(' ')
+        val lines = mutableListOf<String>()
+        var current = StringBuilder()
+        for (word in words) {
+            if (current.length + word.length + 1 > maxChars) {
+                if (current.isNotEmpty()) {
+                    lines += current.toString()
+                    current = StringBuilder()
+                }
+            }
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(word)
+        }
+        if (current.isNotEmpty()) lines += current.toString()
+        return lines
+    }
+
 }
