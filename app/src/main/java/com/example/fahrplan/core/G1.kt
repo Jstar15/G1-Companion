@@ -503,39 +503,42 @@ class G1 {
 
     suspend fun displayBitmap(bmp: ByteArray): Boolean = bleTxMutex.withLock {
         coroutineScope {
-            suspend fun sendToDevice(device: G1Device, bitmap: ByteArray) {
+            // Upload both eyes first, then commit both CRCs back-to-back. Sending the CRC per eye
+            // right after its own upload made the two lenses render at different times (the classic
+            // left/right desync); the CRC is what makes the firmware display the stored bitmap.
+            suspend fun uploadToDevice(device: G1Device) {
                 var offset = 0
                 var seq = 0
 
-                // 1. Chunk and stream the bytes
-                while (offset < bitmap.size) {
-                    val length = minOf(BMP_PACKET_DATA_SIZE, bitmap.size - offset)
-                    val chunk = bitmap.copyOfRange(offset, offset + length)
+                while (offset < bmp.size) {
+                    val length = minOf(BMP_PACKET_DATA_SIZE, bmp.size - offset)
+                    val chunk = bmp.copyOfRange(offset, offset + length)
 
                     device.sendRequest(SendBitmapPacket(seq % 256, chunk, seq == 0))
 
                     offset += length
                     seq++
 
-                    // Extremely important: Give BLE time to transmit so we don't overflow the local TX queue
+                    // Give BLE time to transmit so we don't overflow the local TX queue.
                     delay(10)
                 }
 
-                // 2. Transmit the EOF marker and wait for the response packet
+                // EOF marker; waits for the stem to acknowledge the complete image.
                 device.sendRequestForResponse(BitmapEndPacket())
-
-                // 3. Compute and send the CRC payload
-                val crc32 = CRC32()
-                crc32.update(BMP_STORAGE_ADDRESS)
-                crc32.update(bitmap)
-
-                device.sendRequest(BitmapCrcPacket(crc32.value))
             }
 
             awaitAll(
-                async { sendToDevice(left, bmp) },
-                async { sendToDevice(right, bmp) }
+                async { uploadToDevice(left) },
+                async { uploadToDevice(right) }
             )
+
+            val crc32 = CRC32()
+            crc32.update(BMP_STORAGE_ADDRESS)
+            crc32.update(bmp)
+            val crc = BitmapCrcPacket(crc32.value)
+            // Commit together so both lenses flip in the same frame window.
+            left.sendRequest(crc)
+            right.sendRequest(crc)
         }
 
         // G1 firmware automatically turns off the right-eye mic (0x0E) when switching to BMP display mode;
