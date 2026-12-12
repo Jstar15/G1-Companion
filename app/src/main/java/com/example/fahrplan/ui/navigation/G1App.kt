@@ -138,8 +138,8 @@ fun G1App(
     androidx.compose.runtime.LaunchedEffect(repository.isConnected) {
         if (repository.isConnected.value) {
             kotlinx.coroutines.delay(2_500)
-            val panels = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx).load()
-            runCatching { repository.sendDashboardSettings(panels.toJson()) }
+            val cfg = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx).load()
+            runCatching { repository.sendDashboardSettings(cfg.toJson()) }
         }
     }
     // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
@@ -1031,24 +1031,28 @@ fun G1App(
             val prefs = androidx.compose.runtime.remember {
                 com.example.fahrplan.dashboard.DashboardPrefs(ctx)
             }
-            var panels by androidx.compose.runtime.remember {
+            var config by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(prefs.load())
             }
             val dashboardScope = androidx.compose.runtime.rememberCoroutineScope()
-            fun push(updated: com.example.fahrplan.dashboard.DashboardPanels) {
-                panels = updated
-                prefs.save(updated)
-                dashboardScope.launch { repository.sendDashboardSettings(updated.toJson()) }
-            }
             com.example.fahrplan.ui2.screens.G1DashboardSettingsScreen(
-                calendar = panels.calendar,
-                calls = panels.calls,
-                messages = panels.messages,
-                mail = panels.mail,
-                onToggleCalendar = { push(panels.copy(calendar = it)) },
-                onToggleCalls = { push(panels.copy(calls = it)) },
-                onToggleMessages = { push(panels.copy(messages = it)) },
-                onToggleMail = { push(panels.copy(mail = it)) },
+                config = config,
+                onChange = { updated ->
+                    config = updated
+                    prefs.save(updated)
+                    dashboardScope.launch {
+                        repository.sendDashboardSettings(updated.toJson())
+                    }
+                },
+                onOpenCalendarSettings = {
+                    android.widget.Toast.makeText(ctx, "Calendar events need a phone calendar feed", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onOpenNewsSettings = {
+                    android.widget.Toast.makeText(ctx, "News widget is coming next", android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onOpenMapSettings = {
+                    navController.navigate(Screen.UiNavigate.route)
+                },
                 onBack = { navController.popBackStack() }
             )
         }

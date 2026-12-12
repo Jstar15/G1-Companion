@@ -741,3 +741,32 @@ implemented (`DashboardSettingsPacket`) with the four flags recovered from the A
 
 Verified on device: the exact write `04 01 00 7B2263616C…` reaches both stems and the preference
 persists. Whether the lens panel disappears needs an eyes-on check of the glasses.
+
+### Dashboard tile parity (2026-12-12)
+
+The reference app has a **Dashboard** tile with Display Mode (Full / Dual / Minimal), a Widget
+Selection row (QuickNote / Stocks / News / Map) and per-widget settings. Our new **Settings ->
+General -> Dashboard** page mirrors it, minus Stocks (intentionally not cloned):
+
+- **Display Mode:** Full / Dual / Minimal, persisted.
+- **Widget Selection:** QuickNote / News / Map as selectable cards with the reference icons.
+- **Panels:** Calendar / Calls / Messages / Mail switches, sent to the lens in the
+  `04 01 00 {"calendar_enable":…}` settings blob.
+- **Widget Settings:** Calendar / News / Map entry points (Map opens Navigate).
+
+Remaining for full lens behaviour: the reference also pushes **dashboard content frames** when a
+widget is selected. Captured shapes while driving their app:
+
+```
+1e 1c 00 32 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."   (widget 1)
+1e 29 00 34 03 01 00 01 00 02 01 08 "Greeting" 13 00 "Hello, …"  (widget 2)
+06 0c 00 2e 03 01 00 01 00 00 00 01                            (layout/mode)
+06 07 00 30 06 02 00
+06 16 00 38 01 1d af 1d 6b f4 09 f4 6b a2 01 00 00 02 0a 00 00 02  (map-ish payload)
+```
+
+Byte 9 of the `1e` frames tracks the selected widget (1..4) and the payload is key/value text
+(`08 "Greeting"`, then a length-prefixed string). The `06` frames carry layout/mode changes and a
+bitmap-ish payload. Reimplementing these needs another capture session with the full JSON blob and a
+widget-by-widget trace; until then the lens can still show "No data selected" even though the panel
+flags are applied.
