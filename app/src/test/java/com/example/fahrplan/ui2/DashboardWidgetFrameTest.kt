@@ -37,7 +37,7 @@ class DashboardWidgetFrameTest {
     @Test
     fun `widget indices follow the reference order`() {
         org.junit.Assert.assertEquals(1, DashboardWidgetFrame.widgetIndex(DashboardWidget.QUICK_NOTE))
-        org.junit.Assert.assertEquals(3, DashboardWidgetFrame.widgetIndex(DashboardWidget.NEWS))
-        org.junit.Assert.assertEquals(4, DashboardWidgetFrame.widgetIndex(DashboardWidget.MAP))
+        org.junit.Assert.assertEquals(4, DashboardWidgetFrame.widgetIndex(DashboardWidget.NEWS))
+        org.junit.Assert.assertEquals(3, DashboardWidgetFrame.widgetIndex(DashboardWidget.MAP))
     }
 }

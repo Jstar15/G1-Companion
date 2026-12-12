@@ -10,12 +10,8 @@ package com.example.fahrplan.dashboard
  */
 object DashboardWidgetFrame {
 
-    /** Widget indices follow the reference order: QuickNote, Stocks, News, Map (Stocks unused here). */
-    fun widgetIndex(widget: DashboardWidget): Int = when (widget) {
-        DashboardWidget.QUICK_NOTE -> 1
-        DashboardWidget.NEWS -> 3
-        DashboardWidget.MAP -> 4
-    }
+    /** Reference slots: quick note 1, map 3, news 4 (calendar 0 is unused by us). */
+    fun widgetIndex(widget: DashboardWidget): Int = widget.wireIndex
 
     fun build(seq: Int, widget: DashboardWidget, key: String, value: String): ByteArray {
         val keyBytes = key.toByteArray(Charsets.UTF_8)

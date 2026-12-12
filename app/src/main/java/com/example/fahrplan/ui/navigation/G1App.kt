@@ -1116,8 +1116,6 @@ fun G1App(
                 config = config,
                 onChange = { updated ->
                     val modeChanged = updated.mode != config.mode
-                    val openedMap = updated.widget == com.example.fahrplan.dashboard.DashboardWidget.MAP &&
-                        config.widget != com.example.fahrplan.dashboard.DashboardWidget.MAP
                     config = updated
                     prefs.save(updated)
                     dashboardScope.launch {
@@ -1126,9 +1124,6 @@ fun G1App(
                         }
                         repository.sendDashboardSettings(updated.toJson())
                         kotlinx.coroutines.delay(120)
-                        if (openedMap) {
-                            navController.navigate(Screen.UiNavigate.route)
-                        }
                         if (modeChanged) {
                             repository.sendDashboardLayout(
                                 com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
