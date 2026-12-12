@@ -5,8 +5,8 @@ import android.content.Context
 /** Which widget the lens dashboard shows next to the status column (Stocks intentionally absent). */
 enum class DashboardWidget(val label: String, val wireIndex: Int, val wireName: String) {
     QUICK_NOTE("QuickNote", 1, "quick_note"),
-    NEWS("News", 3, "news"),
-    MAP("Map", 4, "map")
+    NEWS("News", 4, "news"),
+    MAP("Map", 3, "map")
 }
 
 /** Layout of the lens dashboard. */

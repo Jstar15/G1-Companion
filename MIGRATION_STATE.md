@@ -874,3 +874,24 @@ repaint, and re-asserts the same sequence on every tilt-up.
 
 All three frames plus the nudge are pinned byte-for-byte to the captures in
 `DashboardLayoutFrameTest`.
+
+### Dashboard modes: driven and verified (2026-12-12)
+
+Instead of watching a mixed capture, both apps were driven one tap at a time and the resulting frames
+compared:
+
+| Action | Reference app | Our app | Match |
+|---|---|---|---|
+| Full | `06 07 00 1c 06 00 02` | `06 07 00 31 06 00 02` | yes |
+| Dual | `06 07 00 22 06 01 02` | `06 07 00 33 06 01 02` | yes |
+| Minimal | `06 07 00 27 06 02 02` | `06 07 00 35 06 02 02` | yes |
+| QuickNote widget | `06 07 00 3e 06 00 01` | `06 07 00 … 06 00 01` | yes |
+| News widget | `06 07 00 44 06 00 04` | `06 07 00 … 06 00 04` | yes |
+
+So the mode/widget frame is `06 07 00 <seq> 06 <mode> <slot>`, with mode 0/1/2 = Full/Dual/Minimal
+and the widget index in the second slot (calendar 0, quick note 1, map 3, news 4). The earlier
+`06 0c` family is the combine-card update, not the mode switch - that mismatch was why only Full ever
+worked.
+
+Our app sends: settings blob -> mode frame -> widget frame -> widget content, re-asserted on tilt-up.
+The temporary "Try layout byte" probe row has been removed now that the mapping is pinned by tests.

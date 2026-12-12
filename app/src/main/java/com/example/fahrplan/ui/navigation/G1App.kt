@@ -381,7 +381,6 @@ fun G1App(
                             )
                         )
                         kotlinx.coroutines.delay(120)
-                        repository.wakeSync()
                     }
                 }
             }
@@ -1089,9 +1088,6 @@ fun G1App(
             var widgetSeq by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0x30)
             }
-            var probeByte by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(0x00)
-            }
             suspend fun pushWidget() {
                 val widget = config.widget
                 val text = when (widget) {
@@ -1138,36 +1134,14 @@ fun G1App(
                                     mode = updated.mode
                                 )
                             )
-                            repository.sendDashboardNudge(
-                                com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
-                            )
                             // The reference repaints widget content right after a layout change.
                             kotlinx.coroutines.delay(120)
-                            repository.wakeSync()
                             pushWidget()
                         }
                     }
                 },
                 onPreview = { dashboardScope.launch { pushWidget() } },
                 previewStatus = previewStatus,
-                probeByte = probeByte,
-                onProbeMode = { requested ->
-                    dashboardScope.launch {
-                        val index = ((requested % 3) + 3) % 3
-                        val probeMode = com.example.fahrplan.dashboard.DashboardDisplayMode.entries[index]
-                        repository.sendDashboardLayout(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
-                                seq = widgetSeq++,
-                                mode = probeMode
-                            )
-                        )
-                        repository.sendDashboardNudge(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
-                        )
-                        repository.wakeSync()
-                        probeByte = (index + 1) % 3
-                    }
-                },
                 onBack = { navController.popBackStack() }
             )
         }
