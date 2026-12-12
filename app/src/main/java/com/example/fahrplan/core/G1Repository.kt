@@ -99,6 +99,16 @@ class G1Repository(private val application: Application) {
         return g1.setNotificationAutoDisplay(enabled, timeoutSeconds)
     }
 
+    suspend fun getSilentMode(): Boolean? {
+        val g1 = connectedG1 ?: return null
+        return g1.querySilentMode()
+    }
+
+    suspend fun setSilentMode(enabled: Boolean): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.setSilentMode(enabled)
+    }
+
     suspend fun getHeadUpAngle(): Int? {
         val g1 = connectedG1 ?: return null
         val response = g1.getHeadUpAngle() ?: return null

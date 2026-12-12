@@ -66,7 +66,9 @@ fun G1HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenShortcuts: () -> Unit,
     onOpenModels: () -> Unit,
-    onOpenBrightness: () -> Unit
+    onOpenBrightness: () -> Unit,
+    isSilentMode: Boolean,
+    onToggleSilentMode: () -> Unit
 ) {
     G1Theme {
         Column(
@@ -116,7 +118,14 @@ fun G1HomeScreen(
                         label = "Silent Mode",
                         icon = "icon_silent_mode",
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenSettings
+                        trailing = {
+                            Text(
+                                text = if (isSilentMode) "On" else "Off",
+                                style = G1Type.MetricCaption,
+                                color = G1Colors.TextSecondary
+                            )
+                        },
+                        onClick = onToggleSilentMode
                     )
                     G1GridCard(
                         label = "Translate",

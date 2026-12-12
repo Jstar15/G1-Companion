@@ -46,7 +46,9 @@ fun G1MyGlassesScreen(
     onBack: () -> Unit,
     onOpenDeviceInfo: (() -> Unit)?,
     onOpenHeadUp: () -> Unit,
-    onOpenTouchBar: () -> Unit
+    onOpenTouchBar: () -> Unit,
+    isSilentMode: Boolean,
+    onToggleSilentMode: (Boolean) -> Unit
 ) {
     G1Theme {
         G1Scaffold(
@@ -125,6 +127,26 @@ fun G1MyGlassesScreen(
                         showChevron = true,
                         onClick = onOpenTouchBar
                     )
+                    G1GroupDivider(indent = false)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Silent Mode",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = isSilentMode,
+                            onCheckedChange = onToggleSilentMode,
+                            enabled = isConnected
+                        )
+                    }
                 }
                 Spacer(Modifier.height(32.dp))
             }

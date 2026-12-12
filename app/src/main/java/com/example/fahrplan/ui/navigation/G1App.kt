@@ -581,6 +581,11 @@ fun G1App(
         composable(Screen.UiHome.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val glasses by repository.glassesState.collectAsState()
+            val silentVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val silentMode by silentVm.isSilentMode.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(connected) {
+                if (connected) silentVm.fetchSilentMode()
+            }
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
@@ -593,7 +598,9 @@ fun G1App(
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
                 onOpenModels = { navController.navigate(Screen.Downloader.route) },
-                onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) }
+                onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
+                isSilentMode = silentMode,
+                onToggleSilentMode = { silentVm.setSilentMode(!silentMode) }
             )
         }
         composable(Screen.UiTranscribe.route) {
@@ -775,13 +782,20 @@ fun G1App(
         composable(Screen.UiMyG1.route) {
             val connected by connectionViewModel.isConnected.collectAsState()
             val glasses by repository.glassesState.collectAsState()
+            val silentVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val silentMode by silentVm.isSilentMode.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(connected) {
+                if (connected) silentVm.fetchSilentMode()
+            }
             com.example.fahrplan.ui2.screens.G1MyGlassesScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
                 onBack = { navController.popBackStack() },
                 onOpenDeviceInfo = { navController.navigate(Screen.UiDeviceInfo.route) },
                 onOpenHeadUp = { navController.navigate(Screen.UiHeadUp.route) },
-                onOpenTouchBar = { navController.navigate(Screen.UiTouchBar.route) }
+                onOpenTouchBar = { navController.navigate(Screen.UiTouchBar.route) },
+                isSilentMode = silentMode,
+                onToggleSilentMode = { silentVm.setSilentMode(it) }
             )
         }
 

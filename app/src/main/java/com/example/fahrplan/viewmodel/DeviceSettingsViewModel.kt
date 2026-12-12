@@ -24,6 +24,9 @@ class DeviceSettingsViewModel(
     private val _isAutoBrightness = MutableStateFlow(false)
     val isAutoBrightness = _isAutoBrightness.asStateFlow()
 
+    private val _isSilentMode = MutableStateFlow(false)
+    val isSilentMode = _isSilentMode.asStateFlow()
+
     // Notification states
     private val _isNotificationAutoDisplay = MutableStateFlow(true)
     val isNotificationAutoDisplay = _isNotificationAutoDisplay.asStateFlow()
@@ -103,6 +106,21 @@ class DeviceSettingsViewModel(
         _isAutoBrightness.value = enabled
         viewModelScope.launch {
             repository.setBrightness(_brightnessLevel.value, enabled)
+        }
+    }
+
+    /** Reads the glasses' silent-mode flag (0x2B) so the UI shows real state. */
+    fun fetchSilentMode() {
+        viewModelScope.launch {
+            val state = repository.getSilentMode()
+            if (state != null) _isSilentMode.value = state
+        }
+    }
+
+    fun setSilentMode(enabled: Boolean) {
+        _isSilentMode.value = enabled
+        viewModelScope.launch {
+            repository.setSilentMode(enabled)
         }
     }
 
