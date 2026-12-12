@@ -1,5 +1,10 @@
 package com.example.fahrplan.ui2.screens
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +45,10 @@ fun G1TextTranslateScreen(
     outputText: String,
     sourceCode: String,
     targetCode: String,
+    sourceName: String,
+    targetName: String,
+    onPickSource: (String) -> Unit,
+    onPickTarget: (String) -> Unit,
     isTranslating: Boolean,
     isInitialized: Boolean,
     isSpeaking: Boolean,
@@ -50,6 +59,24 @@ fun G1TextTranslateScreen(
     onSpeak: () -> Unit,
     onBack: () -> Unit
 ) {
+    var picking by remember { mutableStateOf<String?>(null) }
+    if (picking != null) {
+        val isSource = picking == "source"
+        G1SingleSelectScreen(
+            title = if (isSource) "From" else "To",
+            options = nllbLanguageOptions().map { it.label },
+            selected = if (isSource) sourceName else targetName,
+            onSelect = { label ->
+                nllbLanguageOptions().firstOrNull { it.label == label }?.let { option ->
+                    if (isSource) onPickSource(option.code) else onPickTarget(option.code)
+                }
+                picking = null
+            },
+            onBack = { picking = null }
+        )
+        return
+    }
+
     G1Theme {
         G1Scaffold(
             title = "Text Translate",
@@ -72,6 +99,40 @@ fun G1TextTranslateScreen(
             ) {
                 Spacer(Modifier.height(G1Dimens.GroupGap))
 
+                G1Group {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .g1Pressable { picking = "source" }
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "From", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+                        Text(text = sourceName, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+                    }
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(G1Colors.Divider)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .g1Pressable { picking = "target" }
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "To", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+                        Text(text = targetName, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

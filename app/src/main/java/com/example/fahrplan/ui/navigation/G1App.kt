@@ -732,6 +732,14 @@ fun G1App(
                 outputText = textVm.outputText,
                 sourceCode = textVm.sourceLanguage.code.substringBefore('_'),
                 targetCode = textVm.targetLanguage.code.substringBefore('_'),
+                sourceName = com.example.fahrplan.ui2.screens.languageLabel(textVm.sourceLanguage.code),
+                targetName = com.example.fahrplan.ui2.screens.languageLabel(textVm.targetLanguage.code),
+                onPickSource = { code ->
+                    textVm.sourceLanguage = com.example.fahrplan.translator.CustomLocale(code)
+                },
+                onPickTarget = { code ->
+                    textVm.targetLanguage = com.example.fahrplan.translator.CustomLocale(code)
+                },
                 isTranslating = textVm.isTranslating,
                 isInitialized = textVm.isInitialized,
                 isSpeaking = textVm.isSpeaking.collectAsState().value,

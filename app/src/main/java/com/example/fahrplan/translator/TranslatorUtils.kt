@@ -109,6 +109,9 @@ object NllbMapping {
         mapping.entries.associate { (iso2, nllb) -> nllb to iso2 }
     }
 
+    /** All NLLB language codes this build can translate (for UI pickers). */
+    val supportedNllbCodes: List<String> get() = mapping.values.toList()
+
     fun getCode(isoCode: String): String {
         return mapping[isoCode.lowercase().take(2)] ?: "eng_Latn"
     }
