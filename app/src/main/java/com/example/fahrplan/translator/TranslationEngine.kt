@@ -83,7 +83,12 @@ class TranslationEngine(
     private val contextBuffer = mutableListOf<ContextTurn>()
     private val inFlightRawTurns = mutableListOf<Pair<Long, Pair<String, String>>>() // phraseId -> (timingTag, raw)
     private val maxContextSize = 8
+    /** Same fragment re-emitted inside this window is treated as one utterance, not two. */
+    private val repeatSuppressWindowMs = 2_500L
     private var lastQueuedTimestampMs: Long = 0L
+    // Guards against a fast recognizer emitting the same fragment twice within one breath.
+    private var lastQueuedText: String = ""
+    private var lastQueuedTextAtMs: Long = 0L
     private val clearGeneration = AtomicLong(0L)
 
     // Parallel cloud HTTP calls (up to 3 in-flight) with strict FIFO commit ordering
@@ -177,6 +182,19 @@ class TranslationEngine(
     ) {
         val trimmedText = text.trim()
         if (trimmedText.isEmpty()) return
+
+        // A fast recognizer can re-emit the same fragment twice in a row. Surface it only once.
+        val normalizedText = TranslationDeduper.normalize(trimmedText)
+        val queueNowMs = System.currentTimeMillis()
+        if (normalizedText.isNotEmpty() &&
+            normalizedText == lastQueuedText &&
+            queueNowMs - lastQueuedTextAtMs <= repeatSuppressWindowMs
+        ) {
+            Log.d("TranslationEngine", "Skipped repeated ASR fragment: '$trimmedText'")
+            return
+        }
+        lastQueuedText = normalizedText
+        lastQueuedTextAtMs = queueNowMs
 
         val alreadyPending = _translatedPhrases.value.any { 
             it.originalText == trimmedText && it.translatedText == "Translating..." 
@@ -435,6 +453,19 @@ class TranslationEngine(
         val targetIdx = currentList.indexOfFirst { it.id == request.phraseId }
         if (targetIdx < 0) return
 
+        // Short chunks arrive back to back, and the model likes to restate the line above before
+        // translating the new fragment. Strip that overlap so the same sentence never renders twice.
+        val previousTranslation = currentList.getOrNull(targetIdx - 1)
+            ?.translatedText
+            ?.takeUnless { it == "Translating..." }
+            .orEmpty()
+        val dedupedTranslation = TranslationDeduper.dedupeForDisplay(previousTranslation, translatedText)
+        if (dedupedTranslation == null) {
+            Log.d("TranslationEngine", "Dropped echo translation of previous line: '${request.originalText}'")
+            _translatedPhrases.value = currentList.filterIndexed { index, _ -> index != targetIdx }
+            return
+        }
+
         val isFirstPhrase = (targetIdx == 0)
         val speakerChanged = !isFirstPhrase && isSpeakerChangeEnabled && (outcome.newSpeaker || currentList[targetIdx].isSpeakerChange)
 
@@ -442,7 +473,7 @@ class TranslationEngine(
             when {
                 index == targetIdx ->
                     phrase.copy(
-                        translatedText = translatedText,
+                        translatedText = dedupedTranslation,
                         confidence = confidence,
                         isSpeakerChange = speakerChanged
                     )
@@ -461,7 +492,7 @@ class TranslationEngine(
                 contextBuffer[lastIdx] = contextBuffer[lastIdx].copy(translated = cleanCorrection)
             }
             val effectiveTag = if (speakerChanged) "[new speaker]" else request.timingTag
-            contextBuffer.add(ContextTurn(effectiveTag, request.originalText, translatedText))
+            contextBuffer.add(ContextTurn(effectiveTag, request.originalText, dedupedTranslation))
             if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
         }
     }
@@ -543,7 +574,7 @@ object TranslationPromptBuilder {
             """.trimIndent()
         } else {
             val thaiHint = if (srcName.equals("Thai", ignoreCase = true)) {
-                "Thai: idioms by meaning; ยาย/พี่/น้อง+name is casual (not Grandma); decode loanwords; keep names; split 2-speaker bursts with \" / \".\n"
+                "Thai: idioms by meaning; à¸¢à¸²à¸¢/à¸žà¸µà¹ˆ/à¸™à¹‰à¸­à¸‡+name is casual (not Grandma); decode loanwords; keep names; split 2-speaker bursts with \" / \".\n"
             } else {
                 ""
             }
@@ -575,7 +606,8 @@ object TranslationPromptBuilder {
     ): JSONObject {
         val systemPrompt = buildSystemPrompt(sourceLang, targetLang)
         val contextText = formatContextHistory(contextHistory)
-        val userContent = "History:\n$contextText\n\nCurrent ASR $timingTag: $originalText"
+        val userContent = "History:\n$contextText\n\nCurrent ASR $timingTag: $originalText\n" +
+            "Translate only the Current ASR line; do not repeat or continue History."
         val isGpt5 = model.startsWith("gpt-5", ignoreCase = true)
         return JSONObject()
             .put("model", model)

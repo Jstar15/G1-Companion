@@ -1,0 +1,27 @@
+{
+  "scenes": [
+    {
+      "id": "en_dup_echo",
+      "sourceLang": "en",
+      "targetLang": "en",
+      "phrases": [
+        { "elapsedSec": 3.2, "text": "Mystics have understood." },
+        { "elapsedSec": 8.7, "text": "Uh the universe as conscious" },
+        { "elapsedSec": 10.6, "text": "Spiritual" },
+        { "elapsedSec": 12.9, "text": "And intentional" },
+        { "elapsedSec": 17.7, "text": "And we call this the Hermetic tradition" },
+        { "elapsedSec": 20.2, "text": "or the Platonic tradition." },
+        { "elapsedSec": 26.2, "text": "There's different names for this." },
+        { "elapsedSec": 26.5, "text": "We'll go into the tradition." },
+        { "elapsedSec": 36.7, "text": "in depth throughout the series" },
+        { "elapsedSec": 36.8, "text": "but for now i just want you to appreciate" },
+        { "elapsedSec": 37.4, "text": "that throughout history there have been mystics working in different conditions who believe Yeah." },
+        { "elapsedSec": 42.7, "text": "spiritual," },
+        { "elapsedSec": 42.8, "text": "The universe is conscious," },
+        { "elapsedSec": 42.8, "text": "and intentional." },
+        { "elapsedSec": 50.7, "text": "And what these Jewish mythics are doing is they're taking this tradition" },
+        { "elapsedSec": 51.4, "text": "and applying it to their understanding of the Bible" }
+      ]
+    }
+  ]
+}
