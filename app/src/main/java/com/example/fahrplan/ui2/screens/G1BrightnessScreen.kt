@@ -25,6 +25,7 @@ import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Switch
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -112,16 +113,10 @@ fun G1BrightnessScreen(
                             color = G1Colors.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
-                        Switch(
+                        G1Switch(
                             checked = isAuto,
                             onCheckedChange = onSetAuto,
-                            enabled = isConnected,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = G1Colors.TextBright,
-                                checkedTrackColor = G1Colors.Accent,
-                                uncheckedThumbColor = G1Colors.TextSecondary,
-                                uncheckedTrackColor = G1Colors.Divider
-                            )
+                            enabled = isConnected
                         )
                     }
                     G1GroupDivider()

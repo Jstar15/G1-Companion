@@ -25,6 +25,7 @@ import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Switch
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -100,7 +101,7 @@ fun G1FeatureSettingsScreen(
                                     )
                                 }
                                 if (row.switchValue != null && row.onToggle != null) {
-                                    androidx.compose.material3.Switch(
+                                    G1Switch(
                                         checked = row.switchValue,
                                         onCheckedChange = row.onToggle
                                     )

@@ -37,6 +37,7 @@ import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Switch
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -163,15 +164,9 @@ fun G1NavigateScreen(
                                 color = G1Colors.TextSecondary
                             )
                         }
-                        Switch(
+                        G1Switch(
                             checked = isMirrorEnabled,
-                            onCheckedChange = onToggleMirror,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = G1Colors.TextBright,
-                                checkedTrackColor = G1Colors.Accent,
-                                uncheckedThumbColor = G1Colors.TextSecondary,
-                                uncheckedTrackColor = G1Colors.Divider
-                            )
+                            onCheckedChange = onToggleMirror
                         )
                     }
                     G1GroupDivider()

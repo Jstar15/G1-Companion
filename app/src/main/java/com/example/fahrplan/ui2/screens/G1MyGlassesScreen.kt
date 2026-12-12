@@ -27,6 +27,7 @@ import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1ListRow
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Switch
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
@@ -142,7 +143,7 @@ fun G1MyGlassesScreen(
                             color = G1Colors.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
-                        androidx.compose.material3.Switch(
+                        G1Switch(
                             checked = isSilentMode,
                             onCheckedChange = onToggleSilentMode,
                             enabled = isConnected

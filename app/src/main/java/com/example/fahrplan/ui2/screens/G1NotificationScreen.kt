@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
@@ -23,9 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import com.example.fahrplan.ui2.components.G1Group
+import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1Switch
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.theme.G1Colors
@@ -93,6 +96,11 @@ fun G1NotificationSettingsScreen(
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        G1Icon(
+                            name = "os_notification_bell.png",
+                            modifier = Modifier.padding(end = 16.dp).size(G1Dimens.RowIcon),
+                            tint = G1Colors.TextPrimary
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Notification",
@@ -105,16 +113,10 @@ fun G1NotificationSettingsScreen(
                                 color = G1Colors.TextSecondary
                             )
                         }
-                        Switch(
+                        G1Switch(
                             checked = autoDisplay,
                             onCheckedChange = onSetAutoDisplay,
-                            enabled = isConnected,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = G1Colors.TextBright,
-                                checkedTrackColor = G1Colors.Accent,
-                                uncheckedThumbColor = G1Colors.TextSecondary,
-                                uncheckedTrackColor = G1Colors.Divider
-                            )
+                            enabled = isConnected
                         )
                     }
                 }
@@ -140,15 +142,9 @@ fun G1NotificationSettingsScreen(
                                 color = G1Colors.TextSecondary
                             )
                         }
-                        Switch(
+                        G1Switch(
                             checked = mirrorEnabled,
-                            onCheckedChange = onSetMirror,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = G1Colors.TextBright,
-                                checkedTrackColor = G1Colors.Accent,
-                                uncheckedThumbColor = G1Colors.TextSecondary,
-                                uncheckedTrackColor = G1Colors.Divider
-                            )
+                            onCheckedChange = onSetMirror
                         )
                     }
                     G1GroupDivider()
@@ -194,6 +190,10 @@ fun G1NotificationSettingsScreen(
                 }
 
                 G1SectionHeader("Trigger Mode")
+                G1HelperText(
+                    "New notifications appear directly instead of as an icon reminder. Display Time sets " +
+                        "how long they stay on the lens."
+                )
                 G1Group {
                     Row(
                         modifier = Modifier
