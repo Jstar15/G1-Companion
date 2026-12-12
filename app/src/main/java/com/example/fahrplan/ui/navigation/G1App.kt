@@ -369,25 +369,10 @@ fun G1App(
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.example.fahrplan.core.G1Event.OpenDashboard) {
-                    val prefs = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx)
-                    val cfg = prefs.load()
-                    val modeByte = when (cfg.mode) {
-                        com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
-                        com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
-                        com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
-                    }
-                    runCatching {
-                        // Reference burst on look-up: blob -> mode/slot -> content -> nudge.
-                        repository.sendDashboardSettings(cfg.toJson())
-                        kotlinx.coroutines.delay(120)
-                        repository.sendDashboardLayout(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
-                                seq = (dashboardSeq.getAndIncrement() and 0xFF),
-                                mode = cfg.mode
-                            )
-                        )
-                        kotlinx.coroutines.delay(120)
-                    }
+                    // The lens dashboard is firmware-owned. We deliberately send nothing on look-up:
+                    // pushing our own frames left the status panel stuck on "Loading", so the
+                    // dashboard is left exactly as the glasses draw it.
+                    android.util.Log.d("G1Dashboard", "Head-up tilt: leaving the lens dashboard alone")
                 }
             }
         }
