@@ -78,6 +78,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     @Volatile
     var forceBitmapMode: Boolean = false
+    /** When false the Translate HUD shows only the translation and the language header. */
+    var showOriginalText: Boolean = false
 
     @Volatile
     var readPaceMultiplier: Float = 1.0f // 0.5x = faster, 1.0x = balanced default, 2.0x = slower
@@ -394,6 +396,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     fun updateTranslateOriginal(text: String) {
+        if (!showOriginalText) return
         val cleaned = normalizePunctuation(text)
         if (cleaned.isEmpty() || cleaned == desiredTopText) return
         if (forceBitmapMode || isUnsupportedScript(cleaned)) return

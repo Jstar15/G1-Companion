@@ -117,6 +117,9 @@ class SettingsViewModel(
     private val _audioGain = MutableStateFlow(prefs.getFloat("audio_gain", 100.0f))
     val audioGain = _audioGain.asStateFlow()
 
+    private val _hudShowOriginal = MutableStateFlow(prefs.getBoolean("hud_show_original", false))
+    val hudShowOriginal = _hudShowOriginal.asStateFlow()
+
     private val _hudReadPace = MutableStateFlow(prefs.getFloat("hud_read_pace", 1.0f))
     val hudReadPace = _hudReadPace.asStateFlow()
 
@@ -263,6 +266,7 @@ class SettingsViewModel(
         refreshMlKitLanguagePacks()
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
         repository.displayManager.readPaceMultiplier = _hudReadPace.value
+        repository.displayManager.showOriginalText = _hudShowOriginal.value
         repository.displayManager.maxCharsPerLine = _hudTextWidth.value
         refreshBluetoothMics()
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
@@ -395,6 +399,13 @@ class SettingsViewModel(
         _audioGain.value = gain 
         prefs.edit().putFloat("audio_gain", gain).apply()
     }
+    /** Shows the recognised source text above the translation on the lens. */
+    fun setHudShowOriginal(enabled: Boolean) {
+        _hudShowOriginal.value = enabled
+        prefs.edit().putBoolean("hud_show_original", enabled).apply()
+        repository.displayManager.showOriginalText = enabled
+    }
+
     fun setHudReadPace(multiplier: Float) {
         val clamped = multiplier.coerceIn(0.5f, 2.0f)
         _hudReadPace.value = clamped

@@ -129,6 +129,7 @@ Brightness and Home → Settings after the swap.
 - [x] TR-07 **Wheel picker**: two columns, 34 dp rows, centre row bright, neighbours dimmed, edge fade, selection applies on settle
 - [x] TR-08 Feature settings page reachable from the header (Translate Model)
 - [x] TR-09 Listening motion plays while engaged
+- [x] TR-10 Feature settings: model, voice input, and `Show original text` for the lens HUD
 
 ### Transcribe - ref `07-transcribe.png`
 - [x] TS-01 Header: back, "Transcribe", feature-settings icon

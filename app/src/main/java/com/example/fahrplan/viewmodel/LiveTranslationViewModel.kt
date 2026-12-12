@@ -311,6 +311,9 @@ class LiveTranslationViewModel(
                     // Deliver EVERY completed phrase in order Ã¢â‚¬â€ never skip an earlier slow translation
                     // just because a newer phrase was appended to the end of the list.
                     for (phrase in phrases) {
+                        if (settings.hudShowOriginal.value) {
+                            repository.displayManager.updateTranslateOriginal(phrase.originalText)
+                        }
                         if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
                             repository.displayManager.updateTranslateResult(
                                 phrase.translatedText,

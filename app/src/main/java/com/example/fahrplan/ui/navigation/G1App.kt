@@ -1076,6 +1076,7 @@ fun G1App(
         composable(Screen.UiTranslateSettings.route) {
             val translateModel by settingsViewModel.translateModel.collectAsState()
             val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
+            val hudShowOriginal by settingsViewModel.hudShowOriginal.collectAsState()
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Translate Settings",
                 sections = listOf(
@@ -1092,6 +1093,13 @@ fun G1App(
                             value = com.example.fahrplan.ui2.screens.G1MicSources
                                 .firstOrNull { it.first == liveSource.name }?.second ?: "Phone",
                             onClick = { navController.navigate(Screen.UiTranslateMic.route) }
+                        )
+                    ),
+                    "HeadUp" to listOf(
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Show original text",
+                            switchValue = hudShowOriginal,
+                            onToggle = { settingsViewModel.setHudShowOriginal(it) }
                         )
                     )
                 ),

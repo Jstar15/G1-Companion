@@ -534,7 +534,7 @@ original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owne
 | 5 | Event Monitor (BLE telemetry) unreachable from the new UI | FIXED - themed Event Log page under Settings -> Companion -> Event Log |
 | 6 | Mic diagnostics / live level meter | FIXED - themed Mic Test page (live level, detected sounds, test audio discarded) |
 | 7 | Audio Lab (benchmark) opened the classic-themed screen | FIXED - replaced by the themed Mic Test in Companion settings; the benchmark stays a classic-only developer tool and is no longer reachable from the new UI |
-| 8 | Translate feature settings lack the "original vs translated HUD" option | OPEN - needs protocol confirmation for the lens layout |
+| 8 | Translate feature settings lacked the "original vs translated HUD" option | FIXED - `Show original text` toggle pushes the recognised source line to the HUD top pane (default off = translation only) |
 | 18 | Text Translate had no Home entry (classic Home had a tile) | FIXED - Home grid pairs Settings with Text Translate |
 | 9 | Notification per-app filter (original has app allow/block list) | FIXED - Allowed apps page, blocklist enforced in the service |
 | 10 | HeadUp master toggle + default angle | CAPTURE - Q6 |
