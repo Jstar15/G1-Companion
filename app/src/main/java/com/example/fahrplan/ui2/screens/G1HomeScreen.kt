@@ -39,6 +39,7 @@ import com.example.fahrplan.R
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1GridCard
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.theme.G1Appearance
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
 import com.example.fahrplan.ui2.theme.G1Theme
@@ -257,7 +258,10 @@ private fun HudPreviewCard(isConnected: Boolean) {
             .background(G1Colors.SurfaceAlt, RoundedCornerShape(G1Dimens.CardRadius))
     ) {
         Image(
-            painter = painterResource(R.drawable.bg_home_live_dark),
+            painter = painterResource(
+                if (G1Appearance.mode == "light") R.drawable.bg_home_live_light
+                else R.drawable.bg_home_live_dark
+            ),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()

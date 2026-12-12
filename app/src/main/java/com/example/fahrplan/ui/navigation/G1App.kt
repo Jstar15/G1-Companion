@@ -120,6 +120,11 @@ fun G1App(
     repository: G1Repository,
 ) {
     val navController = rememberNavController()
+    // Paint the palette selected in Settings (Automatic follows the phone).
+    val themeMode by settingsViewModel.themeMode.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(themeMode) {
+        com.example.fahrplan.ui2.theme.G1Appearance.mode = themeMode
+    }
     // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
     // visual-diff harness so screenshots do not depend on tap coordinates.
     val startContext = androidx.compose.ui.platform.LocalContext.current

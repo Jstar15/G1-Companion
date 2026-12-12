@@ -6,6 +6,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.fahrplan.ui2.theme.G1Colors
 
 /**
@@ -26,10 +27,10 @@ fun G1Switch(
         enabled = enabled,
         modifier = modifier.size(width = 46.dp, height = 26.dp),
         colors = SwitchDefaults.colors(
-            checkedThumbColor = G1Colors.TextBright,
+            checkedThumbColor = Knob,
             checkedTrackColor = G1Colors.Highlight,
             checkedBorderColor = G1Colors.Highlight,
-            uncheckedThumbColor = G1Colors.TextSecondary,
+            uncheckedThumbColor = KnobOff,
             uncheckedTrackColor = G1Colors.Divider,
             uncheckedBorderColor = G1Colors.Divider,
             disabledCheckedThumbColor = G1Colors.TextDim,
@@ -39,3 +40,7 @@ fun G1Switch(
         )
     )
 }
+
+/** The knob stays light in both themes so the pale track keeps its reference look. */
+private val Knob = Color(0xFFFAFAFA)
+private val KnobOff = Color(0xFFBDBDBD)

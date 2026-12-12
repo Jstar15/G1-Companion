@@ -591,11 +591,11 @@ device for behaviour checks.
 
 ### Phase 3 questions
 
-- **Q13 - Bright Mode.** The reference offers Automatic / Bright Mode / Dark Mode. Our clone is dark-first:
-  the preference is stored and both pages now agree on it, but the palette itself is still dark. Making
-  Bright Mode real means converting `G1Colors` from static tokens to a CompositionLocal and rebuilding
-  the light variants of every screen - a sizeable pass. Do you want the light palette built, or should
-  the Theme page offer Dark only and drop the other two options?
+- **Q13 - Bright Mode. (APPROVED, IMPLEMENTED)** The reference offers Automatic / Bright Mode / Dark Mode. Our clone is dark-first:
+  Implemented: `G1Colors` is now snapshot-backed with a Dark and a Light palette, `G1Appearance.mode` is
+  driven by the stored preference, and every screen recolours instantly. Details: light page `#F2F2F0`,
+  cards `#FFFFFF`, text `#1C1C1C`, accent `#2F6BD8`, pale-yellow toggles kept with a constant light knob,
+  and the Home dashboard swaps to the reference's light dot-matrix texture (`bg_home_live.png`).
 
 
 - **Q11 - Displaying a note on the glasses.** The original has `QuickNoteListControllerActions|displayButtonTapped`
