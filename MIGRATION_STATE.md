@@ -154,7 +154,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G17 (HeadUp) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G14 (Assistant history) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G13 (Teleprompt) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G16 (Theme) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
+| G15 (Notification) | ✅ | ✅ | ⚠️ layout-only | ⏳ | ⏳ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G16/G15 notes:** Theme maps the reference's Automatic / Bright Mode / Dark Mode onto our stored
+`theme_mode` (`system`/`light`/`dark`) and writes through `setThemeMode`, tick on the active option.
+Notification reproduces the reference layout (master switch, Trigger Mode → Auto Display, Display
+Time 15s) but is **layout-only**: phone-notification forwarding needs a NotificationListenerService
+that we do not have, so the switches are read-only and the page says so in-situ instead of faking
+persistence. Both reached from Settings → Features/General.
 
 **G13 notes:** `Files N` count with `New` / `Import` (system file picker for `text/plain`), script rows
 with word count + date, and a themed editor whose `Start` / `Stop` push to the glasses via

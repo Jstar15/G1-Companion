@@ -23,7 +23,9 @@ fun G1SettingsRoute(
     onOpenHeadUp: () -> Unit,
     onOpenAudioLab: () -> Unit,
     onOpenModels: () -> Unit,
-    onOpenApiKeys: () -> Unit
+    onOpenApiKeys: () -> Unit,
+    onOpenTheme: () -> Unit,
+    onOpenNotification: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -32,6 +34,7 @@ fun G1SettingsRoute(
         title = "Settings",
         sections = listOf(
             "Features" to listOf(
+                G1SettingRow(label = "Notification", icon = "os_notification", onClick = onOpenNotification),
                 G1SettingRow(label = "Translate", icon = "icon_trans", onClick = onOpenTranslateSettings),
                 G1SettingRow(label = "Companion AI", icon = "icon_ai", onClick = onOpenAssistant),
                 G1SettingRow(label = "Navigate", icon = "icon_navigate", onClick = onOpenNavigate),
@@ -43,7 +46,7 @@ fun G1SettingsRoute(
                 G1SettingRow(label = "Wear Detection", icon = "icon_glasses", value = "On"),
                 G1SettingRow(label = "System Language", value = "English"),
                 G1SettingRow(label = "Speech Language", value = "English"),
-                G1SettingRow(label = "Theme", value = "Dark"),
+                G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme),
                 G1SettingRow(label = "Access Control", icon = "icon_access_control"),
                 G1SettingRow(label = "Reset Options", icon = "icon_restore")
             ),
