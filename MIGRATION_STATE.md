@@ -555,3 +555,4 @@ original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owne
 
 Also fixed earlier in the same sweep: map preview lifecycle + 3x render quality, AI chat persistence on
 exit, notification auto-clear after the display timeout, and themed Models + API Keys pages.
+| 2026-12-12 | B | HeadUp rebuilt on the reference dial: their artwork, shaded wedge, draggable handle and live degree readout (geometry unit-tested) |

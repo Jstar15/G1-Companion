@@ -182,8 +182,10 @@ Brightness and Home → Settings after the swap.
 - [x] TB-05 Head-Up Tilt defaults to Disabled (opt-in) - earlier behaviour kept
 
 ### HeadUp Settings - ref `10-headup-settings.png`
-- [x] HU-01 Current angle + slider writing to the glasses
-- [x] HU-02 "Recalibrate 0 Position" sends the posture request
+- [x] HU-01 Reference dial: their arc/head/leader artwork with a live shaded wedge, draggable handle
+      and the exact angle printed against the 0-60 ticks
+- [x] HU-02 Recalibrate 0 Position and Default HeadUp Angle as full-width actions, like the original
+- [x] HU-03 Recalibrate sends the posture request (real 0x10 call)
 - [!] HU-03 Reference's master "HeadUp Display" toggle has no protocol counterpart - logged as Q6
 - [!] HU-04 "Default HeadUp Angle" is not settable over BLE - logged as Q6
 

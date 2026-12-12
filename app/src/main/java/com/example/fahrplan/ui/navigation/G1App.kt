@@ -1023,6 +1023,7 @@ fun G1App(
                 angle = angle,
                 isConnected = connected,
                 onSetAngle = { headUpVm.setHeadUpAngle(it) },
+                onSetDefault = { headUpVm.setHeadUpAngle(0) },
                 onRecalibrate = { headUpVm.calibrateHeadUp(true) },
                 onBack = { navController.popBackStack() }
             )
