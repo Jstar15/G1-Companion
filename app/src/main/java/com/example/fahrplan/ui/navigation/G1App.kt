@@ -380,18 +380,6 @@ fun G1App(
                             )
                         )
                         kotlinx.coroutines.delay(120)
-                        repository.sendDashboardContent(
-                            com.example.fahrplan.dashboard.DashboardContentFrame.build(
-                                seq = (dashboardSeq.getAndIncrement() and 0xFF),
-                                widget = cfg.widget
-                            )
-                        )
-                        kotlinx.coroutines.delay(120)
-                        repository.sendDashboardNudge(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(
-                                dashboardSeq.getAndIncrement() and 0xFF
-                            )
-                        )
                     }
                 }
             }
@@ -1117,6 +1105,21 @@ fun G1App(
                     value = text.take(120)
                 )
                 widgetSeq = (widgetSeq + 1) and 0xFF
+                val hasRealContent = !text.startsWith("No ")
+                if (hasRealContent) {
+                    // Only tell the lens to draw the panel when we actually have content for it;
+                    // a content push without data leaves it on "No data selected".
+                    repository.sendDashboardContent(
+                        com.example.fahrplan.dashboard.DashboardContentFrame.build(
+                            seq = widgetSeq++,
+                            widget = widget
+                        )
+                    )
+                    kotlinx.coroutines.delay(80)
+                    repository.sendDashboardNudge(
+                        com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
+                    )
+                }
                 val sent = repository.sendDashboardWidget(bytes)
                 previewStatus = if (sent) "Sent ${widget.label} to the lens" else "Glasses not connected"
             }
@@ -1150,17 +1153,7 @@ fun G1App(
                                 widget = updated.widget
                             )
                         )
-                        kotlinx.coroutines.delay(80)
-                        repository.sendDashboardContent(
-                            com.example.fahrplan.dashboard.DashboardContentFrame.build(
-                                seq = widgetSeq++,
-                                widget = updated.widget
-                            )
-                        )
-                        kotlinx.coroutines.delay(80)
-                        repository.sendDashboardNudge(
-                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
-                        )
+
                         // Always re-push the widget so tapping the already-selected one still refreshes.
                         if (updated.widget == config.widget || modeChanged) {
                             pushWidget()
