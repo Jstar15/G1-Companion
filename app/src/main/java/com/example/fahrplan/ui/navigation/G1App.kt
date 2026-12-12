@@ -409,16 +409,29 @@ fun G1App(
                                     ?: "No quick note yet"
                             }
                         }
-                        repository.displayBitmap(
-                            com.example.fahrplan.core.G1BitmapRenderer.createDashboardBmp(
-                                timeText = timeText,
-                                dateText = dateText,
-                                statusText = statusText,
-                                panelTitle = title,
-                                panelBody = body,
-                                panelMap = map
-                            )
-                        )
+                        // Render off the main thread and never let a rejected BLE request take the
+                        // app down: the lens will just keep its previous frame.
+                        kotlinx.coroutines.delay(250)
+                        val dashboardImage = kotlinx.coroutines.withContext(
+                            kotlinx.coroutines.Dispatchers.Default
+                        ) {
+                            runCatching {
+                                com.example.fahrplan.core.G1BitmapRenderer.createDashboardBmp(
+                                    timeText = timeText,
+                                    dateText = dateText,
+                                    statusText = statusText,
+                                    panelTitle = title,
+                                    panelBody = body,
+                                    panelMap = map
+                                )
+                            }.getOrNull()
+                        }
+                        if (dashboardImage != null) {
+                            runCatching { repository.displayBitmap(dashboardImage) }
+                                .onFailure {
+                                    android.util.Log.w("G1Dashboard", "image push rejected", it)
+                                }
+                        }
                     }
                 }
             }
