@@ -1,0 +1,231 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.G1Group
+import com.example.fahrplan.ui2.components.G1GroupDivider
+import com.example.fahrplan.ui2.components.G1HelperText
+import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
+import com.example.fahrplan.ui2.components.G1Scaffold
+import com.example.fahrplan.ui2.components.G1SectionHeader
+import com.example.fahrplan.ui2.components.g1Pressable
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+/** One saved voice note, decoupled from the storage model. */
+data class G1NoteRow(
+    val id: Long,
+    val name: String,
+    val duration: String,
+    val timestampMillis: Long = 0L
+)
+
+/** `00:22 - 12 Dec 18:02` subtitle; the date is omitted when unknown. */
+fun noteSubtitle(row: G1NoteRow): String {
+    if (row.timestampMillis <= 0L) return row.duration
+    val when_ = java.time.Instant.ofEpochMilli(row.timestampMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.UK))
+    return "${row.duration} - $when_"
+}
+
+/** `0:07` elapsed label for the recording card. */
+fun recordingClock(seconds: Long): String =
+    String.format(Locale.UK, "%d:%02d", seconds / 60, seconds % 60)
+
+/**
+ * Quick Note, matching the original's gesture-first behaviour: hold the right TouchBar to record,
+ * release to stop. The same recording can be started from the header action when the glasses are
+ * connected, and every note can be played back or deleted here.
+ */
+@Composable
+fun G1QuickNoteScreen(
+    isConnected: Boolean,
+    isRecording: Boolean,
+    notes: List<G1NoteRow>,
+    playingId: Long?,
+    onRecord: () -> Unit,
+    onStopRecording: () -> Unit,
+    onPlay: (G1NoteRow) -> Unit,
+    onStopPlayback: () -> Unit,
+    onDelete: (G1NoteRow) -> Unit,
+    onBack: () -> Unit
+) {
+    var elapsed by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            elapsed = 0L
+            while (isRecording) {
+                delay(1_000)
+                elapsed += 1
+            }
+        }
+    }
+
+    G1Theme {
+        G1Scaffold(
+            title = "Quick Note",
+            onBack = onBack,
+            actions = {
+                Text(
+                    text = if (isRecording) "Stop" else "Record",
+                    style = G1Type.RowValue,
+                    color = when {
+                        isRecording -> G1Colors.Alert
+                        isConnected -> G1Colors.TextPrimary
+                        else -> G1Colors.TextDim
+                    },
+                    modifier = Modifier
+                        .g1Pressable(enabled = isRecording || isConnected) {
+                            if (isRecording) onStopRecording() else onRecord()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+            }
+        ) { modifier ->
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Spacer(Modifier.height(G1Dimens.GroupGap))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isRecording) {
+                            G1MotionView(G1Motion.Listening, Modifier.size(32.dp))
+                        } else {
+                            G1Icon(
+                                name = "icon_quick_note",
+                                modifier = Modifier.size(24.dp),
+                                tint = G1Colors.TextSecondary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRecording) "Recording ${recordingClock(elapsed)}" else "Hold right TouchBar to record",
+                                style = G1Type.RowLabel,
+                                color = if (isRecording) G1Colors.TextPrimary else G1Colors.TextSecondary
+                            )
+                            Text(
+                                text = if (isConnected) {
+                                    "Release to stop and save"
+                                } else {
+                                    "Connect the glasses to record a note"
+                                },
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                G1SectionHeader("Notes  ${notes.size}")
+                if (notes.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(20.dp)
+                    ) {
+                        Text(
+                            text = "No notes yet.",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextSecondary
+                        )
+                    }
+                } else {
+                    G1Group {
+                        notes.forEachIndexed { index, note ->
+                            if (index > 0) G1GroupDivider(indent = false)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(G1Dimens.RowHeight)
+                                    .padding(horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = note.name,
+                                        style = G1Type.RowLabel,
+                                        color = G1Colors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = noteSubtitle(note),
+                                        style = G1Type.RowValue,
+                                        color = G1Colors.TextSecondary
+                                    )
+                                }
+                                Text(
+                                    text = if (playingId == note.id) "Stop" else "Play",
+                                    style = G1Type.RowValue,
+                                    color = if (playingId == note.id) G1Colors.Alert else G1Colors.Accent,
+                                    modifier = Modifier
+                                        .g1Pressable {
+                                            if (playingId == note.id) onStopPlayback() else onPlay(note)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                                )
+                                Text(
+                                    text = "Delete",
+                                    style = G1Type.RowValue,
+                                    color = G1Colors.TextSecondary,
+                                    modifier = Modifier
+                                        .g1Pressable { onDelete(note) }
+                                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                G1HelperText(
+                    "Notes are recorded on the phone" +
+                        if (isConnected) " or through the glasses microphone, whichever source is selected." else "."
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}

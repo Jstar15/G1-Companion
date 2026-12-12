@@ -94,6 +94,7 @@ sealed class Screen(val route: String) {
     object UiDisplay : Screen("ui_display")
     object UiReset : Screen("ui_reset")
     object UiModels : Screen("ui_models")
+    object UiQuickNote : Screen("ui_quick_note")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
@@ -638,7 +639,8 @@ fun G1App(
                 onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
                 isSilentMode = silentMode,
-                onToggleSilentMode = { silentVm.setSilentMode(!silentMode) }
+                onToggleSilentMode = { silentVm.setSilentMode(!silentMode) },
+                onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) }
             )
         }
         composable(Screen.UiTranscribe.route) {
@@ -718,6 +720,15 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1TelepromptRoute(
                 g1Provider = { connectionViewModel.currentG1 },
                 isConnected = tpConnected,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiQuickNote.route) {
+            val voiceVm: VoiceNotesViewModel = viewModel(factory = factory)
+            val qnConnected by connectionViewModel.isConnected.collectAsState()
+            com.example.fahrplan.ui2.screens.G1QuickNoteRoute(
+                voiceNotes = voiceVm,
+                isConnected = qnConnected,
                 onBack = { navController.popBackStack() }
             )
         }

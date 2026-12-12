@@ -515,3 +515,4 @@ in the app.
 - Teleprompt `Start` is now disabled while the glasses are unpaired, consistent with the other new
   screens. If you meant a different set of buttons (for example controls that should be disabled *while*
   the glasses are connected), tell me which screen and I will match the original exactly.
+| 2026-12-12 | C | Quick Note implemented in the new theme (hold right TouchBar, list, playback, delete) |

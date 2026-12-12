@@ -86,7 +86,8 @@ Brightness and Home → Settings after the swap.
 ### Home - ref `01-home-top.png`, `02-home-grid.png`
 - [x] HM-01 Top bar: menu icon, "G1 Companion", bell, sliders
 - [x] HM-02 HUD preview card at top (live clock/date on the recovered dot-matrix texture)
-- [x] HM-03 2-column grid as requested: My G1, Brightness, Silent Mode, Translate, Navigate, Teleprompt,
+- [x] HM-03 2-column grid, matching the original order: My G1, Brightness, Silent Mode, Quick Note,
+      Translate, Navigate, Teleprompt, Companion AI, Transcribe, Models, Settings
 - [x] HM-04 My G1 card shows product render + live battery %
 - [x] HM-05 Cards are `#232323`, label bottom-left, no icon circles
 - [x] HM-06 Silent Mode card shows live On/Off and toggles the device
@@ -111,6 +112,12 @@ Brightness and Home → Settings after the swap.
 ### Brightness - ref `probe/settings_display.png`
 - [x] BR-01 Live percentage + slider writing to the glasses
 - [x] BR-02 Auto Brightness switch + range row
+
+### Quick Note - ref `probe/quick_note.png`
+- [x] QN-01 Hold right TouchBar to record (`0x21` press/release), release to stop and save
+- [x] QN-02 Notes list with friendly title, duration and timestamp; Play/Stop per note, Delete
+- [x] QN-03 Record action disabled while the glasses are unpaired; recording card shows a live timer
+- [x] QN-04 Recording honours the selected mic source (phone / Bluetooth / glasses)
 
 ### Translate - ref `06-translate.png`, `probe/picker_left.png`
 - [x] TR-01 Header: back, "Translate", feature-settings icon right
