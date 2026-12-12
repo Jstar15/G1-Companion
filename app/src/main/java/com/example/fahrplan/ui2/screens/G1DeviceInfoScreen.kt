@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1Scaffold
@@ -68,7 +69,7 @@ fun G1DeviceInfoScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                        .clickable(enabled = isConnected, onClick = onUnpair)
+                        .g1Pressable(enabled = isConnected, onClick = onUnpair)
                         .padding(horizontal = 20.dp, vertical = 18.dp)
                 ) {
                     Text(

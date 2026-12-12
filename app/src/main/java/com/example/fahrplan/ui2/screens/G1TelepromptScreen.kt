@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
@@ -56,7 +57,7 @@ fun G1TelepromptScreen(
                     style = G1Type.RowValue,
                     color = G1Colors.TextPrimary,
                     modifier = Modifier
-                        .clickable(onClick = onNew)
+                        .g1Pressable(onClick = onNew)
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
                 Text(
@@ -64,7 +65,7 @@ fun G1TelepromptScreen(
                     style = G1Type.RowValue,
                     color = G1Colors.TextPrimary,
                     modifier = Modifier
-                        .clickable(onClick = onImport)
+                        .g1Pressable(onClick = onImport)
                         .padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)
                 )
             }
@@ -96,7 +97,7 @@ fun G1TelepromptScreen(
                                     .fillMaxWidth()
                                     .heightIn(min = 72.dp)
                                     .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                                    .clickable { onOpen(script) }
+                                    .g1Pressable { onOpen(script) }
                                     .padding(horizontal = 20.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

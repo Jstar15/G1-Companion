@@ -63,7 +63,7 @@ fun G1Scaffold(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .clickable(onClick = onBack)
+                            .g1Pressable(onClick = onBack)
                     )
                 }
             }
@@ -90,7 +90,7 @@ fun G1Scaffold(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .clickable(onClick = onAction)
+                                    .g1Pressable(onClick = onAction)
                             )
                         }
                     }

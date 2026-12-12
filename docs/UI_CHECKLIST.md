@@ -62,10 +62,13 @@ Unit-tested in `G1ThemeTokensTest` (5 tests).
 | SHP-03 | List row height 56 dp; icon 24 dp; chevron 16 dp | [x] |
 | SHP-04 | Zero elevation - separation by tone and hairlines only | [x] |
 | SHP-05 | Page transitions: plain horizontal push ~250 ms; sheets slide up; no hero/scale animations | [x] |
-| SHP-06 | No ripple flash on cards (subtle dim only) | [ ] |
+| SHP-06 | No ripple flash on cards (subtle dim only) | [x] |
 | SHP-07 | Lottie motion recovered and used (listening / loading / chevron / head-up / list) | [x] |
+| SHP-08 | Every tappable surface dims to ~62 % while pressed, no highlight overlay | [x] |
 
-SHP-06 is unverified: Compose's default `clickable` indication is still in use on cards.
+SHP-06/SHP-08 implemented as one shared `Modifier.g1Pressable` (indication = null + animated alpha);
+26 call sites across rows, cards, glyph buttons and pickers. Verified by tapping through Home →
+Brightness and Home → Settings after the swap.
 
 ## 4. Iconography
 

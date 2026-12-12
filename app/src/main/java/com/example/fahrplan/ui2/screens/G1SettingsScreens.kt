@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1Icon
@@ -67,7 +68,7 @@ fun G1FeatureSettingsScreen(
                                     .fillMaxWidth()
                                     .height(G1Dimens.RowHeight)
                                     .then(
-                                        if (row.onClick != null) Modifier.clickable(onClick = row.onClick)
+                                        if (row.onClick != null) Modifier.g1Pressable(onClick = row.onClick)
                                         else Modifier
                                     )
                                     .padding(horizontal = 20.dp),
@@ -148,7 +149,7 @@ fun G1SingleSelectScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(G1Dimens.RowHeight)
-                                .clickable { onSelect(option) }
+                                .g1Pressable { onSelect(option) }
                                 .padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {

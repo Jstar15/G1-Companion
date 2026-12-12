@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.data.AssistantConversation
@@ -94,7 +95,7 @@ fun G1AssistantHistoryScreen(
                                             G1Colors.Surface,
                                             RoundedCornerShape(G1Dimens.CardRadius)
                                         )
-                                        .clickable { onOpenConversation(conversation) }
+                                        .g1Pressable { onOpenConversation(conversation) }
                                         .padding(horizontal = 20.dp, vertical = 14.dp),
                                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                 ) {

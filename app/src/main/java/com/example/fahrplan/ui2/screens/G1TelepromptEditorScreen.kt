@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.data.TelepromptScript
 import com.example.fahrplan.ui2.data.TelepromptText
@@ -61,7 +62,7 @@ fun G1TelepromptEditorScreen(
                     style = G1Type.RowValue,
                     color = if (isRunning) G1Colors.Alert else G1Colors.TextPrimary,
                     modifier = Modifier
-                        .clickable { if (isRunning) onStop() else onStart(body) }
+                        .g1Pressable { if (isRunning) onStop() else onStart(body) }
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
             }

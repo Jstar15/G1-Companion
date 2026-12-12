@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
 import com.example.fahrplan.core.G1ShortcutAction
 import com.example.fahrplan.core.G1ShortcutTrigger
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
@@ -110,7 +111,7 @@ fun G1TouchBarScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(G1Dimens.RowHeight)
-                                .clickable { editing = t }
+                                .g1Pressable { editing = t }
                                 .padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

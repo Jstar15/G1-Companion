@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1GridCard
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.theme.G1Colors
@@ -196,7 +197,7 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
             contentAlignment = Alignment.Center
         ) {
             G1Icon("icon_list", Modifier.size(24.dp), G1Colors.TextSecondary)
-            Box(Modifier.size(48.dp).clickable(onClick = onMenu))
+            Box(Modifier.size(48.dp).g1Pressable(onClick = onMenu))
         }
         Spacer(Modifier.width(4.dp))
         Text(
@@ -207,11 +208,11 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
         Spacer(Modifier.weight(1f))
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             G1Icon("os_notification", Modifier.size(24.dp), G1Colors.TextSecondary)
-            Box(Modifier.size(48.dp).clickable(onClick = onNotifications))
+            Box(Modifier.size(48.dp).g1Pressable(onClick = onNotifications))
         }
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             G1Icon("icon_filter", Modifier.size(24.dp), G1Colors.TextSecondary)
-            Box(Modifier.size(48.dp).clickable(onClick = onSettings))
+            Box(Modifier.size(48.dp).g1Pressable(onClick = onSettings))
         }
     }
 }

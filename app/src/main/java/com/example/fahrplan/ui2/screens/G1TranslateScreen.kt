@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
@@ -107,7 +108,7 @@ fun G1TranslateScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { wheelsOpen = !wheelsOpen },
+                                .g1Pressable { wheelsOpen = !wheelsOpen },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -119,7 +120,7 @@ fun G1TranslateScreen(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clickable(onClick = onSwap),
+                                .g1Pressable(onClick = onSwap),
                             contentAlignment = Alignment.Center
                         ) {
                             SwapGlyph(tint = G1Colors.TextSecondary)
@@ -127,7 +128,7 @@ fun G1TranslateScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { wheelsOpen = !wheelsOpen },
+                                .g1Pressable { wheelsOpen = !wheelsOpen },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(

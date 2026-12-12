@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.theme.G1Colors
@@ -65,7 +66,7 @@ fun G1AssistantChatScreen(
                     color = G1Colors.TextSecondary,
                     maxLines = 1,
                     modifier = Modifier
-                        .clickable(onClick = onOpenModels)
+                        .g1Pressable(onClick = onOpenModels)
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                 )
             }

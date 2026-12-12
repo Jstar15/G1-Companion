@@ -32,6 +32,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
@@ -130,7 +131,7 @@ fun G1OnboardingScreen(
                     style = G1Type.RowValue,
                     color = G1Colors.TextSecondary,
                     modifier = Modifier
-                        .clickable(onClick = onSkip)
+                        .g1Pressable(onClick = onSkip)
                         .padding(8.dp)
                 )
             }

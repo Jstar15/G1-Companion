@@ -72,7 +72,7 @@ fun G1ListRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = G1Dimens.RowHeight)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.g1Pressable(onClick = onClick) else Modifier)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -132,7 +132,7 @@ fun G1GridCard(
         modifier = modifier
             .height(G1Dimens.GridCardFixedHeight)
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.g1Pressable(onClick = onClick) else Modifier)
             .padding(20.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -161,7 +161,7 @@ fun G1PrimaryAction(
                 if (enabled) G1Colors.Surface else G1Colors.Surface.copy(alpha = 0.6f),
                 RoundedCornerShape(G1Dimens.ButtonRadius)
             )
-            .clickable(enabled = enabled, onClick = onClick),
+            .g1Pressable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(

@@ -164,7 +164,14 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G0 (visual-diff harness) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G31 (Companion settings) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G3 (Connect / scan) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G0 (press feedback) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**Press feedback notes:** the reference has no ripple — surfaces simply dim under the finger. Added
+`Modifier.g1Pressable` (indication = null, animated alpha to 0.62 while pressed) and replaced every
+`clickable` in `ui2` with it (26 call sites: rows, grid cards, glyph buttons, picker options, header
+text actions). Smoke-tested on device: Home → Brightness card and Home → sliders glyph both still
+navigate; 29 ui2 tests green.
 
 **G3 notes:** the connect surface is now a real scan sheet: live status card (loading motion while
 pairing, checkmark + device name once connected), the three steps, and a single action that flips

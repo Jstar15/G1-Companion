@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
@@ -97,7 +98,7 @@ fun G1HeadUpScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(G1Dimens.RowHeight)
-                            .clickable(enabled = isConnected, onClick = onRecalibrate)
+                            .g1Pressable(enabled = isConnected, onClick = onRecalibrate)
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
