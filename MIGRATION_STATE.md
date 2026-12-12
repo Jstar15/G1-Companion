@@ -163,7 +163,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G0 (Lottie motion) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G0 (visual-diff harness) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G31 (Companion settings) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| G3 (Connect / scan) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G3 notes:** the connect surface is now a real scan sheet: live status card (loading motion while
+pairing, checkmark + device name once connected), the three steps, and a single action that flips
+Connect → Connecting… → Continue. Home's My G1 card opens it whenever the glasses are disconnected, so
+pairing is reachable from the ported UI instead of only the classic scanner. Verified on device:
+disconnected Home → My G1 card → "Searching for your glasses" with the recovered loading animation.
+Remaining gap (checklist PR-01 `[!]`): no per-stem signal list, because the repository pairs
+internally and never surfaces scan results.
 
 **G31 notes:** new `Companion` page collects the controls that are ours rather than the reference's:
 **Mic Source** (Phone / Bluetooth / G1 Glasses → `setDefaultMicSource`), **Read Pace**

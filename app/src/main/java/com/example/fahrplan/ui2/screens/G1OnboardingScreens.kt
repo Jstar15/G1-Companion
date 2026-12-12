@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.theme.G1Colors
@@ -193,11 +195,15 @@ fun G1OnboardingScreen(
     }
 }
 
-/** Connect guide: numbered steps plus a real pairing action driven by the BLE repository. */
+/**
+ * Connect / scan sheet: numbered steps, a live status card (searching animation while the repository
+ * pairs both stems) and one primary action that switches between Connect and Continue.
+ */
 @Composable
 fun G1ConnectGuideScreen(
     isConnected: Boolean,
     isConnecting: Boolean,
+    deviceName: String?,
     onConnect: () -> Unit,
     onContinue: () -> Unit,
     onBack: () -> Unit
@@ -206,6 +212,53 @@ fun G1ConnectGuideScreen(
         G1Scaffold(title = "Connect", onBack = onBack) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            when {
+                                isConnecting -> G1MotionView(
+                                    motion = G1Motion.Loading,
+                                    modifier = Modifier.size(32.dp)
+                                )
+                                isConnected -> G1Icon(
+                                    name = "icon_checkmark",
+                                    modifier = Modifier.size(24.dp),
+                                    tint = G1Colors.Success
+                                )
+                                else -> G1Icon(
+                                    name = "icon_glasses",
+                                    modifier = Modifier.size(24.dp),
+                                    tint = G1Colors.TextSecondary
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    isConnecting -> "Searching for your glasses"
+                                    isConnected -> deviceName ?: "Connected"
+                                    else -> "Not connected"
+                                },
+                                style = G1Type.RowLabel,
+                                color = if (isConnected) G1Colors.TextPrimary else G1Colors.TextSecondary
+                            )
+                        }
+                        if (isConnecting) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "Keep both stems in the case and accept the Bluetooth prompts.",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(20.dp))
                     StepRow(
                         1,
                         "Keep the glasses in the case",
@@ -221,15 +274,11 @@ fun G1ConnectGuideScreen(
                         "Put them on",
                         "A head-up gesture opens Companion whenever you need it."
                     )
-                    if (isConnected) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(text = "Connected.", style = G1Type.RowLabel, color = G1Colors.Success)
-                    }
                 }
                 G1PrimaryAction(
                     label = when {
                         isConnected -> "Continue"
-                        isConnecting -> "Connectingâ€¦"
+                        isConnecting -> "Connecting\u2026"
                         else -> "Connect"
                     },
                     enabled = !isConnecting,

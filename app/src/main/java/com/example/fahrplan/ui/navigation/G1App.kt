@@ -582,6 +582,7 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1ConnectGuideScreen(
                 isConnected = connected,
                 isConnecting = connecting,
+                deviceName = connectionViewModel.currentG1?.name,
                 onConnect = { connectionViewModel.connectToGlasses() },
                 onContinue = {
                     navController.navigate(Screen.UiHome.route) {
@@ -602,7 +603,11 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 batteryPercent = glasses?.batteryPercentage,
-                onOpenMyGlasses = { navController.navigate(Screen.UiMyG1.route) },
+                onOpenMyGlasses = {
+                    navController.navigate(
+                        if (connected) Screen.UiMyG1.route else Screen.UiConnectGuide.route
+                    )
+                },
                 onOpenTranslate = { navController.navigate(Screen.UiTranslate.route) },
                 onOpenTranscribe = { navController.navigate(Screen.UiTranscribe.route) },
                 onOpenAssistant = { navController.navigate(Screen.UiAssistant.route) },

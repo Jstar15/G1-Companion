@@ -169,10 +169,14 @@ SHP-06 is unverified: Compose's default `clickable` indication is still in use o
 - [x] ON-04 `Settings -> Companion -> Replay intro` replays the flow
 
 ### Pairing / scan
-- [ ] PR-01 Scan sheet matches dark sheet anatomy; per-stem rows with signal + state
+- [!] PR-01 Scan sheet matches dark sheet anatomy; per-stem rows with signal + state
 - [x] PR-02 Connected state -> My G1 card shows the render + battery
+- [x] PR-03 My G1 card opens the connect sheet while disconnected
 
-PR-01 still uses the classic scan sheet.
+PR-01 is `[!]`: our connect surface is a full page with a live status card (searching animation,
+device name once paired) and the three steps, but it shows no per-stem scan list. `G1Repository`
+pairs internally with the Nordic scanner and never exposes discovered devices, so a signal-strength
+list would have to be invented. Device name is shown on success.
 
 ---
 
