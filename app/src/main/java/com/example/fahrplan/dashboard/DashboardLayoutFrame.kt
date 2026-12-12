@@ -1,8 +1,7 @@
 package com.example.fahrplan.dashboard
 
 /**
- * Lens dashboard mode + widget frame. Decoded by driving the shipped app one tap at a time and
- * capturing its traffic (2026-12-12):
+ * Lens dashboard layout frame. Decoded from the reference app's live traffic (2026-12-12):
  *
  * ```
  * Full    : 06 07 00 <seq> 06 00 02
@@ -10,15 +9,8 @@ package com.example.fahrplan.dashboard
  * Minimal : 06 07 00 <seq> 06 02 02
  * ```
  *
- * Widget selection reuses the same frame with the first field zeroed:
- *
- * ```
- * Calendar  : 06 07 00 <seq> 06 00 00
- * QuickNote : 06 07 00 <seq> 06 00 01
- * News      : 06 07 00 <seq> 06 00 04
- * ```
- *
- * The earlier `06 0c` family turned out to be combine-card updates, not the mode switch.
+ * Widget content is out of scope: the panel is painted by a proprietary `06 bd` raster we could not
+ * recover, so the app only configures the layout.
  */
 object DashboardLayoutFrame {
 
@@ -32,18 +24,7 @@ object DashboardLayoutFrame {
         0x02
     )
 
-    /** Widget selection frame, using the reference's widget indices. */
-    fun widget(seq: Int, widget: DashboardWidget): ByteArray = byteArrayOf(
-        0x06,
-        0x07,
-        0x00,
-        (seq and 0xFF).toByte(),
-        0x06,
-        0x00,
-        widget.wireIndex.toByte()
-    )
-
-    /** `22 05 00 <seq> 01`: display nudge used around some dashboard updates. */
+    /** `22 05 00 <seq> 01`: display nudge the lens expects around dashboard updates. */
     fun nudge(seq: Int): ByteArray = byteArrayOf(
         0x22,
         0x05,

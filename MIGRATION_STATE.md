@@ -947,3 +947,45 @@ mode frame leaves the panel blank. Our app now emits the same burst on look-up a
 change: settings blob -> `06 07` mode/slot -> `06 0c` content -> `22 05` nudge -> `1e` widget text.
 
 `DashboardContentFrameTest` pins the captured bytes.
+
+## Widget research log - abandoned (2026-12-12)
+
+Goal was the reference's right-hand dashboard panel (Map / QuickNote / News). Everything below was
+tried and then removed; **only the layout modes were kept** because they are proven.
+
+### What we tried
+
+1. **Text frames (`1e … key/value`)** - built byte-identically to the reference's captured
+   `1e 1c 00 32 … 08 "Greeting" 06 00 "Hello."`. The lens accepts them but they never paint the
+   widget panel; they are the placeholder mechanism.
+2. **Content frame (`06 0c 00 <seq> 03 01 00 01 00 00 <slot> 01`)** - this *is* what the reference
+   sends when it wants the panel drawn. Sending it without data leaves the lens on
+   "No data selected"; sending it together with the layout frame wedged Minimal (two commands in one
+   look-up). We gated it on real data, still no visible content.
+3. **Rendering our own 576x136 dashboard image** (clock + map bitmap / headline / note text) and
+   pushing it through the documented image path. This *did* render ("No quick note yet" appeared on
+   the lens) but crashed the app: calling `G1.displayBitmap` directly while the mode frames were
+   queued throws `InvalidRequestException` on the main thread. Routing it through
+   `G1DisplayManager` (shared mutex/dedupe) removed the crash, but the dashboard panel is drawn by
+   the firmware, so the image fought the dashboard rather than filling it.
+4. **Capturing the real raster (`06 bd …`)** - 270 frames captured from the reference, but every one
+   was truncated to 28 bytes by the reference app's own logger. HCI snoop (`btsnooz_hci.log`, pulled
+   twice via `adb bugreport`, ~65 KB each) contained **zero outgoing ATT writes**, so the payload was
+   never available. Without it the geometry is unknowable.
+
+### What was removed
+
+`DashboardWidget`, `DashboardWidgetFrame`, `DashboardContentFrame`, `NewsFeed`, `sendDashboardWidget`
+/ `sendDashboardContent` packet types, `G1BitmapRenderer.createDashboardBmp`, `DashboardPrefs.widget`,
+the Widget Selection / Preview UI, widget tests.
+
+### What was kept
+
+- **Display Mode (Full / Dual / Minimal)** - frames pinned byte-for-byte:
+  `06 07 00 <seq> 06 <mode> 02` (mode 0/1/2).
+- Settings blob with `dashboard_combine_mode` + panel flags (`calendar_enable` etc.).
+- Minimal sends nothing beyond the mode frame.
+- Head-up tilt does not push frames and does not fire shortcuts.
+
+If this is ever revisited, the missing piece is the `06 bd` raster - it needs a hardware BLE sniffer
+or a rooted device with a working HCI log, not more logcat archaeology.

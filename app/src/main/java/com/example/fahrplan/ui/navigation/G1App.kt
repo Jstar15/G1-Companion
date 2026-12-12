@@ -369,60 +369,9 @@ fun G1App(
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.example.fahrplan.core.G1Event.OpenDashboard) {
-                    val prefs = com.example.fahrplan.dashboard.DashboardPrefs(dashCtx)
-                    val cfg = prefs.load()
-                    val now = java.time.LocalDateTime.now()
-                    val timeText = now.format(
-                        java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-                    )
-                    val dateText = now.format(
-                        java.time.format.DateTimeFormatter.ofPattern(
-                            "EEE d MMM",
-                            java.util.Locale.UK
-                        )
-                    )
-                    val battery = repository.glassesState.value?.batteryPercentage
-                    val statusText = battery?.let { "G1 \$it%" } ?: "G1 --"
-                    val title = when (cfg.widget) {
-                        com.example.fahrplan.dashboard.DashboardWidget.MAP -> "Map"
-                        com.example.fahrplan.dashboard.DashboardWidget.NEWS -> "News"
-                        com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE -> "Quick Note"
-                    }
-                    val body = when (cfg.widget) {
-                        com.example.fahrplan.dashboard.DashboardWidget.MAP -> ""
-                        com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
-                            com.example.fahrplan.dashboard.NewsFeed.topHeadline() ?: "No news right now"
-                        com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
-                            voiceNotesViewModel.transcripts.value.values.firstOrNull()
-                                ?: "No quick note yet"
-                    }
-                    val mapBitmap = if (cfg.widget == com.example.fahrplan.dashboard.DashboardWidget.MAP) {
-                        navigateViewModel.miniMapPreview.value
-                    } else {
-                        null
-                    }
-                    val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                        runCatching {
-                            com.example.fahrplan.core.G1BitmapRenderer.createDashboardBmp(
-                                timeText = timeText,
-                                dateText = dateText,
-                                statusText = statusText,
-                                panelTitle = title,
-                                panelBody = body,
-                                panelMap = mapBitmap
-                            )
-                        }.getOrNull()
-                    }
-                    if (image != null) {
-                        runCatching {
-                            repository.displayManager.showDashboardBitmap(
-                                image,
-                                listOf(cfg.mode.name, cfg.widget.name, timeText)
-                            )
-                        }.onFailure {
-                            android.util.Log.w("G1Dashboard", "dashboard image skipped", it)
-                        }
-                    }
+                    // The dashboard is firmware-owned: this app configures the layout only and does
+                    // not push widget content. Head-up tilt therefore just opens the lens dashboard.
+                    android.util.Log.d("G1Dashboard", "Head-up tilt")
                 }
             }
         }
@@ -1122,96 +1071,29 @@ fun G1App(
                 androidx.compose.runtime.mutableStateOf(prefs.load())
             }
             val dashboardScope = androidx.compose.runtime.rememberCoroutineScope()
-            val dashConnected by connectionViewModel.isConnected.collectAsState()
-            var previewStatus by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf<String?>(null)
-            }
-            var widgetSeq by androidx.compose.runtime.remember {
+            var layoutSeq by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0x30)
-            }
-            suspend fun pushWidget() {
-                if (config.mode == com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
-                    previewStatus = "Minimal shows the status panel only"
-                    return
-                }
-                val widget = config.widget
-                val text = when (widget) {
-                    com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
-                        voiceNotesViewModel.transcripts.value.values.firstOrNull()
-                            ?: "No quick note yet"
-                    com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
-                        com.example.fahrplan.dashboard.NewsFeed.topHeadline() ?: "No news right now"
-                    com.example.fahrplan.dashboard.DashboardWidget.MAP ->
-                        "Map \u00B7 open Navigate for the live route"
-                }
-                val bytes = com.example.fahrplan.dashboard.DashboardWidgetFrame.build(
-                    seq = widgetSeq,
-                    widget = widget,
-                    key = "Greeting",
-                    value = text.take(120)
-                )
-                widgetSeq = (widgetSeq + 1) and 0xFF
-                val hasRealContent = !text.startsWith("No ")
-                if (hasRealContent) {
-                    // Only tell the lens to draw the panel when we actually have content for it;
-                    // a content push without data leaves it on "No data selected".
-                    repository.sendDashboardContent(
-                        com.example.fahrplan.dashboard.DashboardContentFrame.build(
-                            seq = widgetSeq++,
-                            widget = widget
-                        )
-                    )
-                    kotlinx.coroutines.delay(80)
-                    repository.sendDashboardNudge(
-                        com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(widgetSeq++)
-                    )
-                }
-                val sent = repository.sendDashboardWidget(bytes)
-                previewStatus = if (sent) "Sent ${widget.label} to the lens" else "Glasses not connected"
-            }
-            androidx.compose.runtime.LaunchedEffect(config.widget, dashConnected) {
-                if (dashConnected) pushWidget()
             }
             com.example.fahrplan.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
                 onChange = { updated ->
-                    val modeChanged = updated.mode != config.mode
                     config = updated
                     prefs.save(updated)
                     dashboardScope.launch {
-                        if (!dashConnected) {
-                            previewStatus = "Saved - connect the glasses to apply"
-                        }
                         repository.sendDashboardSettings(updated.toJson())
                         kotlinx.coroutines.delay(120)
-                        if (modeChanged) {
-                            repository.sendDashboardLayout(
-                                com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
-                                    seq = widgetSeq++,
-                                    mode = updated.mode
-                                )
+                        repository.sendDashboardLayout(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
+                                seq = layoutSeq++,
+                                mode = updated.mode
                             )
-                            kotlinx.coroutines.delay(120)
-                        }
-                        if (updated.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
-                            repository.sendDashboardLayout(
-                                com.example.fahrplan.dashboard.DashboardLayoutFrame.widget(
-                                    seq = widgetSeq++,
-                                    widget = updated.widget
-                                )
-                            )
-                        }
-
-                        // Only refresh widget content when a widget panel is actually visible.
-                        if (updated.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL &&
-                            (updated.widget == config.widget || modeChanged)
-                        ) {
-                            pushWidget()
-                        }
+                        )
+                        kotlinx.coroutines.delay(80)
+                        repository.sendDashboardNudge(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)
+                        )
                     }
                 },
-                onPreview = { dashboardScope.launch { pushWidget() } },
-                previewStatus = previewStatus,
                 onBack = { navController.popBackStack() }
             )
         }

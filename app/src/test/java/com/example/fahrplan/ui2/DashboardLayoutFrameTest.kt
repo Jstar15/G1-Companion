@@ -2,7 +2,6 @@ package com.example.fahrplan.ui2
 
 import com.example.fahrplan.dashboard.DashboardDisplayMode
 import com.example.fahrplan.dashboard.DashboardLayoutFrame
-import com.example.fahrplan.dashboard.DashboardWidget
 import org.junit.Assert.assertArrayEquals
 import org.junit.Test
 
@@ -43,15 +42,4 @@ class DashboardLayoutFrameTest {
         )
     }
 
-    @Test
-    fun `widget frames match the captured indices`() {
-        assertArrayEquals(
-            byteArrayOf(0x06, 0x07, 0x00, 0x3e, 0x06, 0x00, 0x01),
-            DashboardLayoutFrame.widget(0x3e, DashboardWidget.QUICK_NOTE)
-        )
-        assertArrayEquals(
-            byteArrayOf(0x06, 0x07, 0x00, 0x44, 0x06, 0x00, 0x04),
-            DashboardLayoutFrame.widget(0x44, DashboardWidget.NEWS)
-        )
-    }
 }

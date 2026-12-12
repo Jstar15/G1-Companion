@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,10 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.dashboard.DashboardConfig
 import com.example.fahrplan.dashboard.DashboardDisplayMode
-import com.example.fahrplan.dashboard.DashboardWidget
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1HelperText
-import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.components.g1Pressable
@@ -32,16 +29,14 @@ import com.example.fahrplan.ui2.theme.G1Theme
 import com.example.fahrplan.ui2.theme.G1Type
 
 /**
- * Dashboard settings, rebuilt against the reference Dashboard tile: display mode (Full / Dual /
- * Minimal), the widget shown beside the status column (QuickNote / News / Map - Stocks is not
- * cloned), and the notification panel flags that go to the lens.
+ * Dashboard settings: the lens layout only. Full / Dual / Minimal map 1:1 onto the frames the
+ * shipped app sends. Widget panels are not configurable here - the firmware paints them from a
+ * proprietary raster we could not recover.
  */
 @Composable
 fun G1DashboardSettingsScreen(
     config: DashboardConfig,
     onChange: (DashboardConfig) -> Unit,
-    onPreview: (() -> Unit)? = null,
-    previewStatus: String? = null,
     onBack: () -> Unit
 ) {
     G1Theme {
@@ -85,85 +80,16 @@ fun G1DashboardSettingsScreen(
                     }
                 }
 
-                // Minimal shows the status panel only; the widget controls do not apply.
-                if (config.mode != DashboardDisplayMode.MINIMAL) {
-                    G1SectionHeader("Widget Selection")
-                    G1Group {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            DashboardWidget.entries.forEach { widget ->
-                                val selected = config.widget == widget
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(88.dp)
-                                        .background(
-                                            if (selected) G1Colors.SelectedSegment else G1Colors.Surface,
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .g1Pressable { onChange(config.copy(widget = widget)) }
-                                        .padding(vertical = 12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    G1Icon(
-                                        name = when (widget) {
-                                            DashboardWidget.QUICK_NOTE -> "icon_quick_note"
-                                            DashboardWidget.NEWS -> "icon_list"
-                                            DashboardWidget.MAP -> "icon_navigate"
-                                        },
-                                        modifier = Modifier.size(G1Dimens.RowIcon),
-                                        tint = G1Colors.TextPrimary
-                                    )
-                                    Text(
-                                        text = widget.label,
-                                        style = G1Type.RowValue,
-                                        color = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
-                                    )
-                                }
-                            }
-                        }
+                G1HelperText(
+                    if (config.mode == DashboardDisplayMode.MINIMAL) {
+                        "Minimal shows the status panel only."
+                    } else {
+                        "Full shows the status panel and the dashboard widget; Dual uses the " +
+                            "two-panel layout."
                     }
-
-                    if (onPreview != null) {
-                        G1SectionHeader("Preview")
-                        G1Group {
-                            DashboardLinkRow("Send to glasses", "Send", onPreview)
-                        }
-                        if (!previewStatus.isNullOrBlank()) {
-                            G1HelperText(previewStatus)
-                        }
-                    }
-                }
-
-                if (config.mode != DashboardDisplayMode.MINIMAL) {
-                    G1HelperText(
-                        "Full shows both panels; Dual shrinks the layout. The selected widget fills " +
-                            "the panel that would otherwise wait on data."
-                    )
-                }
+                )
                 Spacer(Modifier.height(24.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun DashboardLinkRow(label: String, value: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(G1Dimens.RowHeight)
-            .g1Pressable(onClick = onClick)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-        Text(text = value, style = G1Type.RowValue, color = G1Colors.Accent)
     }
 }
