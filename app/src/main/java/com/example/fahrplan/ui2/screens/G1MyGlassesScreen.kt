@@ -63,22 +63,17 @@ fun G1MyGlassesScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                Spacer(Modifier.height(8.dp))
-                Box(
+                Spacer(Modifier.height(16.dp))
+                // Reference hero: the large bright product render, battery directly underneath.
+                Image(
+                    painter = painterResource(R.drawable.g1_home_pair),
+                    contentDescription = "G1 glasses",
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(
-                            if (isConnected) R.drawable.g1_wearing_dark else R.drawable.g1_unpaired_dark
-                        ),
-                        contentDescription = "G1 glasses",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                        .height(240.dp)
+                        .padding(horizontal = 8.dp)
+                )
 
                 Row(
                     modifier = Modifier
@@ -89,14 +84,14 @@ fun G1MyGlassesScreen(
                 ) {
                     Text(
                         text = if (batteryPercent != null) "$batteryPercent%" else "--",
-                        style = G1Type.RowValue,
-                        color = G1Colors.TextSecondary
+                        style = G1Type.RowLabel,
+                        color = G1Colors.TextPrimary
                     )
                     Spacer(Modifier.size(8.dp))
                     G1Icon(
                         name = if (isConnected) "icon_battery_4" else "icon_battery_0",
-                        modifier = Modifier.size(20.dp),
-                        tint = G1Colors.TextSecondary
+                        modifier = Modifier.size(24.dp),
+                        tint = G1Colors.TextPrimary
                     )
                 }
 
@@ -117,9 +112,7 @@ fun G1MyGlassesScreen(
                         value = caseBatteryPercent?.let { "$it%" } ?: "--",
                         showChevron = false
                     )
-                    G1GroupDivider(indent = false)
                     G1ListRow(label = "Charging", value = chargingLabel, showChevron = false)
-                    G1GroupDivider(indent = false)
                     G1ListRow(label = "Wear State", value = wearLabel, showChevron = false)
                 }
 
@@ -131,13 +124,11 @@ fun G1MyGlassesScreen(
                         showChevron = true,
                         onClick = onOpenHeadUp
                     )
-                    G1GroupDivider(indent = false)
                     G1ListRow(
                         label = "TouchBar Control",
                         showChevron = true,
                         onClick = onOpenTouchBar
                     )
-                    G1GroupDivider(indent = false)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
