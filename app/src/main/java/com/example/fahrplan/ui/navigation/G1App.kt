@@ -70,6 +70,7 @@ sealed class Screen(val route: String) {
     object Shortcuts : Screen("shortcuts")
     object AudioBenchmark : Screen("audio_benchmark")
     object UiGallery : Screen("ui_gallery")
+    object UiHome : Screen("ui_home")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -287,7 +288,7 @@ fun G1App(
                 }
                 if (event is com.example.fahrplan.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
-                    // G1's CloseDashboard (0x1F) can clear the Left eye â€” re-assert active HUD 150ms later!
+                    // G1's CloseDashboard (0x1F) can clear the Left eye Ã¢â‚¬â€ re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
                     if (sinceLaunch in 1L..6_000L) {
                         lastHudLaunchMs = 0L
@@ -493,7 +494,7 @@ fun G1App(
             SettingsScreen(
                 settingsViewModel = settingsViewModel,
                 onBack = { navController.popBackStack() },
-                onOpenUiGallery = { navController.navigate(Screen.UiGallery.route) }
+                onOpenUiGallery = { navController.navigate(Screen.UiHome.route) }
             )
         }
         composable(Screen.EventMonitor.route) {
@@ -509,6 +510,23 @@ fun G1App(
                 viewModel = downloaderViewModel,
                 settingsViewModel = settingsViewModel,
                 onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiHome.route) {
+            val connected by connectionViewModel.isConnected.collectAsState()
+            val glasses by repository.glassesState.collectAsState()
+            com.example.fahrplan.ui2.screens.G1HomeScreen(
+                isConnected = connected,
+                batteryPercent = glasses?.batteryPercentage,
+                onOpenMyGlasses = { navController.navigate(Screen.DeviceSettings.route) },
+                onOpenTranslate = { navController.navigate(Screen.LiveTranslation.route) },
+                onOpenTranscribe = { navController.navigate(Screen.LiveTranscription.route) },
+                onOpenAssistant = { navController.navigate(Screen.AIAssistant.route) },
+                onOpenNavigate = { navController.navigate(Screen.Navigate.route) },
+                onOpenTeleprompt = null,
+                onOpenSettings = { navController.navigate(Screen.Settings.route) },
+                onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
+                onOpenModels = { navController.navigate(Screen.Downloader.route) }
             )
         }
         composable(Screen.UiGallery.route) {

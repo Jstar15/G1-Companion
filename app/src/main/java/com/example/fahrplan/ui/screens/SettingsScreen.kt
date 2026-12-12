@@ -536,8 +536,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Open new UI preview (Even-G1 style)")
-                }
-            }
+                }            }
         }
     }
 }

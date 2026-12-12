@@ -1,0 +1,17 @@
+<svg width="30" height="30" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g clip-path="url(#clip0_17282_299301)">
+<rect width="3" height="27" transform="matrix(1 -8.74228e-08 -8.74228e-08 -1 24 30)" fill="#D3D3D3"/>
+<rect width="3" height="21" transform="matrix(1 -8.74228e-08 -8.74228e-08 -1 9 24)" fill="#D3D3D3"/>
+<rect width="3" height="12" transform="matrix(-4.37114e-08 1 1 4.37114e-08 12 0)" fill="#D3D3D3"/>
+<rect x="9" y="27" width="3" height="3" fill="#D3D3D3"/>
+<rect x="6" y="24" width="3" height="3" fill="#D3D3D3"/>
+<rect x="3" y="21" width="3" height="3" fill="#D3D3D3"/>
+<rect x="12" y="24" width="3" height="3" fill="#D3D3D3"/>
+<rect x="15" y="21" width="3" height="3" fill="#D3D3D3"/>
+</g>
+<defs>
+<clipPath id="clip0_17282_299301">
+<rect width="30" height="30" fill="white"/>
+</clipPath>
+</defs>
+</svg>

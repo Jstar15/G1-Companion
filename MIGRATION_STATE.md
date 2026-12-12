@@ -144,7 +144,13 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | Goal | PLAN | DESIGN | IMPLEMENT | TEST | REVIEW |
 |---|---|---|---|---|---|
 | G0 | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G5 (Home) | ✅ | ✅ | ✅ | ⏳ | ⏳ |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G5 known deltas (to close during review):** header glyph trio is provisional (`icon_list`,
+`os_notification`, `icon_filter`) — the reference uses a bell and a knobbed-sliders glyph;
+weather row omitted (no weather source yet); HUD mini-map renders the locate glyph only until the
+navigate state feeds it; Teleprompt tile is inert until G13.
 
 ---
 

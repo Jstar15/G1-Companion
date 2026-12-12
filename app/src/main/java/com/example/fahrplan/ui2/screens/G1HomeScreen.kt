@@ -1,0 +1,291 @@
+package com.example.fahrplan.ui2.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.example.fahrplan.R
+import com.example.fahrplan.ui2.components.G1GridCard
+import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.theme.G1Colors
+import com.example.fahrplan.ui2.theme.G1Dimens
+import com.example.fahrplan.ui2.theme.G1Theme
+import com.example.fahrplan.ui2.theme.G1Type
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Home, rebuilt against `docs/ui-reference/01-home-top.png`.
+ *
+ * Structure: top bar (menu Ãƒâ€šÃ‚Â· wordmark Ãƒâ€šÃ‚Â· notifications Ãƒâ€šÃ‚Â· settings) ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ HUD preview card ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 2-column
+ * grid of feature tiles. Ordering follows the reference with QuickNote omitted (decision D3/SCOPE).
+ */
+@Composable
+fun G1HomeScreen(
+    isConnected: Boolean,
+    batteryPercent: Int?,
+    onOpenMyGlasses: () -> Unit,
+    onOpenTranslate: () -> Unit,
+    onOpenTranscribe: () -> Unit,
+    onOpenAssistant: () -> Unit,
+    onOpenNavigate: () -> Unit,
+    onOpenTeleprompt: (() -> Unit)?,
+    onOpenSettings: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+    onOpenModels: () -> Unit
+) {
+    G1Theme {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(G1Colors.Background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+        ) {
+            G1HomeTopBar(
+                onMenu = onOpenShortcuts,
+                onNotifications = onOpenSettings,
+                onSettings = onOpenSettings
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = G1Dimens.ScreenPadding),
+                verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)
+            ) {
+                HudPreviewCard(isConnected = isConnected)
+
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
+                        label = "My G1",
+                        icon = "icon_glasses",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenMyGlasses,
+                        trailing = {
+                            Text(
+                                text = if (batteryPercent != null) "$batteryPercent%" else "--",
+                                style = G1Type.MetricCaption,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                    )
+                    G1GridCard(
+                        label = "Brightness",
+                        icon = "icon_auto_brightness",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
+                        label = "Silent Mode",
+                        icon = "icon_silent_mode",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings
+                    )
+                    G1GridCard(
+                        label = "Translate",
+                        icon = "icon_trans",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenTranslate
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
+                        label = "Navigate",
+                        icon = "icon_navigate",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenNavigate
+                    )
+                    G1GridCard(
+                        label = "Teleprompt",
+                        icon = "icon_teleprompt",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenTeleprompt
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
+                        label = "Companion AI",
+                        icon = "icon_ai",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenAssistant
+                    )
+                    G1GridCard(
+                        label = "Transcribe",
+                        icon = "icon_transcribe",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenTranscribe
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
+                        label = "Models",
+                        icon = "icon_list",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenModels
+                    )
+                    G1GridCard(
+                        label = "Settings",
+                        icon = "icon_settings",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSettings
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSettings: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(G1Dimens.HeaderHeight)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(48.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            G1Icon("icon_list", Modifier.size(24.dp), G1Colors.TextSecondary)
+            Box(Modifier.size(48.dp).clickable(onClick = onMenu))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = "G1 Companion",
+            style = G1Type.PageTitle,
+            color = G1Colors.TextPrimary
+        )
+        Spacer(Modifier.weight(1f))
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            G1Icon("os_notification", Modifier.size(24.dp), G1Colors.TextSecondary)
+            Box(Modifier.size(48.dp).clickable(onClick = onNotifications))
+        }
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            G1Icon("icon_filter", Modifier.size(24.dp), G1Colors.TextSecondary)
+            Box(Modifier.size(48.dp).clickable(onClick = onSettings))
+        }
+    }
+}
+
+/**
+ * The lens preview. Background is the dot-matrix texture recovered from the APK; the content is
+ * live (clock/date) with the reference's "No Data Selected" calendar state when we have no data.
+ */
+@Composable
+private fun HudPreviewCard(isConnected: Boolean) {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(30_000)
+        }
+    }
+    val dateText = now.format(DateTimeFormatter.ofPattern("EEE, d/M", Locale.UK))
+    val timeText = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.24f)
+            .background(G1Colors.SurfaceAlt, RoundedCornerShape(G1Dimens.CardRadius))
+    ) {
+        Image(
+            painter = painterResource(R.drawable.bg_home_live_dark),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = dateText, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+                Spacer(Modifier.height(4.dp))
+                Text(text = timeText, style = G1Type.Clock, color = G1Colors.TextPrimary)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    G1Icon("os_calendar", Modifier.size(16.dp), G1Colors.TextSecondary)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isConnected) "No Data Selected" else "Glasses disconnected",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxSize()
+                    .background(G1Colors.Divider)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                G1Icon(
+                    name = "current_position",
+                    modifier = Modifier.size(28.dp),
+                    tint = G1Colors.Accent
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.Bottom
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                G1Icon("icon_teleprompt", Modifier.size(16.dp), G1Colors.TextDim)
+                G1Icon("icon_glasses", Modifier.size(16.dp), G1Colors.TextDim)
+            }
+        }
+    }
+}
