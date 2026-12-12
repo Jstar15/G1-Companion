@@ -598,12 +598,12 @@ device for behaviour checks.
   and the Home dashboard swaps to the reference's light dot-matrix texture (`bg_home_live.png`).
 
 
-- **Q11 - Displaying a note on the glasses.** The original has `QuickNoteListControllerActions|displayButtonTapped`
+- **Q11 - Displaying a note on the glasses. (APPROVED, IMPLEMENTED - lens check pending glasses connection)** The original has `QuickNoteListControllerActions|displayButtonTapped`
   and `QuickNoteEx|get#isCanDisplay`, i.e. a note can be pushed to the lens. I have not captured that
   packet yet, so our detail screen deliberately has no Display action rather than a dead button.
   A capture of tapping that button in the original app would close it the same way the teleprompt
   capture did.
-- **Q12 - Note titles / transcription.** The original derives a title from the note's transcription
+- **Q12 - Note titles / transcription. (APPROVED, IMPLEMENTED + VERIFIED)** The original derives a title from the note's transcription
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.
@@ -628,3 +628,22 @@ device for behaviour checks.
 Everything lands within 1-2 px of the reference except two known variances: the Companion AI reference
 title is about 5 % smaller than our shared page title, and the HeadUp reference capture is scrolled so
 its measured margin is wider. Neither justifies a per-page override.
+
+### Note transcription verification (on device)
+
+Recorded audio is transcribed through the existing on-device recogniser (`NativeSpeechTranscriber`,
+48 kHz PCM16 in, its own 16 kHz pipe), then stored in `files/note_transcripts.json` and used for the
+title. Verified on the device by pushing a synthesised English WAV into the notes folder and running
+the detail page's **Transcribe note** action:
+
+```
+{"Recording_999.wav":"This Is about finding Cooling The Primer tomor"}
+```
+
+The list row then read **"This Is about finding Cooling The"** - the title is derived from the
+transcript, with the original "Quick note" fallback for notes that have none. The test note and its
+transcript were removed afterwards so the device keeps only real recordings.
+
+Q11 sends the transcript to the lens through the verified notification channel
+(`sendNotification`, title "Quick Note") and clears it after the configured Display Time. It is
+wired and unit-covered on the store/title side; the lens confirmation needs the glasses connected.

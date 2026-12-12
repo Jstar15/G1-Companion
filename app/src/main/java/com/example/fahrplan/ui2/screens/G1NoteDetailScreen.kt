@@ -67,7 +67,8 @@ fun G1NoteDetailScreen(
     transcript: String? = null,
     isTranscribing: Boolean = false,
     canDisplay: Boolean = false,
-    onShowOnGlasses: (() -> Unit)? = null
+    onShowOnGlasses: (() -> Unit)? = null,
+    onTranscribe: (() -> Unit)? = null
 ) {
     var showRename by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
@@ -174,6 +175,25 @@ fun G1NoteDetailScreen(
                                 style = G1Type.RowValue,
                                 color = G1Colors.TextSecondary
                             )
+                        }
+                    }
+                    if (onTranscribe != null && transcript.isNullOrBlank() && !isTranscribing) {
+                        G1GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(G1Dimens.RowHeight)
+                                .g1Pressable(onClick = onTranscribe)
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Transcribe note",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            Text(text = "Start", style = G1Type.RowValue, color = G1Colors.Accent)
                         }
                     }
                     if (onShowOnGlasses != null) {

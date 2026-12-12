@@ -915,6 +915,7 @@ fun G1App(
                     transcript = transcriptsByPath[note.file.name],
                     isTranscribing = transcribing.contains(note.file.name),
                     canDisplay = noteConnected,
+                    onTranscribe = { noteVm.transcribeNote(note) },
                     onShowOnGlasses = {
                         val text = transcriptsByPath[note.file.name]?.takeIf { it.isNotBlank() }
                         if (text != null) {

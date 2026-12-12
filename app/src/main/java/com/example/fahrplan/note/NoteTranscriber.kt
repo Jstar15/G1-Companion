@@ -14,6 +14,28 @@ import java.nio.ByteOrder
  * Reads the PCM payload of a 16-bit mono WAV, skipping RIFF chunks. Returns null if unsupported.
  */
 object WavPcm {
+    /** Linear resampling to 48 kHz PCM16-LE (the recogniser's expected input). */
+    fun resampleTo48k(pcm: ByteArray, sourceRate: Int): ByteArray {
+        if (sourceRate == 48_000) return pcm
+        if (sourceRate <= 0) return pcm
+        val inSamples = pcm.size / 2
+        if (inSamples == 0) return pcm
+        val ratio = 48_000.0 / sourceRate
+        val outSamples = (inSamples * ratio).toInt().coerceAtLeast(1)
+        val out = ByteArray(outSamples * 2)
+        val src = java.nio.ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val dst = java.nio.ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        for (i in 0 until outSamples) {
+            val pos = i / ratio
+            val i0 = pos.toInt().coerceIn(0, inSamples - 1)
+            val i1 = (i0 + 1).coerceAtMost(inSamples - 1)
+            val frac = pos - i0
+            val sample = (src.get(i0) * (1 - frac) + src.get(i1) * frac).toInt()
+            dst.put(i, sample.coerceIn(-32768, 32767).toShort())
+        }
+        return out
+    }
+
     fun readPcm16Mono(file: File): Pair<ByteArray, Int>? {
         if (!file.exists()) return null
         val bytes = file.readBytes()
@@ -57,16 +79,17 @@ class NoteTranscriber(
     private val context: Context,
     private val scope: CoroutineScope
 ) {
-    suspend fun transcribe(file: File, timeoutSeconds: Int = 90): String? {
+    suspend fun transcribe(file: File, language: String = "en", timeoutSeconds: Int = 90): String? {
         val parsed = WavPcm.readPcm16Mono(file) ?: return null
-        val (pcm, sampleRate) = parsed
-        if (sampleRate != 48_000) return null
+        val (rawPcm, sampleRate) = parsed
+        val pcm = WavPcm.resampleTo48k(rawPcm, sampleRate)
         if (pcm.size < 4_800) return null
 
         val result = StringBuilder()
         val lock = Any()
         var lastPhraseAt = 0L
         val engine = NativeSpeechTranscriber(scope, context).apply {
+            sourceLanguage = language
             onFinalPhrase = { phrase ->
                 val cleaned = phrase.trim()
                 if (cleaned.isNotEmpty()) {
@@ -81,7 +104,8 @@ class NoteTranscriber(
 
         return try {
             withContext(Dispatchers.Main) { engine.start() }
-            delay(600) // let the recogniser attach before the first samples
+            val startAt = System.currentTimeMillis()
+            delay(400) // let the recogniser attach before the first samples
             var index = 0
             val chunk = 9_600 // 100 ms at 48 kHz PCM16
             while (index < pcm.size) {
@@ -89,15 +113,19 @@ class NoteTranscriber(
                 engine.sendAudio(pcm.copyOfRange(index, end))
                 index = end
             }
+            // Give the recogniser a short window after the clip is consumed: it needs a moment to
+            // flush the last utterance, and the pipe writer paces the audio in real time.
             val deadline = System.currentTimeMillis() + timeoutSeconds * 1_000L
             while (System.currentTimeMillis() < deadline) {
-                delay(250)
+                delay(200)
                 val text = synchronized(lock) { result.toString().trim() }
-                // Stop once we have text and the recogniser has been quiet for a moment.
                 val quietSince = synchronized(lock) { lastPhraseAt }
-                if (text.isNotEmpty() && System.currentTimeMillis() - quietSince > 1_500) break
+                if (text.isNotEmpty() && System.currentTimeMillis() - quietSince > 1_200) break
+                if (text.isEmpty() && System.currentTimeMillis() - startAt > 6_000) break
             }
             withContext(Dispatchers.Main) { engine.stop() }
+            // `stop()` can flush one last final phrase.
+            delay(700)
             synchronized(lock) { result.toString().trim().ifEmpty { null } }
         } catch (t: Throwable) {
             runCatching { withContext(Dispatchers.Main) { engine.stop() } }

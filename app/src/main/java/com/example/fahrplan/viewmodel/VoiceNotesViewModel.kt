@@ -249,7 +249,10 @@ class VoiceNotesViewModel(
         if (_transcripts.value.containsKey(key)) return
         _transcribing.value = _transcribing.value + key
         viewModelScope.launch {
-            val text = noteTranscriber.transcribe(note.file)
+            val text = noteTranscriber.transcribe(
+                note.file,
+                language = settings.sourceLanguage.value
+            )
             if (!text.isNullOrBlank()) {
                 transcriptsStore.put(key, text)
                 _transcripts.value = transcriptsStore.all()
