@@ -516,3 +516,34 @@ in the app.
   screens. If you meant a different set of buttons (for example controls that should be disabled *while*
   the glasses are connected), tell me which screen and I will match the original exactly.
 | 2026-12-12 | C | Quick Note implemented in the new theme (hold right TouchBar, list, playback, delete) |
+
+---
+
+## Gap audit (2026-12-12)
+
+Swept the new UI against every classic screen and the original app's feature list. Statuses: `FIXED`
+= done in this pass, `OPEN` = identified and not yet built, `CAPTURE` = needs a BLE log from the
+original app, `EXCLUDED` = agreed out of scope, `DECIDED` = answered by the owner.
+
+| # | Gap | Status |
+|---|---|---|
+| 1 | Quick Note feature missing entirely | FIXED - page, hardware hold `0x21`, playback, delete |
+| 2 | Text Translate only existed in the classic theme | FIXED - new themed page, offline NLLB, verified translating |
+| 3 | Text Translate had no language chooser | FIXED - From/To pickers over the model's real 44 NLLB languages |
+| 4 | Reset Options could not clear teleprompt scripts | FIXED |
+| 5 | Event Monitor (BLE telemetry) unreachable from the new UI | OPEN - classic screen only |
+| 6 | Mic diagnostics / voice-notes waveform screen unreachable | OPEN - Quick Note covers recording/playback |
+| 7 | Audio Lab (benchmark) still opens the classic-themed screen | OPEN - dev tool, needs a themed shell |
+| 8 | Translate feature settings lack the "original vs translated HUD" option | OPEN - needs protocol confirmation for the lens layout |
+| 9 | Notification per-app filter (original has app allow/block list) | OPEN - Q7 |
+| 10 | HeadUp master toggle + default angle | CAPTURE - Q6 |
+| 11 | Teleprompter shows nothing on the lens despite successful sends | CAPTURE - Q8 |
+| 12 | Case battery only updates on device events, never polled | CAPTURE - Q9 |
+| 13 | Home dashboard card has no weather/calendar sources | EXCLUDED - no data source in this app |
+| 14 | Inbox / Store | EXCLUDED - no vendor services |
+| 15 | Wear detection toggle | DECIDED - read-only status is acceptable |
+| 16 | System / Speech language selectors | DECIDED - per-feature languages instead |
+| 17 | Access Control | DECIDED - dropped |
+
+Also fixed earlier in the same sweep: map preview lifecycle + 3x render quality, AI chat persistence on
+exit, notification auto-clear after the display timeout, and themed Models + API Keys pages.
