@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
+import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.components.g1Pressable
@@ -55,7 +58,11 @@ fun G1ModelsScreen(
     rows: List<G1ModelRow>,
     onDownload: (String) -> Unit,
     onDownloadAll: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    translationPacks: List<G1LanguagePackRow> = emptyList(),
+    downloadedPackCount: Int = translationPacks.count { it.isDownloaded },
+    onDownloadTranslationPack: (String) -> Unit = {},
+    onOpenAllPacks: (() -> Unit)? = null
 ) {
     val ready = rows.count { it.isDownloaded }
 
@@ -136,6 +143,74 @@ fun G1ModelsScreen(
                         }
                     }
                 }
+                G1SectionHeader("Google Offline translation  $downloadedPackCount installed")
+                G1Group {
+                    translationPacks.forEachIndexed { index, row ->
+                        if (index > 0) G1GroupDivider(indent = false)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = G1Dimens.RowHeight)
+                                .g1Pressable(
+                                    enabled = !row.isDownloaded && !row.isDownloading
+                                ) { onDownloadTranslationPack(row.appCode) }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = row.name,
+                                    style = G1Type.RowLabel,
+                                    color = G1Colors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = row.appCode.uppercase(),
+                                    style = G1Type.MetricCaption,
+                                    color = G1Colors.TextSecondary
+                                )
+                            }
+                            Text(
+                                text = languagePackLabel(row),
+                                style = G1Type.RowValue,
+                                color = when {
+                                    row.isDownloaded -> G1Colors.Success
+                                    row.isDownloading -> G1Colors.TextSecondary
+                                    else -> G1Colors.Accent
+                                }
+                            )
+                        }
+                    }
+                    if (onOpenAllPacks != null) {
+                        if (translationPacks.isNotEmpty()) G1GroupDivider(indent = false)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = G1Dimens.RowHeight)
+                                .g1Pressable { onOpenAllPacks.invoke() }
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "All language packs",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            G1Icon(
+                                name = "icon_s_arrow_right",
+                                modifier = Modifier.size(G1Dimens.Chevron),
+                                tint = G1Colors.TextSecondary
+                            )
+                        }
+                    }
+                }
+                G1HelperText(
+                    "Google Offline translates on the phone. Install the pack for each language in " +
+                        "your pair; no API key is needed afterwards."
+                )
                 G1HelperText(
                     "Models download in the background and are stored on the phone; nothing is fetched " +
                         "from a vendor service."

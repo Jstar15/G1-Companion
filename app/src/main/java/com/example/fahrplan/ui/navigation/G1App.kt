@@ -900,6 +900,37 @@ fun G1App(
         composable(Screen.UiModels.route) {
             val downloaderVm: DownloaderViewModel = viewModel(factory = factory)
             val statuses by downloaderVm.downloadStatuses.collectAsState()
+            val downloadedPacks by settingsViewModel.downloadedMlKitLanguages.collectAsState()
+            val downloadingPacks by settingsViewModel.downloadingMlKitLanguages.collectAsState()
+            val packSource by settingsViewModel.sourceLanguage.collectAsState()
+            val packTarget by settingsViewModel.targetLanguage.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                settingsViewModel.refreshMlKitLanguagePacks()
+            }
+            val translationPacks = androidx.compose.runtime.remember(
+                downloadedPacks,
+                downloadingPacks,
+                packSource,
+                packTarget
+            ) {
+                val codes = linkedSetOf(packSource, packTarget)
+                settingsViewModel.mlKitSupportedLanguages.forEach { (_, code) ->
+                    val mlKitCode = com.example.fahrplan.translator.MlKitLanguageMapper.toMlKitCode(code)
+                    if (mlKitCode != null && mlKitCode in downloadedPacks) codes.add(code)
+                }
+                codes.mapNotNull { code ->
+                    val mlKitCode = com.example.fahrplan.translator.MlKitLanguageMapper.toMlKitCode(code)
+                        ?: return@mapNotNull null
+                    val name = settingsViewModel.supportedLanguages.entries
+                        .firstOrNull { it.value == code }?.key ?: code
+                    com.example.fahrplan.ui2.screens.G1LanguagePackRow(
+                        name = name,
+                        appCode = code,
+                        isDownloaded = mlKitCode in downloadedPacks,
+                        isDownloading = mlKitCode in downloadingPacks
+                    )
+                }.sortedBy { it.name }
+            }
             com.example.fahrplan.ui2.screens.G1ModelsScreen(
                 rows = statuses.map { status ->
                     com.example.fahrplan.ui2.screens.G1ModelRow(
@@ -915,6 +946,10 @@ fun G1App(
                     statuses.firstOrNull { it.name == name }?.let { downloaderVm.downloadSingleModel(it) }
                 },
                 onDownloadAll = { downloaderVm.startDownloads() },
+                translationPacks = translationPacks,
+                downloadedPackCount = downloadedPacks.size,
+                onDownloadTranslationPack = { settingsViewModel.downloadMlKitLanguagePack(it) },
+                onOpenAllPacks = { navController.navigate(Screen.UiTranslationPacks.route) },
                 onBack = { navController.popBackStack() }
             )
         }
