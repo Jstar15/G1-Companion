@@ -1088,6 +1088,16 @@ fun G1App(
                                 mode = updated.mode
                             )
                         )
+                        if (updated.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
+                            // Full/Dual show a widget panel; without a content slot the lens sits on
+                            // "Loading". Slot 0 resolves it to a stable empty state.
+                            kotlinx.coroutines.delay(80)
+                            repository.sendDashboardContent(
+                                com.example.fahrplan.dashboard.DashboardContentFrame.build(
+                                    seq = layoutSeq++
+                                )
+                            )
+                        }
                         kotlinx.coroutines.delay(80)
                         repository.sendDashboardNudge(
                             com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)

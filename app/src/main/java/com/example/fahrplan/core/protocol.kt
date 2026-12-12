@@ -62,6 +62,7 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07 02: seven-line scroll window
     TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
     DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
+    DASHBOARD_CONTENT("DASHBOARD_CONTENT"),          // 06 0c: dashboard content slot
     DASHBOARD_NUDGE("DASHBOARD_NUDGE"),              // 22: display nudge after layout change
 
     // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
@@ -1199,3 +1200,8 @@ class DashboardNudgePacket(bytes: ByteArray) : OutgoingPacket(
     bytes
 )
 
+/** `06 0c … <slot> 01` dashboard content frame; see [DashboardContentFrame]. */
+class DashboardContentPacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_CONTENT,
+    bytes
+)
