@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui.screens
+package com.example.fahrplan.ui2.dev
 
 import android.app.Activity
 import android.view.WindowManager
@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.fahrplan.audio.AudioBenchmarkRunner
 import com.example.fahrplan.audio.BenchmarkMode
+import com.example.fahrplan.ui2.theme.G1Theme
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +62,7 @@ fun AudioBenchmarkScreen(
         }
     }
 
+    G1Theme {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -202,5 +204,6 @@ fun AudioBenchmarkScreen(
                 }
             }
         }
+    }
     }
 }

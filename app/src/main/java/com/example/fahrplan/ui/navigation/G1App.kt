@@ -23,25 +23,11 @@ import com.example.fahrplan.core.ShortcutTriggerMapper
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.transcribe.AIToolCall
 import com.example.fahrplan.transcribe.AIToolRegistry
-import com.example.fahrplan.ui.screens.DeviceSettingsScreen
-import com.example.fahrplan.ui.screens.SettingsScreen
-import com.example.fahrplan.ui.screens.ShortcutsScreen
-import com.example.fahrplan.ui.screens.HomeScreen
-import com.example.fahrplan.ui.screens.LiveTranslationScreen
-import com.example.fahrplan.ui.screens.LiveTranscriptionScreen
-import com.example.fahrplan.ui.screens.MicLoopbackScreen
-import com.example.fahrplan.ui.screens.EventMonitorScreen
-import com.example.fahrplan.ui.screens.DownloaderScreen
-import com.example.fahrplan.ui.screens.TextTranslationScreen
-import com.example.fahrplan.ui.screens.WelcomeSplashScreen
-import com.example.fahrplan.ui.screens.AIAssistantScreen
-import com.example.fahrplan.ui.screens.AudioBenchmarkScreen
-import com.example.fahrplan.ui.screens.NavigateScreen
+import com.example.fahrplan.ui2.dev.AudioBenchmarkScreen
 import com.example.fahrplan.viewmodel.AIAssistantViewModel
 import com.example.fahrplan.viewmodel.NavigateViewModel
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
-import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
@@ -59,20 +45,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 sealed class Screen(val route: String) {
-    object Splash : Screen("splash")
-    object Home : Screen("home")
-    object LiveTranslation : Screen("live_translation")
-    object MicLoopback : Screen("voice_notes")
-    object Settings : Screen("settings")
-    object DeviceSettings : Screen("device_settings")
-    object EventMonitor : Screen("event_monitor")
-    object Downloader : Screen("downloader")
-    object TextTranslation : Screen("text_translation")
-    object LiveTranscription : Screen("live_transcription")
-    object AIAssistant : Screen("ai_assistant")
-    object Navigate : Screen("navigate")
-    object Shortcuts : Screen("shortcuts")
-    object AudioBenchmark : Screen("audio_benchmark")
     object UiGallery : Screen("ui_gallery")
     object UiCompanionSettings : Screen("ui_companion")
     object UiHome : Screen("ui_home")
@@ -117,6 +89,8 @@ sealed class Screen(val route: String) {
     object UiSplash : Screen("ui_splash")
     object UiOnboarding : Screen("ui_onboarding")
     object UiConnectGuide : Screen("ui_connect")
+    object UiAdvancedAudio : Screen("ui_advanced_audio")
+    object AudioBenchmark : Screen("audio_benchmark")
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -135,9 +109,6 @@ fun G1App(
     // Push the dashboard panel flags once the glasses are connected, so the lens knows which
     // panels to draw instead of waiting on data it will never get.
     val dashCtx = androidx.compose.ui.platform.LocalContext.current
-    val dashboardSeq = androidx.compose.runtime.remember {
-        java.util.concurrent.atomic.AtomicInteger(0x30)
-    }
     val dashboardConnected by repository.isConnected.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
@@ -154,15 +125,23 @@ fun G1App(
             }
         }
     }
-    // Dev-only deep link into the preview UI (`adb ... --es ui_route ui_translate`), used by the
-    // visual-diff harness so screenshots do not depend on tap coordinates.
+    // Dev-only deep link into the new UI (`adb ... --es ui_route ui_translate`), used by the
+    // visual-diff harness so screenshots do not depend on tap coordinates. When a route is
+    // requested the splash stops auto-advancing, otherwise its onReady would replace the shot.
     val startContext = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    val deepLinkRoute = androidx.compose.runtime.remember {
         if (com.example.fahrplan.BuildConfig.DEBUG) {
-            val route = (startContext as? android.app.Activity)
-                ?.intent?.getStringExtra("ui_route")
-            if (!route.isNullOrBlank()) {
-                navController.navigate(route) { launchSingleTop = true }
+            (startContext as? android.app.Activity)
+                ?.intent?.getStringExtra("ui_route")?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(deepLinkRoute) {
+        if (deepLinkRoute != null) {
+            navController.navigate(deepLinkRoute) {
+                launchSingleTop = true
+                popUpTo(Screen.UiSplash.route) { inclusive = true }
             }
         }
     }
@@ -451,7 +430,7 @@ fun G1App(
                             AIToolRegistry.resolveLanguageCode(toolCall.targetLanguage, supported)?.let { tgt ->
                                 settingsViewModel.setTargetLanguage(tgt)
                             }
-                            navController.navigate(Screen.LiveTranslation.route) {
+                            navController.navigate(Screen.UiTranslate.route) {
                                 launchSingleTop = true
                             }
                             if (!liveTranslationViewModel.liveTranscriptionController.isListening.value) {
@@ -466,7 +445,7 @@ fun G1App(
                             if (liveTranslationViewModel.liveTranscriptionController.isListening.value) {
                                 liveTranslationViewModel.stopLiveTranscription()
                             }
-                            navController.navigate(Screen.LiveTranscription.route) {
+                            navController.navigate(Screen.UiTranscribe.route) {
                                 launchSingleTop = true
                             }
                             if (!liveTranscriptionViewModel.liveTranscriptionController.isListening.value) {
@@ -503,132 +482,18 @@ fun G1App(
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
-    NavHost(navController = navController, startDestination = Screen.Splash.route) {
-        composable(Screen.Splash.route) {
-            WelcomeSplashScreen(
-                onSplashFinished = {
-                    navController.navigate(Screen.Home.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
-                }
-            )
-        }
-        composable(Screen.Home.route) {
-            val homeViewModel: HomeViewModel = viewModel(factory = factory)
-            val developerMode by settingsViewModel.developerMode.collectAsState()
-            val isMapsMirrorEnabled by navigateViewModel.isMapsMirrorEnabled.collectAsState()
-            HomeScreen(
-                homeViewModel = homeViewModel,
-                developerMode = developerMode,
-                isMapsMirrorEnabled = isMapsMirrorEnabled,
-                onNavigateToLiveTranslation = { navController.navigate(Screen.LiveTranslation.route) },
-                onNavigateToMicLoopback = { navController.navigate(Screen.MicLoopback.route) },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToDeviceSettings = { navController.navigate(Screen.DeviceSettings.route) },
-                onNavigateToEventMonitor = { navController.navigate(Screen.EventMonitor.route) },
-                onNavigateToDownloader = { navController.navigate(Screen.Downloader.route) },
-                onNavigateToTextTranslation = { navController.navigate(Screen.TextTranslation.route) },
-                onNavigateToLiveTranscription = { navController.navigate(Screen.LiveTranscription.route) },
-                onNavigateToAIAssistant = { navController.navigate(Screen.AIAssistant.route) },
-                onNavigateToMaps = { navController.navigate(Screen.Navigate.route) },
-                onNavigateToShortcuts = { navController.navigate(Screen.Shortcuts.route) },
-                onNavigateToAudioBenchmark = { navController.navigate(Screen.AudioBenchmark.route) }
-            )
-        }
-        composable(Screen.Shortcuts.route) {
-            ShortcutsScreen(
-                settingsViewModel = settingsViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Screen.Navigate.route) {
-            NavigateScreen(
-                navigateViewModel = navigateViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Screen.AIAssistant.route) {
-            AIAssistantScreen(
-                aiViewModel = aiAssistantViewModel,
-                settingsViewModel = settingsViewModel,
-                onBack = { navController.popBackStack() },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
-            )
-        }
-        composable(Screen.DeviceSettings.route) {
-            val deviceSettingsViewModel: DeviceSettingsViewModel = viewModel(factory = factory)
-            DeviceSettingsScreen(
-                viewModel = deviceSettingsViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Screen.TextTranslation.route) {
-            val textTranslationViewModel: TextTranslationViewModel = viewModel(factory = factory)
-            TextTranslationScreen(
-                viewModel = textTranslationViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Screen.LiveTranslation.route) {
-            LiveTranslationScreen(
-                liveTranslationViewModel = liveTranslationViewModel,
-                settingsViewModel = settingsViewModel,
-                connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToModels = { navController.navigate(Screen.Downloader.route) }
-            )
-        }
-        composable(Screen.LiveTranscription.route) {
-            LiveTranscriptionScreen(
-                liveTranscriptionViewModel = liveTranscriptionViewModel,
-                settingsViewModel = settingsViewModel,
-                connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
-            )
-        }
-        composable(Screen.MicLoopback.route) {
-            MicLoopbackScreen(
-                voiceNotesViewModel = voiceNotesViewModel,
-                settingsViewModel = settingsViewModel,
-                connectionViewModel = connectionViewModel,
-                onBack = { navController.popBackStack() },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) }
-            )
-        }
-        composable(Screen.Settings.route) {
-            val settingsCtx = androidx.compose.ui.platform.LocalContext.current
-            SettingsScreen(
-                settingsViewModel = settingsViewModel,
-                onBack = { navController.popBackStack() },
-                onOpenUiGallery = { navController.navigate(Screen.UiSplash.route) }
-            )
-        }
-        composable(Screen.EventMonitor.route) {
-            val eventMonitorViewModel: EventMonitorViewModel = viewModel(factory = factory)
-            EventMonitorScreen(
-                viewModel = eventMonitorViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(Screen.Downloader.route) {
-            val downloaderViewModel: DownloaderViewModel = viewModel(factory = factory)
-            DownloaderScreen(
-                viewModel = downloaderViewModel,
-                settingsViewModel = settingsViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
+    NavHost(navController = navController, startDestination = Screen.UiSplash.route) {
         composable(Screen.UiSplash.route) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             com.example.fahrplan.ui2.screens.G1SplashScreen(
                 onReady = {
-                    val onboarded = com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded
-                    navController.navigate(
-                        if (onboarded) Screen.UiHome.route else Screen.UiOnboarding.route
-                    ) {
-                        popUpTo(Screen.UiSplash.route) { inclusive = true }
+                    if (deepLinkRoute == null) {
+                        val onboarded = com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded
+                        navController.navigate(
+                            if (onboarded) Screen.UiHome.route else Screen.UiOnboarding.route
+                        ) {
+                            popUpTo(Screen.UiSplash.route) { inclusive = true }
+                        }
                     }
                 }
             )
@@ -674,7 +539,12 @@ fun G1App(
                         popUpTo(Screen.UiConnectGuide.route) { inclusive = true }
                     }
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onSkip = {
+                    navController.navigate(Screen.UiHome.route) {
+                        popUpTo(Screen.UiConnectGuide.route) { inclusive = true }
+                    }
+                }
             )
         }
         composable(Screen.UiHome.route) {
@@ -709,7 +579,7 @@ fun G1App(
                 onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
-                onOpenShortcuts = { navController.navigate(Screen.Shortcuts.route) },
+                onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
                 isSilentMode = silentMode,
@@ -1571,6 +1441,12 @@ fun G1App(
             )
         }
 
+        composable(Screen.UiAdvancedAudio.route) {
+            com.example.fahrplan.ui2.screens.G1AdvancedAudioRoute(
+                settings = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiCompanionSettings.route) {
             val micSource by settingsViewModel.defaultMicSource.collectAsState()
             val readPace by settingsViewModel.hudReadPace.collectAsState()
@@ -1595,6 +1471,7 @@ fun G1App(
                 onSetReadPace = { settingsViewModel.setHudReadPace(it) },
                 onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
+                onOpenAdvancedAudio = { navController.navigate(Screen.UiAdvancedAudio.route) },
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },

@@ -12,6 +12,20 @@ Related docs: `docs/SCOPE.md` (what we build / skip) · `docs/PARITY_SUGGESTIONS
 
 ---
 
+## Session summary - 2026-12-12 (Switch-over: the new UI *is* the app)
+
+The Even-style UI is no longer a preview. `MainActivity` boots into it, and the classic UI is gone.
+
+| Area | Change |
+|---|---|
+| Entry | `UiSplash -> onboarding/connect guide -> UiHome` is the only flow. Classic `splash`, `home`, `settings`, `live_*`, `navigate`, `ai_assistant`, `downloader`, `event_monitor`, `voice_notes` routes removed. |
+| Classic UI | Deleted `ui/screens`, `ui/components`, `ui/theme` (~6.2k lines). `ui/navigation/G1App.kt` now hosts only new-UI routes. |
+| Parity | Advanced audio/HUD controls moved to **Settings -> Companion -> Audio & HUD** (gain, adaptive gain, HPF, hardware NS/AGC, DeepFilter strength, YAMNET/VAD, cloud VAD, flush delay, Bluetooth mic, HUD width, stream-to-glasses, bitmap HUD, speaker-change). **Audio Lab Benchmark** and **Mic Test** stay under Developer. |
+| Safety | Connect guide gained **Set up later**, so a failed BLE scan cannot trap first run. The debug `ui_route` deep link now survives the splash for the screenshot harness. |
+| Branding | Launcher adaptive icon and the Android 12 splash both use the new-UI brandmark (`#232323` icon / `#2A2A2A` splash). |
+| Version | `versionName 1.6`, `versionCode 7` (tag `v1.6`). |
+
+Dev-only surfaces intentionally retired with the classic UI: the raw BLE "G1 Device Settings" protocol console (replaced by Display/Brightness/HeadUp/Notification pages) and the OBS-style audio telemetry card (benchmark screen still reports live DSP state).
 
 ## Session summary - 2026-12-12 (Settings, My G1, Dashboard)
 

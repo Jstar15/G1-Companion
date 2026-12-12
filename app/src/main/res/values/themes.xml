@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Base application theme -->
-    <style name="Theme.G1Companion" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <!-- Base application theme: the new UI paints its own dark chrome; keep the window dark so
+         launch never flashes white between the system splash and Compose. -->
+    <style name="Theme.G1Companion" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:statusBarColor">@color/splash_background</item>
+        <item name="android:navigationBarColor">@color/splash_background</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <!-- Splash Screen Theme using AndroidX Core SplashScreen -->
     <style name="Theme.App.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_g1_logo</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_brandmark</item>
         <item name="postSplashScreenTheme">@style/Theme.G1Companion</item>
     </style>
 </resources>

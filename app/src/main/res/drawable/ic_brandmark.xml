@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Even Realities brandmark, recovered from the new UI (assets/ui2/svg/brandmark.svg).
+     Padded into a 108 dp viewport so the Android 12 splash mask does not blow it up full-bleed. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.15"
+        android:scaleY="1.15"
+        android:translateX="28.84"
+        android:translateY="31.77">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M14.4648,0.847656H42.5898V7.89355H14.4648V0.847656Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M7.43359,0.847683H0.402344V36.0772H7.43359V29.0313H14.4648V36.0772H42.5898V29.0313H14.4648V21.9854H42.5898V14.9395H14.4648V7.89355L7.43359,7.89358V0.847683ZM7.43359,21.9854H14.4648V14.9395H7.43359V21.9854Z" />
+    </group>
+</vector>

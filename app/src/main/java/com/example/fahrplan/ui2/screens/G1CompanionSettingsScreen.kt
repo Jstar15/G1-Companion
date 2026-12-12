@@ -41,6 +41,7 @@ fun G1CompanionSettingsScreen(
     onSetReadPace: (Float) -> Unit,
     onOpenModels: () -> Unit,
     onOpenAudioLab: () -> Unit,
+    onOpenAdvancedAudio: () -> Unit,
     onOpenApiKeys: () -> Unit,
     onOpenEventLog: () -> Unit,
     onOpenMicTest: () -> Unit,
@@ -96,6 +97,10 @@ fun G1CompanionSettingsScreen(
                     label = "Read Pace",
                     value = readPaceLabel(readPace),
                     onClick = { picker = CompanionPicker.Pace }
+                ),
+                G1SettingRow(
+                    label = "Audio & HUD (Advanced)",
+                    onClick = onOpenAdvancedAudio
                 )
             ),
             "Adaptive Sound" to listOf(
@@ -125,6 +130,7 @@ fun G1CompanionSettingsScreen(
             ),
             "Developer" to listOf(
                 G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
+                G1SettingRow(label = "Audio Lab Benchmark", icon = "icon_mic", onClick = onOpenAudioLab),
                 G1SettingRow(label = "Event Log", icon = "icon_list", onClick = onOpenEventLog),
                 G1SettingRow(label = "Mic Test", icon = "icon_mic", onClick = onOpenMicTest),
                 G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),

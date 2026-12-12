@@ -31,10 +31,6 @@ import com.example.fahrplan.viewmodel.AIAssistantViewModel
 import com.example.fahrplan.viewmodel.NavigateViewModel
 import com.example.fahrplan.utils.SafeProxySelector
 
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.fahrplan.ui.theme.G1Theme
-
 // --- Custom Factory to inject dependencies into ViewModels ---
 class G1ViewModelFactory(
     private val application: Application,
@@ -109,8 +105,7 @@ class MainActivity : ComponentActivity() {
         handleBenchmarkIntent(intent)
 
         setContent {
-            val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
-            G1Theme(themeMode = themeMode) {
+            com.example.fahrplan.ui2.theme.G1Theme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     G1App(
                         factory = factory,

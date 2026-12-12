@@ -210,7 +210,8 @@ fun G1ConnectGuideScreen(
     stems: List<com.example.fahrplan.core.G1DiscoveredStem>,
     onConnect: () -> Unit,
     onContinue: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onSkip: () -> Unit = onContinue
 ) {
     G1Theme {
         G1Scaffold(title = "Connect", onBack = onBack) { modifier ->
@@ -326,6 +327,18 @@ fun G1ConnectGuideScreen(
                     enabled = !isConnecting,
                     onClick = { if (isConnected) onContinue() else onConnect() }
                 )
+                if (!isConnected) {
+                    Text(
+                        text = "Set up later",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .g1Pressable(onClick = onSkip)
+                            .padding(vertical = 14.dp)
+                    )
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
