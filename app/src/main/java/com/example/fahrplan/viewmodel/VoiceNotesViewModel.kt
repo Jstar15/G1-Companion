@@ -251,7 +251,8 @@ class VoiceNotesViewModel(
         viewModelScope.launch {
             val text = noteTranscriber.transcribe(
                 note.file,
-                language = settings.sourceLanguage.value
+                // Notes follow the phone's own language; the translate source pref is separate.
+                language = java.util.Locale.getDefault().language
             )
             if (!text.isNullOrBlank()) {
                 transcriptsStore.put(key, text)

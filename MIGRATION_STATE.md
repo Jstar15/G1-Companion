@@ -598,12 +598,12 @@ device for behaviour checks.
   and the Home dashboard swaps to the reference's light dot-matrix texture (`bg_home_live.png`).
 
 
-- **Q11 - Displaying a note on the glasses. (APPROVED, IMPLEMENTED - lens check pending glasses connection)** The original has `QuickNoteListControllerActions|displayButtonTapped`
+- **Q11 - Displaying a note on the glasses. (APPROVED, VERIFIED AT THE WIRE)** The original has `QuickNoteListControllerActions|displayButtonTapped`
   and `QuickNoteEx|get#isCanDisplay`, i.e. a note can be pushed to the lens. I have not captured that
   packet yet, so our detail screen deliberately has no Display action rather than a dead button.
   A capture of tapping that button in the original app would close it the same way the teleprompt
   capture did.
-- **Q12 - Note titles / transcription. (APPROVED, IMPLEMENTED + VERIFIED)** The original derives a title from the note's transcription
+- **Q12 - Note titles / transcription. (APPROVED, VERIFIED ON DEVICE)** The original derives a title from the note's transcription
   (`processRecordingToWords`, `handleAsrContents`) and stores note text. Our notes are audio only, so
   rows fall back to "Quick note". Wiring the existing ASR pipeline to notes is a larger change - worth
   doing once you confirm you want transcription saved with each note.

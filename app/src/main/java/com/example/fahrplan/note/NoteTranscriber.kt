@@ -106,32 +106,39 @@ class NoteTranscriber(
             withContext(Dispatchers.Main) { engine.start() }
             val startAt = System.currentTimeMillis()
             delay(400) // let the recogniser attach before the first samples
+
+            // Feed in real time: the recogniser's pipe expects a live microphone stream, and
+            // bursting the whole clip both overruns its queue and delays the final result.
             var index = 0
             val chunk = 9_600 // 100 ms at 48 kHz PCM16
             while (index < pcm.size) {
                 val end = (index + chunk).coerceAtMost(pcm.size)
                 engine.sendAudio(pcm.copyOfRange(index, end))
                 index = end
+                delay(100)
             }
-            // Give the recogniser a short window after the clip is consumed: it needs a moment to
-            // flush the last utterance, and the pipe writer paces the audio in real time.
-            val audioMs = (pcm.size / 2) * 1000L / 48_000L
-            val silenceDeadlineMs = audioMs + 6_000L
+
+            // Let the tail flush; stop() can also emit one last final phrase.
             val deadline = System.currentTimeMillis() + timeoutSeconds * 1_000L
             while (System.currentTimeMillis() < deadline) {
                 delay(200)
                 val text = synchronized(lock) { result.toString().trim() }
                 val quietSince = synchronized(lock) { lastPhraseAt }
                 if (text.isNotEmpty() && System.currentTimeMillis() - quietSince > 1_200) break
-                if (text.isEmpty() && System.currentTimeMillis() - startAt > silenceDeadlineMs) break
+                if (System.currentTimeMillis() - startAt > ((pcm.size / 2) * 1000L / 48_000L) + 8_000L) break
             }
             withContext(Dispatchers.Main) { engine.stop() }
-            // `stop()` can flush one last final phrase.
-            delay(700)
-            synchronized(lock) { result.toString().trim().ifEmpty { null } }
-        } catch (t: Throwable) {
-            runCatching { withContext(Dispatchers.Main) { engine.stop() } }
-            null
+            delay(900)
+            // Some recogniser versions only surface the text through the live transcript flow.
+            val collected = synchronized(lock) { result.toString().trim() }
+            val live = runCatching { engine.partialTranscript.value.trim() }.getOrDefault("")
+            val best = when {
+                collected.isEmpty() -> live
+                live.isEmpty() -> collected
+                live.length > collected.length -> live
+                else -> collected
+            }
+            best.ifEmpty { null }
         } finally {
             runCatching { engine.release() }
         }
