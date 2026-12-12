@@ -362,8 +362,11 @@ class LiveTranslationViewModel(
         _errorMessage.value = null
 
         val currentTranslateModel = settings.translateModel.value
-        val needsCloudKey = !TranslationEngine.isOfflineModel(currentTranslateModel) ||
-            !settings.whisperModel.value.startsWith("Native", ignoreCase = true)
+        val whisperModel = settings.whisperModel.value
+        val asrRunsOnDevice = whisperModel.startsWith("Native", ignoreCase = true) ||
+            com.example.fahrplan.download.ZipformerModelSpec.findByModelName(whisperModel) != null
+        // A key is only needed when translation or ASR actually leaves the device.
+        val needsCloudKey = !TranslationEngine.isOfflineModel(currentTranslateModel) || !asrRunsOnDevice
         if (needsCloudKey && settings.apiKey.value.isBlank()) {
             _errorMessage.value = "OpenAI API key is missing. Open Settings to add your API key."
             return

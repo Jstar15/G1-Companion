@@ -43,16 +43,16 @@ class MlKitLanguageMapperTest {
     }
 
     @Test
-    fun `formatMissingPacksError instructs user to open Models`() {
+    fun `formatMissingPacksError points at the language packs screen`() {
         val single = MlKitLanguageMapper.formatMissingPacksError(listOf("th"))
         assertTrue(single.contains("Thai"))
         assertTrue(single.contains("language pack is not downloaded"))
-        assertTrue(single.contains("Open Models"))
+        assertTrue(single.contains("Tap to open"))
 
         val both = MlKitLanguageMapper.formatMissingPacksError(listOf("th", "en"))
         assertTrue(both.contains("Thai and English"))
         assertTrue(both.contains("language packs are not downloaded"))
-        assertTrue(both.contains("Open Models"))
+        assertTrue(both.contains("Tap to open"))
     }
 
     @Test

@@ -49,6 +49,8 @@ import com.example.fahrplan.ui2.theme.G1Type
 fun G1TranslateScreen(
     sourceLanguageName: String,
     targetLanguageName: String,
+    sourceLanguageCode: String,
+    targetLanguageCode: String,
     sourceLanguageNames: List<String>,
     targetLanguageNames: List<String>,
     monthlyMinutes: Long,
@@ -56,6 +58,8 @@ fun G1TranslateScreen(
     isListening: Boolean,
     isStarting: Boolean,
     phrases: List<String>,
+    errorMessage: String? = null,
+    onOpenLanguagePacks: (() -> Unit)? = null,
     onSelectSource: (String) -> Unit,
     onSelectTarget: (String) -> Unit,
     onSwap: () -> Unit,
@@ -130,7 +134,7 @@ fun G1TranslateScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = languageCode(sourceLanguageName),
+                                text = sourceLanguageCode.uppercase(),
                                 style = G1Type.Code,
                                 color = G1Colors.TextPrimary
                             )
@@ -152,7 +156,7 @@ fun G1TranslateScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = languageCode(targetLanguageName),
+                                text = targetLanguageCode.uppercase(),
                                 style = G1Type.Code,
                                 color = G1Colors.TextPrimary
                             )
@@ -181,6 +185,24 @@ fun G1TranslateScreen(
 
                 Spacer(Modifier.height(12.dp))
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage,
+                            style = G1Type.RowValue,
+                            color = G1Colors.Alert,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .g1Pressable(enabled = onOpenLanguagePacks != null) {
+                                    onOpenLanguagePacks?.invoke()
+                                }
+                                .background(
+                                    G1Colors.Surface,
+                                    RoundedCornerShape(G1Dimens.CardRadius)
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
                     if (isListening) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
@@ -221,8 +243,6 @@ private fun UsageMetric(value: String, caption: String) {
         )
     }
 }
-
-private fun languageCode(name: String): String = name.take(2).uppercase()
 
 /** The circular double-arrow from the reference pair card (no glyph for it in the APK's SVG set). */
 @Composable

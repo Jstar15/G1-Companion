@@ -107,7 +107,7 @@ object MlKitLanguageMapper {
         val names = missingMlKitCodes.map { TranslationPromptBuilder.resolveLanguageName(it) }.distinct()
         val joined = names.joinToString(" and ")
         val packWord = if (names.size == 1) "language pack is" else "language packs are"
-        return "Offline Google $joined $packWord not downloaded. Open Models to download the required language pack(s)."
+        return "Offline Google $joined $packWord not downloaded. Tap to open the language packs and download it."
     }
 }
 

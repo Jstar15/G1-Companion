@@ -58,6 +58,7 @@ sealed class Screen(val route: String) {
     object UiTranscribeLanguage : Screen("ui_transcribe_language")
     object UiTranslateMic : Screen("ui_translate_mic")
     object UiTranscribeMic : Screen("ui_transcribe_mic")
+    object UiTranslationPacks : Screen("ui_translation_packs")
     object UiSettings : Screen("ui_settings")
     object UiTouchBar : Screen("ui_touchbar")
     object UiDeviceInfo : Screen("ui_device_info")
@@ -1264,6 +1265,7 @@ fun G1App(
                     else -> "Not downloaded"
                 }
             }
+            val mlKitDownloaded by settingsViewModel.downloadedMlKitLanguages.collectAsState()
             com.example.fahrplan.ui2.screens.G1FeatureSettingsScreen(
                 title = "Translate Settings",
                 sections = listOf(
@@ -1282,6 +1284,11 @@ fun G1App(
                             label = "Speech Models",
                             value = whisperStatus ?: "Manage",
                             onClick = { navController.navigate(Screen.UiModels.route) }
+                        ),
+                        com.example.fahrplan.ui2.screens.G1SettingRow(
+                            label = "Offline language packs",
+                            value = "${mlKitDownloaded.size} installed",
+                            onClick = { navController.navigate(Screen.UiTranslationPacks.route) }
                         )
                     ),
                     "Audio" to listOf(
@@ -1300,6 +1307,31 @@ fun G1App(
                         )
                     )
                 ),
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiTranslationPacks.route) {
+            val downloaded by settingsViewModel.downloadedMlKitLanguages.collectAsState()
+            val downloading by settingsViewModel.downloadingMlKitLanguages.collectAsState()
+            val packError by settingsViewModel.mlKitPackError.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                settingsViewModel.refreshMlKitLanguagePacks()
+            }
+            val rows = settingsViewModel.mlKitSupportedLanguages.entries
+                .sortedBy { it.key }
+                .map { (name, code) ->
+                    val mlKitCode = com.example.fahrplan.translator.MlKitLanguageMapper.toMlKitCode(code)
+                    com.example.fahrplan.ui2.screens.G1LanguagePackRow(
+                        name = name,
+                        appCode = code,
+                        isDownloaded = mlKitCode != null && mlKitCode in downloaded,
+                        isDownloading = mlKitCode != null && mlKitCode in downloading
+                    )
+                }
+            com.example.fahrplan.ui2.screens.G1TranslationPacksScreen(
+                rows = rows,
+                errorMessage = packError,
+                onDownload = { settingsViewModel.downloadMlKitLanguagePack(it) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -1443,6 +1475,9 @@ fun G1App(
                 onBack = { navController.popBackStack() },
                 onOpenFeatureSettings = {
                     navController.navigate(Screen.UiTranslateSettings.route)
+                },
+                onOpenLanguagePacks = {
+                    navController.navigate(Screen.UiTranslationPacks.route)
                 }
             )
         }

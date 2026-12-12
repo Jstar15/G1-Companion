@@ -23,7 +23,8 @@ fun G1TranslateRoute(
     settings: SettingsViewModel,
     translation: LiveTranslationViewModel,
     onBack: () -> Unit,
-    onOpenFeatureSettings: (() -> Unit)? = null
+    onOpenFeatureSettings: (() -> Unit)? = null,
+    onOpenLanguagePacks: (() -> Unit)? = null
 ) {
     val sourceCode by settings.sourceLanguage.collectAsState()
     val targetCode by settings.targetLanguage.collectAsState()
@@ -31,6 +32,7 @@ fun G1TranslateRoute(
     val isListening by translation.liveTranscriptionController.isListening.collectAsState()
     val isStarting by translation.isStarting.collectAsState()
     val phrasesState by translation.translatedPhrases.collectAsState()
+    val errorMessage by translation.errorMessage.collectAsState()
 
     val context = LocalContext.current
     val usageStore = remember { TranslationUsageStore(context) }
@@ -66,6 +68,8 @@ fun G1TranslateRoute(
             .firstOrNull { targetCodeByName[it] == targetCode }
             ?: targetLanguageNames.firstOrNull()
             ?: "English",
+        sourceLanguageCode = sourceCode,
+        targetLanguageCode = targetCode,
         sourceLanguageNames = sourceLanguageNames,
         targetLanguageNames = targetLanguageNames,
         monthlyMinutes = monthly,
@@ -75,6 +79,8 @@ fun G1TranslateRoute(
         phrases = phrasesState
             .map { it.translatedText }
             .filter { it.isNotBlank() && it != "Translating..." },
+        errorMessage = errorMessage,
+        onOpenLanguagePacks = onOpenLanguagePacks,
         onSelectSource = { name -> codeByName[name]?.let { settings.setSourceLanguage(it) } },
         onSelectTarget = { name -> targetCodeByName[name]?.let { settings.setTargetLanguage(it) } },
         onSwap = { settings.swapLanguages() },
