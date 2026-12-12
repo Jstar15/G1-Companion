@@ -678,6 +678,12 @@ fun G1App(
             val timeout by notifVm.notificationTimeoutSeconds.collectAsState()
             val loading by notifVm.isLoading.collectAsState()
             val status by notifVm.statusMessage.collectAsState()
+            val categoryState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    com.example.fahrplan.notification.NotificationCategoryBucket.allWireValues -
+                        com.example.fahrplan.notification.NotificationCategoryPrefs.disabled(notifCtx)
+                )
+            }
             val mirrorState = androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(
                     com.example.fahrplan.notification.NotificationMirrorPrefs.isEnabled(notifCtx)
@@ -705,6 +711,14 @@ fun G1App(
                 onSetMirror = { enabled ->
                     com.example.fahrplan.notification.NotificationMirrorPrefs.setEnabled(notifCtx, enabled)
                     mirrorState.value = enabled
+                },
+                enabledCategories = categoryState.value,
+                onToggleCategory = { bucket, enabled ->
+                    com.example.fahrplan.notification.NotificationCategoryPrefs
+                        .setEnabled(notifCtx, bucket, enabled)
+                    categoryState.value =
+                        com.example.fahrplan.notification.NotificationCategoryBucket.allWireValues -
+                        com.example.fahrplan.notification.NotificationCategoryPrefs.disabled(notifCtx)
                 },
                 onOpenAppFilter = { navController.navigate(Screen.UiNotifApps.route) },
                 onOpenListenerSettings = {

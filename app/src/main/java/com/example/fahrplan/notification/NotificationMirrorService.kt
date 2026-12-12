@@ -41,7 +41,8 @@ class NotificationMirrorService : NotificationListenerService() {
                 title = text.first,
                 body = text.second,
                 recentlyMirrored = recentlyMirrored(sbn),
-                isBlocked = blocked
+                isBlocked = blocked,
+                disabledCategories = NotificationCategoryPrefs.disabled(this)
             )
         ) {
             return

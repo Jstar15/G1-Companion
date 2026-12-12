@@ -25,10 +25,15 @@ object NotificationMirrorFilter {
         title: String,
         body: String,
         recentlyMirrored: Boolean,
-        isBlocked: Boolean = false
+        isBlocked: Boolean = false,
+        disabledCategories: Set<String> = emptySet()
     ): Boolean {
         if (!isEnabled) return false
         if (isBlocked) return false
+        // Category-level filter: Calendar / Call / Messages / Mail / Apps (reference Notification Filter).
+        if (NotificationCategoryBucket.fromCategory(notificationCategory).wire in disabledCategories) {
+            return false
+        }
         if (packageName == ownPackage) return false
         if (isOngoing) return false
         if (notificationCategory != null && notificationCategory in SKIPPED_CATEGORIES) return false

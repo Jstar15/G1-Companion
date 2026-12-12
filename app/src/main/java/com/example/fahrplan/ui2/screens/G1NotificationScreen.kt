@@ -59,6 +59,9 @@ fun G1NotificationSettingsScreen(
     onSetMirror: (Boolean) -> Unit,
     onOpenListenerSettings: () -> Unit,
     onOpenAppFilter: () -> Unit,
+    enabledCategories: Set<String> = com.example.fahrplan.notification.NotificationCategoryBucket
+        .allWireValues,
+    onToggleCategory: (com.example.fahrplan.notification.NotificationCategoryBucket, Boolean) -> Unit = { _, _ -> },
     onSendTest: () -> Unit,
     onClearTest: () -> Unit,
     onBack: () -> Unit
@@ -187,6 +190,39 @@ fun G1NotificationSettingsScreen(
                             )
                         }
                     }
+                }
+
+                G1SectionHeader("Notification Filter")
+                G1Group {
+                    com.example.fahrplan.notification.NotificationCategoryBucket.entries
+                        .forEachIndexed { index, bucket ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(G1Dimens.RowHeight)
+                                    .padding(horizontal = 20.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                G1Icon(
+                                    name = bucket.icon,
+                                    modifier = Modifier
+                                        .padding(end = 16.dp)
+                                        .size(G1Dimens.RowIcon),
+                                    tint = G1Colors.TextPrimary
+                                )
+                                Text(
+                                    text = bucket.label,
+                                    style = G1Type.RowLabel,
+                                    color = G1Colors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                G1Switch(
+                                    checked = bucket.wire in enabledCategories,
+                                    onCheckedChange = { onToggleCategory(bucket, it) },
+                                    enabled = mirrorEnabled
+                                )
+                            }
+                        }
                 }
 
                 G1SectionHeader("Trigger Mode")
