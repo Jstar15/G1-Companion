@@ -50,7 +50,7 @@ import java.util.Locale
 /**
  * Home, rebuilt against `docs/ui-reference/01-home-top.png`.
  *
- * Structure: top bar (menu \u00C3\u0192\u00E2\u20AC\u0161\u00B7 wordmark \u00C3\u0192\u00E2\u20AC\u0161\u00B7 notifications \u00C3\u0192\u00E2\u20AC\u0161\u00B7 settings) \u00C3\u0192\u00C2\u00A2\u00C3\u00A2\u00E2\u201A\u00AC\u00C2\u00A0\u00C3\u00A2\u00E2\u201A\u00AC\u00E2\u201E\u00A2 HUD preview card \u00C3\u0192\u00C2\u00A2\u00C3\u00A2\u00E2\u201A\u00AC\u00C2\u00A0\u00C3\u00A2\u00E2\u201A\u00AC\u00E2\u201E\u00A2 2-column
+ * Structure: top bar (menu wordmark notifications settings) HUD preview card 2-column
  * grid of feature tiles. Ordering follows the reference with QuickNote omitted (decision D3/SCOPE).
  */
 @Composable
