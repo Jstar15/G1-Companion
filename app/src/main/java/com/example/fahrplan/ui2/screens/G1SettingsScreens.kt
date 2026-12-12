@@ -41,8 +41,8 @@ data class G1SettingRow(
 )
 
 /**
- * Per-feature settings page: a titled screen whose groups list `label Ã¢â€ â€™ value Ã¢â‚¬Âº` rows.
- * Mirrors the reference's feature-settings pages (e.g. Translate Ã¢â€ â€™ HeadUp Display / Voice Input).
+ * Per-feature settings page: a titled screen whose groups list `label \u00C3\u00A2\u00E2\u20AC\u00A0\u00E2\u20AC\u2122 value \u00C3\u00A2\u00E2\u201A\u00AC\u00C2\u00BA` rows.
+ * Mirrors the reference's feature-settings pages (e.g. Translate \u00C3\u00A2\u00E2\u20AC\u00A0\u00E2\u20AC\u2122 HeadUp Display / Voice Input).
  */
 @Composable
 fun G1FeatureSettingsScreen(

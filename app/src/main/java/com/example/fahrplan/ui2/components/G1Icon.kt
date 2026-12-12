@@ -17,7 +17,7 @@ import com.example.fahrplan.ui2.theme.G1Colors
  * (`app/src/main/assets/ui2/svg/<name>.svg`).
  *
  * Icons are monochrome in the original and are tinted at draw time, so the shipped fill colour
- * (dark or light variant) does not matter — always use the base name.
+ * (dark or light variant) does not matter \u2014 always use the base name.
  */
 @Composable
 fun G1Icon(
@@ -41,7 +41,7 @@ fun G1Icon(
     )
 }
 
-/** Multi-colour illustration (brandmark, device render) — rendered without a tint. */
+/** Multi-colour illustration (brandmark, device render) \u2014 rendered without a tint. */
 @Composable
 fun G1Artwork(
     name: String,

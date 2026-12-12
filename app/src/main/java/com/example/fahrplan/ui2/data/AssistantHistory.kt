@@ -20,7 +20,7 @@ object ConversationTitles {
     fun fromFirstUserLine(text: String): String {
         val single = text.replace(Regex("\\s+"), " ").trim()
         if (single.isEmpty()) return "Voice chat"
-        return if (single.length <= MAX_TITLE) single else single.take(MAX_TITLE - 1).trimEnd() + "…"
+        return if (single.length <= MAX_TITLE) single else single.take(MAX_TITLE - 1).trimEnd() + "\u2026"
     }
 }
 

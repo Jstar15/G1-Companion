@@ -49,7 +49,7 @@ fun G1GalleryScreen(onBack: () -> Unit) {
                     G1ListRow(label = "Secondary #919191", value = "15 sp")
                     G1ListRow(label = "Destructive #FF453A", destructive = true, showChevron = true)
                 }
-                G1HelperText("Cards #232323 sit on a #2A2A2A page — the reference's inverted elevation.")
+                G1HelperText("Cards #232323 sit on a #2A2A2A page \u2014 the reference's inverted elevation.")
 
                 G1SectionHeader("Rows")
                 G1Group {

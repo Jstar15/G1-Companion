@@ -47,8 +47,8 @@ import com.example.fahrplan.ui2.theme.G1Type
 /**
  * TouchBar Control, rebuilt against `docs/ui-reference/probe/touchbar_control.png`.
  *
- * Guide (their own onboarding photograph) → Customization (our three configurable triggers, each
- * opening a single-select of its allowed actions) → Default (read-only mapping table).
+ * Guide (their own onboarding photograph) \u2192 Customization (our three configurable triggers, each
+ * opening a single-select of its allowed actions) \u2192 Default (read-only mapping table).
  */
 @Composable
 fun G1TouchBarScreen(

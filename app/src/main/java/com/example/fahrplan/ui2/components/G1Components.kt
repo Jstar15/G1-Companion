@@ -37,7 +37,7 @@ fun G1SectionHeader(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Card container that groups rows Ã¢â‚¬â€ the darker `#232323` surface on the `#2A2A2A` page.
+ * Card container that groups rows \u00C3\u00A2\u00E2\u201A\u00AC\u00E2\u20AC\u009D the darker `#232323` surface on the `#2A2A2A` page.
  */
 @Composable
 fun G1Group(
@@ -172,7 +172,7 @@ fun G1PrimaryAction(
     }
 }
 
-/** Small helper copy under groups (`To use the phone's microphoneÃ¢â‚¬Â¦`). */
+/** Small helper copy under groups (`To use the phone's microphone\u2026`). */
 @Composable
 fun G1HelperText(text: String, modifier: Modifier = Modifier) {
     Text(

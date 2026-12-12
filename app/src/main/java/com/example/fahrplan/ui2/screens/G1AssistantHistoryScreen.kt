@@ -108,7 +108,7 @@ fun G1AssistantHistoryScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            text = "${NoteFormat.clock(conversation.startedAtMillis)} · ${conversation.turns} turns",
+                                            text = "${NoteFormat.clock(conversation.startedAtMillis)} \u00B7 ${conversation.turns} turns",
                                             style = G1Type.RowValue,
                                             color = G1Colors.TextSecondary
                                         )

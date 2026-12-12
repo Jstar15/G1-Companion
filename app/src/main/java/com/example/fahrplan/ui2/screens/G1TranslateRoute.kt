@@ -16,7 +16,7 @@ import kotlinx.coroutines.delay
 /**
  * Binds the reference-styled Translate screen to the real pipeline: the same
  * [LiveTranslationViewModel] the classic screen drives, so audio, ASR and translation behaviour are
- * untouched — only the presentation changed.
+ * untouched \u2014 only the presentation changed.
  */
 @Composable
 fun G1TranslateRoute(

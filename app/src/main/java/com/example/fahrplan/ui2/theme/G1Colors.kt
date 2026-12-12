@@ -12,7 +12,7 @@ object G1Colors {
     /** Page background (margins, gaps between cards). */
     val Background = Color(0xFF2A2A2A)
 
-    /** Card / group surface — darker than the page. */
+    /** Card / group surface \u2014 darker than the page. */
     val Surface = Color(0xFF232323)
 
     /** Slightly lifted surface used by the HUD preview card. */

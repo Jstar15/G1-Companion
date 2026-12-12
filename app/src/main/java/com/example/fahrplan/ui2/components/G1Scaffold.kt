@@ -37,6 +37,7 @@ fun G1Scaffold(
     actionIcon: String? = null,
     actionDescription: String? = null,
     onAction: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit
 ) {
     Column(
@@ -75,18 +76,24 @@ fun G1Scaffold(
                 modifier = Modifier.weight(1f)
             )
 
-            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (actionIcon != null && onAction != null) {
-                    G1Icon(
-                        name = actionIcon,
-                        modifier = Modifier.size(G1Dimens.HeaderIcon),
-                        tint = G1Colors.TextSecondary
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onAction)
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (actions != null) {
+                    actions()
+                } else {
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        if (actionIcon != null && onAction != null) {
+                            G1Icon(
+                                name = actionIcon,
+                                modifier = Modifier.size(G1Dimens.HeaderIcon),
+                                tint = G1Colors.TextSecondary
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clickable(onClick = onAction)
+                            )
+                        }
+                    }
                 }
             }
         }

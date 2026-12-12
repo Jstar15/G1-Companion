@@ -39,7 +39,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 /**
  * Translate, rebuilt against `docs/ui-reference/06-translate.png` + `probe/picker_left.png`.
  *
- * Layout: usage card Ã¢â€ â€™ language pair card (two wheels that open in place) Ã¢â€ â€™ full-width Engage.
+ * Layout: usage card \u00C3\u00A2\u00E2\u20AC\u00A0\u00E2\u20AC\u2122 language pair card (two wheels that open in place) \u00C3\u00A2\u00E2\u20AC\u00A0\u00E2\u20AC\u2122 full-width Engage.
  * Selecting a language is positional: the row at the centre of each wheel is the selection.
  */
 @Composable
@@ -178,7 +178,7 @@ fun G1TranslateScreen(
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
                 G1PrimaryAction(
                     label = when {
-                        isStarting -> "StartingÃ¢â‚¬Â¦"
+                        isStarting -> "Starting\u2026"
                         isListening -> "Stop"
                         else -> "Engage"
                     },

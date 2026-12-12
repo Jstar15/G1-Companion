@@ -34,7 +34,7 @@ import com.example.fahrplan.ui2.theme.G1Theme
 import com.example.fahrplan.ui2.theme.G1Type
 
 /**
- * My G1 â€” the device page (reference `docs/ui-reference/04-my-g1.png`).
+ * My G1 \u2014 the device page (reference `docs/ui-reference/04-my-g1.png`).
  *
  * The hero swaps on real device state exactly like the original: the wearing render while paired,
  * the folded/unpaired render otherwise, both lifted from the reference APK's `img/glass/g1` set.

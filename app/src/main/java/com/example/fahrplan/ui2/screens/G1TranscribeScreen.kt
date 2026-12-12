@@ -31,7 +31,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 /**
  * Transcribe, rebuilt against `docs/ui-reference/07-transcribe.png`.
  *
- * Saved sessions are grouped by month with a 3-line row (title Â· time Â· date + duration); while a
+ * Saved sessions are grouped by month with a 3-line row (title \u00B7 time \u00B7 date + duration); while a
  * session is running the live transcript replaces the list and the action becomes `Stop`.
  */
 @Composable
@@ -71,7 +71,7 @@ fun G1TranscribeScreen(
                         ) {
                             if (liveLines.isEmpty()) {
                                 Text(
-                                    text = "Listeningâ€¦",
+                                    text = "Listening\u2026",
                                     style = G1Type.RowLabel,
                                     color = G1Colors.TextSecondary
                                 )
@@ -109,7 +109,7 @@ fun G1TranscribeScreen(
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 24.dp)) {
                     G1PrimaryAction(
                         label = when {
-                            isStarting -> "Startingâ€¦"
+                            isStarting -> "Starting\u2026"
                             isListening -> "Stop"
                             else -> "Engage"
                         },
@@ -141,7 +141,7 @@ private fun NoteRow(note: TranscriptionNote) {
         Spacer(Modifier.height(2.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "${NoteFormat.date(note.startedAtMillis)} Â· ${NoteFormat.duration(note.durationSeconds)}",
+                text = "${NoteFormat.date(note.startedAtMillis)} \u00B7 ${NoteFormat.duration(note.durationSeconds)}",
                 style = G1Type.RowValue,
                 color = G1Colors.TextSecondary,
                 maxLines = 1,

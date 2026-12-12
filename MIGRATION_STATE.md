@@ -153,7 +153,16 @@ Effective goal count after exclusions: **26** (G0–G3, G5–G7, G10–G28, G30�
 | G21 (Device Info) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G17 (HeadUp) | ✅ | ✅ | ✅ | ⏳ | 🔄 |
 | G14 (Assistant history) | ✅ | ✅ | ✅ | ✅ | 🔄 |
+| G13 (Teleprompt) | ✅ | ✅ | ✅ | ✅ | 🔄 |
 | G1–G31 | ⏳ | ⏳ | ⏳ | ⏳ | ⏳ |
+
+**G13 notes:** `Files N` count with `New` / `Import` (system file picker for `text/plain`), script rows
+with word count + date, and a themed editor whose `Start` / `Stop` push to the glasses via
+`initTeleprompter` / `exitTeleprompter`. Title derives from the first line (`TelepromptText`,
+unit-tested); scripts persist in `TelepromptStore` and save on both header-back and system back.
+Verified end to end on device: typed a script, left the editor, list shows `Files 1` with the row.
+Housekeeping: all `ui2` sources were converted to pure-ASCII `\uXXXX` escapes after PowerShell
+text round-trips corrupted ellipses/dashes/degrees (visible as mojibake in one build).
 
 **G14 notes:** month-grouped conversation list with `+` new-chat action, backed by a local
 `AssistantHistoryStore`; a finished voice session is saved with the first user line as its title
