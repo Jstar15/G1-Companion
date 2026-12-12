@@ -470,3 +470,4 @@ in the app.
 | 2026-12-12 | B | PR-01 scan sheet now lists nearby stems (signal bucket, side, address) |
 | 2026-12-12 | B | Reset Options page (safe resets only) per Q4 answer |
 | 2026-12-12 | C | Q5 approved: notification mirroring queued |
+| 2026-12-12 | C | Notification mirroring (Q5): `NotificationMirrorService` + filter rules (6 tests), component-level access check, verified on device via logcat |

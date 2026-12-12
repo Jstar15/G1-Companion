@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private val repository by lazy { G1Repository(application) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.example.fahrplan.core.G1Runtime.repository = repository
         installSplashScreen()
         super.onCreate(savedInstanceState)
         SafeProxySelector.install()

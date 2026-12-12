@@ -655,19 +655,47 @@ fun G1App(
         }
         composable(Screen.UiNotification.route) {
             val notifVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val notifCtx = androidx.compose.ui.platform.LocalContext.current
             val connected by connectionViewModel.isConnected.collectAsState()
             val autoDisplay by notifVm.isNotificationAutoDisplay.collectAsState()
             val timeout by notifVm.notificationTimeoutSeconds.collectAsState()
             val loading by notifVm.isLoading.collectAsState()
             val status by notifVm.statusMessage.collectAsState()
+            val mirrorState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    com.example.fahrplan.notification.NotificationMirrorPrefs.isEnabled(notifCtx)
+                )
+            }
+            val accessState = androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(
+                    com.example.fahrplan.notification.NotificationMirrorPrefs.hasListenerAccess(notifCtx)
+                )
+            }
             com.example.fahrplan.ui2.screens.G1NotificationSettingsScreen(
                 isConnected = connected,
                 autoDisplay = autoDisplay,
                 timeoutSeconds = timeout,
                 isLoading = loading,
                 statusMessage = status,
+                mirrorEnabled = mirrorState.value,
+                hasListenerAccess = accessState.value,
                 onSetAutoDisplay = { notifVm.setNotificationAutoDisplay(it) },
                 onSetTimeout = { notifVm.setNotificationTimeoutSeconds(it) },
+                onSetMirror = { enabled ->
+                    com.example.fahrplan.notification.NotificationMirrorPrefs.setEnabled(notifCtx, enabled)
+                    mirrorState.value = enabled
+                },
+                onOpenListenerSettings = {
+                    runCatching {
+                        notifCtx.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    accessState.value =
+                        com.example.fahrplan.notification.NotificationMirrorPrefs.hasListenerAccess(notifCtx)
+                },
                 onSendTest = {
                     notifVm.clearStatusMessage()
                     notifVm.sendTestNotification()

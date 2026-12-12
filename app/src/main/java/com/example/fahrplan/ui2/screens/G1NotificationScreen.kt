@@ -49,8 +49,12 @@ fun G1NotificationSettingsScreen(
     timeoutSeconds: Int,
     isLoading: Boolean,
     statusMessage: String?,
+    mirrorEnabled: Boolean,
+    hasListenerAccess: Boolean,
     onSetAutoDisplay: (Boolean) -> Unit,
     onSetTimeout: (Int) -> Unit,
+    onSetMirror: (Boolean) -> Unit,
+    onOpenListenerSettings: () -> Unit,
     onSendTest: () -> Unit,
     onClearTest: () -> Unit,
     onBack: () -> Unit
@@ -111,6 +115,63 @@ fun G1NotificationSettingsScreen(
                                 uncheckedTrackColor = G1Colors.Divider
                             )
                         )
+                    }
+                }
+
+                G1SectionHeader("Mirroring")
+                G1Group {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mirror phone notifications",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            Text(
+                                text = "Send other apps' notifications to the glasses",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = mirrorEnabled,
+                            onCheckedChange = onSetMirror,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = G1Colors.TextBright,
+                                checkedTrackColor = G1Colors.Accent,
+                                uncheckedThumbColor = G1Colors.TextSecondary,
+                                uncheckedTrackColor = G1Colors.Divider
+                            )
+                        )
+                    }
+                    if (!hasListenerAccess) {
+                        G1GroupDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(G1Dimens.RowHeight)
+                                .g1Pressable(onClick = onOpenListenerSettings)
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Notification access",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary
+                            )
+                            Text(
+                                text = "Grant",
+                                style = G1Type.RowValue,
+                                color = G1Colors.Accent
+                            )
+                        }
                     }
                 }
 
