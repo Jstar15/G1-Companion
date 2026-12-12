@@ -380,6 +380,23 @@ fun G1App(
                             )
                         )
                         kotlinx.coroutines.delay(120)
+                        if (cfg.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
+                            val body = when (cfg.widget) {
+                                com.example.fahrplan.dashboard.DashboardWidget.QUICK_NOTE ->
+                                    voiceNotesViewModel.transcripts.value.values.firstOrNull()
+                                        ?: "No quick note yet"
+                                com.example.fahrplan.dashboard.DashboardWidget.NEWS ->
+                                    com.example.fahrplan.dashboard.NewsFeed.topHeadline()
+                                        ?: "No news right now"
+                                com.example.fahrplan.dashboard.DashboardWidget.MAP ->
+                                    "Map \u00B7 open Navigate for the live route"
+                            }
+                            val image = com.example.fahrplan.core.G1BitmapRenderer.createTextBmp(
+                                "${cfg.widget.label}\n$body",
+                                textSize = 22f
+                            )
+                            repository.displayBitmap(image)
+                        }
                     }
                 }
             }
