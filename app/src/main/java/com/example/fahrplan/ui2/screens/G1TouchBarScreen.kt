@@ -55,6 +55,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 fun G1TouchBarScreen(
     actionFor: (G1ShortcutTrigger) -> G1ShortcutAction,
     onSetAction: (G1ShortcutTrigger, G1ShortcutAction) -> Unit,
+    onResetDefaults: () -> Unit,
     onBack: () -> Unit
 ) {
     var editing by remember { mutableStateOf<G1ShortcutTrigger?>(null) }
@@ -139,6 +140,30 @@ fun G1TouchBarScreen(
                     }
                 }
                 G1HelperText("A custom gesture only fires when no other feature is active.")
+
+                Spacer(Modifier.height(8.dp))
+                G1Group {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .g1Pressable(onClick = onResetDefaults)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Reset to defaults",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary
+                        )
+                        Text(
+                            text = "Reset",
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary
+                        )
+                    }
+                }
 
                 G1SectionHeader("Default")
                 G1Group {

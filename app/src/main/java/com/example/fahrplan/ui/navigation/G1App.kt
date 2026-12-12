@@ -87,6 +87,7 @@ sealed class Screen(val route: String) {
     object UiAssistantChat : Screen("ui_assistant_chat")
     object UiBrightness : Screen("ui_brightness")
     object UiNavigate : Screen("ui_navigate")
+    object UiDisplay : Screen("ui_display")
     object UiTeleprompt : Screen("ui_teleprompt")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
@@ -668,6 +669,27 @@ fun G1App(
                 onBack = { navController.popBackStack() }
             )
         }
+        composable(Screen.UiDisplay.route) {
+            val displayVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val height by displayVm.displayHeight.collectAsState()
+            val depth by displayVm.displayDepth.collectAsState()
+            val connected by connectionViewModel.isConnected.collectAsState()
+            val loading by displayVm.isLoading.collectAsState()
+            val status by displayVm.statusMessage.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(Unit) { displayVm.fetchDisplaySettings() }
+            com.example.fahrplan.ui2.screens.G1DisplaySettingsScreen(
+                height = height,
+                depth = depth,
+                isConnected = connected,
+                isLoading = loading,
+                statusMessage = status,
+                onSetHeight = { displayVm.setDisplayHeight(it) },
+                onSetDepth = { displayVm.setDisplayDepth(it) },
+                onPreview = { displayVm.startDisplayPreview() },
+                onSave = { displayVm.applyDisplaySettings() },
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(Screen.UiNavigate.route) {
             val mirror by navigateViewModel.isMapsMirrorEnabled.collectAsState()
             val notifAccess by navigateViewModel.hasNotificationAccess.collectAsState()
@@ -752,6 +774,7 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1TouchBarScreen(
                 actionFor = { trigger -> settingsViewModel.actionFor(trigger) },
                 onSetAction = { trigger, action -> settingsViewModel.setShortcutAction(trigger, action) },
+                onResetDefaults = { settingsViewModel.resetShortcutsToDefaults() },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -775,7 +798,8 @@ fun G1App(
                     navController.navigate(Screen.UiSplash.route)
                 },
                 onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
-                onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) }
+                onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
+                onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) }
             )
         }
         composable(Screen.UiTranslateSettings.route) {

@@ -28,7 +28,8 @@ fun G1SettingsRoute(
     onOpenNotification: () -> Unit,
     onReplayIntro: () -> Unit,
     onOpenGallery: () -> Unit,
-    onOpenCompanion: () -> Unit
+    onOpenCompanion: () -> Unit,
+    onOpenDisplay: () -> Unit
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -45,6 +46,7 @@ fun G1SettingsRoute(
                 G1SettingRow(label = "Teleprompt", icon = "icon_teleprompt")
             ),
             "General" to listOf(
+                G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
                 G1SettingRow(label = "HeadUp Settings", icon = "icon_headup", onClick = onOpenHeadUp),
                 G1SettingRow(label = "Theme", value = "Automatic", onClick = onOpenTheme)
             ),

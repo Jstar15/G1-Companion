@@ -103,6 +103,11 @@ Brightness and Home → Settings after the swap.
 - [x] DI-01 Key/value rows in one group
 - [x] DI-02 No firmware row (product ships no OTA path) and no warranty row
 
+### Display - ref `probe/settings_display.png`
+- [x] DS-01 Height (0-8) and focal depth (1-9) sliders with a live clamped summary
+- [x] DS-02 Preview on glasses and Save to glasses (real 0x3B / 0x26 calls)
+- [x] DS-03 Honest disabled state when the glasses are unpaired
+
 ### Brightness - ref `probe/settings_display.png`
 - [x] BR-01 Live percentage + slider writing to the glasses
 - [x] BR-02 Auto Brightness switch + range row
@@ -148,6 +153,7 @@ Brightness and Home → Settings after the swap.
 - [x] TB-01 `Guide` framed illustration with overlay label
 - [x] TB-02 `Customization` rows + helper copy ("fires only when no other feature is active")
 - [x] TB-03 `Default` read-only mapping table
+- [x] TB-06 Reset to defaults writes every trigger back to its default action
 - [x] TB-04 Reachable from My G1 -> Control Center
 - [x] TB-05 Head-Up Tilt defaults to Disabled (opt-in) - earlier behaviour kept
 
