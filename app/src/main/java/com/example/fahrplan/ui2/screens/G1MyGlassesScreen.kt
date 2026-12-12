@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.R
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
+import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1ListRow
 import com.example.fahrplan.ui2.components.G1Scaffold
@@ -51,8 +52,9 @@ fun G1MyGlassesScreen(
     isSilentMode: Boolean,
     onToggleSilentMode: (Boolean) -> Unit,
     caseBatteryPercent: Int? = null,
-    chargingLabel: String = "Unknown",
-    wearLabel: String = "Unknown"
+    chargingLabel: String = "\u2014",
+    caseCharging: Boolean? = null,
+    wearLabel: String = "\u2014"
 ) {
     G1Theme {
         G1Scaffold(
@@ -94,6 +96,21 @@ fun G1MyGlassesScreen(
                         modifier = Modifier.size(24.dp),
                         tint = G1Colors.TextPrimary
                     )
+                    if (caseBatteryPercent != null) {
+                        Spacer(Modifier.size(18.dp))
+                        // Reference shows the case next to the glasses, each with its own level.
+                        Text(
+                            text = "${caseBatteryPercent}%",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        G1Icon(
+                            name = if (caseCharging == true) "icon_case_charging" else "icon_case",
+                            modifier = Modifier.size(24.dp),
+                            tint = G1Colors.TextPrimary
+                        )
+                    }
                 }
 
                 G1SectionHeader("Basic Info")
@@ -110,12 +127,17 @@ fun G1MyGlassesScreen(
                 G1Group {
                     G1ListRow(
                         label = "Case Battery",
-                        value = caseBatteryPercent?.let { "$it%" } ?: "--",
+                        value = caseBatteryPercent?.let { "$it%" } ?: "\u2014",
                         showChevron = false
                     )
                     G1ListRow(label = "Charging", value = chargingLabel, showChevron = false)
                     G1ListRow(label = "Wear State", value = wearLabel, showChevron = false)
                 }
+
+                G1HelperText(
+                    "Case battery, charging and wear state arrive from the glasses a few seconds " +
+                        "after they connect."
+                )
 
                 G1SectionHeader("Control Center")
                 G1Group {

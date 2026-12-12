@@ -1453,8 +1453,18 @@ fun G1App(
                 isSilentMode = silentMode,
                 onToggleSilentMode = { silentVm.setSilentMode(it) },
                 caseBatteryPercent = telemetry.caseBatteryPercent,
-                chargingLabel = telemetry.chargingLabel(),
-                wearLabel = telemetry.wearLabel()
+                caseCharging = telemetry.caseCharging,
+                chargingLabel = when {
+                    telemetry.caseCharging != null || telemetry.glassesCharging != null ->
+                        telemetry.chargingLabel()
+                    connected -> "Reading\u2026"
+                    else -> "\u2014"
+                },
+                wearLabel = when {
+                    telemetry.worn != null || telemetry.lidOpen != null -> telemetry.wearLabel()
+                    connected -> "Reading\u2026"
+                    else -> "\u2014"
+                }
             )
         }
 

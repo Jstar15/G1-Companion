@@ -666,3 +666,23 @@ live on the Home grid.
 Dead or duplicate rows removed: **Text Translate** left the settings list (it is a feature, reachable
 from Home and from Translate), and **Teleprompt** is no longer an inert row now that its settings page
 exists.
+
+### Case telemetry (2026-12-12)
+
+Case battery, charging and wear state are pushed by the glasses as `0xF5` device events, not
+queryable. Verified live on our own connection:
+
+```
+F5-0A-38 -> GlassesSideBatteryLevel(56)
+F5-0F-3C -> CaseBatteryLevel(60)
+F5-0E-00 -> CaseCharging(false)
+F5-09-00 -> GlassesSideCharging(false)
+```
+
+They arrive a few seconds **after** connecting, so My G1 previously showed `--` long enough to look
+broken. It now reads:
+
+- hero line shows **glasses % next to case %** with their battery/case glyphs, like the reference;
+- Status rows show **Reading...** while the events are pending (instead of `--`), then the live
+  values (Case Battery 60 %, Charging "Not charging");
+- a helper line explains that the data arrives a few seconds after connecting.
