@@ -145,7 +145,7 @@ fun G1App(
                 val modeByte = when (cfg.mode) {
                     com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
                     com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
-                    com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x00
+                    com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
                 }
                 repository.sendDashboardLayout(
                     com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
@@ -1059,6 +1059,9 @@ fun G1App(
             var widgetSeq by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0x30)
             }
+            var probeByte by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(0x00)
+            }
             suspend fun pushWidget() {
                 val widget = config.widget
                 val text = when (widget) {
@@ -1098,7 +1101,7 @@ fun G1App(
                             val modeByte = when (updated.mode) {
                                 com.example.fahrplan.dashboard.DashboardDisplayMode.FULL -> 0x01
                                 com.example.fahrplan.dashboard.DashboardDisplayMode.DUAL -> 0x02
-                                com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x00
+                                com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL -> 0x03
                             }
                             repository.sendDashboardLayout(
                                 com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
@@ -1106,11 +1109,26 @@ fun G1App(
                                     modeByte = modeByte
                                 )
                             )
+                            // The reference repaints widget content right after a layout change.
+                            pushWidget()
                         }
                     }
                 },
                 onPreview = { dashboardScope.launch { pushWidget() } },
                 previewStatus = previewStatus,
+                probeByte = probeByte,
+                onProbeMode = { requested ->
+                    dashboardScope.launch {
+                        val byte = requested and 0x03
+                        repository.sendDashboardLayout(
+                            com.example.fahrplan.dashboard.DashboardLayoutFrame.build(
+                                seq = widgetSeq++,
+                                modeByte = byte
+                            )
+                        )
+                        probeByte = (byte + 1) and 0x03
+                    }
+                },
                 onOpenCalendarSettings = {
                     android.widget.Toast.makeText(ctx, "Calendar events need a phone calendar feed", android.widget.Toast.LENGTH_SHORT).show()
                 },

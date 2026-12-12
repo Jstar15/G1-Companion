@@ -44,6 +44,8 @@ fun G1DashboardSettingsScreen(
     onOpenNewsSettings: (() -> Unit)? = null,
     onOpenMapSettings: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
+    onProbeMode: ((Int) -> Unit)? = null,
+    probeByte: Int? = null,
     previewStatus: String? = null,
     onBack: () -> Unit
 ) {
@@ -134,6 +136,12 @@ fun G1DashboardSettingsScreen(
                     G1SectionHeader("Preview")
                     G1Group {
                         DashboardLinkRow("Send to glasses", "Send", onPreview)
+                        if (onProbeMode != null) {
+                            DashboardLinkRow(
+                                "Try layout byte",
+                                probeByte?.let { "0x%02X".format(it) } ?: "-"
+                            ) { onProbeMode(probeByte ?: 0) }
+                        }
                     }
                     if (!previewStatus.isNullOrBlank()) {
                         G1HelperText(previewStatus)

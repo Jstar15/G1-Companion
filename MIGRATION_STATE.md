@@ -810,3 +810,21 @@ value=0x060C00300301000100000001                        → layout Full
 
 Open question (needs eyes-on): whether the lens maps that trailing mode byte 01 → Full, 02 → Dual,
 00 → Minimal, and whether the `Greeting` key is the right text slot for the News/QuickNote widgets.
+
+### Display mode mapping (2026-12-12)
+
+`06 0c 00 <seq> 03 01 00 01 00 00 00 <mode>` is confirmed against the reference: switching **Full**
+in their app emits exactly `... 00 00 00 01`, and that value does switch our lens to the two-panel
+layout. Values tried so far:
+
+| Byte | Result on our lens |
+|---|---|
+| `01` | Full - verified, two panels appear |
+| `00` | no visible change |
+| `02`, `03` | probing (dashboard page has a **Try layout byte** row that cycles and sends them) |
+
+Because the lens seems to need a repaint, a layout change now also re-sends the widget text frame,
+which is what the reference does right after a mode switch.
+
+Open question for the next round: which byte produces Minimal / Dual, then pin the enum mapping and
+drop the probe row.
