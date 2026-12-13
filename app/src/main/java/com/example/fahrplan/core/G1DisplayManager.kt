@@ -41,6 +41,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     // translation wakes it again. Without this the last page stays lit forever.
     private var translateHoldJob: Job? = null
     private var quietKeepAliveJob: Job? = null
+    /** Walkie Talkie keeps each translation on the lens much longer for reading while walking. */
+    @Volatile private var walkieHold = false
     @Volatile private var translateBlanked: Boolean = false
     private var blankedWithBitmap: Boolean = false
     private var currentTranslateSourceLang: String = "en"
@@ -266,6 +268,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     suspend fun startNativeTranslateMode(srcLang: String, dstLang: String) {
+        walkieHold = false
         nativeHeartbeatJob?.cancel()
         nativeHeartbeatJob = null
         nativeRenderJob?.cancel()
@@ -401,13 +404,19 @@ class G1DisplayManager(private val scope: CoroutineScope) {
      * path in native translate mode).
      */
     suspend fun showWalkieTranslation(srcLang: String, dstLang: String, text: String) {
+        walkieHold = true
         if (displayMode != DisplayMode.NATIVE_TRANSLATE ||
             currentTranslateSourceLang != srcLang ||
             currentTranslateTargetLang != dstLang
         ) {
             startNativeTranslateMode(srcLang, dstLang)
+            walkieHold = true
         }
         updateTranslateResult(text, isSpeakerChange = true)
+    }
+
+    fun setWalkieMode(enabled: Boolean) {
+        walkieHold = enabled
     }
 
     fun updateTranslateOriginal(text: String) {
@@ -437,11 +446,18 @@ class G1DisplayManager(private val scope: CoroutineScope) {
      */
     private fun scheduleTranslateBlank(displayedText: String) {
         translateHoldJob?.cancel()
-        val holdMs = TranslateHoldPolicy.holdMsFor(
+        val baseHold = TranslateHoldPolicy.holdMsFor(
             displayedText = displayedText,
             readPaceMultiplier = readPaceMultiplier,
             complexScript = forceBitmapMode || isUnsupportedScript(displayedText)
         )
+        // Walkie translation is read while moving; keep it up for at least 15 s or 3x the normal
+        // reading time, so a quiet stretch does not blank the lens mid-conversation.
+        val holdMs = if (walkieHold) {
+            (baseHold * 3).toLong().coerceAtLeast(15_000L)
+        } else {
+            baseHold
+        }
         translateHoldJob = scope.launch(Dispatchers.Default) {
             delay(holdMs)
             blankTranslateHud()

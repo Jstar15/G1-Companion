@@ -369,12 +369,13 @@ class WalkieTalkieController(
         record = null
         if (decoder != 0L) Cpp.destroyLC3Decoder(decoder)
         decoder = 0L
-        channels.forEach {
-            it.translationJob?.cancel()
-            it.stateJob?.cancel()
-            it.transcriber.stop()
+        channels.forEach { channel ->
+            channel.translationJob?.cancel()
+            channel.stateJob?.cancel()
+            channel.transcriber.stop()
         }
         channels.clear()
+        runCatching { repository.displayManager.setWalkieMode(false) }
         runCatching { repository.displayManager.stopNativeMode() }
         repository.connectedG1?.let { g1 ->
             scope.launch { runCatching { g1.setMicEnabled(false) } }
