@@ -26,6 +26,8 @@ class AudioCapturePipeline(private val context: Context) {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
     private var isBluetoothMicActive = false
+    private var noiseSuppressor: NoiseSuppressor? = null
+    private var automaticGainControl: AutomaticGainControl? = null
 
     private fun getAudioManager(): AudioManager {
         return audioManager ?: (context.getSystemService(Context.AUDIO_SERVICE) as AudioManager).also {
@@ -182,22 +184,42 @@ class AudioCapturePipeline(private val context: Context) {
         }
 
         val sessionId = record.audioSessionId
+        // Attach-effect handles must be released by us; the platform does not free them when the
+        // AudioRecord goes away, so every Start/Stop cycle used to leak two native AudioEffects.
+        releaseAudioEffects()
         if (NoiseSuppressor.isAvailable()) {
             try {
-                NoiseSuppressor.create(sessionId)?.enabled = hardwareNSEnabled
+                val suppressor = NoiseSuppressor.create(sessionId)
+                if (suppressor != null) {
+                    noiseSuppressor = suppressor
+                    suppressor.enabled = hardwareNSEnabled
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Hardware NoiseSuppressor initialization failed", e)
             }
         }
         if (AutomaticGainControl.isAvailable()) {
             try {
-                AutomaticGainControl.create(sessionId)?.enabled = hardwareAGCEnabled
+                val agc = AutomaticGainControl.create(sessionId)
+                if (agc != null) {
+                    automaticGainControl = agc
+                    agc.enabled = hardwareAGCEnabled
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Hardware AutomaticGainControl initialization failed", e)
             }
         }
 
         return record
+    }
+
+    /** Releases the hardware AudioEffect handles created for the previous AudioRecord. */
+    @Synchronized
+    fun releaseAudioEffects() {
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
+        runCatching { automaticGainControl?.release() }
+        automaticGainControl = null
     }
 
     fun applyDspPipeline(

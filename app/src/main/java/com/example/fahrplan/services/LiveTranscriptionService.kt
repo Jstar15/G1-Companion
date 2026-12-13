@@ -375,6 +375,7 @@ class LiveTranscriptionService : Service() {
         } finally {
             runCatching { record?.stop() }
             runCatching { record?.release() }
+            audioPipeline.releaseAudioEffects()
             if (useBluetoothHeadset) audioPipeline.stopBluetoothMic()
             localRnNoiseHelper.release()
             localDeepFilterHelper.release()

@@ -354,6 +354,7 @@ class AudioRecorderService : Service() {
         } finally {
             runCatching { audioRecord?.stop() }
             runCatching { audioRecord?.release() }
+            audioPipeline.releaseAudioEffects()
             audioRecord = null
             isRecording.value = false
         }

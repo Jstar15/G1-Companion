@@ -1,16 +1,20 @@
-package com.example.fahrplan.utils
+﻿package com.example.fahrplan.utils
 
 import java.io.File
 import java.io.FileOutputStream
 
 object WavUtils {
+    private const val COPY_CHUNK_BYTES = 64 * 1024
+
     /**
      * Appends a WAV header to a raw PCM file.
      * PCM format: 16-bit, Mono, 16000Hz (matching MicLoopbackController constants)
+     *
+     * The PCM payload is streamed in 64 KB chunks. Reading the whole recording into a ByteArray
+     * (as this used to) doubled peak memory and OOM'd on long notes.
      */
     fun writeWavHeader(pcmFile: File, wavFile: File, sampleRate: Int = 16000, channels: Int = 1) {
-        val pcmData = pcmFile.readBytes()
-        val totalAudioLen = pcmData.size.toLong()
+        val totalAudioLen = pcmFile.length()
         val totalDataLen = totalAudioLen + 36
         val byteRate = (sampleRate * channels * 16 / 8).toLong()
 
@@ -61,7 +65,15 @@ object WavUtils {
             header[42] = (totalAudioLen shr 16 and 0xffL).toByte()
             header[43] = (totalAudioLen shr 24 and 0xffL).toByte()
             out.write(header, 0, 44)
-            out.write(pcmData)
+
+            pcmFile.inputStream().use { input ->
+                val chunk = ByteArray(COPY_CHUNK_BYTES)
+                while (true) {
+                    val read = input.read(chunk)
+                    if (read <= 0) break
+                    out.write(chunk, 0, read)
+                }
+            }
         }
     }
 }

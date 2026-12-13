@@ -1,7 +1,5 @@
 package com.example.fahrplan.audio
 
-import kotlin.math.abs
-
 /**
  * Mono mix bus for experimental multi-mic capture.
  *
@@ -27,18 +25,24 @@ class PcmMixBus(private val secondaryGain: Float = 0.8f) {
 
     @Synchronized
     fun addSecondary(pcm: ByteArray) {
+        // A trailing odd byte is half a sample. Keeping it would shift every later sample by one
+        // byte, turning the whole secondary stream into noise.
+        val usable = pcm.size - (pcm.size % 2)
         var offset = 0
-        while (offset < pcm.size) {
-            val copy = minOf(pcm.size - offset, buffer.size - size)
+        while (offset < usable) {
+            val copy = minOf(usable - offset, buffer.size - size)
             if (copy <= 0) {
                 // Drop the oldest samples rather than letting the secondary stream lag forever.
                 dropOldest(2)
                 continue
             }
-            for (i in 0 until copy) {
-                buffer[writePos] = pcm[offset + i]
-                writePos = (writePos + 1) % buffer.size
+            // Copy the wrapped halves directly instead of walking byte by byte with a modulo.
+            val firstChunk = minOf(copy, buffer.size - writePos)
+            System.arraycopy(pcm, offset, buffer, writePos, firstChunk)
+            if (copy > firstChunk) {
+                System.arraycopy(pcm, offset + firstChunk, buffer, 0, copy - firstChunk)
             }
+            writePos = (writePos + copy) % buffer.size
             size += copy
             offset += copy
         }
@@ -48,15 +52,16 @@ class PcmMixBus(private val secondaryGain: Float = 0.8f) {
     fun mix(primary: ByteArray): ByteArray {
         if (primary.size < 2) return primary
         val output = ByteArray(primary.size)
-        val wanted = primary.size
-        val available = minOf(size, wanted)
+        // Only whole samples are ever mixed, so the ring can never be left holding half a sample.
+        val available = minOf(size - (size % 2), primary.size - (primary.size % 2))
+        var consumed = 0
         for (i in 0 until primary.size - 1 step 2) {
             val p = sample(primary, i)
-            val s = if (i < available) {
+            val s = if (i + 1 < available) {
                 val lo = buffer[readPos].toInt() and 0xFF
                 val hi = (buffer[(readPos + 1) % buffer.size].toInt() and 0xFF) shl 8
                 readPos = (readPos + 2) % buffer.size
-                size -= 2
+                consumed += 2
                 ((hi or lo).toShort().toInt() * secondaryGain).toInt()
             } else {
                 0
@@ -65,6 +70,9 @@ class PcmMixBus(private val secondaryGain: Float = 0.8f) {
             output[i] = (mixed and 0xFF).toByte()
             output[i + 1] = ((mixed ushr 8) and 0xFF).toByte()
         }
+        // Decrement once by what was actually read: the old per-sample `size -= 2` underflowed to -1
+        // whenever a single trailing secondary byte was available.
+        size -= consumed
         return output
     }
 
@@ -75,6 +83,7 @@ class PcmMixBus(private val secondaryGain: Float = 0.8f) {
     }
 
     private fun dropOldest(bytes: Int) {
+        if (size <= 0) return
         val drop = minOf(bytes.coerceAtLeast(2), size)
         readPos = (readPos + drop) % buffer.size
         size -= drop

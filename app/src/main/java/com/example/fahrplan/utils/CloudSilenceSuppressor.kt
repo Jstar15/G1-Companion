@@ -16,6 +16,13 @@ class CloudSilenceSuppressor(
     @Volatile
     var isEnabled: Boolean = true
 
+    /**
+     * Set by [close]. Callers can (and do) keep pushing audio after teardown; touching the closed
+     * WebRTC VAD from native code after `close()` is a use-after-free.
+     */
+    @Volatile
+    private var isClosed = false
+
     private var vad: VadWebRTC = createVad(vadSensitivity)
 
     private val preRollQueue = ArrayDeque<ByteArray>(preRollFrames)
@@ -30,6 +37,7 @@ class CloudSilenceSuppressor(
             if (field != value) {
                 field = value
                 synchronized(this) {
+                    if (isClosed) return
                     try {
                         vad.close()
                     } catch (e: Exception) {
@@ -55,6 +63,11 @@ class CloudSilenceSuppressor(
 
     @Synchronized
     fun processAudio(pcm: ByteArray, onAudioPassThrough: (ByteArray) -> Unit) {
+        if (isClosed) {
+            // The VAD is gone; pass audio straight through rather than calling into freed memory.
+            if (pcm.isNotEmpty()) onAudioPassThrough(pcm)
+            return
+        }
         if (!isEnabled) {
             if (pcmBuffer.isNotEmpty()) pcmBuffer = ByteArray(0)
             if (isHearingSpeech || preRollQueue.isNotEmpty()) resetState()
@@ -157,6 +170,8 @@ class CloudSilenceSuppressor(
 
     @Synchronized
     fun close() {
+        if (isClosed) return
+        isClosed = true
         resetState()
         try {
             vad.close()
