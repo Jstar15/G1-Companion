@@ -47,3 +47,9 @@ docs/ui-shots/*.png
 
 # IDE per-user state (planning mode toggles) - not shared source
 .idea/planningMode.xml
+
+# Release signing material - NEVER commit (see HANDOFF_STAGE3.md)
+keystore.properties
+*.jks
+*.keystore
+!debug.keystore

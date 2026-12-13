@@ -149,9 +149,11 @@ fun G1App(
     // Dev-only deep link into the new UI (`adb ... --es ui_route ui_translate`), used by the
     // visual-diff harness so screenshots do not depend on tap coordinates. When a route is
     // requested the splash stops auto-advancing, otherwise its onReady would replace the shot.
+    // VERIFY_BUILD is a QA-only BuildConfig flag (-PVERIFY_BUILD) so the *minified release* can be
+    // walked through the same routes; it is false in every shipped build.
     val startContext = androidx.compose.ui.platform.LocalContext.current
     val deepLinkRoute = androidx.compose.runtime.remember {
-        if (com.example.fahrplan.BuildConfig.DEBUG) {
+        if (com.example.fahrplan.BuildConfig.DEBUG || com.example.fahrplan.BuildConfig.VERIFY_BUILD) {
             (startContext as? android.app.Activity)
                 ?.intent?.getStringExtra("ui_route")?.takeIf { it.isNotBlank() }
         } else {

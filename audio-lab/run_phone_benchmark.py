@@ -238,6 +238,11 @@ def run_mode(wav_name: str, mode: str, lang: str, device: str | None, timeout_se
     adb(["shell", "rm", "-f", remote_result], device=device, check=False)
 
     print(f"\n[PIXEL] Launching {mode.upper()} ({mic_source.upper()}) on {wav_name}...", flush=True)
+    # Cold start every time: a warm activity gets the extras through onNewIntent, but the Compose
+    # deep link (`ui_route`) is only read once at composition, so a running app ignored the request
+    # and the run timed out. ui_shots.py force-stops for the same reason.
+    adb(["shell", "am", "force-stop", PKG], device=device, check=False)
+    time.sleep(0.5)
     adb([
         "shell", "am", "start",
         "-n", f"{PKG}/.MainActivity",

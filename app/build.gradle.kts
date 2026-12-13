@@ -14,6 +14,26 @@ if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
 
+// 3. Release signing material lives OUTSIDE git: either a gitignored keystore.properties in the
+// project root, or G1_KEYSTORE_* environment variables (CI). When neither is present the release
+// build is signed with the debug key so `assembleRelease` still works locally and in CI; a public
+// build must set the real keystore (see plan/hardening-v2.3/HANDOFF_STAGE3.md).
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(keystorePropertiesFile.inputStream())
+}
+
+fun signingValue(key: String, env: String): String? =
+    (keystoreProperties.getProperty(key) ?: System.getenv(env))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "G1_KEYSTORE_PATH")
+val releaseStorePassword = signingValue("storePassword", "G1_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "G1_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "G1_KEY_PASSWORD")
+val hasReleaseKeystore = releaseStoreFile != null && releaseStorePassword != null &&
+    releaseKeyAlias != null && releaseKeyPassword != null
+
 android {
     namespace = "com.example.fahrplan"
     compileSdk = 35
@@ -39,6 +59,60 @@ android {
             ?.takeIf { !project.hasProperty("PUBLIC_BUILD") }
             ?: ""
         buildConfigField("String", "OPENAI_API_KEY", "\"$embeddedKey\"")
+
+        // QA hook: the `ui_route` deep link used by audio-lab/ui_shots.py is debug-only in shipped
+        // builds. A minified release has to be walked through the same 26 routes to prove R8 did not
+        // strip a screen, so -PVERIFY_BUILD enables just that hook. The shipping release is built
+        // WITHOUT this flag (it stays false), so the public APK keeps the debug-only gate.
+        val verifyBuild = project.hasProperty("VERIFY_BUILD")
+        buildConfigField("boolean", "VERIFY_BUILD", verifyBuild.toString())
+    }
+
+    // 4. ABI split: the debug APK carried all four ABIs (~390 MB). The glasses and every supported
+    // phone are 64-bit ARM, so the release ships arm64-v8a only. Pass -PUNIVERSAL_APK for a
+    // one-APK build (e.g. to sideload onto an x86 emulator).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = project.hasProperty("UNIVERSAL_APK")
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            if (hasReleaseKeystore) {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 + resource shrinking is what turns ~390 MB into a shippable download; the keep
+            // rules in proguard-rules.pro are verified by running the minified APK on the Pixel 7.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            // Sign with the real keystore when configured, otherwise fall back to the debug key so
+            // a local/CI release build still produces an installable APK.
+            signingConfig = if (hasReleaseKeystore) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+        debug {
+            // Debug stays unminified and multi-ABI: it is the build the Audio Lab and ui_shots use.
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures {
