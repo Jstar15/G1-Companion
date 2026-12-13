@@ -36,6 +36,9 @@ class NativeSpeechTranscriber(
         private const val SAMPLE_RATE = 48_000
         private const val MAX_PARTIAL_TRANSCRIPT_CHARS = 4_000
 
+        /** A recognizer that fails this many times in a row is treated as permanently broken. */
+        private const val MAX_ERROR_RESTARTS = 10
+
         /**
          * Detects when Google SODA (`AMBIENT_CONTINUOUS` / `DICTATION_MODE`) resets its partial
          * buffer to a brand-new utterance after a pause without emitting `onResults()`.
@@ -115,8 +118,31 @@ class NativeSpeechTranscriber(
                     return trimmedRaw.substring(current.length).trimStart()
                 }
             }
+
+            // Space-less scripts (Thai, CJK) have no words to anchor on, so every branch above is a
+            // no-op for them and the committed text was re-emitted in full. Match on characters.
+            if (!trimmedPrefix.contains(' ') && !trimmedRaw.contains(' ')) {
+                val maxLen = minOf(trimmedPrefix.length, trimmedRaw.length)
+                var common = 0
+                while (common < maxLen && trimmedPrefix[common].equals(trimmedRaw[common], ignoreCase = true)) {
+                    common++
+                }
+                if (common == trimmedPrefix.length) {
+                    return trimmedRaw.substring(common).trimStart()
+                }
+                // The recognizer revised the tail of the committed text: strip its longest suffix
+                // that this utterance still opens with.
+                for (len in (trimmedPrefix.length - 1) downTo MIN_SCRIPT_PREFIX_CHARS) {
+                    if (trimmedRaw.startsWith(trimmedPrefix.takeLast(len), ignoreCase = true)) {
+                        return trimmedRaw.substring(len).trimStart()
+                    }
+                }
+            }
             return rawText
         }
+
+        /** Shortest space-less prefix worth stripping; below this it is likely a coincidental match. */
+        private const val MIN_SCRIPT_PREFIX_CHARS = 4
     }
 
     override var apiKey: String = ""
@@ -138,7 +164,6 @@ class NativeSpeechTranscriber(
     @Volatile private var pipeRejectedByDevice = false
     /** Consecutive onError restarts, used for backoff; reset whenever the recognizer produces text. */
     @Volatile private var consecutiveErrorRestarts = 0
-
     /** Android 13+ (API 33+) supports feeding processed 16kHz PCM directly via EXTRA_AUDIO_SOURCE pipe. */
     val useExternalAudioPipe: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !pipeRejectedByDevice
@@ -236,11 +261,11 @@ class NativeSpeechTranscriber(
     private fun muteSystemChimes(mute: Boolean) {
         try {
             val am = audioManager ?: return
+            // Alarms and the ringer are deliberately NOT muted: the user's wake-up alarm or an
+            // incoming call used to be silenced for as long as a transcription session ran.
             val streams = intArrayOf(
                 AudioManager.STREAM_SYSTEM,
-                AudioManager.STREAM_NOTIFICATION,
-                AudioManager.STREAM_ALARM,
-                AudioManager.STREAM_RING
+                AudioManager.STREAM_NOTIFICATION
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val flag = if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE
@@ -379,8 +404,17 @@ class NativeSpeechTranscriber(
                     // isListening stayed true: transcription stopped silently and the UI still
                     // showed "listening". Restart for every error, with a short exponential
                     // backoff so a permanently broken recognizer cannot spin at 10 Hz.
-                    val delayMs = (100L shl consecutiveErrorRestarts.coerceAtMost(4)).coerceAtMost(2_000L)
                     consecutiveErrorRestarts++
+                    if (consecutiveErrorRestarts > MAX_ERROR_RESTARTS) {
+                        // A recognizer that keeps failing is not going to recover; stop instead of
+                        // retrying forever and burning battery.
+                        Log.e(TAG, "SpeechRecognizer failed $consecutiveErrorRestarts times; stopping")
+                        _error.value = "Speech recognition failed repeatedly (error $error)."
+                        isListening = false
+                        _isConnected.value = false
+                        return
+                    }
+                    val delayMs = (100L shl (consecutiveErrorRestarts - 1).coerceAtMost(4)).coerceAtMost(2_000L)
                     Log.i(TAG, "Restarting SpeechRecognizer in ${delayMs}ms (error=$error, attempt=$consecutiveErrorRestarts)")
                     mainHandler.postDelayed({
                         if (isListening) {
@@ -616,9 +650,11 @@ class NativeSpeechTranscriber(
         closeAudioPipe()
         destroySpeechRecognizer()
 
-        mainHandler.postDelayed({
-            muteSystemChimes(false)
-        }, 500)
+        // Drop every queued callback (restarts, mute toggles, result restarts) so a pending
+        // postDelayed cannot resurrect the recognizer or unmute the streams after teardown.
+        mainHandler.removeCallbacksAndMessages(null)
+        // Unmute immediately rather than on a delayed post that the removal above would cancel.
+        muteSystemChimes(false)
     }
 
     override fun stop() {
