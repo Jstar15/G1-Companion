@@ -78,6 +78,7 @@ fun G1HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenShortcuts: () -> Unit,
     onOpenBrightness: () -> Unit,
+    onOpenDashboard: () -> Unit,
     brightnessLevel: Int? = null,
     isAutoBrightness: Boolean = false,
     isSilentMode: Boolean,
@@ -211,34 +212,41 @@ fun G1HomeScreen(
                         onClick = onOpenAssistant
                     )
                     G1GridCard(
+                        label = "Dashboard",
+                        icon = "icon_home_dashboard",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenDashboard
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    G1GridCard(
                         label = "Transcribe",
                         icon = "icon_phone_voice_input",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTranscribe
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Walkie Talkie",
                         icon = "icon_call",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenWalkieTalkie
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Settings",
                         icon = "icon_settings",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
-                }
-                if (developerMode) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                    if (developerMode) {
                         G1GridCard(
                             label = "Text Translate",
                             icon = "icon_language",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenTextTranslate
                         )
+                    } else {
                         Spacer(Modifier.weight(1f))
                     }
                 }

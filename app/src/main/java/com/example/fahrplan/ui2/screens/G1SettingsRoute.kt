@@ -31,7 +31,6 @@ fun G1SettingsRoute(
     onOpenGallery: () -> Unit,
     onOpenCompanion: () -> Unit,
     onOpenDisplay: () -> Unit,
-    onOpenDashboard: () -> Unit,
     onOpenReset: () -> Unit,
     onOpenQuickNoteSettings: () -> Unit,
     onOpenTelepromptSettings: () -> Unit
@@ -57,7 +56,6 @@ fun G1SettingsRoute(
             ),
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
-                G1SettingRow(label = "Dashboard", icon = "icon_home_dashboard", onClick = onOpenDashboard),
                 G1SettingRow(label = "HeadUp Settings", icon = "os_settings_up_angle.png", onClick = onOpenHeadUp),
                 G1SettingRow(label = "Theme", value = themeLabel, onClick = onOpenTheme),
                 G1SettingRow(label = "Reset Options", icon = "icon_restore", onClick = onOpenReset)
@@ -75,6 +73,13 @@ fun G1SettingsRoute(
                     label = "UI style guide",
                     icon = "icon_list",
                     onClick = onOpenGallery
+                )
+            ),
+            "Developer" to listOf(
+                G1SettingRow(
+                    label = "Developer Mode",
+                    switchValue = developerMode,
+                    onToggle = { settings.setDeveloperMode(it) }
                 )
             )
         ),

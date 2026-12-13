@@ -638,6 +638,7 @@ fun G1App(
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
+                onOpenDashboard = { navController.navigate(Screen.UiDashboardSettings.route) },
                 brightnessLevel = brightnessLevel,
                 isAutoBrightness = isAutoBrightness,
                 isSilentMode = silentMode,
@@ -1429,7 +1430,6 @@ fun G1App(
                 onOpenGallery = { navController.navigate(Screen.UiGallery.route) },
                 onOpenCompanion = { navController.navigate(Screen.UiCompanionSettings.route) },
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
-                onOpenDashboard = { navController.navigate(Screen.UiDashboardSettings.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
                 onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
                 onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) }
@@ -1736,7 +1736,6 @@ fun G1App(
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },
-                onToggleDeveloperMode = { settingsViewModel.setDeveloperMode(it) },
                 onToggleAutoAdaptive = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) },
                 onToggleNeuralAdaptive = { settingsViewModel.setNeuralAdaptiveAudioEnabled(it) },
                 onToggleRnNoise = { settingsViewModel.setRNNoiseEnabled(it) },

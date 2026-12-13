@@ -45,7 +45,6 @@ fun G1CompanionSettingsScreen(
     onOpenApiKeys: () -> Unit,
     onOpenEventLog: () -> Unit,
     onOpenMicTest: () -> Unit,
-    onToggleDeveloperMode: (Boolean) -> Unit,
     onToggleAutoAdaptive: (Boolean) -> Unit = {},
     onToggleNeuralAdaptive: (Boolean) -> Unit = {},
     onToggleRnNoise: (Boolean) -> Unit = {},
@@ -136,13 +135,6 @@ fun G1CompanionSettingsScreen(
                     add(G1SettingRow(label = "Mic Test", icon = "icon_mic", onClick = onOpenMicTest))
                 }
                 add(G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys))
-                add(
-                    G1SettingRow(
-                        label = "Developer Mode",
-                        switchValue = developerMode,
-                        onToggle = onToggleDeveloperMode
-                    )
-                )
             }
         ),
         onBack = onBack
