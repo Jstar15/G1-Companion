@@ -83,4 +83,4 @@ No `[ ] TODO` may remain at the exit condition.
 | 5 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 288 tests, 0 failures |
 | 5 | G5 26-route smoke sweep | NOT RUN - needs the deep-link sweep on a build with the UI2 changes; see B-12 |
 | 6 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 295 tests, 0 failures |
-| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (final HEAD) | PASS - see HANDOFF for the exact final numbers |
+| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (final HEAD `717e2a8`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs, `app-debug.apk` 387,937,190 bytes) |
