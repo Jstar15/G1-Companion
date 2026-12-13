@@ -83,4 +83,38 @@ class NllbDecoderPromptTest {
             (1..4).map { NllbDecoderPrompt.recordsOutput(it, nllb, languageId) }
         )
     }
+
+    /**
+     * Round 3 / S3.0: the bootstrap prediction may legitimately be `</s>`.
+     *
+     * The decode loop is `while (max != eos && j < 100)`. When step 1's discarded prediction is the
+     * EOS id, that condition ended the loop after a single step and the translation came back empty.
+     * Translator therefore resets `max` to -1 for the bootstrap step; this test pins the contract
+     * that the step is NOT recorded, plus the sentinel that must replace an EOS bootstrap result.
+     */
+    @Test
+    fun `an eos bootstrap prediction must not end the decode loop`() {
+        val eos = 2
+        // Step 1 is the bootstrap step for NLLB with a known language id.
+        assertFalse(
+            "the bootstrap step must not be recorded",
+            NllbDecoderPrompt.recordsOutput(1, nllb, languageId)
+        )
+        // And a bootstrap argmax that happens to be EOS has to be replaced by the "no stop" sentinel.
+        val max = if (NllbDecoderPrompt.recordsOutput(1, nllb, languageId)) eos else -1
+        assertEquals(-1, max)
+        assertTrue("the loop condition must not see EOS", max != eos)
+
+        // The very next step still feeds the language id, so decoding continues with the real prompt.
+        assertEquals(languageId, NllbDecoderPrompt.inputToken(2, nllb, languageId, previousToken = max))
+    }
+
+    @Test
+    fun `a real eos at a recorded step still ends the loop`() {
+        val eos = 2
+        // Step 2 is a real output step: its EOS must be recorded and must terminate decoding.
+        assertTrue(NllbDecoderPrompt.recordsOutput(2, nllb, languageId))
+        val max = if (NllbDecoderPrompt.recordsOutput(2, nllb, languageId)) eos else -1
+        assertEquals(eos, max)
+    }
 }

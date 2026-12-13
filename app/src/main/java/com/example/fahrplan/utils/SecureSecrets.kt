@@ -34,8 +34,15 @@ object SecureSecrets {
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
 
-    /** Reads and decrypts the stored API key, or null when absent/unreadable. */
-    fun apiKey(context: Context): String? {
+    /**
+     * Reads and decrypts the stored API key, or null when absent/unreadable.
+     *
+     * Every entry point is `@Synchronized`: the Keystore/`Cipher` objects are not thread-safe, and
+     * the settings UI, the note transcriber and the benchmark runner all read or write this store
+     * from different threads.
+     */
+    @Synchronized
+    fun getApiKey(context: Context): String? {
         val stored = prefs(context).getString(CIPHER_FIELD, null) ?: return null
         return runCatching { decrypt(stored) }.getOrElse { error ->
             // A key that cannot be decrypted (ROM restore, cleared keystore) is treated as absent so
@@ -45,20 +52,32 @@ object SecureSecrets {
         }
     }
 
-    /** Encrypts and stores the API key; a blank value clears it. */
-    fun setApiKey(context: Context, value: String) {
+    /**
+     * Encrypts and stores the API key. Returns true when the value is durably stored (or was cleared
+     * by an empty [value]).
+     *
+     * Callers must not delete a plaintext copy when this returns false: without a working keystore
+     * the key would otherwise be lost entirely.
+     */
+    @Synchronized
+    fun setApiKey(context: Context, value: String): Boolean {
         val trimmed = value.trim()
-        val editor = prefs(context).edit()
-        if (trimmed.isEmpty()) {
-            editor.remove(CIPHER_FIELD).apply()
-            return
-        }
+        if (trimmed.isEmpty()) return clearApiKey(context)
         val sealed = runCatching { encrypt(trimmed) }.getOrElse { error ->
             // Never fall back to plaintext: without a working keystore the key simply is not stored.
             Log.e(TAG, "Could not encrypt the API key: ${error.message}")
-            return
+            return false
         }
-        editor.putString(CIPHER_FIELD, sealed).apply()
+        return persist(context, sealed)
+    }
+
+    /** Removes the stored API key. Returns true when nothing is left behind. */
+    @Synchronized
+    fun clearApiKey(context: Context): Boolean = runCatching {
+        prefs(context).edit().remove(CIPHER_FIELD).commit()
+    }.getOrElse { error ->
+        Log.e(TAG, "Could not clear the stored API key: ${error.message}")
+        false
     }
 
     /**
@@ -67,13 +86,14 @@ object SecureSecrets {
      * Returns the key that should be used afterwards (the encrypted one, the migrated one, or the
      * [fallback] embedded at build time).
      */
+    @Synchronized
     fun migrateLegacyApiKey(
         context: Context,
         legacyPrefsName: String,
         legacyField: String = "api_key",
         fallback: String = ""
     ): String {
-        val encrypted = apiKey(context)
+        val encrypted = getApiKey(context)
         if (encrypted != null) {
             // Already migrated: still scrub a plaintext copy left behind by an older build.
             removeLegacy(context, legacyPrefsName, legacyField)
@@ -84,10 +104,25 @@ object SecureSecrets {
         val legacy = legacyPrefs.getString(legacyField, null)?.trim().orEmpty()
         if (legacy.isEmpty()) return fallback
 
-        setApiKey(context, legacy)
+        // Only delete the plaintext once the encrypted write is confirmed: if the Keystore is
+        // temporarily unavailable, keeping the plaintext is better than losing the user's key.
+        if (!setApiKey(context, legacy)) {
+            Log.w(TAG, "Encrypted write failed; keeping the plaintext key in $legacyPrefsName")
+            return legacy
+        }
         removeLegacy(context, legacyPrefsName, legacyField)
         Log.i(TAG, "Migrated the plaintext API key into encrypted storage")
-        return apiKey(context) ?: fallback
+        return getApiKey(context) ?: legacy
+    }
+
+    /** Writes the sealed value and reports whether the commit actually landed. */
+    private fun persist(context: Context, sealed: String): Boolean = runCatching {
+        // commit(), not apply(): the caller may delete a plaintext copy immediately after this
+        // returns, and that must never happen before the encrypted value is on disk.
+        prefs(context).edit().putString(CIPHER_FIELD, sealed).commit()
+    }.getOrElse { error ->
+        Log.e(TAG, "Could not persist the encrypted API key: ${error.message}")
+        false
     }
 
     private fun removeLegacy(context: Context, prefsName: String, field: String) {
@@ -100,6 +135,7 @@ object SecureSecrets {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    @Synchronized
     private fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
@@ -109,6 +145,7 @@ object SecureSecrets {
             Base64.encodeToString(body, Base64.NO_WRAP)
     }
 
+    @Synchronized
     private fun decrypt(sealed: String): String {
         val separator = sealed.indexOf(':')
         require(separator > 0) { "Malformed sealed value" }
@@ -121,6 +158,7 @@ object SecureSecrets {
     }
 
     /** Loads the Keystore-backed AES key, generating it on first use. */
+    @Synchronized
     private fun secretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }

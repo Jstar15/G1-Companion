@@ -1,4 +1,4 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -218,7 +218,7 @@ object AudioBenchmarkRunner {
         val transcriber: TranscriberEngine = when {
             isCloud -> {
                 // Encrypted store only (plaintext is migrated away at launch).
-                val savedKey = com.example.fahrplan.utils.SecureSecrets.apiKey(context)
+                val savedKey = com.example.fahrplan.utils.SecureSecrets.getApiKey(context)
                     ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
                         context = context,
                         legacyPrefsName = "g1_settings",

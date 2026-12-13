@@ -1,4 +1,4 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.media.MediaPlayer
@@ -204,7 +204,7 @@ class VoiceNotesViewModel(
         val model = prefs.quickNoteAsrModel
         val language = prefs.quickNoteLanguage
         val spec = ZipformerModelSpec.findByModelName(model)
-        val apiKey = com.example.fahrplan.utils.SecureSecrets.apiKey(getApplication())
+        val apiKey = com.example.fahrplan.utils.SecureSecrets.getApiKey(getApplication())
             ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
                 context = getApplication(),
                 legacyPrefsName = "g1_settings",
@@ -409,7 +409,7 @@ class VoiceNotesViewModel(
         _transcribing.value = _transcribing.value + key
         viewModelScope.launch {
             val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
-            val apiKey = com.example.fahrplan.utils.SecureSecrets.apiKey(getApplication())
+            val apiKey = com.example.fahrplan.utils.SecureSecrets.getApiKey(getApplication())
                 ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
                     context = getApplication(),
                     legacyPrefsName = "g1_settings",

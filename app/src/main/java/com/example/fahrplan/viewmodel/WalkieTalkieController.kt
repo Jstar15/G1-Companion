@@ -317,6 +317,9 @@ class WalkieTalkieController(
                 }
             }
         }
+        // The join above can take a moment; stop() may have run in the meantime, in which case
+        // launching the capture loop would resurrect a session the user already stopped.
+        if (!isListening) return
         captureJob = scope.launch(Dispatchers.IO) { captureShared() }
     }
 
@@ -441,9 +444,13 @@ class WalkieTalkieController(
         clearPcmHistory()
         val job = captureJob
         captureJob = null
-        // Join the capture loop before clearing `channels`: cancelling alone left it iterating a
-        // list that stop() had already emptied, and calling into a released LC3 decoder.
+        // Chain the cleanups: a second stop() (or a stop during a previous teardown) must not run
+        // finishTeardown() concurrently with the first, and the capture loop has to be gone before
+        // `channels` is cleared. Joining the previous teardown first makes both guarantees hold.
+        val previousTeardown = teardownJob
         teardownJob = teardownScope.launch {
+            runCatching { previousTeardown?.join() }
+            runCatching { sessionStartJob?.cancelAndJoin() }
             runCatching { job?.cancelAndJoin() }
             finishTeardown()
         }

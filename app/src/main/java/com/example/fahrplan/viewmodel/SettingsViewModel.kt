@@ -1,7 +1,8 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -527,10 +528,24 @@ class SettingsViewModel(
         _isSpeakerChangeDetectionEnabled.value = enabled
         prefs.edit().putBoolean("speaker_change_detection", enabled).apply()
     }
+    /**
+     * Stores the API key in the encrypted store only; the plaintext field in `g1_settings` is no
+     * longer written.
+     *
+     * The in-memory value follows only a durable write, so a failed Keystore operation cannot make
+     * the UI claim a key is saved while the store is empty.
+     */
     fun setApiKey(key: String) {
-        _apiKey.value = key
-        // Encrypted store only: the plaintext field in g1_settings is no longer written.
-        com.example.fahrplan.utils.SecureSecrets.setApiKey(getApplication(), key)
+        val stored = if (key.trim().isEmpty()) {
+            com.example.fahrplan.utils.SecureSecrets.clearApiKey(getApplication())
+        } else {
+            com.example.fahrplan.utils.SecureSecrets.setApiKey(getApplication(), key)
+        }
+        if (stored) {
+            _apiKey.value = key.trim()
+        } else {
+            Log.e("SettingsViewModel", "Could not persist the API key; keeping the previous value")
+        }
     }
     fun setDeveloperMode(enabled: Boolean) {
         _developerMode.value = enabled

@@ -407,6 +407,11 @@ class Translator(
                     // prediction is the (overridden) language token and must not enter the output.
                     if (NllbDecoderPrompt.recordsOutput(j, mode, languageId)) {
                         completeOutput.add(max)
+                    } else if (max == eos) {
+                        // The bootstrap prediction can legitimately be `</s>`. Letting that satisfy
+                        // `while (max != eos)` would end the decode after one step and return an
+                        // empty translation, so the loop must not see it as a stop condition.
+                        max = -1
                     }
                 } finally {
                     runCatching { lmHeadResult?.close() }

@@ -198,6 +198,10 @@ internal class G1Device(
     /** Sends the next queued request. Serialised so two callers cannot both claim the queue head. */
     private suspend fun advanceQueue() {
         requestMutex.withLock {
+            // A request that is still in flight owns the wire; sending the next one now would
+            // interleave two responses with no way to tell them apart. Its own completion (or
+            // timeout) calls advanceQueue() again.
+            if (currentRequest != null) return
             var nextRequest = queuedRequests.removeFirstOrNull()
             var successfullySent = false
             while (nextRequest != null && !successfullySent) {
@@ -251,12 +255,18 @@ internal class G1Device(
         }
 
         if (sentImmediately && !manager.send(outgoing)) {
-            requestMutex.withLock {
-                if (currentRequest?.callback === request.callback) currentRequest = null
+            val clearedCurrent = requestMutex.withLock {
+                if (currentRequest?.callback === request.callback) {
+                    currentRequest = null
+                    true
+                } else {
+                    false
+                }
             }
-            // Another caller may have queued a request while this send was failing. Returning here
-            // without draining left those requests to sit until they expired.
-            advanceQueue()
+            // Drain only when this call owned the queue head: another caller may have queued a
+            // request while the send was failing, and returning without releasing the queue left
+            // those to expire.
+            if (clearedCurrent) advanceQueue()
             return null
         }
 

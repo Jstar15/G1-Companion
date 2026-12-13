@@ -1,4 +1,4 @@
-package com.example.fahrplan.note
+﻿package com.example.fahrplan.note
 
 import android.content.Context
 import com.example.fahrplan.BuildConfig
@@ -54,7 +54,7 @@ object WavPcm {
      * Duration in milliseconds, read from the RIFF chunk headers only.
      *
      * The note list used to call [readPcm16Mono] per row, which does `file.readBytes()` plus a
-     * `copyOfRange` for the PCM payload — two full copies of every recording just to render a
+     * `copyOfRange` for the PCM payload â€” two full copies of every recording just to render a
      * "00:42" label. This walks the headers with a [RandomAccessFile] and skips every chunk body, so
      * its cost is independent of the file size.
      *
@@ -238,7 +238,7 @@ class NoteTranscriber(
     /** Cloud fallback for difficult audio; uses the same OpenAI key as cloud Translate. */
     private suspend fun transcribeCloud(file: File, language: String): String? {
         // The key lives encrypted now; the plaintext copy in g1_settings is migrated away on launch.
-        val key = com.example.fahrplan.utils.SecureSecrets.apiKey(context)
+        val key = com.example.fahrplan.utils.SecureSecrets.getApiKey(context)
             ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
                 context = context,
                 legacyPrefsName = "g1_settings",

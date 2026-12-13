@@ -203,15 +203,23 @@ class SherpaZipformerThaiTranscriber(
                     )
                     val created = OfflineRecognizer(assetManager = null, config = config)
                     // The model load takes seconds; release() can run while it is in flight (the
-                    // user leaves the screen). Assigning under decodeLock after re-checking isRunning
-                    // is what makes that safe: either the recognizer is published for use, or it is
-                    // freed here instead of leaking the native model and decoding into a dead engine.
+                    // user leaves the screen) and a competing start() may already have published a
+                    // recognizer. Publishing under decodeLock after re-checking both conditions is
+                    // what makes that safe: either this instance is used, or it is freed here
+                    // instead of leaking a native model nobody will ever release.
                     decodeLock.withLock {
-                        if (!isRunning) {
-                            Log.i(TAG, "Released while ${spec.modelName} was loading; discarding it")
+                        val alreadyLoaded = recognizer != null
+                        if (!isRunning || alreadyLoaded) {
+                            Log.i(
+                                TAG,
+                                "Discarding a freshly loaded ${spec.modelName} " +
+                                    "(running=$isRunning, alreadyLoaded=$alreadyLoaded)"
+                            )
                             runCatching { created.release() }
-                            _isLocalInitializing.value = false
-                            _isConnected.value = false
+                            if (!alreadyLoaded) {
+                                _isLocalInitializing.value = false
+                                _isConnected.value = false
+                            }
                             return@launch
                         }
                         recognizer = created
