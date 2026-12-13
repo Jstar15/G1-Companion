@@ -76,17 +76,20 @@ monitor) and only refuses to send while a live request is genuinely in flight;
 `sendRequestForResponse()` purges an expired head before queueing; the heartbeat just calls
 `advanceQueue()`.
 
-**Verified after the fix (Pixel 7, debug build):**
+**Verified after the fix (Pixel 7):**
 
-```
-D G1 : sendBothSequential(WAKE_SYNC): L=true R=true
-D G1 : sendBothSequential(TRANSCRIBE_CTRL): L=true R=true
-D G1 : sendBothSequential(TRANSCRIBE_TEXT): L=true R=true
-I LiveTranscribeService: START GLASSES MICROPHONE (LC3 -> 48kHz PCM)
-```
+| Check | Debug build | Minified QA release |
+|---|---|---|
+| `sendBothSequential(WAKE_SYNC)` | `L=true R=true` | `L=true R=true` |
+| `sendBothSequential(TRANSCRIBE_CTRL)` | `L=true R=true` | `L=true R=true` |
+| `sendBothSequential(TRANSCRIBE_TEXT)` (HUD text → lenses) | `L=true R=true` | `L=true R=true` |
+| `sendRightAck(MIC_CONTROL)` | `R=false` → mic started anyway | **`R=true`** → `START GLASSES MICROPHONE (LC3 -> 48kHz PCM)` |
+| Transcribe screen | "Live / Listening…" with Stop | same |
+| Local NLLB translation (`--es benchmark_local_translate_json`) | `Translator: Initialization finished successfully` | **5/5 phrases translated**: "I want to go to the train station.", "How much is it?", "Please open the file.", "Will it rain tomorrow?", "Thank you very much for your help." |
+| `adb logcat -b crash` | empty | empty |
 
 Transcribe shows "Live / Listening…", the HUD session and text writes succeed, so the lenses update
-again.
+again, and local translation produces real output on the renamed package.
 
 **Translate was a second, independent breakage:** after the package rename the app is a fresh install,
 so the ~1 GB NLLB bundle was gone while the default engine was still "Local ONNX". The UI showed
