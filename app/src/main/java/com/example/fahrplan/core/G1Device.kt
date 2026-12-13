@@ -1,4 +1,4 @@
-package com.example.fahrplan.core
+﻿package com.example.fahrplan.core
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -6,6 +6,8 @@ import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -67,13 +69,18 @@ internal class G1Device(
 
     private lateinit var manager: G1BLEManager
 
+    /** Collectors started by [connect]; cancelled in [disconnect] so reconnects never stack them. */
+    private var connectionStateJob: Job? = null
+    private var incomingJob: Job? = null
+
     // connection ----------------------------------------------------------------------------------
 
     @SuppressLint("MissingPermission")
     suspend fun connect(context: Context, scope: CoroutineScope): Boolean {
         if(this::manager.isInitialized.not()) {
-            manager = G1BLEManager(context, scope)
-            scope.launch {
+            manager = G1BLEManager(context)
+            connectionStateJob?.cancel()
+            connectionStateJob = scope.launch {
                 manager.connectionState.collect {
                     Log.d("G1Device", "CONNECTION_STATUS ${scanResult.device.name} = ${it}")
                     writableState.value = state.value.copy(
@@ -81,7 +88,8 @@ internal class G1Device(
                     )
                 }
             }
-            scope.launch {
+            incomingJob?.cancel()
+            incomingJob = scope.launch {
                 manager.incoming.collect { packet ->
                     when(packet) {
                         is BatteryLevelResponsePacket -> {
@@ -119,16 +127,20 @@ internal class G1Device(
                             }
                         }
                         is SilentModeResponsePacket -> {
-                            if (packet.isEnabled) {
-                                Log.i("G1Device", "Silent mode detected ON, forcing OFF for ${scanResult.device.name}")
-                                scope.launch {
-                                    manager.send(SilentModeRequestPacket(false))
-                                }
+                            // Answer the pending 0x2B query instead of driving the state. The old
+                            // branch noticed Silent Mode ON and immediately sent SilentModeRequest(false),
+                            // so every 15 s battery poll silently reverted the user's own setting.
+                            val request = requestMutex.withLock { currentRequest }
+                            if (request != null &&
+                                (request.outgoing.type == packet.responseTo || packet is GenericSuccessResponsePacket)
+                            ) {
+                                request.callback.invoke(packet)
+                                advanceQueue()
                             }
                         }
                         else -> {
                             // is this the response we're expecting?
-                            val request = currentRequest
+                            val request = requestMutex.withLock { currentRequest }
                             if(request != null && (packet.responseTo == request.outgoing.type || packet is GenericSuccessResponsePacket)) {
                                 // service the request, and advance the queue until a command is successfully sent
                                 request.callback.invoke(packet)
@@ -164,28 +176,43 @@ internal class G1Device(
 
     suspend fun disconnect() {
         stopHeartbeat()
+        // The collectors belong to this connection; leaving them running made every reconnect add
+        // another copy of the same subscriber (duplicate packets, growing state writes).
+        connectionStateJob?.cancel()
+        connectionStateJob = null
+        incomingJob?.cancel()
+        incomingJob = null
+        requestMutex.withLock {
+            queuedRequests.clear()
+            currentRequest = null
+        }
         // Nordic BLE throws InvalidRequestException when the manager is already disconnected;
         // cleanup paths must never crash the UI/main thread because of that race.
         runCatching { manager.disconnect().suspend() }
             .onFailure { Log.w("G1BLEManager", "disconnect skipped/failed: ${it.message}") }
+        // Release the GATT and the manager's own job. The next connect() builds a fresh G1Device.
+        runCatching { manager.close() }
+            .onFailure { Log.w("G1BLEManager", "manager close failed: ${it.message}") }
     }
 
+    /** Sends the next queued request. Serialised so two callers cannot both claim the queue head. */
     private suspend fun advanceQueue() {
-        var nextRequest = queuedRequests.removeFirstOrNull()
-        var successfullySent = false
-        while (nextRequest != null && !successfullySent) {
-            currentRequest = nextRequest.copy(
-                expires = Date().time + REQUEST_EXPIRATION_MILLIS
-            )
-            successfullySent = manager.send(nextRequest.outgoing)
-            if(!successfullySent) {
-                // TODO: log send error
-                nextRequest.callback(null)
-                nextRequest = queuedRequests.removeFirstOrNull()
+        requestMutex.withLock {
+            var nextRequest = queuedRequests.removeFirstOrNull()
+            var successfullySent = false
+            while (nextRequest != null && !successfullySent) {
+                currentRequest = nextRequest.copy(
+                    expires = Date().time + REQUEST_EXPIRATION_MILLIS
+                )
+                successfullySent = manager.send(nextRequest.outgoing)
+                if (!successfullySent) {
+                    nextRequest.callback(null)
+                    nextRequest = queuedRequests.removeFirstOrNull()
+                }
             }
-        }
-        if(nextRequest == null) {
-            currentRequest = null
+            if (nextRequest == null) {
+                currentRequest = null
+            }
         }
     }
 
@@ -199,6 +226,8 @@ internal class G1Device(
         val expires: Long = 0
     )
 
+    /** Guards [queuedRequests] and [currentRequest]; the BLE collector and callers both touch them. */
+    private val requestMutex = Mutex()
     private val queuedRequests = mutableListOf<Request>()
     private var currentRequest: Request? = null
 
@@ -211,24 +240,35 @@ internal class G1Device(
             callback = { if (!deferred.isCompleted) deferred.complete(it) }
         )
 
-        if (queuedRequests.isEmpty() && currentRequest == null) {
-            currentRequest = request.copy(expires = Date().time + timeoutMs)
-            if (!manager.send(outgoing)) {
-                currentRequest = null
-                return null
+        val sentImmediately = requestMutex.withLock {
+            if (queuedRequests.isEmpty() && currentRequest == null) {
+                currentRequest = request.copy(expires = Date().time + timeoutMs)
+                true
+            } else {
+                queuedRequests.add(request)
+                false
             }
-        } else {
-            queuedRequests.add(request)
+        }
+
+        if (sentImmediately && !manager.send(outgoing)) {
+            requestMutex.withLock {
+                if (currentRequest?.callback === request.callback) currentRequest = null
+            }
+            return null
         }
 
         val result = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) { deferred.await() }
         if (result == null) {
-            if (currentRequest?.callback === request.callback) {
-                currentRequest = null
-                advanceQueue()
-            } else {
-                queuedRequests.removeAll { it.callback === request.callback }
+            val wasCurrent = requestMutex.withLock {
+                val isCurrent = currentRequest?.callback === request.callback
+                if (isCurrent) {
+                    currentRequest = null
+                } else {
+                    queuedRequests.removeAll { it.callback === request.callback }
+                }
+                isCurrent
             }
+            if (wasCurrent) advanceQueue()
         }
         return result
     }
@@ -256,7 +296,7 @@ internal class G1Device(
         manager.send(SilentModeQueryPacket())
 
         // if current request has expired, return failure and advance queue
-        val request = currentRequest
+        val request = requestMutex.withLock { currentRequest }
         if(request != null && request.expires < Date().time) {
             request.callback(null)
             advanceQueue()

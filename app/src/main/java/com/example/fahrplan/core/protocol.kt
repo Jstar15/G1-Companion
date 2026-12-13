@@ -675,8 +675,11 @@ private fun buildFrame(
     val total = 12 + body.size
     val frame = ByteArray(total)
     frame[0] = 0x09
-    frame[1] = total.toByte()
-    frame[2] = 0x00
+    // The 0x09 frames carry a 16-bit little-endian length across bytes 1-2. Only the low byte used
+    // to be written, so any frame over 255 bytes (a 7-line window of Thai text is ~700) announced
+    // a truncated length and the firmware mis-read the payload. Short frames are byte-identical.
+    frame[1] = (total and 0xFF).toByte()
+    frame[2] = ((total ushr 8) and 0xFF).toByte()
     frame[3] = (seq and 0xFF).toByte()
     frame[4] = command.toByte()
     frame[5] = 0x02
@@ -725,7 +728,9 @@ class BatteryLevelResponsePacket(bytes: ByteArray): IncomingPacket(
     bytes,
     OutgoingPacketType.GET_BATTERY_LEVEL
 ) {
-    val level = bytes[2].toInt()
+    // 2C 66 <level> …: an unsigned byte, so 0x50 is 80% and not -48%. A truncated packet used to
+    // throw inside the BLE notification callback.
+    val level = if (bytes.size >= 3) bytes[2].toInt() and 0xFF else 0
     override fun toString(): String {
         return "${type} => ${level}%"
     }
@@ -746,7 +751,8 @@ class MicDataPacket(bytes: ByteArray): IncomingPacket(
     bytes
 ) {
     // Byte 0: F1, Byte 1: Sequence Number, Bytes 2+: Audio Data
-    val data = bytes.copyOfRange(2, bytes.size)
+    // Bounds-checked: a 1-2 byte notification used to throw IndexOutOfBoundsException here.
+    val data = if (bytes.size > 2) bytes.copyOfRange(2, bytes.size) else ByteArray(0)
 }
 
 // Quick Note (TouchBar) Packet
@@ -845,6 +851,9 @@ class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(
     val sub = if (bytes.size > 1) bytes[1] else 0x00.toByte()
     val payload = if (bytes.size > 2) bytes[2] else 0x00.toByte()
 
+    /** Unsigned payload: a battery byte of 0xC8 is 200%, not -56%. */
+    private val payloadUnsigned: Int = payload.toInt() and 0xFF
+
     fun toEvent(): G1Event? {
         return when (sub) {
             0x00.toByte() -> G1Event.TouchpadDoubleTap
@@ -856,10 +865,10 @@ class DeviceEventPacket(bytes: ByteArray) : IncomingPacket(
             0x07.toByte() -> G1Event.NotWorn
             0x08.toByte() -> G1Event.InCaseLidOpen
             0x09.toByte() -> G1Event.GlassesSideCharging(payload == 0x01.toByte())
-            0x0A.toByte() -> G1Event.GlassesSideBatteryLevel(payload.toInt())
+            0x0A.toByte() -> G1Event.GlassesSideBatteryLevel(payloadUnsigned)
             0x0B.toByte() -> G1Event.InCaseLidClosedCharging
             0x0E.toByte() -> G1Event.CaseCharging(payload == 0x01.toByte())
-            0x0F.toByte() -> G1Event.CaseBatteryLevel(payload.toInt())
+            0x0F.toByte() -> G1Event.CaseBatteryLevel(payloadUnsigned)
             0x11.toByte() -> G1Event.BlePairedSuccess
             0x12.toByte() -> G1Event.RightTouchpadGesture
             0x17.toByte() -> G1Event.LeftTouchpadPressedHeld
