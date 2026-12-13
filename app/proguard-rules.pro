@@ -11,11 +11,11 @@
 # App entry points
 # ---------------------------------------------------------------------------------------------
 # Application subclass named from AndroidManifest (android:name=".G1Application").
--keep class com.example.fahrplan.G1Application { *; }
+-keep class com.jstar.g1companion.G1Application { *; }
 
 # JNI bridges: the C++ side resolves these by their exact Java names (Java_com_example_...).
--keep class com.example.fahrplan.cpp.Cpp { *; }
--keep class com.example.fahrplan.translator.SentencePieceProcessorJava { *; }
+-keep class com.jstar.g1companion.cpp.Cpp { *; }
+-keep class com.jstar.g1companion.translator.SentencePieceProcessorJava { *; }
 
 # `native` method names are resolved by JNI symbol, so they must never be renamed.
 -keepclasseswithmembernames,includedescriptorclasses class * {

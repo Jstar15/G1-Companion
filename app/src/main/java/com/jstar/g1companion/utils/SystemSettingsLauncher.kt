@@ -21,19 +21,14 @@ object SystemSettingsLauncher {
     /**
      * Opens the battery-optimisation screen for this app.
      *
-     * Prefers the app-specific request screen (needs `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` in the
-     * manifest on some OEMs, so it is attempted first and falls back), then the global ignore list,
-     * then the app's details page.
+     * Uses the global ignore list, then the app's details page. The per-app
+     * `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` intent is deliberately NOT used: without the
+     * `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission (which Play policy restricts) it silently
+     * closes without showing anything, so the row looked like it did nothing.
      */
     fun openBatteryOptimization(context: Context): Boolean {
-        val packageUri = Uri.fromParts("package", context.packageName, null)
         val candidates = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                add(
-                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = packageUri
-                    }
-                )
                 add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
             add(appDetailsIntent(context))

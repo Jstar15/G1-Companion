@@ -435,9 +435,12 @@ class WalkieTalkieController(
         partialA = ""
         partialB = ""
         // A start that is still waiting on the previous teardown must not build a session the user
-        // has already stopped.
-        sessionStartJob?.cancel()
+        // has already stopped. Capture it before clearing the field: the teardown below has to await
+        // *this* job, and reading the field later would either see null (never awaited) or a newer
+        // start() that must not be cancelled.
+        val startJob = sessionStartJob
         sessionStartJob = null
+        startJob?.cancel()
         arbitrationJob?.cancel()
         arbitrationJob = null
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
@@ -450,7 +453,7 @@ class WalkieTalkieController(
         val previousTeardown = teardownJob
         teardownJob = teardownScope.launch {
             runCatching { previousTeardown?.join() }
-            runCatching { sessionStartJob?.cancelAndJoin() }
+            runCatching { startJob?.cancelAndJoin() }
             runCatching { job?.cancelAndJoin() }
             finishTeardown()
         }
