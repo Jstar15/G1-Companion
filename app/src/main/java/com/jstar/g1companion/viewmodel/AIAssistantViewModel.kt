@@ -486,8 +486,8 @@ class AIAssistantViewModel(
         // Keep the HUD roller alive with the question; the reply itself marks the response complete.
         if (settings.streamToGlasses.value) {
             runCatching {
-                repository.displayManager.setAIThinking()
                 repository.displayManager.streamAIResponse(trimmed, isFinal = false)
+                repository.displayManager.initAIDisplay()
             }
         }
 
