@@ -219,7 +219,10 @@ class NavigationMotionFilter(
         fun normalizeDeg(deg: Float): Float = ((deg % 360f) + 360f) % 360f
 
         fun shortestAngleDelta(a: Float, b: Float): Float {
-            if (b < -100f) return 180f
+            // The old `if (b < -100f) return 180f` sentinel was meant for "no heading", but it also
+            // fired for any real heading below -100 degrees (e.g. a west-south-west bearing of
+            // -120), reporting a full 180 degree turn. Callers that mean "no heading" pass NaN.
+            if (a.isNaN() || b.isNaN()) return 180f
             val diff = abs(normalizeDeg(a) - normalizeDeg(b))
             return if (diff > 180f) 360f - diff else diff
         }

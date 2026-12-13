@@ -675,9 +675,15 @@ class TileMiniMapFetcher {
         tileCache[coord]?.let { return it }
         if (tileCache.size > 48) tileCache.clear()
 
-        // ArcGIS World_Dark_Gray_Base uses /{z}/{y}/{x} order (max zoom 16, free, no API key)
+        // ArcGIS World_Dark_Gray_Base uses /{z}/{y}/{x} order (max zoom 16, free, no API key).
+        // The requested zoom has to be scaled down with the tile index: at z17 the same place is
+        // tile (2x, 2y) of z16, so sending the z17 x/y with a z16 URL fetched a tile from a
+        // completely different area (the map showed a random part of the city).
         val safeZ = coord.z.coerceAtMost(16)
-        val url = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$safeZ/${coord.y}/${coord.x}"
+        val shift = (coord.z - safeZ).coerceAtLeast(0)
+        val tileX = coord.x shr shift
+        val tileY = coord.y shr shift
+        val url = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/$safeZ/$tileY/$tileX"
         return try {
             val req = Request.Builder()
                 .url(url)

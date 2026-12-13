@@ -118,9 +118,10 @@ object G1BitmapRenderer {
             .setIncludePad(true)
             .build()
 
-        // Calculate vertical centering
+        // Calculate vertical centering; clamp so a block taller than the lens starts at the top
+        // instead of drawing its first lines off-screen.
         val totalHeight = staticLayout.height
-        val yPos = (G1_HEIGHT - totalHeight) / 2f
+        val yPos = ((G1_HEIGHT - totalHeight) / 2f).coerceAtLeast(0f)
 
         canvas.save()
         // Translate the canvas to the vertically centered position
@@ -275,6 +276,11 @@ object G1BitmapRenderer {
 
         val row = ByteArray(rowBytes)
 
+        // One bulk copy instead of 78,336 JNI getPixel() calls (576 x 136). The array is reused so
+        // a per-frame conversion allocates nothing.
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
         // BMP stores rows bottom-to-top.
         for (y in height - 1 downTo 0) {
 
@@ -284,9 +290,10 @@ object G1BitmapRenderer {
             // this makes the default background dark/transparent.
             row.fill(0xFF.toByte())
 
+            val rowStart = y * width
             for (x in 0 until width) {
 
-                val pixel = bitmap.getPixel(x, y)
+                val pixel = pixels[rowStart + x]
                 val alpha = Color.alpha(pixel)
 
                 // Treat transparent pixels as OFF (leave bit as 1)

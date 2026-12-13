@@ -62,7 +62,11 @@ object GeoMath {
         val bearing = Math.toRadians(bearingDeg.toDouble())
         val lat1 = Math.toRadians(point.lat)
         val lon1 = Math.toRadians(point.lon)
-        val lat2 = asin(sin(lat1) * cos(angular) + cos(lat1) * sin(angular) * cos(bearing))
+        // asin() is only defined on [-1, 1]; accumulated float error made it NaN, which then
+        // propagated into the tile coordinates and the minimap.
+        val sinLat2 = (sin(lat1) * cos(angular) + cos(lat1) * sin(angular) * cos(bearing))
+            .coerceIn(-1.0, 1.0)
+        val lat2 = asin(sinLat2)
         val lon2 = lon1 + atan2(
             sin(bearing) * sin(angular) * cos(lat1),
             cos(angular) - sin(lat1) * sin(lat2)

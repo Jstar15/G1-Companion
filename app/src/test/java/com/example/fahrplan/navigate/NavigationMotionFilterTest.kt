@@ -125,4 +125,29 @@ class NavigationMotionFilterTest {
         // Must still point North (~0 deg), NEVER 180 deg back toward route[0]!
         assertTrue("Forward bearing should be ~0 deg (North), got $fwd", NavigationMotionFilter.shortestAngleDelta(fwd!!, 0f) < 5f)
     }
+
+    @Test
+    fun negativeHeadingsAreMeasuredInsteadOfTreatedAsMissing() {
+        // A west-south-west bearing arrives as about -120 degrees. The old `b < -100f` sentinel
+        // reported a full 180 degree turn for any negative heading below -100.
+        val delta = NavigationMotionFilter.shortestAngleDelta(-120f, 0f)
+        assertTrue("Expected ~120 deg, got $delta", kotlin.math.abs(delta - 120f) < 1f)
+
+        // +240 is the same bearing as -120.
+        assertEquals(delta, NavigationMotionFilter.shortestAngleDelta(240f, 0f), 0.5f)
+    }
+
+    @Test
+    fun missingHeadingStillReportsAFullTurn() {
+        assertEquals(180f, NavigationMotionFilter.shortestAngleDelta(Float.NaN, 90f), 0.01f)
+        assertEquals(180f, NavigationMotionFilter.shortestAngleDelta(90f, Float.NaN), 0.01f)
+    }
+
+    @Test
+    fun geoOffsetStaysFiniteAtThePoles() {
+        val projected = GeoMath.offset(GeoPoint(89.9999, 0.0), bearingDeg = 0f, meters = 5_000.0)
+        assertTrue(projected.lat.isFinite())
+        assertTrue(projected.lon.isFinite())
+        assertTrue(projected.lat <= 90.0)
+    }
 }
