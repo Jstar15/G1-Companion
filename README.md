@@ -8,7 +8,7 @@ Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for t
 > Current app version: **2.0** (`versionCode 14`, `com.jstar.g1companion`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
 > Other Android 9+ (`arm64-v8a`) devices should work, YMMV.
 >
-> **Experimental preview notice:** This is the first public `v2.0` release. Many features are still early and have not been exhaustively field-tested — expect bugs and rough edges! In particular, **Navigate / Maps** (both OSRM routing and Google Maps Mirror) has barely been tested in the field yet. Bug reports are very welcome (use **Settings → Developer Mode → Export Diagnostics**).
+> **Note:** Many features are still early and haven't been thoroughly field-tested — expect bugs and rough edges. In particular, **Navigate / Maps** (both OSRM routing and Google Maps Mirror) hasn't really been tested in the field yet. Bug reports are welcome (use **Settings → Developer Mode → Export Diagnostics**).
 
 ---
 
@@ -173,7 +173,7 @@ An OpenAI key is only needed for cloud ASR/translation and the AI Assistant (sto
 
 ## Known limitations & testing status
 
-- **Early v2.0 preview:** Not all features have been thoroughly tested in real-world daily use — expect bugs. **Navigate / Maps** in particular has barely been tested on the road yet.
+- **Testing status:** Not all features have been thoroughly tested in daily use — expect bugs. **Navigate / Maps** in particular hasn't really been tested on the road yet.
 - **Offline models:** Fresh installs do not include downloaded offline ASR/translation models. Selecting an uninstalled offline model shows a clear red banner directing you to **Settings → Speech Models**.
 - **Walkie Talkie** uses **one shared microphone** (not speaker diarization): when two people talk over each other, acoustic language detection picks one side rather than separating both voices.
 - **Experimental Mixed mic** combines Phone/Bluetooth + G1 BLE mic into one mono stream (Phone + Bluetooth simultaneously is not supported by Android SCO).
