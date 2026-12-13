@@ -139,31 +139,11 @@ fun G1NavigateScreen(
                         .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Destination",
-                            style = G1Type.RowValue,
-                            color = G1Colors.TextSecondary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (destinationQuery.isNotEmpty() || isOwnNavigating) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .g1Pressable { clearDestination() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                G1Icon(
-                                    name = "icon_close",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = G1Colors.TextSecondary
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = "Destination",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
