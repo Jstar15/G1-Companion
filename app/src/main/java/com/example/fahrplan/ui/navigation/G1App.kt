@@ -1077,6 +1077,9 @@ fun G1App(
             val mapStatus by navigateViewModel.mapStatus.collectAsState()
             val miniMap by navigateViewModel.miniMapPreview.collectAsState()
             val cue by navigateViewModel.currentCue.collectAsState()
+            val ownNavigating by navigateViewModel.isOwnNavigating.collectAsState()
+            val ownNavStatus by navigateViewModel.ownNavStatus.collectAsState()
+            val ownCue by navigateViewModel.ownCue.collectAsState()
             val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
@@ -1131,10 +1134,14 @@ fun G1App(
                 hasAccessibilityAccess = accessibility,
                 mapStatus = mapStatus,
                 miniMap = miniMap,
-                cue = cue,
+                cue = if (ownNavigating) ownCue else cue,
                 isDrivingZoom = drivingZoom,
                 headingDegrees = heading,
                 statusText = status,
+                isOwnNavigating = ownNavigating,
+                ownNavStatus = ownNavStatus,
+                onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
+                onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
                 onToggleMirror = { navigateViewModel.setMapsMirrorEnabled(it) },
                 onToggleZoom = { navigateViewModel.toggleZoomMode() },
                 onOpenNotificationAccess = { navigateViewModel.openNotificationAccessSettings() },

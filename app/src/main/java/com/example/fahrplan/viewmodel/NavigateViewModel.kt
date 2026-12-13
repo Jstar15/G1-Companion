@@ -31,6 +31,7 @@ import com.example.fahrplan.navigate.MiniMapMath
 import com.example.fahrplan.navigate.MiniMapRenderer
 import com.example.fahrplan.navigate.NavigationCue
 import com.example.fahrplan.navigate.NavigationMotionFilter
+import com.example.fahrplan.navigate.OsrmStep
 import com.example.fahrplan.navigate.TileMiniMapFetcher
 import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class NavigateViewModel(
     application: Application,
@@ -84,6 +86,27 @@ class NavigateViewModel(
 
     private val _statusText = MutableStateFlow("Toggle Maps ON, then start navigation in Google Maps")
     val statusText: StateFlow<String> = _statusText.asStateFlow()
+
+    // Our own OSRM navigation (destination entered in the app). Exact route + exact cues.
+    private data class OwnNavigation(
+        val route: List<GeoPoint>,
+        val steps: List<OsrmStep>,
+        val distanceMeters: Double,
+        val durationSeconds: Double,
+        val destinationName: String
+    )
+
+    private var ownNav: OwnNavigation? = null
+    private val _isOwnNavigating = MutableStateFlow(false)
+    val isOwnNavigating: StateFlow<Boolean> = _isOwnNavigating.asStateFlow()
+
+    private val _ownNavStatus = MutableStateFlow<String?>(null)
+    val ownNavStatus: StateFlow<String?> = _ownNavStatus.asStateFlow()
+
+    private val _ownCue = MutableStateFlow<NavigationCue?>(null)
+    val ownCue: StateFlow<NavigationCue?> = _ownCue.asStateFlow()
+
+    @Volatile private var lastOwnCueKey: String? = null
 
     // Live OSM Mini-Map preview state
     private val _miniMapPreview = MutableStateFlow<Bitmap?>(null)
@@ -208,6 +231,8 @@ class NavigateViewModel(
     }
 
     private suspend fun handleStateChange(enabled: Boolean, connected: Boolean, cue: NavigationCue?) {
+        // Our own navigation owns the HUD; ignore Google Maps cues while it is running.
+        if (ownNav != null) return
         if (!enabled) {
             if (_isMirroringActive.value || repository.displayManager.isNavigateModeActive()) {
                 repository.displayManager.stopNativeMode()
@@ -271,6 +296,163 @@ class NavigateViewModel(
     }
 
     @SuppressLint("MissingPermission")
+    /** Starts our own OSRM navigation to a searched destination (exact route + exact cues). */
+    fun startOwnNavigation(query: String) {
+        val q = query.trim()
+        if (q.isEmpty()) return
+        startMapPreview()
+        _ownNavStatus.value = "Searching for \"$q\"..."
+        viewModelScope.launch(Dispatchers.IO) {
+            val origin = lastGeoPoint
+            if (origin == null) {
+                _ownNavStatus.value = "Waiting for a GPS fix..."
+                return@launch
+            }
+            val destination = streetRouteFetcher.searchDestination(
+                query = q,
+                biasNear = origin,
+                boxHalfDeg = 1.0
+            ) ?: streetRouteFetcher.searchDestination(
+                query = q,
+                biasNear = null,
+                boxHalfDeg = 0.0
+            )
+            if (destination == null) {
+                _ownNavStatus.value = "Destination not found"
+                return@launch
+            }
+            _ownNavStatus.value = "Routing to ${destination.name}..."
+            val route = streetRouteFetcher.fetchRouteWithSteps(
+                origin = origin,
+                destination = destination.point,
+                driving = _isDrivingZoom.value
+            )
+            if (route == null || route.points.size < 2) {
+                _ownNavStatus.value = "No route found to ${destination.name}"
+                return@launch
+            }
+            ownNav = OwnNavigation(
+                route = route.points,
+                steps = route.steps,
+                distanceMeters = route.distanceMeters,
+                durationSeconds = route.durationSeconds,
+                destinationName = destination.name
+            )
+            explicitDestinationPoint = destination.point
+            pendingDestinationQuery = null
+            activeRoutePoints = route.points
+            lastRenderedFrameKey = null
+            lastOwnCueKey = null
+            _isOwnNavigating.value = true
+            _ownNavStatus.value = "To ${destination.name} · " +
+                String.format(java.util.Locale.US, "%.1f km", route.distanceMeters / 1000.0)
+            _statusText.value = "Navigating to ${destination.name}"
+            if (repository.isConnected.value && !repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.startNativeNavigateMode()
+            }
+            _isMirroringActive.value = repository.isConnected.value
+            updateOwnCue(origin)
+            rerenderMiniMap()
+        }
+    }
+
+    fun stopOwnNavigation() {
+        ownNav = null
+        _isOwnNavigating.value = false
+        _ownCue.value = null
+        _ownNavStatus.value = "Navigation stopped"
+        explicitDestinationPoint = null
+        activeRoutePoints = emptyList()
+        lastRenderedFrameKey = null
+        lastOwnCueKey = null
+        if (repository.displayManager.isNavigateModeActive()) {
+            repository.displayManager.stopNativeMode()
+        }
+        _isMirroringActive.value = false
+        _statusText.value = "Navigation stopped"
+    }
+
+    private fun updateOwnCue(pos: GeoPoint) {
+        val nav = ownNav ?: return
+        val snap = NavigationMotionFilter.snapToRoute(pos, nav.route, maxSnapMeters = 80.0) ?: return
+        val progress = snap.progressMeters
+        val step = nav.steps.firstOrNull { it.endDistanceMeters > progress + 2.0 }
+            ?: nav.steps.lastOrNull()
+            ?: return
+        val remaining = (nav.distanceMeters - progress).coerceAtLeast(0.0)
+        val isArrive = step.type.equals("arrive", true) || remaining < 25.0
+        val distance = if (isArrive) remaining else (step.endDistanceMeters - progress).coerceAtLeast(0.0)
+        val unit = if (distance >= 1000.0) G1DistanceUnit.KILOMETERS else G1DistanceUnit.METERS
+        val value = if (unit == G1DistanceUnit.KILOMETERS) {
+            (distance / 1000.0).roundToInt().coerceAtLeast(1)
+        } else {
+            distance.roundToInt()
+        }
+        val etaMinutes = if (nav.distanceMeters > 0.0) {
+            ((nav.durationSeconds * remaining / nav.distanceMeters) / 60.0).roundToInt()
+        } else 0
+        val road = if (isArrive) "Destination" else step.roadName.ifBlank { "your route" }
+        val cue = NavigationCue(
+            turnIcon = if (isArrive) G1TurnIcon.ARRIVE else ownIcon(step),
+            distanceValue = value,
+            distanceUnit = unit,
+            streetName = road,
+            etaText = if (etaMinutes >= 60) {
+                "${etaMinutes / 60} h ${etaMinutes % 60} min"
+            } else {
+                "$etaMinutes min"
+            },
+            remainingDistanceText = ownDistanceText(remaining),
+            rawInstruction = if (isArrive) "Arrive at destination" else ownInstruction(step)
+        )
+        val key = "${cue.turnIcon.code}|${(distance / 10.0).toInt()}|$road"
+        if (key == lastOwnCueKey) return
+        lastOwnCueKey = key
+        _ownCue.value = cue
+        if (repository.isConnected.value) {
+            repository.displayManager.updateNavigateTurn(cue)
+        }
+    }
+
+    private fun ownIcon(step: OsrmStep): G1TurnIcon {
+        val type = step.type.lowercase()
+        val modifier = step.modifier.lowercase()
+        return when {
+            type == "arrive" -> G1TurnIcon.ARRIVE
+            type == "roundabout" || type == "rotary" -> G1TurnIcon.ROUNDABOUT
+            modifier.contains("uturn") || modifier.contains("u-turn") -> G1TurnIcon.U_TURN
+            modifier.contains("sharp right") -> G1TurnIcon.SHARP_RIGHT
+            modifier.contains("sharp left") -> G1TurnIcon.SHARP_LEFT
+            modifier.contains("slight right") || modifier.contains("keep right") -> G1TurnIcon.SLIGHT_RIGHT
+            modifier.contains("slight left") || modifier.contains("keep left") -> G1TurnIcon.SLIGHT_LEFT
+            modifier.contains("right") -> G1TurnIcon.TURN_RIGHT
+            modifier.contains("left") -> G1TurnIcon.TURN_LEFT
+            else -> G1TurnIcon.STRAIGHT
+        }
+    }
+
+    private fun ownInstruction(step: OsrmStep): String {
+        val road = step.roadName.ifBlank { "the road" }
+        val modifier = step.modifier.lowercase()
+        return when {
+            step.type == "arrive" -> "Arrive at destination"
+            step.type == "roundabout" || step.type == "rotary" -> "Take the roundabout onto $road"
+            step.type == "merge" -> "Merge onto $road"
+            modifier.contains("sharp right") -> "Sharp right onto $road"
+            modifier.contains("sharp left") -> "Sharp left onto $road"
+            modifier.contains("slight right") || modifier.contains("keep right") -> "Keep right onto $road"
+            modifier.contains("slight left") || modifier.contains("keep left") -> "Keep left onto $road"
+            modifier.contains("right") -> "Turn right onto $road"
+            modifier.contains("left") -> "Turn left onto $road"
+            else -> "Continue on $road"
+        }
+    }
+
+    private fun ownDistanceText(meters: Double): String = when {
+        meters >= 1000.0 -> String.format(java.util.Locale.US, "%.1f km", meters / 1000.0)
+        else -> "${meters.roundToInt()} m"
+    }
+
     fun startMapPreview() {
         if (isLocationActive) return
         val ctx = getApplication<Application>()
@@ -336,7 +518,7 @@ class NavigateViewModel(
 
         lastGeoPoint = state.position
         _headingDegrees.value = state.headingDegrees
-        maybeRouteAhead()
+        if (ownNav != null) updateOwnCue(state.position) else maybeRouteAhead()
         val pendingDest = pendingDestinationQuery
         if (pendingDest != null && explicitDestinationPoint == null) {
             pendingDestinationQuery = null
@@ -360,6 +542,7 @@ class NavigateViewModel(
      * of a jittery trace behind.
      */
     private fun maybeRouteAhead() {
+        if (ownNav != null) return
         if (explicitDestinationPoint != null) return
         val now = System.currentTimeMillis()
         if (now - lastAheadRouteMs < 5_000L) return
@@ -385,6 +568,7 @@ class NavigateViewModel(
     }
 
     private fun maybeRerouteIfOffPath(pos: GeoPoint, force: Boolean = false) {
+        if (ownNav != null) return
         val dest = explicitDestinationPoint ?: return
         val now = System.currentTimeMillis()
         if (!force && now - lastRerouteMs < 8_000L) return
@@ -541,7 +725,8 @@ class NavigateViewModel(
         if (routeBearing != null) {
             _headingDegrees.value = routeBearing
         }
-        val zoom = if (_isDrivingZoom.value) 15 else 16
+        // Keep the lens tight in both modes; driving used to zoom out to 15 and looked too far.
+        val zoom = 16
         // Deduplicate: skip redundant redraws if position (~5m), heading (~10°), zoom, and route haven't changed
         val frameKey = "${(pt.lat * 20_000).toInt()}|${(pt.lon * 20_000).toInt()}|${(heading / 10f).toInt()}|$zoom|${route.size}|${route.lastOrNull()?.lat?.times(10_000)?.toInt() ?: 0}"
         if (frameKey == lastRenderedFrameKey && _miniMapPreview.value != null) return

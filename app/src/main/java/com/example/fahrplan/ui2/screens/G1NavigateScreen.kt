@@ -16,16 +16,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.core.G1DistanceUnit
@@ -62,6 +72,10 @@ fun G1NavigateScreen(
     isDrivingZoom: Boolean,
     headingDegrees: Float,
     statusText: String,
+    isOwnNavigating: Boolean,
+    ownNavStatus: String?,
+    onStartOwnNavigation: (String) -> Unit,
+    onStopOwnNavigation: () -> Unit,
     onToggleMirror: (Boolean) -> Unit,
     onToggleZoom: () -> Unit,
     onOpenNotificationAccess: () -> Unit,
@@ -69,6 +83,8 @@ fun G1NavigateScreen(
     onOpenMaps: () -> Unit,
     onBack: () -> Unit
 ) {
+    var destinationQuery by rememberSaveable { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
     G1Theme {
         G1Scaffold(title = "Navigate", onBack = onBack) { modifier ->
             Column(
@@ -77,6 +93,48 @@ fun G1NavigateScreen(
                     .verticalScroll(rememberScrollState())
             ) {
                 Spacer(Modifier.height(G1Dimens.GroupGap))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = "Destination",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    BasicTextField(
+                        value = destinationQuery,
+                        onValueChange = { destinationQuery = it },
+                        singleLine = true,
+                        textStyle = G1Type.RowLabel.copy(color = G1Colors.TextPrimary),
+                        cursorBrush = SolidColor(G1Colors.TextBright),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                keyboard?.hide()
+                                onStartOwnNavigation(destinationQuery)
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            if (destinationQuery.isEmpty()) {
+                                Text(
+                                    text = "Search any address or place",
+                                    style = G1Type.RowLabel,
+                                    color = G1Colors.TextDim
+                                )
+                            }
+                            inner()
+                        }
+                    )
+                }
+                if (ownNavStatus != null) {
+                    G1HelperText(ownNavStatus)
+                }
 
                 Box(
                     modifier = Modifier
@@ -208,10 +266,20 @@ fun G1NavigateScreen(
                     }
                 }
                 G1HelperText(
-                    "Start navigation in Google Maps; cues and the mini-map appear on the glasses."
+                    "Start navigation here, or use Google Maps cue mirroring. Our navigation uses " +
+                        "the exact OSRM road route and turn cues."
                 )
 
                 Spacer(Modifier.height(16.dp))
+                G1PrimaryAction(
+                    label = if (isOwnNavigating) "Stop navigation" else "Start navigation",
+                    onClick = {
+                        keyboard?.hide()
+                        if (isOwnNavigating) onStopOwnNavigation()
+                        else onStartOwnNavigation(destinationQuery)
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
                 G1PrimaryAction(label = "Open Google Maps", onClick = onOpenMaps)
                 Spacer(Modifier.height(24.dp))
             }

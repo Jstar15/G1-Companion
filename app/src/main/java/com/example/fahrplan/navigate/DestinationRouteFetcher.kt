@@ -135,6 +135,21 @@ object OverviewBoundsMath {
     }
 }
 
+/** One manoeuvre in an OSRM route, with its cumulative distance from the origin. */
+data class OsrmStep(
+    val endDistanceMeters: Double,
+    val type: String,
+    val modifier: String,
+    val roadName: String
+)
+
+data class OsrmRoute(
+    val points: List<GeoPoint>,
+    val steps: List<OsrmStep>,
+    val distanceMeters: Double,
+    val durationSeconds: Double
+)
+
 /**
  * Pure JSON parsers for Nominatim geocoding & OSRM route geometry — 100% JVM unit-testable.
  */
@@ -199,6 +214,55 @@ object DestinationJsonParser {
             }
         }
         return out
+    }
+
+    /** Full route with OSRM manoeuvre steps (for our own turn-by-turn cues). */
+    fun parseOsrmRouteWithSteps(json: String): OsrmRoute? {
+        val root = JSONObject(json)
+        val routes = root.optJSONArray("routes") ?: return null
+        if (routes.length() == 0) return null
+        val route = routes.getJSONObject(0)
+        val geom = route.optJSONObject("geometry") ?: return null
+        val coords = geom.optJSONArray("coordinates") ?: return null
+        val points = ArrayList<GeoPoint>(coords.length())
+        for (i in 0 until coords.length()) {
+            val pair = coords.optJSONArray(i) ?: continue
+            if (pair.length() < 2) continue
+            val lon = pair.optDouble(0, Double.NaN)
+            val lat = pair.optDouble(1, Double.NaN)
+            if (!lat.isNaN() && !lon.isNaN()) points.add(GeoPoint(lat, lon))
+        }
+        if (points.size < 2) return null
+
+        val steps = ArrayList<OsrmStep>()
+        var cumulative = 0.0
+        val legs = route.optJSONArray("legs")
+        if (legs != null) {
+            for (l in 0 until legs.length()) {
+                val leg = legs.optJSONObject(l) ?: continue
+                val legSteps = leg.optJSONArray("steps") ?: continue
+                for (s in 0 until legSteps.length()) {
+                    val step = legSteps.optJSONObject(s) ?: continue
+                    val distance = step.optDouble("distance", 0.0)
+                    cumulative += distance
+                    val maneuver = step.optJSONObject("maneuver")
+                    steps.add(
+                        OsrmStep(
+                            endDistanceMeters = cumulative,
+                            type = maneuver?.optString("type", "") ?: "",
+                            modifier = maneuver?.optString("modifier", "") ?: "",
+                            roadName = step.optString("name", "").trim()
+                        )
+                    )
+                }
+            }
+        }
+        return OsrmRoute(
+            points = points,
+            steps = steps,
+            distanceMeters = route.optDouble("distance", 0.0),
+            durationSeconds = route.optDouble("duration", 0.0)
+        )
     }
 }
 
@@ -296,5 +360,46 @@ class DestinationRouteFetcher {
             }
         }
         emptyList()
+    }
+
+    /** Like [fetchRoutePolyline], but keeps the OSRM manoeuvres so we can drive our own cues. */
+    suspend fun fetchRouteWithSteps(
+        origin: GeoPoint,
+        destination: GeoPoint,
+        driving: Boolean
+    ): OsrmRoute? = withContext(Dispatchers.IO) {
+        val urls = if (driving) {
+            listOf(
+                "https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&steps=true"
+            )
+        } else {
+            listOf(
+                "https://routing.openstreetmap.de/routed-foot/route/v1/foot/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&steps=true",
+                "https://router.project-osrm.org/route/v1/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}?overview=full&geometries=geojson&steps=true"
+            )
+        }
+        for (url in urls) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.w(TAG, "OSRM steps HTTP ${resp.code}")
+                    } else {
+                        val body = resp.body?.string()
+                        if (body != null) {
+                            val parsed = DestinationJsonParser.parseOsrmRouteWithSteps(body)
+                            if (parsed != null) return@withContext parsed
+                        }
+                    }
+                    Unit
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "OSRM steps failed: ${e.message}")
+            }
+        }
+        null
     }
 }
