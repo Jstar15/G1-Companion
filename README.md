@@ -10,6 +10,14 @@ navigation, Quick Notes, transcription and teleprompter.
 
 ---
 
+## Download
+
+👉 **[G1-Companion-v1.6.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.6/G1-Companion-v1.6.apk)** (351 MB, Android 9+)
+
+See the [v1.6 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v1.6).
+
+---
+
 ## Screenshots
 
 | Home dashboard | Live Translate | Walkie Talkie | Navigate |
