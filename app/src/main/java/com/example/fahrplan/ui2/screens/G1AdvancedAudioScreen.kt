@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui2.screens
+﻿package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +84,7 @@ fun G1AdvancedAudioRoute(
                 onSelect = { label ->
                     G1MicSources.firstOrNull { it.second == label }?.let { choice ->
                         runCatching {
-                            com.example.fahrplan.controller.MicLoopbackController.AudioSource
+                            com.example.fahrplan.service.MicLoopbackController.AudioSource
                                 .valueOf(choice.first)
                         }.getOrNull()?.let { settings.setDefaultMicSource(it) }
                     }

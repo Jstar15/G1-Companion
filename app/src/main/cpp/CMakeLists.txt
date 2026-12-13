@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22.1)
+﻿cmake_minimum_required(VERSION 3.22.1)
 
 # 1. Trick SentencePiece by naming the root project after it.
 # This prevents their internal scripts from crashing.
@@ -34,9 +34,7 @@ add_library(lc3 SHARED
         rnnoise/rnn.c
         rnnoise/rnn_data.c
         rnnoise/rnn_reader.c
-
         sentencepiece/src/SentencePieceProcessorInterface.cpp
-        sentencepiece/src/CacheContainerNative.cpp
 )
 
 # 4. Link everything explicitly to the "lc3" target

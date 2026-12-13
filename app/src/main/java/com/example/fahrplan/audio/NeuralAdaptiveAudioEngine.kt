@@ -1,11 +1,11 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.util.Log
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import java.nio.FloatBuffer
 
 data class NeuralPolicyDecision(

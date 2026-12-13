@@ -1,11 +1,11 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.controller.LiveTranscriptionController
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.LiveTranscriptionController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber

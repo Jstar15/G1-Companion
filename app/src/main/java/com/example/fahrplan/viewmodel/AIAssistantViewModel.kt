@@ -1,11 +1,11 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.controller.LiveTranscriptionController
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.LiveTranscriptionController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.navigate.LocationToolService
 import com.example.fahrplan.navigate.PlaceResultFormatter
@@ -192,7 +192,7 @@ class AIAssistantViewModel(
             synchronized(messageLock) {
                 _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalText)
             }
-            _statusText.value = "Chat open — speak again or double-tap Right to close"
+            _statusText.value = "Chat open â€” speak again or double-tap Right to close"
             if (settings.streamToGlasses.value) {
                 repository.displayManager.streamAIResponse(finalText, isFinal = true)
             }
@@ -347,7 +347,7 @@ class AIAssistantViewModel(
                         return@launch
                     }
                 }
-                _statusText.value = "Listening — ask anything..."
+                _statusText.value = "Listening â€” ask anything..."
                 liveTranscriptionController.startListening()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e

@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui.navigation
+﻿package com.example.fahrplan.ui.navigation
 
 import android.Manifest
 import android.os.Build
@@ -788,8 +788,8 @@ fun G1App(
             val micScope = androidx.compose.runtime.rememberCoroutineScope()
             com.example.fahrplan.ui2.screens.G1MicTestScreen(
                 sourceLabel = when (sourceState.value) {
-                    com.example.fahrplan.controller.MicLoopbackController.AudioSource.GLASSES -> "G1 Glasses"
-                    com.example.fahrplan.controller.MicLoopbackController.AudioSource.BLUETOOTH -> "Bluetooth"
+                    com.example.fahrplan.service.MicLoopbackController.AudioSource.GLASSES -> "G1 Glasses"
+                    com.example.fahrplan.service.MicLoopbackController.AudioSource.BLUETOOTH -> "Bluetooth"
                     else -> "Phone"
                 },
                 isRecording = recording,
@@ -1637,7 +1637,7 @@ fun G1App(
                         .firstOrNull { it.second == label }
                         ?.let { choice ->
                             runCatching {
-                                com.example.fahrplan.controller.MicLoopbackController.AudioSource
+                                com.example.fahrplan.service.MicLoopbackController.AudioSource
                                     .valueOf(choice.first)
                             }.getOrNull()?.let { settingsViewModel.setLiveTranslationSource(it) }
                         }
@@ -1658,7 +1658,7 @@ fun G1App(
                         .firstOrNull { it.second == label }
                         ?.let { choice ->
                             runCatching {
-                                com.example.fahrplan.controller.MicLoopbackController.AudioSource
+                                com.example.fahrplan.service.MicLoopbackController.AudioSource
                                     .valueOf(choice.first)
                             }.getOrNull()?.let { settingsViewModel.setAudioSource(it) }
                         }
@@ -1784,7 +1784,7 @@ fun G1App(
                 deepFilter = deepFilter,
                 onSetMicSource = { name ->
                     runCatching {
-                        com.example.fahrplan.controller.MicLoopbackController.AudioSource.valueOf(name)
+                        com.example.fahrplan.service.MicLoopbackController.AudioSource.valueOf(name)
                     }.getOrNull()?.let { settingsViewModel.setDefaultMicSource(it) }
                 },
                 onSetReadPace = { settingsViewModel.setHudReadPace(it) },

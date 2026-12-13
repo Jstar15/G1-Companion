@@ -1,11 +1,11 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.controller.LiveTranscriptionController
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.LiveTranscriptionController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
@@ -260,7 +260,7 @@ class LiveTranslationViewModel(
         translationEngine.translatedPhrases
             .onEach { phrases ->
                 if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
-                    // Deliver EVERY completed phrase in order Ã¢â‚¬â€ never skip an earlier slow translation
+                    // Deliver EVERY completed phrase in order ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never skip an earlier slow translation
                     // just because a newer phrase was appended to the end of the list.
                     for (phrase in phrases) {
                         if (settings.hudShowOriginal.value) {

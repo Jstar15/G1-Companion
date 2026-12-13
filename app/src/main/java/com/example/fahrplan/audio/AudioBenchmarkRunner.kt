@@ -9,7 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import java.io.RandomAccessFile
 import com.example.fahrplan.BuildConfig
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine

@@ -1,4 +1,4 @@
-package com.example.fahrplan.service
+﻿package com.example.fahrplan.service
 
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -27,7 +27,7 @@ import com.example.fahrplan.audio.RawWavRecorder
 import com.example.fahrplan.audio.SpeechGatedGainController
 import com.example.fahrplan.audio.VocalPresenceEqFilter
 import com.example.fahrplan.audio.YamnetScores
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.utils.AdaptiveGainController
 import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.AudioUtils

@@ -11,7 +11,7 @@ import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.BuildConfig
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.translator.MlKitLanguageMapper
 import com.example.fahrplan.translator.MlKitTranslationManager

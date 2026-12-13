@@ -1,4 +1,4 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.content.Context
 import android.media.AudioRecord
@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.cpp.Cpp
 import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.repository.G1Repository
@@ -127,7 +127,7 @@ class WalkieTalkieController(
     /**
      * The session builder launched by [start].
      *
-     * It waits for [teardownJob] first, so a fast stop()→start() cannot have the new channels,
+     * It waits for [teardownJob] first, so a fast stop()â†’start() cannot have the new channels,
      * AudioRecord and LC3 decoder wiped by the previous session's teardown.
      */
     private var sessionStartJob: Job? = null
@@ -232,7 +232,7 @@ class WalkieTalkieController(
         status = "Listening on the shared microphone\u2026"
 
         // stop() hands its cleanup to teardownScope; that cleanup clears `channels` and releases the
-        // per-side engines. Building the new session before it finishes let a rapid stop()→start()
+        // per-side engines. Building the new session before it finishes let a rapid stop()â†’start()
         // lose its channels, record and decoder to the old teardown.
         val pendingTeardown = teardownJob
         teardownJob = null

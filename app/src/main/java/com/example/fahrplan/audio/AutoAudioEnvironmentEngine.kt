@@ -1,11 +1,11 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 
 enum class AudioEnvironmentMode(val label: String) {
     QUIET_CLEAR("Clear Speech"),
     OUTDOOR_NOISE("Outdoor / Noise"),
-    MUSIC_CAFE("Music / Café")
+    MUSIC_CAFE("Music / CafÃ©")
 }
 
 data class MicCalibration(

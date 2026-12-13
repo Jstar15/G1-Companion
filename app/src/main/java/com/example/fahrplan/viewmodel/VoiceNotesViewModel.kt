@@ -7,7 +7,7 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.repository.G1Repository

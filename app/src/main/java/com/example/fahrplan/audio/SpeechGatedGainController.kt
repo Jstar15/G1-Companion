@@ -1,6 +1,6 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.pow
@@ -117,7 +117,7 @@ class SpeechGatedGainController(
         if (acquiring) {
             val snapDb = (targetSpeechDbOverride - speechPeakEnvelopeDb).coerceIn(minGainDb, maxGainDb)
             val snapGain = 10.0.pow((snapDb / 20.0)).toFloat().coerceIn(calibration.minGain, calibration.maxGain)
-            // Safety: only genuine speech may snap the gain UP. Without this, a loud street/café
+            // Safety: only genuine speech may snap the gain UP. Without this, a loud street/cafÃ©
             // burst would be "corrected" to the -16 target and the noise itself would be amplified.
             // Downward snaps (protecting against clipping) are always allowed.
             val raising = snapGain > currentGain
@@ -138,7 +138,7 @@ class SpeechGatedGainController(
         val estimatedOutDb = speechPeakEnvelopeDb + currentGainDb
         val rawErrorDb = targetSpeechDbOverride - estimatedOutDb
 
-        // Deadband lock zone (±3.5 dB around -16 dBFS): once locked in the sweet spot, hold gain 100% steady!
+        // Deadband lock zone (Â±3.5 dB around -16 dBFS): once locked in the sweet spot, hold gain 100% steady!
         if (abs(rawErrorDb) <= lockDeadbandDb) {
             return currentGain
         }

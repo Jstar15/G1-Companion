@@ -1,8 +1,8 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
 import android.content.Context
 import android.util.Log
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import java.io.RandomAccessFile
@@ -62,7 +62,7 @@ class RawWavRecorder(
         }
     }
 
-    /** Called on capture loop — no-op when not recording. */
+    /** Called on capture loop â€” no-op when not recording. */
     @Synchronized
     fun offerPcm(rawPcm48k: ByteArray) {
         if (!isRecording.value) return

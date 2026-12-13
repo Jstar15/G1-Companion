@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui2.screens
+﻿package com.example.fahrplan.ui2.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,7 +15,7 @@ val G1MicSources: List<Pair<String, String>> = listOf(
     "MIXED" to "Mixed (G1 + Phone/BT)"
 )
 
-fun micSourceLabel(source: com.example.fahrplan.controller.MicLoopbackController.AudioSource): String =
+fun micSourceLabel(source: com.example.fahrplan.service.MicLoopbackController.AudioSource): String =
     G1MicSources.firstOrNull { it.first == source.name }?.second ?: "Phone"
 
 /** Read-pace presets (multiplier of the reference's dwell time). */

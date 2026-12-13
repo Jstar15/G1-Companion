@@ -1,6 +1,6 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
-import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.service.MicLoopbackController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
