@@ -103,7 +103,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 
 ### 6. Developer Audio Lab (UI2)
 
-- **Settings → Companion → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
+- **Settings → Companion → Developer Mode → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
 - Pick **any WAV** already pushed to `Android/data/com.example.fahrplan/files/audio_lab` (Set 1–5, hard scenes,
   quiet ladder, stress clips, recorded mics), choose a mode and language, then run.
 - Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.

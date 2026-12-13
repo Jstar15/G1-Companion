@@ -128,18 +128,22 @@ fun G1CompanionSettingsScreen(
                     onToggle = onToggleDeepFilter
                 )
             ),
-            "Developer" to listOf(
-                G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
-                G1SettingRow(label = "Audio Lab Benchmark", icon = "icon_mic", onClick = onOpenAudioLab),
-                G1SettingRow(label = "Event Log", icon = "icon_list", onClick = onOpenEventLog),
-                G1SettingRow(label = "Mic Test", icon = "icon_mic", onClick = onOpenMicTest),
-                G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),
-                G1SettingRow(
-                    label = "Developer Mode",
-                    switchValue = developerMode,
-                    onToggle = onToggleDeveloperMode
+            "Developer" to buildList {
+                add(G1SettingRow(label = "Speech Models", icon = "icon_inbox", onClick = onOpenModels))
+                if (developerMode) {
+                    add(G1SettingRow(label = "Audio Lab Benchmark", icon = "icon_mic", onClick = onOpenAudioLab))
+                    add(G1SettingRow(label = "Event Log", icon = "icon_list", onClick = onOpenEventLog))
+                    add(G1SettingRow(label = "Mic Test", icon = "icon_mic", onClick = onOpenMicTest))
+                }
+                add(G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys))
+                add(
+                    G1SettingRow(
+                        label = "Developer Mode",
+                        switchValue = developerMode,
+                        onToggle = onToggleDeveloperMode
+                    )
                 )
-            )
+            }
         ),
         onBack = onBack
     )
