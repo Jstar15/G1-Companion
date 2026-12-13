@@ -49,6 +49,7 @@ fun G1CompanionSettingsScreen(
     onOpenApiKeys: () -> Unit,
     onOpenEventLog: () -> Unit,
     onOpenMicTest: () -> Unit,
+    onOpenTouchBar: () -> Unit,
     onToggleAutoAdaptive: (Boolean) -> Unit = {},
     onToggleNeuralAdaptive: (Boolean) -> Unit = {},
     onToggleRnNoise: (Boolean) -> Unit = {},
@@ -104,6 +105,16 @@ fun G1CompanionSettingsScreen(
                 G1SettingRow(
                     label = "Audio & HUD (Advanced)",
                     onClick = onOpenAdvancedAudio
+                )
+            ),
+            "Glasses" to listOf(
+                // The TouchBar gestures are what let the phone stay in a pocket: a double-tap can start
+                // Transcribe, Translate or the AI assistant without touching the screen.
+                G1SettingRow(
+                    label = "Gestures & Shortcuts",
+                    value = "TouchBar",
+                    icon = "icon_tap",
+                    onClick = onOpenTouchBar
                 )
             ),
             "Adaptive Sound" to listOf(

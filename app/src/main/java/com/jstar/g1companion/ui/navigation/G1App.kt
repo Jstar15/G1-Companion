@@ -1583,6 +1583,7 @@ fun G1App(
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
                 onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
+                onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) },
                 onOpenBatteryOptimization = {
                     // Best-effort: some OEM ROMs do not ship the ignore-list screen, in which case
@@ -1922,6 +1923,7 @@ fun G1App(
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },
+                onOpenTouchBar = { navController.navigate(Screen.UiTouchBar.route) },
                 onToggleAutoAdaptive = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) },
                 onToggleNeuralAdaptive = { settingsViewModel.setNeuralAdaptiveAudioEnabled(it) },
                 onToggleRnNoise = { settingsViewModel.setRNNoiseEnabled(it) },

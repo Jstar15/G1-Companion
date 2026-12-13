@@ -33,6 +33,7 @@ fun G1SettingsRoute(
     onOpenDisplay: () -> Unit,
     onOpenReset: () -> Unit,
     onOpenQuickNoteSettings: () -> Unit,
+    onOpenShortcuts: () -> Unit = {},
     onOpenTelepromptSettings: () -> Unit,
     onOpenBatteryOptimization: () -> Unit = {},
     onExportDiagnostics: () -> Unit = {},
@@ -56,6 +57,9 @@ fun G1SettingsRoute(
                     onClick = onOpenTelepromptSettings
                 ),
                 G1SettingRow(label = "Quick Note", icon = "icon_quick_note", onClick = onOpenQuickNoteSettings),
+                // Pocked-mode entry point: the TouchBar gestures are how you start Transcribe /
+                // Translate / the assistant without touching the phone.
+                G1SettingRow(label = "Gestures & Shortcuts", icon = "icon_tap", onClick = onOpenShortcuts),
             ),
             "General" to listOf(
                 G1SettingRow(label = "Display Position", icon = "icon_detail_24", onClick = onOpenDisplay),
