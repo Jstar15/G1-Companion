@@ -84,7 +84,8 @@ fun G1HomeScreen(
     onToggleSilentMode: () -> Unit,
     onOpenQuickNote: () -> Unit,
     onOpenTextTranslate: () -> Unit,
-    onOpenWalkieTalkie: () -> Unit
+    onOpenWalkieTalkie: () -> Unit,
+    developerMode: Boolean = false
 ) {
     // 0..1 brightness fraction drives the sun tint and the tile's subtle surface lift.
     val brightnessFraction = if (isConnected && brightnessLevel != null) {
@@ -216,12 +217,6 @@ fun G1HomeScreen(
                         onClick = onOpenTranscribe
                     )
                 }
-                G1GridCard(
-                    label = "Settings",
-                    icon = "icon_settings",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenSettings
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Walkie Talkie",
@@ -230,11 +225,22 @@ fun G1HomeScreen(
                         onClick = onOpenWalkieTalkie
                     )
                     G1GridCard(
-                        label = "Text Translate",
-                        icon = "icon_language",
+                        label = "Settings",
+                        icon = "icon_settings",
                         modifier = Modifier.weight(1f),
-                        onClick = onOpenTextTranslate
+                        onClick = onOpenSettings
                     )
+                }
+                if (developerMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                        G1GridCard(
+                            label = "Text Translate",
+                            icon = "icon_language",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenTextTranslate
+                        )
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
                 Spacer(Modifier.height(24.dp))
             }

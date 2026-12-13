@@ -612,6 +612,7 @@ fun G1App(
                     navigateViewModel.stopMapPreview()
                 }
             }
+            val isDeveloper by settingsViewModel.developerMode.collectAsState()
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 isConnecting = connecting,
@@ -639,7 +640,8 @@ fun G1App(
                 onToggleSilentMode = { silentVm.setSilentMode(!silentMode) },
                 onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
                 onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
-                onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) }
+                onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) },
+                developerMode = isDeveloper
             )
         }
         composable(Screen.UiTranscribe.route) {
