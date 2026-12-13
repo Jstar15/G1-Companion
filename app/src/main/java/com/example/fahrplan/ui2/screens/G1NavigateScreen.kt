@@ -85,13 +85,24 @@ fun G1NavigateScreen(
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
     onOpenSettings: () -> Unit,
+    freshStart: Boolean,
     onBack: () -> Unit
 ) {
     var destinationQuery by rememberSaveable { mutableStateOf("") }
     var isSearchFocused by remember { mutableStateOf(false) }
+    var ignoreDetectedOnce by remember { mutableStateOf(freshStart) }
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(freshStart) {
+        if (freshStart) {
+            destinationQuery = ""
+            ignoreDetectedOnce = true
+            onClearSuggestions()
+        }
+    }
     LaunchedEffect(detectedDestination) {
-        if (!isOwnNavigating && !detectedDestination.isNullOrBlank()) {
+        if (detectedDestination.isNullOrBlank()) {
+            ignoreDetectedOnce = false
+        } else if (!isOwnNavigating && !ignoreDetectedOnce) {
             destinationQuery = detectedDestination
         }
     }

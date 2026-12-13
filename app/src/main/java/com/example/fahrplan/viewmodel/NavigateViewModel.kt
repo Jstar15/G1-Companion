@@ -146,7 +146,6 @@ class NavigateViewModel(
     @Volatile private var lastRenderedFrameKey: String? = null
     @Volatile private var lastHandledCueKey: String? = null
     @Volatile private var instructionCardinalBearing: Float? = null
-    @Volatile private var lastAheadRouteMs = 0L
 
     private val _roadCount = MutableStateFlow(0)
     val roadCount: StateFlow<Int> = _roadCount.asStateFlow()
@@ -429,6 +428,46 @@ class NavigateViewModel(
         }
     }
 
+    private var returningFromNavigationSettings = false
+
+    fun markNavigationSettingsOpened() {
+        returningFromNavigationSettings = true
+    }
+
+    /** True when Navigate is being re-entered via Back from its own settings page. */
+    fun consumeReturnFromNavigationSettings(): Boolean {
+        val wasReturning = returningFromNavigationSettings
+        returningFromNavigationSettings = false
+        return wasReturning
+    }
+
+    /**
+     * Fresh Navigate window: drop any previous destination/route and stale Google selection.
+     * Called when Navigate is opened from outside (not when returning from its settings page).
+     */
+    fun resetForFreshNavigation() {
+        if (ownNav != null) stopOwnNavigation()
+        ownNav = null
+        _isOwnNavigating.value = false
+        _ownCue.value = null
+        _ownNavStatus.value = null
+        _ownDestinationAddress.value = null
+        _googleDestinationAddress.value = null
+        _destinationSuggestions.value = emptyList()
+        explicitDestinationPoint = null
+        pendingDestinationQuery = null
+        activeRoutePoints = emptyList()
+        lastOwnCueKey = null
+        lastRenderedFrameKey = null
+        GoogleMapsNavBus.publishDestination(null)
+        if (repository.displayManager.isNavigateModeActive()) {
+            repository.displayManager.stopNativeMode()
+        }
+        _isMirroringActive.value = false
+        _statusText.value = "Ready — search a destination"
+        rerenderMiniMap()
+    }
+
     fun stopOwnNavigation() {
         ownNav = null
         _isOwnNavigating.value = false
@@ -596,7 +635,7 @@ class NavigateViewModel(
 
         lastGeoPoint = state.position
         _headingDegrees.value = state.headingDegrees
-        if (ownNav != null) updateOwnCue(state.position) else maybeRouteAhead()
+        if (ownNav != null) updateOwnCue(state.position)
         val pendingDest = pendingDestinationQuery
         if (pendingDest != null && explicitDestinationPoint == null) {
             pendingDestinationQuery = null
@@ -605,43 +644,6 @@ class NavigateViewModel(
         maybeRerouteIfOffPath(state.position)
         if (state.shouldRedraw) {
             rerenderMiniMap()
-        }
-    }
-
-    /**
-     * Online HMM map-matching (OSRM `/match`) of the recent GPS trace. Used when we don't know a
-     * destination: it colours the road actually being travelled instead of guessing a route ahead.
-     * Throttled to one request every 5 s; public OSRM servers need no key or map download.
-     */
-    /**
-     * Without a known destination, project a point ~150 m ahead along the current heading and ask
-     * OSRM for the road-following route to it. This assumes the user is going the correct way (like
-     * Google Maps' own route line), stays zoomed in, and keeps a stable coloured path ahead instead
-     * of a jittery trace behind.
-     */
-    private fun maybeRouteAhead() {
-        if (ownNav != null) return
-        if (explicitDestinationPoint != null) return
-        val now = System.currentTimeMillis()
-        if (now - lastAheadRouteMs < 5_000L) return
-        val origin = lastGeoPoint ?: return
-        // Prefer the road-ahead bearing from our previous leg; fall back to the smoothed compass.
-        val heading = computeCurrentTargetBearing(origin) ?: _headingDegrees.value
-        lastAheadRouteMs = now
-        val lookaheadMeters = if (_isDrivingZoom.value) 220.0 else 110.0
-        val target = GeoMath.offset(origin, heading, lookaheadMeters)
-        viewModelScope.launch(Dispatchers.IO) {
-            val route = streetRouteFetcher.fetchRoutePolyline(
-                origin = origin,
-                destination = target,
-                driving = _isDrivingZoom.value
-            )
-            if (route.size >= 2) {
-                activeRoutePoints = route
-                lastRenderedFrameKey = null
-                Log.i(TAG, "Route-ahead lookup: ${route.size} points (${lookaheadMeters.toInt()} m)")
-                rerenderMiniMap()
-            }
         }
     }
 
@@ -807,8 +809,8 @@ class NavigateViewModel(
             }
             return
         }
-        // No destination: maybeRouteAhead() lays a short OSRM route forward along the current
-        // heading, so the lens shows the road ahead instead of a guessed next-street route.
+        // No destination: do not draw any route line. Navigate starts blank until the user
+        // searches, selects a suggestion, or a Google Maps destination is explicitly used.
     }
 
     private fun cueDistanceToMeters(value: Int, unit: G1DistanceUnit): Double = when (unit) {

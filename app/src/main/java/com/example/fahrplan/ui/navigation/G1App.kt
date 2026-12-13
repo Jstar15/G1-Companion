@@ -1090,6 +1090,15 @@ fun G1App(
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
             val navCtx = androidx.compose.ui.platform.LocalContext.current
+            val returnedFromNavigationSettings =
+                androidx.compose.runtime.remember {
+                    navigateViewModel.consumeReturnFromNavigationSettings()
+                }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (!returnedFromNavigationSettings) {
+                    navigateViewModel.resetForFreshNavigation()
+                }
+            }
             val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
             ) { granted ->
@@ -1150,7 +1159,11 @@ fun G1App(
                 onClearSuggestions = { navigateViewModel.clearDestinationSuggestions() },
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
-                onOpenSettings = { navController.navigate(Screen.UiNavigationSettings.route) },
+                onOpenSettings = {
+                    navigateViewModel.markNavigationSettingsOpened()
+                    navController.navigate(Screen.UiNavigationSettings.route)
+                },
+                freshStart = !returnedFromNavigationSettings,
                 onBack = { navController.popBackStack() }
             )
         }
