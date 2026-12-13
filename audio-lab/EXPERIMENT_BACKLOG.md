@@ -25,12 +25,15 @@ measurable gain on the same clip set. A PC win is only a hypothesis until the Pi
   ladder. KEEP only if mean CER improves and `Del` does not regress >3.
 - Sources: https://pypi.org/project/ten-vad/ · https://github.com/k2-fsa/sherpa-onnx/pull/2377
 
-### 2. Zipformer hotwords / contextual biasing — **FEASIBLE, NOT TRIED**
-- The Android sherpa AAR exposes `hotwordsFile`, `modelingUnit="bpe"`, and `bpe.vocab` (B08).
-- Build a Thai drama/name/place hotword list from the gold refs (proper nouns, loanwords, series
-  names). Score a `hotwordsScore` sweep on the 3×90 s drama scenes and Set 4.
-- Why: names/loanwords are a large share of our drama errors and this is <1 ms/frame; no new model.
-- Risk: over-biasing invents names — gate by score and test false insertions.
+### 2. Zipformer hotwords / contextual biasing — **TRIED, NO GAIN (2026-12-13)**
+- Android AAR accepts `hotwordsFile`, `hotwordsScore`, `modelingUnit="bpe"`, and `bpeVocab`.
+- The installed Thai bundle only has `tokens.txt` (no `bpe.model` / `bpe.vocab`), so a vocab was
+  derived from tokens with zero scores. Hotword list: drama names/terms (`พีพีช`, `พีช`, `พลับ`,
+  `นุทช์`, `ตุ้น`, `Collection`, `crush`, `โน๊ต`, `ตะวัน`, ...), score `2.0`.
+- **Scene 1 (90 s): baseline CER 22.0%, hotwords CER 22.0%** (same 20 phrases, 945 → 940 chars).
+  Names were emitted (`พีช`, `พลับ`) but no net CER change. **REJECTED for now** — a real
+  `bpe.model`/`bpe.vocab` and a domain-specific score sweep would be required before retrying.
+- The experiment code was reverted; no hotword file is enabled in production.
 - Source: https://github.com/k2-fsa/sherpa/blob/66cccb7875e0e4d0f4eecb2110d78656f77ddf48/docs/source/onnx/hotwords/index.rst
 
 ### 3. Utterance-level CAM++ / 3D-Speaker embeddings for `>>` — **NOT TRIED**
