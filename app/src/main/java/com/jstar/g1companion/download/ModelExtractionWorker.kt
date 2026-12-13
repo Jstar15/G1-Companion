@@ -125,8 +125,8 @@ class ModelExtractionWorker(
             }
             return
         }
-        if (zipSpec != null) {
-            // Individual Zipformer download completed - don't auto-queue unrelated NLLB models.
+        if (zipSpec != null || ModelDownloader.isLlmModel(fileName)) {
+            // Individual Zipformer or local GGUF LLM download completed - don't auto-queue NLLB.
             prefs.edit().remove("currentDownloadId").apply()
             return
         }

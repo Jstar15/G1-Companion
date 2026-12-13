@@ -37,18 +37,23 @@ class AIAssistantViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    val aiModelOptions = listOf(REALTIME_MODEL, com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT)
+    val aiModelOptions = listOf(
+        LOCAL_LFM3_MODEL,
+        REALTIME_MODEL,
+        com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT
+    )
     val isConnected = repository.isConnected
 
     companion object {
+        const val LOCAL_LFM3_MODEL = com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_NAME
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
     }
 
-    // Persisted: the choice used to live in memory only, so every app restart silently reverted to
-    // the realtime model (and with no OpenAI credits that looked like "AI stopped working").
+    // Persisted: defaults to Local LFM3-1.7B (Offline) so the assistant works out of the box
+    // with key-free Brave web search and no OpenAI/DeepSeek API credits required.
     private val prefs = getApplication<Application>().getSharedPreferences("ui2_prefs", android.content.Context.MODE_PRIVATE)
     private val _selectedModel = MutableStateFlow(
-        prefs.getString("assistant_model", REALTIME_MODEL)?.takeIf { it.isNotBlank() } ?: REALTIME_MODEL
+        prefs.getString("assistant_model", LOCAL_LFM3_MODEL)?.takeIf { it.isNotBlank() } ?: LOCAL_LFM3_MODEL
     )
     val selectedModel = _selectedModel.asStateFlow()
     val teleprompterSpeed = settings.aiTeleprompterSpeed
@@ -57,9 +62,12 @@ class AIAssistantViewModel(
     fun fasterTeleprompter() = settings.stepAiTeleprompterSpeed(+1)
     fun teleprompterSpeedShortLabel(speed: Float): String = settings.aiTeleprompterSpeedShortLabel(speed)
 
+    private fun isLocalLfm3Model(model: String): Boolean = model == LOCAL_LFM3_MODEL
+
     /** True when the selected model runs the text chat pipeline instead of the realtime socket. */
     private fun isChatModel(model: String): Boolean =
-        com.jstar.g1companion.translator.TranslationProvider.isDeepSeekModel(model)
+        isLocalLfm3Model(model) ||
+            com.jstar.g1companion.translator.TranslationProvider.isDeepSeekModel(model)
 
     private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
     private val locationToolService = LocationToolService(application)
@@ -67,8 +75,10 @@ class AIAssistantViewModel(
     @Volatile private var cachedLocationDetails: UserLocationDetails? = null
     val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, aiClient)
 
-    // Chat mode (deepseek-chat): speech is transcribed on device, then sent as text.
+    // Chat mode (local LFM3-1.7B / deepseek-chat): speech is transcribed on device, then sent as text.
     private val transcriberRegistry = TranscriberRegistry(viewModelScope, getApplication(), settings.apiKey.value)
+    private val lfmLlama by lazy { com.jstar.g1companion.assistant.LfmLlamaNative() }
+    private var lfmInitialized = false
     private var chatTranscriber: TranscriberEngine? = null
     private var chatJob: Job? = null
 
@@ -416,13 +426,23 @@ class AIAssistantViewModel(
      * so this path reuses the same microphone plumbing with an ASR engine in front of it.
      */
     private fun startChatSession() {
-        val deepSeekKey = settings.deepSeekApiKey.value.trim()
-        if (deepSeekKey.isEmpty()) {
-            _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
-                com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
-            )
-            _statusText.value = "DeepSeek API key required"
-            return
+        val localLfm = isLocalLfm3Model(_selectedModel.value)
+        if (localLfm) {
+            val missing = com.jstar.g1companion.download.ModelReadinessMessage.lfm3Message(getApplication())
+            if (missing != null) {
+                _errorMessage.value = missing
+                _statusText.value = "Offline AI model not downloaded"
+                return
+            }
+        } else {
+            val deepSeekKey = settings.deepSeekApiKey.value.trim()
+            if (deepSeekKey.isEmpty()) {
+                _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
+                    com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
+                )
+                _statusText.value = "DeepSeek API key required"
+                return
+            }
         }
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
@@ -447,7 +467,9 @@ class AIAssistantViewModel(
         val transcriber = transcriberRegistry.resolveTranscriber(modelToUse).apply {
             apiKey = settings.apiKey.value
             sourceLanguage = language
-            onFinalPhrase = { text -> askDeepSeek(text) }
+            onFinalPhrase = { text ->
+                if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
+            }
         }
         chatTranscriber = transcriber
         // Swap the realtime socket for the recogniser; the controller owns the mic session.
@@ -493,7 +515,136 @@ class AIAssistantViewModel(
     /** Debug/automation entry point: ask a question as if it had been spoken. */
     fun askText(text: String) {
         if (!com.jstar.g1companion.BuildConfig.DEBUG) return
-        askDeepSeek(text)
+        if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
+    }
+
+    /**
+     * Runs one utterance through the local Liquid AI **LFM3-1.7B (Q4_K_M)** GGUF model via
+     * `llama.cpp`, supporting up to 3 rounds of tool calling (`search_web`, `find_place`, etc.)
+     * using the existing [AIToolRegistry] and key-free Brave search.
+     */
+    private fun askLocalLfm3(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val missing = com.jstar.g1companion.download.ModelReadinessMessage.lfm3Message(getApplication())
+        if (missing != null) {
+            _errorMessage.value = missing
+            return
+        }
+        val history = synchronized(messageLock) {
+            val turns = _messages.value.takeLast(com.jstar.g1companion.assistant.Lfm3ChatProtocol.MAX_HISTORY_TURNS)
+            _messages.value = _messages.value + AIChatMessage(isUser = true, text = trimmed)
+            turns.map {
+                com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn(
+                    role = if (it.isUser) "user" else "assistant",
+                    content = it.text
+                )
+            }
+        }
+        _errorMessage.value = null
+        _streamingResponse.value = "Thinking\u2026"
+        _statusText.value = "Thinking locally (LFM3-1.7B)..."
+        if (settings.streamToGlasses.value) {
+            runCatching {
+                repository.displayManager.initAIDisplay()
+                repository.displayManager.streamAIResponse(trimmed, isFinal = false)
+            }
+        }
+
+        if (lfmInitialized) lfmLlama.abort()
+        chatJob?.cancel()
+        chatJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val modelFile = java.io.File(
+                    getApplication<Application>().filesDir,
+                    com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME
+                )
+                lfmInitialized = true
+                if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
+                    _statusText.value = "Loading LFM3-1.7B..."
+                    val loaded = lfmLlama.load(modelFile.absolutePath, nCtx = 4096, nThreads = 4)
+                    if (!loaded) {
+                        _errorMessage.value = "Failed to load LFM3-1.7B model. Try re-downloading in Settings \u2192 Speech Models."
+                        return@launch
+                    }
+                }
+
+                val turns = history.toMutableList()
+                turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("user", trimmed))
+
+                var finalReply: String? = null
+                var rounds = 0
+                while (rounds < 3 && finalReply == null) {
+                    rounds++
+                    _statusText.value = if (rounds == 1) "Thinking locally..." else "Reading search results..."
+                    val prompt = com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(turns)
+                    val roundBuffer = StringBuilder()
+                    var lastStreamedVisible = ""
+
+                    val raw = lfmLlama.generate(prompt) { piece ->
+                        roundBuffer.append(piece)
+                        val visible = com.jstar.g1companion.assistant.Lfm3ChatProtocol
+                            .stripHiddenBlocks(roundBuffer.toString())
+                        if (visible.isNotEmpty() && visible != lastStreamedVisible) {
+                            lastStreamedVisible = visible
+                            _streamingResponse.value = visible
+                            if (settings.streamToGlasses.value) {
+                                runCatching {
+                                    repository.displayManager.streamAIResponse(visible, isFinal = false)
+                                }
+                            }
+                        }
+                        true
+                    }
+
+                    val parsed = com.jstar.g1companion.assistant.Lfm3ChatProtocol.parseResponse(raw)
+                    if (parsed.toolCalls.isEmpty()) {
+                        finalReply = parsed.visibleText.ifBlank { null }
+                        if (finalReply == null) _errorMessage.value = "LFM3-1.7B returned an empty answer."
+                        break
+                    }
+
+                    turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("assistant", raw.trim()))
+                    for (call in parsed.toolCalls) {
+                        _statusText.value = if (call.name == com.jstar.g1companion.transcribe.AIToolRegistry.TOOL_SEARCH_WEB) {
+                            "Searching the web..."
+                        } else {
+                            "Running ${call.name}..."
+                        }
+                        val typed = com.jstar.g1companion.transcribe.AIToolRegistry.parseToolCall(call.name, call.argumentsJson)
+                        val result = if (typed != null) {
+                            runCatching { executeToolCall(typed) }.getOrElse { error ->
+                                Log.e("AIAssistantVM", "LFM3 tool ${call.name} failed", error)
+                                """{"error":"tool failed"}"""
+                            }
+                        } else {
+                            """{"error":"unsupported tool"}"""
+                        }
+                        turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("tool", result))
+                    }
+                }
+
+                if (finalReply != null) {
+                    synchronized(messageLock) {
+                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
+                    }
+                    if (settings.streamToGlasses.value) {
+                        runCatching { repository.displayManager.showAIAnswer(finalReply) }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("AIAssistantVM", "Local LFM3 generation failed", e)
+                _errorMessage.value = e.localizedMessage ?: "Local LFM3 error"
+            } finally {
+                _streamingResponse.value = ""
+                _statusText.value = if (liveTranscriptionController.isListening.value) {
+                    "Listening \u2014 ask anything..."
+                } else {
+                    "Double-tap Left TouchBar or tap Start"
+                }
+            }
+        }
     }
 
     /** Sends one utterance to DeepSeek and appends the reply. */
@@ -616,6 +767,7 @@ class AIAssistantViewModel(
             liveTranscriptionController.transcriber = aiClient
             chatTranscriber = null
         }
+        if (lfmInitialized) lfmLlama.abort()
         chatJob?.cancel()
         chatJob = null
         synchronized(messageLock) {
@@ -696,6 +848,10 @@ class AIAssistantViewModel(
     override fun onCleared() {
         // A session still running when the ViewModel dies must not lose its transcript.
         persistHistorySession()
+        if (lfmInitialized) {
+            lfmLlama.abort()
+            lfmLlama.close()
+        }
         stopSession()
         liveTranscriptionController.release()
         super.onCleared()

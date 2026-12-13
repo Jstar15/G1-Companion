@@ -19,6 +19,7 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
             ZipformerModelSpec.THAI.getDownloadUrl(),
             ZipformerModelSpec.ENGLISH.getDownloadUrl(),
+            com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_DOWNLOAD_URL,
     };
 
     public static final String[] DOWNLOAD_NAMES = {
@@ -30,6 +31,8 @@ public class ModelDownloader {
             // Offline Speech Recognition (Zipformer INT8 ONNX)
             ZipformerModelSpec.THAI.getArchiveName(),
             ZipformerModelSpec.ENGLISH.getArchiveName(),
+            // Offline Local AI Assistant (Liquid AI LFM3-1.7B Q4_K_M GGUF)
+            com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME,
     };
 
     private final DownloadManager downloadManager;
@@ -188,8 +191,13 @@ public class ModelDownloader {
         return externalFile.exists() && externalFile.length() > 0;
     }
 
+    public static boolean isLlmModel(String name) {
+        return name != null && name.toLowerCase(java.util.Locale.US).endsWith(".gguf");
+    }
+
     public int findNextMissingModelIndex() {
         for (int i = 0; i < DOWNLOAD_NAMES.length; i++) {
+            if (isLlmModel(DOWNLOAD_NAMES[i])) continue;
             if (!isModelDownloaded(i)) return i;
         }
         return -1;
