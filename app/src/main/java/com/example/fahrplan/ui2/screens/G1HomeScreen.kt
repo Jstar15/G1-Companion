@@ -213,7 +213,7 @@ fun G1HomeScreen(
                     )
                     G1GridCard(
                         label = "Dashboard",
-                        icon = "icon_home_dashboard",
+                        icon = "icon_dashboard",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenDashboard
                     )
