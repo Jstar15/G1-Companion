@@ -76,6 +76,23 @@ class TileMiniMapFetcher {
 
     private val tileCache = ConcurrentHashMap<TileCoord, Bitmap>()
 
+    /**
+     * Drops every cached bitmap (tiles plus the stitched 3x3 grid).
+     *
+     * Tiles are large ARGB bitmaps; without this they stayed alive for the life of the process even
+     * after the Navigate screen was gone.
+     */
+    @Synchronized
+    fun clearCaches() {
+        synchronized(stitchLock) {
+            cachedStitchedBitmap?.let { runCatching { it.recycle() } }
+            cachedStitchedBitmap = null
+            cachedStitchKey = null
+        }
+        tileCache.values.forEach { runCatching { it.recycle() } }
+        tileCache.clear()
+    }
+
     // Cached 3x3 stitched 768x768 grid so in-place compass rotation does 0 network calls AND 0 re-stitching!
     private val stitchLock = Any()
     @Volatile private var cachedStitchKey: TileCoord? = null

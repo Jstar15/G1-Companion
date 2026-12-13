@@ -622,7 +622,10 @@ fun G1App(
             }
             val hudMapBitmap by navigateViewModel.miniMapPreview.collectAsState()
             val navCue by navigateViewModel.currentCue.collectAsState()
-            val isNavigating = navCue != null
+            val ownNavigating by navigateViewModel.isOwnNavigating.collectAsState()
+            // Own navigation (OSRM) is a live route too: leaving it out of this check killed GPS on
+            // Home and blanked the dashboard map mid-route.
+            val isNavigating = navCue != null || ownNavigating
             val homeTelemetry by repository.telemetry.collectAsState()
             // The dashboard only carries a map while a route is live; idle Home stays off GPS.
             androidx.compose.runtime.LaunchedEffect(connected, isNavigating) {
@@ -1190,7 +1193,10 @@ fun G1App(
                             navigateViewModel.startMapPreview()
                         }
                         androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
-                            if (!navigateViewModel.isMapsMirrorEnabled.value) {
+                            // Keep GPS/IMU alive only while a route is actually running. Gating on
+                            // the persistent Maps Mirror preference kept the 16 Hz rotation sensor
+                            // and GPS running with the screen gone and no navigation at all.
+                            if (!navigateViewModel.hasActiveNavigation()) {
                                 navigateViewModel.stopMapPreview()
                             }
                         }
@@ -1200,7 +1206,7 @@ fun G1App(
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose {
                     lifecycleOwner.lifecycle.removeObserver(observer)
-                    if (!navigateViewModel.isMapsMirrorEnabled.value) {
+                    if (!navigateViewModel.hasActiveNavigation()) {
                         navigateViewModel.stopMapPreview()
                     }
                 }

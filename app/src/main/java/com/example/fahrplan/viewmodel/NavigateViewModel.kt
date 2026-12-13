@@ -70,6 +70,15 @@ class NavigateViewModel(
 
     val isConnected: StateFlow<Boolean> = repository.isConnected
     val currentCue: StateFlow<NavigationCue?> = GoogleMapsNavBus.currentCue
+
+    /**
+     * True while a navigation is actually running (mirrored cue or our own OSRM route).
+     *
+     * Background GPS/IMU used to be gated on the persistent Maps-Mirror preference, so they kept
+     * running with the screen gone and no route active.
+     */
+    fun hasActiveNavigation(): Boolean =
+        currentCue.value != null || _isOwnNavigating.value
     /** Destination read from Google Maps' Directions UI by the Accessibility service. */
     val googleDestination: StateFlow<String?> = GoogleMapsNavBus.destinationName
 
@@ -629,6 +638,11 @@ class NavigateViewModel(
         } catch (e: Exception) {
             Log.w(TAG, "Location subscription failed: ${e.message}")
             _mapStatus.value = "GPS unavailable"
+            // Release the latch: the old code left isLocationActive = true forever, so a later
+            // startMapPreview() returned immediately and the map never recovered.
+            isLocationActive = false
+            runCatching { locationManager.removeUpdates(locationListener) }
+            runCatching { sensorManager.unregisterListener(sensorListener) }
         }
     }
 
@@ -639,6 +653,8 @@ class NavigateViewModel(
             locationManager.removeUpdates(locationListener)
         } catch (_: Exception) {}
         try {
+            // The rotation vector sensor runs at SENSOR_DELAY_UI (16 Hz) and was only unregistered
+            // here, so any path that left it registered kept burning battery.
             sensorManager.unregisterListener(sensorListener)
         } catch (_: Exception) {}
     }
@@ -903,6 +919,8 @@ class NavigateViewModel(
                 val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
                 repository.displayManager.updateNavigateMiniMap(rle)
             }
+            // The lens render exists only to produce the RLE frame above.
+            runCatching { lensBmp?.recycle() }
 
             // Phone preview: large, crisp, grey palette with a blue highlighted route.
             val previewBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
@@ -958,7 +976,9 @@ class NavigateViewModel(
         val launchIntent = ctx.packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
             ?: Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q="))
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        ctx.startActivity(launchIntent)
+        // No Maps installed and no handler for the geo: URI throws ActivityNotFoundException.
+        runCatching { ctx.startActivity(launchIntent) }
+            .onFailure { Log.w(TAG, "Could not open Google Maps: ${it.message}") }
     }
 
     fun startGoogleMapsNavigation(
@@ -1017,7 +1037,10 @@ class NavigateViewModel(
             val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=${Uri.encode(trimmed)}")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            ctx.startActivity(fallback)
+            // Same crash class as above: with no Maps and no geo: handler this used to take the app
+            // down right after the destination was resolved.
+            runCatching { ctx.startActivity(fallback) }
+                .onFailure { _statusText.value = "Google Maps is not installed" }
         }
     }
 
@@ -1117,6 +1140,8 @@ class NavigateViewModel(
 
     override fun onCleared() {
         stopMapPreview()
+        // Release the tile bitmaps (each 256x256 ARGB) and the stitched grid with the screen.
+        runCatching { tileMiniMapFetcher.clearCaches() }
         super.onCleared()
     }
 }
