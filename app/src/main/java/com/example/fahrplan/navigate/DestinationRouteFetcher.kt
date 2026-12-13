@@ -135,11 +135,17 @@ object OverviewBoundsMath {
     }
 }
 
+/** One live GPS sample fed to OSRM's map-matching service. */
+data class TracePoint(
+    val point: GeoPoint,
+    val timestampSec: Long,
+    val accuracyMeters: Float
+)
+
 /**
  * Pure JSON parsers for Nominatim geocoding & OSRM route geometry — 100% JVM unit-testable.
  */
-object DestinationJsonParser {
-    fun parseNominatimFirst(json: String): DestinationInfo? =
+object DestinationJsonParser {    fun parseNominatimFirst(json: String): DestinationInfo? =
         parseNominatimBest(json, near = null, preferredBearingDeg = null)
 
     /**
@@ -199,6 +205,27 @@ object DestinationJsonParser {
             }
         }
         return out
+    }
+
+    /** Best matching geometry from OSRM's `/match` response (first matching with >=2 points). */
+    fun parseOsrmMatch(json: String): List<GeoPoint> {
+        val root = JSONObject(json)
+        val matchings = root.optJSONArray("matchings") ?: return emptyList()
+        for (m in 0 until matchings.length()) {
+            val matching = matchings.optJSONObject(m) ?: continue
+            val geom = matching.optJSONObject("geometry") ?: continue
+            val coords = geom.optJSONArray("coordinates") ?: continue
+            val out = ArrayList<GeoPoint>(coords.length())
+            for (i in 0 until coords.length()) {
+                val pair = coords.optJSONArray(i) ?: continue
+                if (pair.length() < 2) continue
+                val lon = pair.optDouble(0, Double.NaN)
+                val lat = pair.optDouble(1, Double.NaN)
+                if (!lat.isNaN() && !lon.isNaN()) out.add(GeoPoint(lat, lon))
+            }
+            if (out.size >= 2) return out
+        }
+        return emptyList()
     }
 }
 
@@ -293,6 +320,56 @@ class DestinationRouteFetcher {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "OSRM route failed: ${e.message}")
+            }
+        }
+        emptyList()
+    }
+
+    /**
+     * Online HMM map-matching of the recent GPS trace (OSRM `/match`). No API key and no map
+     * download; works anywhere the public OSRM servers do. Returns the road geometry the user has
+     * actually travelled, so the HUD can colour the road under them even without a destination.
+     */
+    suspend fun matchTrace(
+        points: List<TracePoint>,
+        driving: Boolean
+    ): List<GeoPoint> = withContext(Dispatchers.IO) {
+        if (points.size < 2) return@withContext emptyList()
+        val coords = points.joinToString(";") { "${it.point.lon},${it.point.lat}" }
+        val timestamps = points.joinToString(";") { it.timestampSec.toString() }
+        val radiuses = points.joinToString(";") {
+            it.accuracyMeters.coerceIn(5f, 50f).toInt().toString()
+        }
+        val bases = if (driving) {
+            listOf("https://router.project-osrm.org/match/v1/driving")
+        } else {
+            listOf(
+                "https://routing.openstreetmap.de/routed-foot/match/v1/foot",
+                "https://router.project-osrm.org/match/v1/driving"
+            )
+        }
+        for (base in bases) {
+            val url = "$base/$coords?geometries=geojson&overview=full&tidy=true" +
+                "&timestamps=$timestamps&radiuses=$radiuses"
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.w(TAG, "OSRM match HTTP ${resp.code} for $base")
+                    } else {
+                        val body = resp.body?.string()
+                        if (body != null) {
+                            val pts = DestinationJsonParser.parseOsrmMatch(body)
+                            if (pts.size >= 2) return@withContext pts
+                        }
+                    }
+                    Unit
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "OSRM match failed: ${e.message}")
             }
         }
         emptyList()
