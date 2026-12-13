@@ -147,8 +147,10 @@ fun G1ApiKeysScreen(
                 G1HelperText("Keys are kept in the app's private preferences and never sent anywhere else.")
                 Spacer(Modifier.height(16.dp))
                 G1PrimaryAction(
-                    label = "Save key",
-                    enabled = draft.isNotBlank(),
+                    // Enabled for an empty draft too: `enabled = draft.isNotBlank()` made it
+                    // impossible to clear a stored key once one had been entered.
+                    label = if (draft.isBlank()) "Clear key" else "Save key",
+                    enabled = true,
                     onClick = { onSave(draft.trim()) }
                 )
                 Spacer(Modifier.height(24.dp))

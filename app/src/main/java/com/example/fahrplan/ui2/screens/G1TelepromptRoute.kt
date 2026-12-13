@@ -18,6 +18,9 @@ import kotlinx.coroutines.isActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.launch
 
+/** Largest script body accepted from a file import (~256 KB of characters). */
+private const val MAX_IMPORT_CHARS = 256 * 1024
+
 /**
  * Teleprompt route: local script library + editor, pushing text to the glasses through the existing
  * `initTeleprompter` / `exitTeleprompter` protocol calls.
@@ -47,20 +50,55 @@ fun G1TelepromptRoute(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull().orEmpty()
-            if (text.isNotBlank()) {
-                val now = System.currentTimeMillis()
-                val script = TelepromptScript(
-                    id = now,
-                    title = TelepromptText.titleFrom(text),
-                    body = text,
-                    updatedAtMillis = now
-                )
-                store.upsert(script)
-                scripts = store.all()
-                editing = script
+            // Reading the file on the main thread (as this used to) blocked the UI for the whole
+            // document; a huge file also went straight into SharedPreferences, so cap it.
+            scope.launch {
+                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
+                            val buffer = CharArray(8 * 1024)
+                            val builder = StringBuilder()
+                            while (builder.length < MAX_IMPORT_CHARS) {
+                                val want = minOf(buffer.size, MAX_IMPORT_CHARS - builder.length)
+                                val read = reader.read(buffer, 0, want)
+                                if (read <= 0) break
+                                builder.append(buffer, 0, read)
+                            }
+                            builder.toString()
+                        }
+                    }.getOrNull().orEmpty()
+                }
+                if (text.isNotBlank()) {
+                    val now = System.currentTimeMillis()
+                    val script = TelepromptScript(
+                        id = now,
+                        title = TelepromptText.titleFrom(text),
+                        body = text,
+                        updatedAtMillis = now
+                    )
+                    store.upsert(script)
+                    scripts = store.all()
+                    editing = script
+                }
+            }
+        }
+    }
+
+    // Leaving the screen used to leave the glasses inside the teleprompter session, still showing
+    // the last page, until some other mode overwrote it.
+    val cleanupScope = remember {
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            scrollJob?.cancel()
+            scrollJob = null
+            running = false
+            cleanupScope.launch {
+                runCatching { g1Provider()?.exitTeleprompter() }
+                runCatching { g1Provider()?.stopDisplaying() }
             }
         }
     }
@@ -161,6 +199,12 @@ fun G1TelepromptRoute(
                         g1.updateTeleprompterText(window)
                         g1.displayTextPage(listOf(window))
                     }
+                    // The script finished (or was cancelled): leave the session instead of keeping
+                    // running = true and the last page on the lens forever.
+                    runCatching { g1.exitTeleprompter() }
+                    runCatching { g1.stopDisplaying() }
+                    running = false
+                    countdown = 0
                 }
             },
             onStop = {

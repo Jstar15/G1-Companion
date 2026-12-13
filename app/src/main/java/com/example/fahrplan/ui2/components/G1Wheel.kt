@@ -73,7 +73,11 @@ fun G1Wheel(
         }
     }
 
-    LaunchedEffect(centerIndex) {
+    LaunchedEffect(centerIndex, listState.isScrollInProgress) {
+        // Emit only once the wheel has settled. Emitting mid-fling fired onSelected for every row
+        // that passed the centre, which started a settings write per frame and made the wheel snap
+        // back to a value the user had already scrolled past.
+        if (listState.isScrollInProgress) return@LaunchedEffect
         if (centerIndex in items.indices && centerIndex != selectedIndex) onSelected(centerIndex)
     }
     LaunchedEffect(selectedIndex) {
