@@ -48,8 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.example.fahrplan.core.G1DistanceUnit
 import com.example.fahrplan.navigate.DestinationInfo
 import com.example.fahrplan.navigate.NavigationCue
-import com.example.fahrplan.ui2.components.G1Group
-import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
@@ -57,8 +55,6 @@ import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Scaffold
-import com.example.fahrplan.ui2.components.G1Switch
-import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.theme.G1Colors
 import com.example.fahrplan.ui2.theme.G1Dimens
 import com.example.fahrplan.ui2.theme.G1Theme
@@ -73,14 +69,9 @@ import com.example.fahrplan.ui2.theme.G1Type
  */
 @Composable
 fun G1NavigateScreen(
-    isMirrorEnabled: Boolean,
-    hasNotificationAccess: Boolean,
-    hasAccessibilityAccess: Boolean,
     mapStatus: String,
     miniMap: Bitmap?,
     cue: NavigationCue?,
-    isDrivingZoom: Boolean,
-    headingDegrees: Float,
     statusText: String,
     isOwnNavigating: Boolean,
     ownNavStatus: String?,
@@ -93,11 +84,7 @@ fun G1NavigateScreen(
     onClearSuggestions: () -> Unit,
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
-    onToggleMirror: (Boolean) -> Unit,
-    onToggleZoom: () -> Unit,
-    onOpenNotificationAccess: () -> Unit,
-    onOpenAccessibility: () -> Unit,
-    onOpenMaps: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     var destinationQuery by rememberSaveable { mutableStateOf("") }
@@ -112,7 +99,13 @@ fun G1NavigateScreen(
         if (!resolvedDestinationAddress.isNullOrBlank()) destinationQuery = resolvedDestinationAddress
     }
     G1Theme {
-        G1Scaffold(title = "Navigate", onBack = onBack) { modifier ->
+        G1Scaffold(
+            title = "Navigate",
+            onBack = onBack,
+            actionIcon = "icon_settings",
+            actionDescription = "Navigation settings",
+            onAction = onOpenSettings
+        ) { modifier ->
             Column(
                 modifier = modifier
                     .fillMaxSize()
@@ -343,73 +336,8 @@ fun G1NavigateScreen(
                     G1HelperText(statusText)
                 }
 
-                G1SectionHeader("Maps Mirror")
-                G1Group {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(G1Dimens.RowHeight)
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Maps Mirror",
-                                style = G1Type.RowLabel,
-                                color = G1Colors.TextPrimary
-                            )
-                            Text(
-                                text = "Mirror Google Maps cues to the glasses",
-                                style = G1Type.RowValue,
-                                color = G1Colors.TextSecondary
-                            )
-                        }
-                        G1Switch(
-                            checked = isMirrorEnabled,
-                            onCheckedChange = onToggleMirror
-                        )
-                    }
-                    G1GroupDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(G1Dimens.RowHeight)
-                            .g1Pressable(onClick = onToggleZoom)
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Zoom",
-                            style = G1Type.RowLabel,
-                            color = G1Colors.TextPrimary
-                        )
-                        Text(
-                            text = G1NavFormat.zoomLabel(isDrivingZoom, headingDegrees),
-                            style = G1Type.RowValue,
-                            color = G1Colors.TextSecondary
-                        )
-                    }
-                    if (!hasNotificationAccess) {
-                        G1GroupDivider()
-                        AccessRow(
-                            label = "Notification Access",
-                            action = "Grant",
-                            onClick = onOpenNotificationAccess
-                        )
-                    }
-                    if (!hasAccessibilityAccess) {
-                        G1GroupDivider()
-                        AccessRow(
-                            label = "Accessibility Access",
-                            action = "Allow",
-                            onClick = onOpenAccessibility
-                        )
-                    }
-                }
                 G1HelperText(
-                    "Start navigation here, or use Google Maps cue mirroring. Our navigation uses " +
-                        "the exact OSRM road route and turn cues."
+                    "Exact OSRM route and turn cues. Google Maps mirroring is in Navigation settings."
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -421,26 +349,9 @@ fun G1NavigateScreen(
                         else onStartOwnNavigation(destinationQuery)
                     }
                 )
-                Spacer(Modifier.height(10.dp))
-                G1PrimaryAction(label = "Open Google Maps", onClick = onOpenMaps)
                 Spacer(Modifier.height(24.dp))
             }
         }
     }
 }
 
-@Composable
-private fun AccessRow(label: String, action: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(G1Dimens.RowHeight)
-            .g1Pressable(onClick = onClick)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-        Text(text = action, style = G1Type.RowValue, color = G1Colors.Accent)
-    }
-}

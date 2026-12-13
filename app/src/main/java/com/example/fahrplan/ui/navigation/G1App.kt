@@ -71,6 +71,7 @@ sealed class Screen(val route: String) {
     object UiTelepromptSettings : Screen("ui_teleprompt_settings")
     object UiBrightness : Screen("ui_brightness")
     object UiNavigate : Screen("ui_navigate")
+    object UiNavigationSettings : Screen("ui_navigation_settings")
     object UiDisplay : Screen("ui_display")
     object UiDashboardSettings : Screen("ui_dashboard")
     object UiReset : Screen("ui_reset")
@@ -1134,14 +1135,9 @@ fun G1App(
                 }
             }
             com.example.fahrplan.ui2.screens.G1NavigateScreen(
-                isMirrorEnabled = mirror,
-                hasNotificationAccess = notifAccess,
-                hasAccessibilityAccess = accessibility,
                 mapStatus = mapStatus,
                 miniMap = miniMap,
                 cue = if (ownNavigating) ownCue else cue,
-                isDrivingZoom = drivingZoom,
-                headingDegrees = heading,
                 statusText = status,
                 isOwnNavigating = ownNavigating,
                 ownNavStatus = ownNavStatus,
@@ -1154,6 +1150,24 @@ fun G1App(
                 onClearSuggestions = { navigateViewModel.clearDestinationSuggestions() },
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
+                onOpenSettings = { navController.navigate(Screen.UiNavigationSettings.route) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiNavigationSettings.route) {
+            val mirror by navigateViewModel.isMapsMirrorEnabled.collectAsState()
+            val notifAccess by navigateViewModel.hasNotificationAccess.collectAsState()
+            val accessibility by navigateViewModel.hasAccessibilityAccess.collectAsState()
+            val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
+            val heading by navigateViewModel.headingDegrees.collectAsState()
+            val status by navigateViewModel.statusText.collectAsState()
+            com.example.fahrplan.ui2.screens.G1NavigationSettingsScreen(
+                isMirrorEnabled = mirror,
+                hasNotificationAccess = notifAccess,
+                hasAccessibilityAccess = accessibility,
+                isDrivingZoom = drivingZoom,
+                headingDegrees = heading,
+                statusText = status,
                 onToggleMirror = { navigateViewModel.setMapsMirrorEnabled(it) },
                 onToggleZoom = { navigateViewModel.toggleZoomMode() },
                 onOpenNotificationAccess = { navigateViewModel.openNotificationAccessSettings() },
