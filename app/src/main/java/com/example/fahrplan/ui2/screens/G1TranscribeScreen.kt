@@ -1,5 +1,6 @@
 package com.example.fahrplan.ui2.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ fun G1TranscribeScreen(
     onStop: () -> Unit,
     onClear: () -> Unit,
     onBack: () -> Unit,
+    onOpenNote: (TranscriptionNote) -> Unit = {},
     onOpenSettings: (() -> Unit)? = null
 ) {
     val groups = NoteFormat.groupByMonth(notes)
@@ -116,7 +118,7 @@ fun G1TranscribeScreen(
                         groups.forEach { (monthKey, monthNotes) ->
                             G1SectionHeader(NoteFormat.monthLabel(monthNotes.first().startedAtMillis))
                             Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
-                                monthNotes.forEach { note -> NoteRow(note) }
+                                monthNotes.forEach { note -> NoteRow(note, onClick = { onOpenNote(note) }) }
                             }
                         }
                     }
@@ -155,12 +157,13 @@ fun G1TranscribeScreen(
 }
 
 @Composable
-private fun NoteRow(note: TranscriptionNote) {
+private fun NoteRow(note: TranscriptionNote, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+            .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -185,5 +188,38 @@ private fun NoteRow(note: TranscriptionNote) {
                 .size(G1Dimens.Chevron),
             tint = G1Colors.TextSecondary
         )
+    }
+}
+
+/** Full saved transcript, separate from the live/list view so the saved text is what is reviewed. */
+@Composable
+fun G1TranscribeDetailScreen(
+    note: TranscriptionNote,
+    onBack: () -> Unit
+) {
+    G1Theme {
+        G1Scaffold(title = "Transcript", onBack = onBack) { modifier ->
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+            ) {
+                Text(
+                    text = "${NoteFormat.clock(note.startedAtMillis)}  " +
+                        "${NoteFormat.date(note.startedAtMillis)} \u00B7 " +
+                        NoteFormat.duration(note.durationSeconds),
+                    style = G1Type.RowValue,
+                    color = G1Colors.TextSecondary
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = note.text,
+                    style = G1Type.RowLabel,
+                    color = G1Colors.TextPrimary
+                )
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
 }
