@@ -197,7 +197,6 @@ public class ModelDownloader {
 
     public int findNextMissingModelIndex() {
         for (int i = 0; i < DOWNLOAD_NAMES.length; i++) {
-            if (isLlmModel(DOWNLOAD_NAMES[i])) continue;
             if (!isModelDownloaded(i)) return i;
         }
         return -1;
