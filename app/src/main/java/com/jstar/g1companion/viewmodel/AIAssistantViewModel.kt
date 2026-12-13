@@ -44,7 +44,12 @@ class AIAssistantViewModel(
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
     }
 
-    private val _selectedModel = MutableStateFlow(REALTIME_MODEL)
+    // Persisted: the choice used to live in memory only, so every app restart silently reverted to
+    // the realtime model (and with no OpenAI credits that looked like "AI stopped working").
+    private val prefs = getApplication<Application>().getSharedPreferences("ui2_prefs", android.content.Context.MODE_PRIVATE)
+    private val _selectedModel = MutableStateFlow(
+        prefs.getString("assistant_model", REALTIME_MODEL)?.takeIf { it.isNotBlank() } ?: REALTIME_MODEL
+    )
     val selectedModel = _selectedModel.asStateFlow()
 
     /** True when the selected model runs the text chat pipeline instead of the realtime socket. */
@@ -126,6 +131,12 @@ class AIAssistantViewModel(
                     runCatching { aiClient.stop() }
                     _errorMessage.value = friendly
                     _statusText.value = "Companion AI unavailable"
+                    // The glasses were left on the AI HUD, so they kept showing "Listening" while the
+                    // phone had already given up. Print the reason there, then leave AI mode.
+                    runCatching {
+                        repository.displayManager.streamAIResponse(friendly, isFinal = true)
+                        repository.displayManager.stopNativeMode()
+                    }
                 }
             }
         }.launchIn(viewModelScope)
@@ -297,12 +308,13 @@ class AIAssistantViewModel(
 
     fun setModel(model: String) {
         _selectedModel.value = model
+        prefs.edit().putString("assistant_model", model).apply()
         aiClient.model = model
     }
 
     private fun friendlyError(raw: String): String = when {
         raw.contains("credits", ignoreCase = true) ->
-            "OpenAI credits are exhausted. Add credits or use another API key in Settings \u2192 API Keys."
+            "OpenAI credits are exhausted. Add credits in Settings \u2192 API Keys, or set AI Model to deepseek-chat in Companion AI settings (your DeepSeek key works)."
         // Narrow match: a bare `contains("invalid")` turned unrelated server messages (e.g.
         // "Invalid value for 'audio.format'") into a bogus "your API key is invalid" prompt.
         raw.contains("invalid_api_key", ignoreCase = true) ||
@@ -504,6 +516,10 @@ class AIAssistantViewModel(
                         }
                         synchronized(messageLock) {
                             _messages.value = _messages.value + AIChatMessage(isUser = false, text = reply)
+                        }
+                        // Mirror the answer onto the glasses, exactly like the realtime session does.
+                        if (settings.streamToGlasses.value) {
+                            runCatching { repository.displayManager.streamAIResponse(reply, isFinal = true) }
                         }
                     }
             }.onFailure { error ->
