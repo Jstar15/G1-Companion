@@ -154,15 +154,23 @@ fun G1HomeScreen(
                     ) {
                         G1CompactTile(
                             label = "Brightness",
-                            icon = "icon_auto_brightness",
+                            // The glyph itself now reports the mode: the sun-with-A mark when the
+                            // glasses are on automatic brightness, the plain sun when the level is
+                            // fixed. Previously both states used the auto glyph, so the tile gave no
+                            // clue which mode was active.
+                            icon = brightnessTileIcon(isAutoBrightness),
                             modifier = Modifier.weight(1f),
-                            subtitle = brightnessFraction?.let {
-                                "${(it * 100).roundToInt()}%"
-                            } ?: "\u2014",
-                            subtitleIcon = if (isConnected && isAutoBrightness) "icon_access_control" else null,
-                            iconTint = brightnessFraction?.let {
-                                lerp(G1Colors.TextDim, G1Colors.TextBright, it)
-                            } ?: G1Colors.TextDim,
+                            subtitle = brightnessTileSubtitle(
+                                level = brightnessLevel.takeIf { isConnected },
+                                isAuto = isAutoBrightness
+                            ),
+                            iconTint = if (isAutoBrightness) {
+                                G1Colors.TextBright
+                            } else {
+                                brightnessFraction?.let {
+                                    lerp(G1Colors.TextDim, G1Colors.TextBright, it)
+                                } ?: G1Colors.TextDim
+                            },
                             containerColor = brightnessTileColor,
                             onClick = onOpenBrightness
                         )

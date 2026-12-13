@@ -41,6 +41,23 @@ fun brightnessPercent(level: Int): Int =
     ((level.coerceIn(0, G1BrightnessMax).toFloat() / G1BrightnessMax) * 100f).roundToInt()
 
 /**
+ * Subtitle of the Home brightness tile.
+ *
+ * The tile used the auto-brightness glyph in both modes, so there was no way to tell whether the
+ * glasses were following their light sensor. The suffix (and the glyph, in `G1HomeScreen`) now make
+ * the mode explicit; `null` level means "not connected / unknown".
+ */
+fun brightnessTileSubtitle(level: Int?, isAuto: Boolean): String {
+    if (level == null) return "\u2014"
+    val percent = "${brightnessPercent(level)}%"
+    return if (isAuto) "$percent \u00b7 Auto" else percent
+}
+
+/** Icon name the Home brightness tile shows for the current mode. */
+fun brightnessTileIcon(isAuto: Boolean): String =
+    if (isAuto) "icon_auto_brightness" else "icon_brightness"
+
+/**
  * Brightness control, in the reference's card/slider idiom: live level, a slider that writes back to
  * the glasses, and an auto-brightness switch. All three are the real `0x04` display calls.
  */
