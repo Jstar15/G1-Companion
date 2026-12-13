@@ -13,6 +13,8 @@ import com.jstar.g1companion.transcribe.TranscriberEngine
 import com.jstar.g1companion.transcribe.TranscriberRegistry
 import com.jstar.g1companion.translator.TranslatedPhrase
 import com.jstar.g1companion.translator.TranslationEngine
+import com.jstar.g1companion.translator.TranslationProvider
+import com.jstar.g1companion.translator.OpenAiErrorMessages
 import com.jstar.g1companion.repository.G1Repository
 import com.jstar.g1companion.utils.TranscriptProcessor
 import com.jstar.g1companion.utils.TtsManager
@@ -183,6 +185,17 @@ class LiveTranslationViewModel(
             }
             .launchIn(viewModelScope)
 
+        // DeepSeek keeps its own key; the engine picks the right one from the model name.
+        settings.deepSeekApiKey
+            .onEach { key ->
+                translationEngine.deepSeekApiKey = key
+                if (key.isNotBlank() && TranslationProvider.isDeepSeekModel(settings.translateModel.value)) {
+                    translationEngine.clearError()
+                    _errorMessage.value = null
+                }
+            }
+            .launchIn(viewModelScope)
+
         liveTranscriptionController.bindAudioSettings(
             settings,
             transcriberRegistry,
@@ -317,10 +330,24 @@ class LiveTranslationViewModel(
         val whisperModel = settings.whisperModel.value
         val asrRunsOnDevice = whisperModel.startsWith("Native", ignoreCase = true) ||
             com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(whisperModel) != null
-        // A key is only needed when translation or ASR actually leaves the device.
-        val needsCloudKey = !TranslationEngine.isOfflineModel(currentTranslateModel) || !asrRunsOnDevice
-        if (needsCloudKey && settings.apiKey.value.isBlank()) {
-            _errorMessage.value = "OpenAI API key is missing. Open Settings to add your API key."
+        // A key is only needed when translation or ASR actually leaves the device, and each provider
+        // has its own key: a DeepSeek model must not be blocked on (or satisfied by) the OpenAI key.
+        val provider = TranslationProvider.forModel(currentTranslateModel)
+        val translationLeavesDevice = !TranslationEngine.isOfflineModel(currentTranslateModel)
+        val providerKey = if (provider == TranslationProvider.DEEPSEEK) {
+            settings.deepSeekApiKey.value
+        } else {
+            settings.apiKey.value
+        }
+        if ((translationLeavesDevice || !asrRunsOnDevice) && translationLeavesDevice &&
+            providerKey.isBlank()
+        ) {
+            _errorMessage.value = OpenAiErrorMessages.missingKey(provider)
+            return
+        }
+        if (!asrRunsOnDevice && settings.apiKey.value.isBlank()) {
+            // Cloud Whisper is always OpenAI, even when translation runs on DeepSeek/offline.
+            _errorMessage.value = OpenAiErrorMessages.missingKey(TranslationProvider.OPENAI)
             return
         }
 

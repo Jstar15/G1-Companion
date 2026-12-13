@@ -156,6 +156,12 @@ class SettingsViewModel(
     )
     val apiKey = _apiKey.asStateFlow()
 
+    // DeepSeek key, stored exactly like the OpenAI one. Read lazily: most users never set it.
+    private val _deepSeekApiKey = MutableStateFlow(
+        com.jstar.g1companion.utils.SecureSecrets.getDeepSeekKey(application).orEmpty()
+    )
+    val deepSeekApiKey = _deepSeekApiKey.asStateFlow()
+
     private val _shortcutActions = MutableStateFlow(loadShortcutActions())
     val shortcutActions = _shortcutActions.asStateFlow()
 
@@ -259,6 +265,11 @@ class SettingsViewModel(
     val translateModelOptions = listOf(
         "Local ONNX",
         TranslationEngine.MODEL_GOOGLE_OFFLINE,
+        // DeepSeek speaks the same chat-completions protocol as OpenAI, and is much cheaper/faster
+        // for the short ASR fragments a live interpreter sends. deepseek-chat is the low-latency
+        // one; deepseek-reasoner trades latency for reasoning on hard sentences.
+        TranslationEngine.MODEL_DEEPSEEK_CHAT,
+        TranslationEngine.MODEL_DEEPSEEK_REASONER,
         "gpt-4.1-mini",
         "gpt-5-mini",
         "gpt-4o-mini",
@@ -547,6 +558,19 @@ class SettingsViewModel(
             Log.e("SettingsViewModel", "Could not persist the API key; keeping the previous value")
         }
     }
+    fun setDeepSeekApiKey(key: String) {
+        val stored = if (key.trim().isEmpty()) {
+            com.jstar.g1companion.utils.SecureSecrets.clearDeepSeekKey(getApplication())
+        } else {
+            com.jstar.g1companion.utils.SecureSecrets.setDeepSeekKey(getApplication(), key)
+        }
+        if (stored) {
+            _deepSeekApiKey.value = key.trim()
+        } else {
+            Log.e("SettingsViewModel", "Could not persist the DeepSeek key; keeping the previous value")
+        }
+    }
+
     fun setDeveloperMode(enabled: Boolean) {
         _developerMode.value = enabled
         prefs.edit().putBoolean("developer_mode", enabled).apply()

@@ -27,6 +27,7 @@ object SecureSecrets {
     /** New prefs file, separate from `g1_settings` so a plaintext key cannot linger there. */
     private const val PREFS = "g1_secure"
     private const val CIPHER_FIELD = "api_key_cipher"
+    private const val DEEPSEEK_CIPHER_FIELD = "deepseek_key_cipher"
 
     private const val KEY_ALIAS = "g1_api_key_v1"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -42,8 +43,15 @@ object SecureSecrets {
      * from different threads.
      */
     @Synchronized
-    fun getApiKey(context: Context): String? {
-        val stored = prefs(context).getString(CIPHER_FIELD, null) ?: return null
+    fun getApiKey(context: Context): String? = getStored(context, CIPHER_FIELD)
+
+    /** Reads the stored DeepSeek key, or null when absent/unreadable. */
+    @Synchronized
+    fun getDeepSeekKey(context: Context): String? = getStored(context, DEEPSEEK_CIPHER_FIELD)
+
+    @Synchronized
+    private fun getStored(context: Context, field: String): String? {
+        val stored = prefs(context).getString(field, null) ?: return null
         return runCatching { decrypt(stored) }.getOrElse { error ->
             // A key that cannot be decrypted (ROM restore, cleared keystore) is treated as absent so
             // the app asks for a new one instead of crashing on every launch.
@@ -60,21 +68,36 @@ object SecureSecrets {
      * the key would otherwise be lost entirely.
      */
     @Synchronized
-    fun setApiKey(context: Context, value: String): Boolean {
+    fun setApiKey(context: Context, value: String): Boolean = setStored(context, CIPHER_FIELD, value)
+
+    /** Encrypts and stores the DeepSeek key (same guarantees as [setApiKey]). */
+    @Synchronized
+    fun setDeepSeekKey(context: Context, value: String): Boolean =
+        setStored(context, DEEPSEEK_CIPHER_FIELD, value)
+
+    @Synchronized
+    private fun setStored(context: Context, field: String, value: String): Boolean {
         val trimmed = value.trim()
-        if (trimmed.isEmpty()) return clearApiKey(context)
+        if (trimmed.isEmpty()) return clearStored(context, field)
         val sealed = runCatching { encrypt(trimmed) }.getOrElse { error ->
             // Never fall back to plaintext: without a working keystore the key simply is not stored.
             Log.e(TAG, "Could not encrypt the API key: ${error.message}")
             return false
         }
-        return persist(context, sealed)
+        return persist(context, field, sealed)
     }
 
     /** Removes the stored API key. Returns true when nothing is left behind. */
     @Synchronized
-    fun clearApiKey(context: Context): Boolean = runCatching {
-        prefs(context).edit().remove(CIPHER_FIELD).commit()
+    fun clearApiKey(context: Context): Boolean = clearStored(context, CIPHER_FIELD)
+
+    /** Removes the stored DeepSeek key. */
+    @Synchronized
+    fun clearDeepSeekKey(context: Context): Boolean = clearStored(context, DEEPSEEK_CIPHER_FIELD)
+
+    @Synchronized
+    private fun clearStored(context: Context, field: String): Boolean = runCatching {
+        prefs(context).edit().remove(field).commit()
     }.getOrElse { error ->
         Log.e(TAG, "Could not clear the stored API key: ${error.message}")
         false
@@ -116,10 +139,10 @@ object SecureSecrets {
     }
 
     /** Writes the sealed value and reports whether the commit actually landed. */
-    private fun persist(context: Context, sealed: String): Boolean = runCatching {
+    private fun persist(context: Context, field: String, sealed: String): Boolean = runCatching {
         // commit(), not apply(): the caller may delete a plaintext copy immediately after this
         // returns, and that must never happen before the encrypted value is on disk.
-        prefs(context).edit().putString(CIPHER_FIELD, sealed).commit()
+        prefs(context).edit().putString(field, sealed).commit()
     }.getOrElse { error ->
         Log.e(TAG, "Could not persist the encrypted API key: ${error.message}")
         false

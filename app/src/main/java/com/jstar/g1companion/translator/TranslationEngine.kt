@@ -41,6 +41,9 @@ class TranslationEngine(
 ) {
     companion object {
         const val MODEL_GOOGLE_OFFLINE = "Google Offline (ML Kit)"
+        /** DeepSeek chat-completions models (fast, cheap; needs its own API key). */
+        const val MODEL_DEEPSEEK_CHAT = "deepseek-chat"
+        const val MODEL_DEEPSEEK_REASONER = "deepseek-reasoner"
 
         /** Upper bound for [localTranslationCache]; a long session generated unbounded keys. */
         private const val MAX_LOCAL_CACHE_ENTRIES = 256
@@ -71,6 +74,8 @@ class TranslationEngine(
         }
 
     @Volatile var isSpeakerChangeEnabled: Boolean = true
+    /** DeepSeek key, used when [model] is a deepseek-* model. Empty means "not configured". */
+    @Volatile var deepSeekApiKey: String = ""
 
     private var localTranslator: Translator? = null
     private var isLocalTranslatorInitializing = false
@@ -446,7 +451,8 @@ class TranslationEngine(
             (committed + pending).takeLast(maxContextSize)
         }
         val activeModel = model
-        val activeApiKey = apiKey
+        // Each provider has its own key; the model string decides which one this call needs.
+        val activeApiKey = if (TranslationProvider.isDeepSeekModel(activeModel)) deepSeekApiKey else apiKey
 
         // Fire HTTP call immediately in parallel (up to 3 concurrent) and enqueue its Deferred for FIFO commit
         val deferred: Deferred<CloudTranslationOutcome?> = scope.async(Dispatchers.IO) {
@@ -473,9 +479,10 @@ class TranslationEngine(
         activeApiKey: String,
         snapshotHistory: List<ContextTurn>
     ): CloudTranslationOutcome? {
+        val provider = TranslationProvider.forModel(activeModel)
         if (activeApiKey.isBlank()) {
-            Log.e("TranslationEngine", "OpenAI API key is missing")
-            _apiError.value = "OpenAI API key is missing. Open Settings to add your API key."
+            Log.e("TranslationEngine", "${provider.displayName} API key is missing")
+            _apiError.value = OpenAiErrorMessages.missingKey(provider)
             removePendingPhrase(request.phraseId)
             return null
         }
@@ -490,7 +497,7 @@ class TranslationEngine(
         )
 
         val httpRequest = Request.Builder()
-            .url("https://api.openai.com/v1/chat/completions")
+            .url(provider.endpoint)
             .addHeader("Authorization", "Bearer $activeApiKey")
             .post(json.toString().toRequestBody("application/json".toMediaType()))
             .build()
@@ -498,8 +505,8 @@ class TranslationEngine(
         client.newCall(httpRequest).execute().use { response ->
             val body = response.body?.string() ?: return null
             if (!response.isSuccessful) {
-                Log.e("TranslationEngine", "OpenAI HTTP ${response.code}: $body")
-                _apiError.value = formatHttpError(response.code, body)
+                Log.e("TranslationEngine", "${provider.displayName} HTTP ${response.code}: $body")
+                _apiError.value = OpenAiErrorMessages.forStatus(response.code, body, provider)
                 removePendingPhrase(request.phraseId)
                 return null
             }
@@ -530,9 +537,6 @@ class TranslationEngine(
             it.id == phraseId && it.translatedText == "Translating..."
         }
     }
-
-    private fun formatHttpError(code: Int, body: String? = null): String =
-        OpenAiErrorMessages.forStatus(code, body)
 
     private fun commitCloudOutcome(outcome: CloudTranslationOutcome) {
         if (outcome.request.generation != clearGeneration.get()) return

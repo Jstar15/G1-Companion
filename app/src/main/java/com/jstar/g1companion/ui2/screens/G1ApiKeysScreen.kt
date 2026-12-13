@@ -39,17 +39,24 @@ import com.jstar.g1companion.ui2.theme.G1Theme
 import com.jstar.g1companion.ui2.theme.G1Type
 
 /**
- * API Keys screen in the G1 theme: edit the OpenAI key, save it, and see the stored (masked) value.
- * Replaces the old jump into the classic settings screen.
+ * API Keys screen in the G1 theme: edit the OpenAI key and the optional DeepSeek key, save them, and
+ * see the stored (masked) values.
+ *
+ * DeepSeek is a separate key because it is a separate account: the chat-completions protocol is the
+ * same, so picking "deepseek-chat" as the Translate Model just switches the endpoint and the key.
  */
 @Composable
 fun G1ApiKeysScreen(
     currentKey: String,
     onSave: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    deepSeekKey: String = "",
+    onSaveDeepSeek: (String) -> Unit = {}
 ) {
     var draft by remember { mutableStateOf(currentKey) }
     var visible by remember { mutableStateOf(false) }
+    var deepSeekDraft by remember { mutableStateOf(deepSeekKey) }
+    var deepSeekVisible by remember { mutableStateOf(false) }
 
     G1Theme {
         G1Scaffold(title = "API Keys", onBack = onBack) { modifier ->
@@ -107,6 +114,60 @@ fun G1ApiKeysScreen(
                     }
                 }
 
+                G1SectionHeader("DeepSeek (optional)")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = "DeepSeek API key",
+                        style = G1Type.RowLabel,
+                        color = G1Colors.TextPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Only needed when the Translate Model is deepseek-chat or deepseek-reasoner",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.SurfaceAlt, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BasicTextField(
+                            value = deepSeekDraft,
+                            onValueChange = { deepSeekDraft = it },
+                            singleLine = true,
+                            textStyle = G1Type.RowLabel.copy(color = G1Colors.TextPrimary),
+                            cursorBrush = SolidColor(G1Colors.TextBright),
+                            visualTransformation = if (deepSeekVisible) VisualTransformation.None
+                            else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (deepSeekVisible) "Hide" else "Show",
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary,
+                            modifier = Modifier
+                                .g1Pressable { deepSeekVisible = !deepSeekVisible }
+                                .padding(start = 12.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    G1PrimaryAction(
+                        label = if (deepSeekDraft.isBlank()) "Clear DeepSeek key" else "Save DeepSeek key",
+                        enabled = true,
+                        onClick = { onSaveDeepSeek(deepSeekDraft.trim()) }
+                    )
+                }
+
                 G1SectionHeader("Stored")
                 G1Group {
                     Row(
@@ -126,6 +187,26 @@ fun G1ApiKeysScreen(
                             text = maskApiKey(currentKey),
                             style = G1Type.RowValue,
                             color = G1Colors.TextSecondary
+                        )
+                    }
+                    G1GroupDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(G1Dimens.RowHeight)
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "DeepSeek key",
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (deepSeekKey.isBlank()) "Not set" else maskApiKey(deepSeekKey),
+                            style = G1Type.RowValue,
+                            color = if (deepSeekKey.isBlank()) G1Colors.TextDim else G1Colors.TextSecondary
                         )
                     }
                     G1GroupDivider()

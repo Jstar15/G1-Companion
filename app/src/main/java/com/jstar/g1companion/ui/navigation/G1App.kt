@@ -1133,10 +1133,13 @@ fun G1App(
         }
         composable(Screen.UiApiKeys.route) {
             val key by settingsViewModel.apiKey.collectAsState()
+            val deepSeekKey by settingsViewModel.deepSeekApiKey.collectAsState()
             com.jstar.g1companion.ui2.screens.G1ApiKeysScreen(
                 currentKey = key,
                 onSave = { settingsViewModel.setApiKey(it) },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                deepSeekKey = deepSeekKey,
+                onSaveDeepSeek = { settingsViewModel.setDeepSeekApiKey(it) }
             )
         }
         composable(Screen.UiReset.route) {
