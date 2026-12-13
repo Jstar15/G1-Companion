@@ -64,13 +64,13 @@ Format per entry:
 - **Why deferred:** no G1 glasses are connected, so a deadlock or dropped-packet regression could not be detected. `sendBothParallel` was extracted, which makes a later, careful pass much smaller.
 - **Options:** (a) Wrap only the leaf helpers that are provably never called under the lock (audit each call site; needs hardware for G4). (b) Replace the Mutex with a reentrant lock/actor-based TX queue.
 
-## [B-6] "`startNativeEvenAI` timeout `-1`" — no such timeout exists
-- **Discovered during:** T3.3
-- **Severity:** low
-- **Files:** `app/src/main/java/com/example/fahrplan/core/G1.kt:726`
-- **Detail:** The plan asks to fix a `-1` timeout default in `startNativeEvenAI`; the current code uses explicit `400L`/`250L` timeouts and no `-1` appears anywhere under `core/`. Either the item was already fixed before `fd8ce5f` or it referred to a different symbol.
-- **Why deferred:** nothing to change without guessing at intent.
-- **Options:** Confirm with the reviewer whether this referred to `wakeAndInitSession`'s `initTimeoutMs` or an older revision.
+## [B-6] RESOLVED (`d870100`) - `startNativeEvenAI` timeout fallback
+- **Discovered during:** T3.3, resolved in Round 2
+- **Severity:** low (was)
+- **Files:** `app/src/main/java/com/example/fahrplan/core/G1.kt:738-740`
+- **Original claim:** a `-1` timeout default was missing in `startNativeEvenAI`. No `-1` literal appeared there; the actual defect was the opposite — `lState`/`rState` fell back to `0` when a `WakeSync` request timed out.
+- **Why it mattered:** `0` is the clean-state value, so a stem that never answered looked "already clean" and the loop skipped `setSilentMode(false)`/`stopDisplaying()`, leaving the glasses in a stale state (often Silent Mode) when the Even AI session started.
+- **Fix:** both fall back to `-1` now, matching `startNativeTeleprompt()`, which already encoded "no answer" that way. Verified by source review; the confirmation needs the G4 hardware matrix.
 
 ## [B-7] Hardware verification deferred (G3/G4/G5)
 - **Discovered during:** T3.x (and applies to Phase 1–3 changes)

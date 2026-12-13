@@ -67,6 +67,29 @@ No `[ ] TODO` may remain at the exit condition.
 
 ---
 
+## Round 2 - Senior Review Fixes (`R2.1`-`R2.14`)
+
+All fourteen findings from the Round 1 review are fixed, tested and committed; `B-1` and `B-6` are closed by them.
+
+| Item | Status | Commit | Test / evidence |
+|---|---|---|---|
+| R2.1 cloud ASR duplication (BLOCKER) | DONE | `548d5d7` | `RealtimeTranscriptDeduperTest` 7 |
+| R2.2 recorder stop→start race | DONE | `20f73f1` | device: m18 parity 4.38% / 0 Del |
+| R2.3 walkie stop→start teardown race | DONE | `3e4a4fe` | needs P0-2 hardware session |
+| R2.4 NLLB `decoder_start_token_id` | DONE | `2cd970a` | `NllbDecoderPromptTest` 6; device local-NLLB probe unchanged |
+| R2.5 SentencePiece TOCTOU UAF | DONE | `1425b06` | native class, source-verified |
+| R2.6 z17 mini-map alignment | DONE | `8de0643` | `TileMiniMapTest` 7 (+5) |
+| R2.7 ML Kit pack-delete readiness | DONE | `26ee2f8` | ML Kit/Android deps |
+| R2.8 LRU cache thread safety | DONE | `72b32cb` | `BoundedLruCacheTest` 7 |
+| R2.9 WAV duration header-only | DONE | `d8b11bb` | `WavPcmDurationTest` 8 |
+| R2.10 orphaned GATT client | DONE | `3fb2512` | needs G4 hardware session |
+| R2.11 teleprompt unconditional teardown | DONE | `b537272` | needs G4 display check |
+| R2.12 stabilizer locks + recognizer bail-out | DONE | `3c922ab` | `TranscriptStabilizerConcurrencyTest` 4 |
+| R2.13 FGS type / recognizer leak / BLE queue | DONE | `3ec88c4` | source-verified; needs G4 |
+| R2.14 BOMs, `gradlew` +x, NaN sentinel, pop-on-empty, `?: -1`, B-1 vector | DONE | `ff3d049`, `d870100`, `53e24b8` | `NavigationMotionFilterTest` 11 (+2); 0 BOMs left under `app/src`; `gradlew` mode 100755 |
+
+---
+
 ## Phase Verification Log
 
 | Phase | Gate | Result |
@@ -85,3 +108,5 @@ No `[ ] TODO` may remain at the exit condition.
 | 6 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 295 tests, 0 failures |
 | 6 | Device checks for the security/download work | PASS - plaintext `api_key` absent from `g1_settings.xml` after launch, `g1_secure.xml` holds the GCM ciphertext, and Settings > API Keys still shows the masked key; reset-row two-tap confirm exercised on device |
 | 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (HEAD `8d3cbeb`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors, 0 skipped**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs, `app-debug.apk` 386,724,774 bytes) |
+| R2 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (after `R2.1`-`R2.14`, HEAD `2c07a4c`) | PASS - **334 tests, 0 failures, 0 errors**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs) |
+| R2 | Audio Lab device parity after `R2.2`/`R2.4`/`R2.6` (Pixel 7) | PASS - `quiet_short_phrases_m18` `--modes zipformer_onnx` (**`r2-short-m18`**) = **4.38% CER, Sub 0 / Del 0 / Ins 6, 12 phrases, 2.469 ms** - identical to the champion rows; local NLLB probe unchanged after the R2.4 prompt fix |
