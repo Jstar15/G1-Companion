@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.core.G1DistanceUnit
 import com.example.fahrplan.navigate.DestinationInfo
@@ -226,85 +227,8 @@ fun G1NavigateScreen(
                     }
                 }
 
-                if (isSearchFocused && (suggestions.isNotEmpty() || isSearchingSuggestions)) {
-                    Spacer(Modifier.height(6.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 300.dp)
-                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                    ) {
-                        if (isSearchingSuggestions && suggestions.isEmpty()) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                G1MotionView(
-                                    motion = G1Motion.Loading,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.size(10.dp))
-                                Text(
-                                    text = "Searching\u2026",
-                                    style = G1Type.RowValue,
-                                    color = G1Colors.TextSecondary
-                                )
-                            }
-                        } else {
-                            LazyColumn {
-                                items(suggestions, key = { "${it.point.lat},${it.point.lon},${it.address}" }) { suggestion ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .g1Pressable {
-                                                destinationQuery = suggestion.address
-                                                keyboard?.hide()
-                                                isSearchFocused = false
-                                                onClearSuggestions()
-                                                onSelectSuggestion(suggestion)
-                                            }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        G1Icon(
-                                            name = "icon_pin",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = G1Colors.Accent
-                                        )
-                                        Spacer(Modifier.size(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = suggestion.name,
-                                                style = G1Type.RowLabel,
-                                                color = G1Colors.TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = suggestion.address,
-                                                style = G1Type.RowValue,
-                                                color = G1Colors.TextSecondary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        G1Icon(
-                                            name = "icon_navigate",
-                                            modifier = Modifier.size(16.dp),
-                                            tint = G1Colors.TextDim
-                                        )
-                                    }
-                                    Spacer(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(G1Colors.Divider)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column {
                 if (ownNavStatus != null) {
                     G1HelperText(ownNavStatus)
                 } else if (!detectedDestination.isNullOrBlank() && !isOwnNavigating) {
@@ -390,6 +314,106 @@ fun G1NavigateScreen(
                     }
                 )
                 Spacer(Modifier.height(24.dp))
+                    }
+                    if (isSearchFocused && (suggestions.isNotEmpty() || isSearchingSuggestions)) {
+                        DestinationSuggestions(
+                            suggestions = suggestions,
+                            isSearching = isSearchingSuggestions,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .zIndex(2f),
+                            onPick = { suggestion ->
+                                destinationQuery = suggestion.address
+                                keyboard?.hide()
+                                isSearchFocused = false
+                                onClearSuggestions()
+                                onSelectSuggestion(suggestion)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DestinationSuggestions(
+    suggestions: List<DestinationInfo>,
+    isSearching: Boolean,
+    modifier: Modifier = Modifier,
+    onPick: (DestinationInfo) -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 300.dp)
+            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+    ) {
+        if (isSearching && suggestions.isEmpty()) {
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                G1MotionView(
+                    motion = G1Motion.Loading,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.size(10.dp))
+                Text(
+                    text = "Searching\u2026",
+                    style = G1Type.RowValue,
+                    color = G1Colors.TextSecondary
+                )
+            }
+        } else {
+            LazyColumn {
+                items(
+                    suggestions,
+                    key = { "${it.point.lat},${it.point.lon},${it.address}" }
+                ) { suggestion ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .g1Pressable { onPick(suggestion) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        G1Icon(
+                            name = "icon_pin",
+                            modifier = Modifier.size(18.dp),
+                            tint = G1Colors.Accent
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = suggestion.name,
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = suggestion.address,
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        G1Icon(
+                            name = "icon_navigate",
+                            modifier = Modifier.size(16.dp),
+                            tint = G1Colors.TextDim
+                        )
+                    }
+                    Spacer(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(G1Colors.Divider)
+                    )
+                }
             }
         }
     }
