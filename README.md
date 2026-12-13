@@ -34,10 +34,11 @@ See the [v2.2 release notes](https://github.com/Jstar15/G1-Companion/releases/ta
 
 - **One design system** across Home, Translate, Transcribe, Navigate, Teleprompt, Notes, Assistant and Settings.
 - **Dashboard** with glasses battery, brightness / silent-mode tiles, HUD preview, and a grid of features.
-  Walkie Talkie now lives on that grid; the duplicate header notification action was removed.
-- **Consistent action rows**: every talk screen uses `Engage/Stop` plus a compact **clear chat** button.
+  Walkie Talkie and Dashboard settings live directly on the Home grid; the duplicate header notification action was removed.
+- **Consistent action rows**: every talk screen (Translate, Transcribe, Walkie Talkie, and Assistant) uses `Engage/Stop` plus a compact **clear** button.
 - **Settings in the corner**: Navigate and Walkie Talkie keep their advanced options (Maps Mirror, access,
-  travel mode, per-side models) on a dedicated page behind the top-right settings glyph.
+  travel mode, per-side models) on a dedicated page behind the top-right settings glyph; **Developer Mode** lives at the bottom of **Settings**.
+- **On-page mic switcher**: Translate and Transcribe show a tappable **Mic · `<source>`** pill to switch between Phone, Bluetooth, G1 Glasses, and experimental Mixed mics.
 - **Fresh screens**: Navigate opens with no destination and no coloured route; the destination field has
   autocomplete and a one-tap clear.
 
@@ -87,23 +88,23 @@ A dedicated page for two people speaking different languages, with a left/right 
   Accessibility access, travel mode and Open Google Maps.
 - Uses online OSRM only — no map packs to download, works worldwide.
 
-### 4. Quick Note, Transcribe & Teleprompt
+### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
-- **Quick Note** with note glyphs, round play/pause, trash action and an icon-only record button.
-- **Transcribe** with month-grouped saved sessions, live transcript while recording, and the same clear action.
+- **Quick Note** records natural-gain playback audio (works offline on the phone mic even without glasses), transcribes live while recording, auto-titles notes, and includes round play/pause, delete, and an icon-only record button.
+- **Transcribe** saves sessions safely on stop, groups past sessions by month, opens full-text transcript detail screens, and includes live transcripts plus a clear action.
 - **Teleprompter** with a full-height editor, files/import actions, and live lens output.
+- **Companion AI Assistant** with Engage/Stop + Clear actions, live web/place tools, and explicit missing-API-key / credit error handling.
 
 ### 5. Glasses, audio and dashboard
 
 - Full G1 BLE protocol map for FW `1.6.6`: display text pages, bitmap HUD, native translate/transcribe/AI/
   navigate modes, dashboard widgets, touch-bar events and telemetry.
-- Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across Phone, Bluetooth and G1 mics, with a
-  Developer Mode for raw telemetry and benchmarks.
-- Dashboard settings control which lens widgets appear; the map only appears while navigating.
+- Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across **Phone**, **Bluetooth**, **G1 Glasses**, and experimental **Mixed** (Phone/BT primary + G1 BLE mic summed to mono, degrading cleanly to the primary mic when glasses are absent), with a Developer Mode for raw telemetry and benchmarks.
+- Dashboard settings (accessible from the Home tile) control which lens widgets appear; the map only appears while navigating.
 
 ### 6. Developer Audio Lab (UI2)
 
-- **Settings → Companion → Developer Mode → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
+- **Settings → Developer Mode → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
 - Pick **any WAV** already pushed to `Android/data/com.example.fahrplan/files/audio_lab` (Set 1–5, hard scenes,
   quiet ladder, stress clips, recorded mics), choose a mode and language, then run.
 - Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.
@@ -139,19 +140,28 @@ $env:ANDROID_HOME = "C:\Users\<you>\AppData\Local\Android\Sdk"
 gradle -p G1-Companion :app:installDebug --console=plain
 ```
 
+For public/shareable builds (ensures no `OPENAI_API_KEY` from `local.properties` is embedded):
+
+```powershell
+gradle -p G1-Companion :app:assembleRelease -PPUBLIC_BUILD --console=plain
+```
+
 Targeted tests:
 
 ```powershell
 gradle -p G1-Companion :app:testDebugUnitTest --tests "com.example.fahrplan.ui2.*" --console=plain
 ```
 
-The debug APK installs beside the release variant. An OpenAI key is only needed for cloud ASR/translation and the
-AI Assistant; offline Thai/English, ML Kit translation and OSRM navigation work without one.
+An OpenAI key is only needed for cloud ASR/translation and the AI Assistant; offline Thai/English, ML Kit translation and OSRM navigation work without one.
 
 ---
 
 ## Documentation
 
+- [`AUDIO_TRANSLATION_PIPELINE.md`](./AUDIO_TRANSLATION_PIPELINE.md) — neural DSP, offline ASR, translation & mini-map pipeline
+- [`G1_BLE_PROTOCOL_MAP.md`](./G1_BLE_PROTOCOL_MAP.md) — reverse-engineered G1 FW `1.6.6` BLE protocol map
+- [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) & [`BUG_LOG.md`](./BUG_LOG.md) — verification loop, test evidence & tracked issues
+- [`MIXED_MIC_PLAN.md`](./MIXED_MIC_PLAN.md) — experimental Mixed microphone design & acceptance gates
 - [`docs/FEATURE_MATRIX.md`](./docs/FEATURE_MATRIX.md) — feature coverage
 - [`docs/UI_SPEC.md`](./docs/UI_SPEC.md) — UI2 reference specification
 - [`docs/REVIEW_GUIDE.md`](./docs/REVIEW_GUIDE.md) — review/verification guide
@@ -163,6 +173,8 @@ AI Assistant; offline Thai/English, ML Kit translation and OSRM navigation work 
 
 - Walkie Talkie uses **one shared microphone**. It is not speaker diarization: when two people talk over each
   other, acoustic language detection picks one side rather than separating both voices.
+- Experimental **Mixed** mic combines Phone/Bluetooth + G1 BLE mic into one mono stream (Phone + Bluetooth simultaneously is not supported by Android SCO).
 - The glasses only show Person B → Person A’s language by design.
 - Cloud translation needs an OpenAI key and network; offline models need their one-time download in **Models**.
+- Current release APKs are multi-ABI fat APKs (~351 MB) signed with the Android debug certificate until a dedicated release keystore and ABI splits are configured.
 - Firmware is reverse-engineered from FW `1.6.6`; other firmware may change packet behaviour.
