@@ -51,6 +51,9 @@ class CloudWhisperTranscriber(
     private val stateLock = Any()
     private val transcriptLock = Any()
 
+    /** Stops `.completed` from re-appending text that already arrived as `.delta` events. */
+    private val transcriptDeduper = com.example.fahrplan.utils.RealtimeTranscriptDeduper()
+
     @Volatile
     private var lifecycleGeneration = 0
 
@@ -305,7 +308,10 @@ class CloudWhisperTranscriber(
             when (json.optString("type")) {
                 "conversation.item.input_audio_transcription.delta" -> {
                     val delta = json.optString("delta")
-                    if (WhisperTranscriptFilter.isUseful(delta)) appendTranscript(delta)
+                    if (WhisperTranscriptFilter.isUseful(delta)) {
+                        transcriptDeduper.onDelta(json.optString("item_id"))
+                        appendTranscript(delta)
+                    }
                 }
 
                 "conversation.item.input_audio_transcription.completed" -> {
@@ -314,7 +320,12 @@ class CloudWhisperTranscriber(
                     // were appended to the running partial.
                     val finalText = json.optString("transcript").trim()
                     if (finalText.isNotEmpty() && WhisperTranscriptFilter.isUseful(finalText)) {
-                        appendTranscript(finalText)
+                        // `.completed` repeats the whole utterance, so appending it after deltas
+                        // doubled every phrase. onFinalPhrase always fires: the pipeline needs the
+                        // final phrase even when the text already streamed in.
+                        if (transcriptDeduper.shouldAppendOnCompleted(json.optString("item_id"))) {
+                            appendTranscript(finalText)
+                        }
                         onFinalPhrase?.invoke(finalText)
                     }
                 }
@@ -365,6 +376,7 @@ class CloudWhisperTranscriber(
     }
 
     override fun clearLive() {
+        transcriptDeduper.clear()
         synchronized(transcriptLock) {
             _partialTranscript.value = ""
         }
@@ -377,6 +389,7 @@ class CloudWhisperTranscriber(
             webSocket = null
             _isConnected.value = false
         }
+        transcriptDeduper.clear()
         synchronized(transcriptLock) {
             _partialTranscript.value = ""
         }
