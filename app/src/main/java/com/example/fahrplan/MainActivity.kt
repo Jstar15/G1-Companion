@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan
+package com.example.fahrplan
 
 import android.app.Application
 import android.content.Intent
@@ -120,6 +120,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleBenchmarkIntent(intent: Intent?) {
+        val localTranslateJson = intent?.getStringExtra("benchmark_local_translate_json")
+        if (!localTranslateJson.isNullOrBlank()) {
+            intent.removeExtra("benchmark_local_translate_json")
+            AudioBenchmarkRunner.runLocalTranslateBatch(
+                context = applicationContext,
+                inputFileName = localTranslateJson,
+                inputCode = intent.getStringExtra("benchmark_local_translate_src") ?: "th",
+                outputCode = intent.getStringExtra("benchmark_local_translate_dst") ?: "en"
+            )
+            return
+        }
         val translateJson = intent?.getStringExtra("benchmark_translate_json")
         if (!translateJson.isNullOrBlank()) {
             intent.removeExtra("benchmark_translate_json")

@@ -1,4 +1,4 @@
-package com.example.fahrplan.audio
+﻿package com.example.fahrplan.audio
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -18,6 +18,7 @@ import com.example.fahrplan.utils.AudioClassifierHelper
 import com.example.fahrplan.utils.DeepFilterNetHelper
 import com.example.fahrplan.utils.HighPassFilter
 import com.example.fahrplan.utils.RNNoiseHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -885,6 +887,128 @@ object AudioBenchmarkRunner {
                     put("completedAtMs", System.currentTimeMillis())
                 }
                 runCatching { outFile.writeText(errObj.toString(2), Charsets.UTF_8) }
+            }
+        }
+    }
+
+    /**
+     * Drives the **local NLLB** engine ([com.example.fahrplan.translator.Translator]) over the same
+     * JSON batch shape as [runTranslateBatch], so offline translation can be measured headlessly.
+     *
+     * Without this the only way to A/B anything in the local path (tokenizer prefix, decoder seeding,
+     * cache mode) was driving the Text Translate screen by hand, which is why the SentencePiece prefix
+     * gap (BACKLOG B-1) stayed unverified for so long.
+     *
+     * Writes `e2e_local_translate_result.json` next to the input.
+     */
+    fun runLocalTranslateBatch(
+        context: Context,
+        inputFileName: String,
+        inputCode: String = "th",
+        outputCode: String = "en"
+    ) {
+        val appCtx = context.applicationContext
+        runJob?.cancel()
+        runJob = scope.launch {
+            val outFile = File(audioLabDir(appCtx), "e2e_local_translate_result.json")
+            val translatorHolder = java.util.concurrent.atomic.AtomicReference<
+                com.example.fahrplan.translator.Translator?>(null)
+            try {
+                val inFile = File(audioLabDir(appCtx), inputFileName)
+                require(inFile.exists()) { "Local translate input not found: ${inFile.absolutePath}" }
+                val scenesIn = JSONObject(inFile.readText(Charsets.UTF_8)).getJSONArray("scenes")
+
+                // Initialisation loads ~1 GB of ONNX sessions; block until the callback fires.
+                val initLatch = CompletableDeferred<Boolean>()
+                val translator = com.example.fahrplan.translator.Translator(
+                    context = appCtx,
+                    mode = com.example.fahrplan.translator.Translator.NLLB_CACHE,
+                    initListener = object : com.example.fahrplan.translator.Translator.InitListener {
+                        override fun onInitializationFinished() {
+                            initLatch.complete(true)
+                        }
+
+                        override fun onError(reasons: IntArray, value: Long) {
+                            initLatch.complete(false)
+                        }
+                    }
+                )
+                translatorHolder.set(translator)
+                val ready = withTimeoutOrNull(180_000L) { initLatch.await() } == true
+                if (!ready) throw IllegalStateException("Local NLLB initialisation failed or timed out")
+
+                val src = com.example.fahrplan.translator.CustomLocale(inputCode)
+                val tgt = com.example.fahrplan.translator.CustomLocale(outputCode)
+
+                val scenesOut = JSONArray()
+                for (sIdx in 0 until scenesIn.length()) {
+                    val sceneObj = scenesIn.getJSONObject(sIdx)
+                    val sceneId = sceneObj.getString("id")
+                    val phrasesIn = sceneObj.getJSONArray("phrases")
+                    val phrasesOut = JSONArray()
+
+                    for (pIdx in 0 until phrasesIn.length()) {
+                        val text = phrasesIn.getJSONObject(pIdx).getString("text").trim()
+                        if (text.isEmpty()) continue
+                        val done = CompletableDeferred<Pair<String, Long>>()
+                        val startedAt = System.currentTimeMillis()
+                        translator.translate(
+                            text,
+                            src,
+                            tgt,
+                            object : com.example.fahrplan.translator.Translator.TranslateListener {
+                                override fun onTranslatedText(
+                                    textToTranslate: String,
+                                    translatedText: String,
+                                    isFinal: Boolean
+                                ) {
+                                    if (isFinal) {
+                                        done.complete(translatedText to (System.currentTimeMillis() - startedAt))
+                                    }
+                                }
+
+                                override fun onFailure(reasons: IntArray, value: Long) {
+                                    done.complete("(failure ${reasons.joinToString(",")})" to
+                                        (System.currentTimeMillis() - startedAt))
+                                }
+                            }
+                        )
+                        val (translated, latencyMs) = withTimeoutOrNull(120_000L) { done.await() }
+                            ?: ("(timeout)" to (System.currentTimeMillis() - startedAt))
+                        phrasesOut.put(JSONObject().apply {
+                            put("source", text)
+                            put("translated", translated)
+                            put("latencyMs", latencyMs)
+                        })
+                        Log.i(TAG, "LOCAL_TRANSLATE '$text' -> '$translated' (${latencyMs}ms)")
+                    }
+
+                    scenesOut.put(JSONObject().apply {
+                        put("id", sceneId)
+                        put("phrases", phrasesOut)
+                    })
+                }
+
+                val report = JSONObject().apply {
+                    put("engine", "nllb-local")
+                    put("mode", com.example.fahrplan.translator.Translator.NLLB_CACHE)
+                    put("sourceLang", inputCode)
+                    put("targetLang", outputCode)
+                    put("completedAtMs", System.currentTimeMillis())
+                    put("scenes", scenesOut)
+                }
+                outFile.writeText(report.toString(2), Charsets.UTF_8)
+                Log.i(TAG, "LOCAL_TRANSLATE_DONE path=${outFile.absolutePath}")
+            } catch (e: Exception) {
+                Log.e(TAG, "LOCAL_TRANSLATE_ERROR: ${e.message}", e)
+                val errObj = JSONObject().apply {
+                    put("error", e.message ?: "unknown")
+                    put("completedAtMs", System.currentTimeMillis())
+                }
+                runCatching { outFile.writeText(errObj.toString(2), Charsets.UTF_8) }
+            } finally {
+                // Frees the four sessions (~1 GB) whether the run succeeded or not.
+                runCatching { translatorHolder.get()?.close() }
             }
         }
     }

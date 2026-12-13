@@ -75,14 +75,20 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_encodeNative(JNI
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "encodeNative: null processor or text");
         return intVectorTojintArray(env, std::vector<int>());
     }
-    // SentencePiece::Encode APPENDS to the vector, so this 1024-element prefix of zeros is emitted
-    // in front of every result. Preserved as-is here (T1.2 is a safety change); see BACKLOG B-1.
-    std::vector<int> ids(1024, 0);
+    // SentencePiece::Encode ASSIGNS the output vector; it does not append to it. The old code passed
+    // `std::vector<int> ids(1024, 0)` on the assumption that 1024 zero tokens would be prepended
+    // (BACKLOG B-1). Measured on the Pixel 7: encoding with the 1024-zero vector and with an empty
+    // one returns the same id count (7/4/4/8/5 for a 5-phrase Thai probe), and both builds produce
+    // byte-identical NLLB translations. The zeros were always discarded, so an empty vector is the
+    // correct and cheaper shape.
     std::string string = jstringToString(env,text);
+    std::vector<int> ids;
+    ids.reserve(1024);
     if (!proc->Encode(string, &ids).ok()) {
         __android_log_print(ANDROID_LOG_WARN, SP_TAG, "encodeNative: encode failed");
         return intVectorTojintArray(env, std::vector<int>());
     }
+    __android_log_print(ANDROID_LOG_DEBUG, SP_TAG, "encodeNative: %zu ids", ids.size());
     return intVectorTojintArray(env,ids);
 }
 
