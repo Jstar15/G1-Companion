@@ -73,6 +73,69 @@ Format per entry:
 - **Why deferred:** needs the physical G1 pair.
 - **Options:** Run the G4 matrix from `HANDOFF_FOR_REVIEW.md` before merging to `main`.
 
-## [B-8] Phase 5–7 status (tracked in `CHECKLIST.md`)
-- **Discovered during:** Phase 3 close-out
-- **Detail:** See the per-task rows; anything marked `[?] BACKLOG` there has its reason in this file.
+## [B-8] `startModeHeartbeat()` extraction not done
+- **Discovered during:** T3.4
+- **Severity:** low
+- **Files:** `app/src/main/java/com/example/fahrplan/core/G1DisplayManager.kt`
+- **Detail:** Pure dedupe of the three keep-alive loops inside `startNativeTranslateMode` / `Transcribe` / `Navigate`. The functional fixes for T3.4 landed (`cancelAllModeJobs`, mode re-checks, LEGACY guards).
+- **Why deferred:** cosmetic refactor of hardware-timing code with no test coverage; not worth the risk without the glasses.
+- **Options:** Extract in the T7.3 `G1DisplayManager` split, where the per-mode controllers own their heartbeat anyway.
+
+## [B-9] `api_key` is not yet in EncryptedSharedPreferences
+- **Discovered during:** T6.2
+- **Severity:** high
+- **Files:** `app/src/main/java/com/example/fahrplan/viewmodel/SettingsViewModel.kt:147,524`, `app/src/main/java/com/example/fahrplan/note/NoteTranscriber.kt:177`, `CloudWhisperTranscriber.kt:327`, `VoiceNotesViewModel.kt:204,407`
+- **Detail:** The key still lives in the `g1_settings` SharedPreferences file. It is now excluded from backups (`allowBackup=false` + `data_extraction_rules.xml`) and cannot be embedded by accident, but on a rooted/backed-up device it is plain text.
+- **Why deferred:** needs either `androidx.security:security-crypto` (alpha line; adds Tink) or a hand-rolled Keystore AES-GCM layer, **plus** a migration of existing keys. The prefs file name is protected by the plan's invariants, so the migration must read the old key, write the encrypted one and delete the plaintext — and it has to be verified on a device that already has a key stored.
+- **Options:** (a) `security-crypto:1.1.0-alpha06` + one-time migration (preferred). (b) Keystore AES-GCM helper, no new dependency. Either way: run the migration on the Pixel 7 with an existing key before merging.
+
+## [B-10] `WalkieTalkieController` is still a plain controller, not a ViewModel
+- **Discovered during:** T6.1
+- **Severity:** medium
+- **Files:** `app/src/main/java/com/example/fahrplan/viewmodel/WalkieTalkieController.kt`
+- **Detail:** T6.1's `G1Application` + application-scoped repository landed, and the controller's teardown is now safe (T2.1), but converting it into a ViewModel changes who owns its scope and how the walkie screen keeps it across configuration changes.
+- **Why deferred:** the conversion cannot be validated without a real two-person walkie session (P0-2), and a mistake would strand the microphone or the glasses translation session.
+- **Options:** Promote to `AndroidViewModel` with `viewModelScope`, keep the teardown scope, then run the P0-2 walkie test from PRODUCTION_READINESS.
+
+## [B-11] Model download finalisation still uses `BroadcastReceiver.goAsync()`
+- **Discovered during:** T6.3
+- **Severity:** medium
+- **Files:** `app/src/main/java/com/example/fahrplan/download/ModelDownloadReceiver.java`
+- **Detail:** The extraction work now runs against a staging directory, verifies every entry and swaps atomically (so a kill cannot leave a corrupt model), but it still runs inside `goAsync()` rather than a `WorkManager` `CoroutineWorker`. A process death during extraction now fails safely instead of corrupting, but the receipt is not resumable.
+- **Why deferred:** needs the `androidx.work` dependency and a real 635 MB re-download to verify; every model is already installed on the connected Pixel 7, so this path cannot be exercised in this session.
+- **Options:** (a) Add WorkManager + a foreground `CoroutineWorker` that re-runs the (now atomic) extraction. (b) Keep `goAsync()` and accept that a kill requires a manual re-import.
+
+## [B-12] Remaining T6.5 UI2 polish items
+- **Discovered during:** T6.5
+- **Severity:** medium
+- **Files:** see the individual bullets
+- **Detail:** Landed: API-key clearing, wheel settle-only emit, navigation-bar/IME insets, teleprompter import off Main + cap + end-of-script reset + dispose teardown. Still open:
+  - `G1AssistantRoute` history persistence in `AIAssistantViewModel` + tool `try/catch` + narrower `"invalid"` match.
+  - `UiNoteDetail` stable key on rename; `UiNoteDetailLatest` `popUpTo`.
+  - `UiTouchBar` collecting `shortcutActions`; `ON_RESUME` refresh for `UiNotification` / `UiNavigationSettings`.
+  - `G1TranslateScreen` `LazyColumn` (currently a `Column` + `verticalScroll`, so every phrase row is composed).
+  - Confirmation dialogs on `G1ResetScreen` and Quick Note delete.
+  - `G1HomeScreen` light-mode HUD (`isSystemInDarkTheme()` for `"system"`), teleprompter `"Aa"` slider inversion, removing the ~36 nested `G1Theme {}` wrappers.
+- **Why deferred:** each is a Compose behaviour change that needs the 26-route device sweep (`audio-lab/ui_shots.py` + deep-link walk, gate G5) to verify visually; batching them without that sweep risks shipping a broken screen.
+- **Options:** Do them in one UI2 pass with the Pixel 7 attached and `ui_shots.py` run before/after.
+
+## [B-13] T7.3 packaging items need sign-off
+- **Discovered during:** T7.3
+- **Severity:** high (release gate)
+- **Files:** `app/build.gradle.kts`, new `app/proguard-rules.pro`, keystore, `applicationId`
+- **Detail:**
+  - **`applicationId` rename** (`com.example.fahrplan` → e.g. `com.g1companion.app`) — the plan itself says to put this in BACKLOG for Jordan's sign-off; it invalidates installed test data and every deep link.
+  - **Keystore + release signing** (`BUG-013`) — needs the keystore file and its passwords, which must never be committed.
+  - **ABI splits / `abiFilters arm64-v8a`** — removes ~250 MB from the APK but drops x86/x86_64 emulator support; harmless for the Pixel 7, so it needs a decision on whether an emulator build is still wanted.
+  - **R8 minify + `proguard-rules.pro`** — the keep rules for JNI (`Cpp`, `SentencePieceProcessorJava`, Sherpa-ONNX, ONNX Runtime, ML Kit, Nordic BLE) can only be validated by running the **release** APK on hardware (G2/G3/G4 on a minified build). A missed rule breaks audio or BLE only in release.
+  - **`G1App.kt` (1,799 LOC) nav-graph split** and **`G1DisplayManager.kt` (1,136 LOC) per-mode controller split** — large mechanical refactors of hardware-timing code that need the same hardware matrix.
+- **Why deferred:** signing material and the `applicationId` are human decisions, and R8/ABI changes are unverifiable without a release-hardware run.
+- **Options:** Reviewer decides: (a) ship v2.3 as an internally-tested hardening build, keep packaging for v2.4; (b) do ABI splits + R8 in a dedicated PR with a hardware session; (c) schedule the two god-class splits separately.
+
+## [B-14] `GlassesMicSessionHelper` extraction (T4.5)
+- **Discovered during:** T4.5
+- **Severity:** medium
+- **Files:** `viewmodel/LiveTranslationViewModel.kt`, `viewmodel/LiveTranscriptionViewModel.kt`, `viewmodel/AIAssistantViewModel.kt`
+- **Detail:** The four-times-duplicated glasses-mic start / first-packet / rollback flow is still inline in the three ViewModels. T4.5's correctness fixes landed (`ed7ac02`), including the MIXED/mic ordering already fixed in `49a8952`.
+- **Why deferred:** the helper owns the mic start/rollback path for every audio source; extracting it touches all three ViewModels and can only be validated with the glasses streaming (G3 mic matrix: Phone / Bluetooth / G1 / Mixed).
+- **Options:** Extract after a G3 hardware session, then re-run the Mixed immediate-start check (`49a8952`) explicitly.

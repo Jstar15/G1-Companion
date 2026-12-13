@@ -39,31 +39,31 @@ No `[ ] TODO` may remain at the exit condition.
 
 ## Phase 4 - Walkie-Talkie, Translation, Speech & Voice Notes
 
-- [ ] T4.1 Fix `CloudWhisperTranscriber` (handle `.completed` -> `onFinalPhrase`, fix line 234 English-ignore contradiction, sync `stop()`/`clearLive()`, no retry on 401/403) & `RealtimeAIClient` (sync `currentResponse`, backoff + retry cap + 401/403 abort, close old socket, check `queueSize()`).
-- [ ] T4.2 Fix `TranslationEngine` (UTF-8 mojibake on line 642, exact-key `resolveLanguageName`, `removePendingPhrase` on failure/timeout, bounded sync cache) & `MlKitTranslationManager` (rethrow `CancellationException`, `.update {}`, ISO aliases `"iw"/"in"/"nb"/"fil"`, avoid per-phrase `refreshDownloadedModels()`).
-- [ ] T4.3 Fix `ChunkingStrategyFactory` (route CJK/non-Thai/non-EN to `StandardChunkingStrategy`), `TranscriptStabilizer` (cancel debounce on empty + sync), and `TranslationDeduper` (exact-tail repeats + hyphenated words) + add unit tests.
-- [ ] T4.4 Fix `NativeSpeechTranscriber` (stop muting `STREAM_ALARM`/`STREAM_RING`, cancel `mainHandler` callbacks in `stopInternal()`, cap `onError` retries, Thai/CJK `stripCommittedPrefix`).
-- [ ] T4.5 Fix `NoteTranscriber` & `VoiceNotesViewModel` (move file I/O & WAV-header duration off Main, `try/finally` on `_transcribing`, clean up `liveNoteEngine` on failure/`onCleared()`, fix `best` sentence merging, respect offline model choice instead of silent cloud upload, fix `WavPcm` overflow) + extract `GlassesMicSessionHelper` (and wire `MIXED` in `AIAssistantViewModel`).
+- [x] DONE T4.1 Fix `CloudWhisperTranscriber` (handle `.completed` -> `onFinalPhrase`, fix line 234 English-ignore contradiction, sync `stop()`/`clearLive()`, no retry on 401/403) & `RealtimeAIClient` (sync `currentResponse`, backoff + retry cap + 401/403 abort, close old socket, check `queueSize()`). - `858a5cf`
+- [x] DONE T4.2 Fix `TranslationEngine` (UTF-8 mojibake, exact-key `resolveLanguageName`, `removePendingPhrase` on failure/timeout, bounded sync cache) & `MlKitTranslationManager` (rethrow `CancellationException`, `.update {}`, ISO aliases, avoid per-phrase `refreshDownloadedModels()`). - `79bd3ce`, `TranslationPromptBuilderTest` 8 green
+- [x] DONE T4.3 Fix `ChunkingStrategyFactory` (CJK/non-Thai/non-EN -> `StandardChunkingStrategy`), `TranscriptStabilizer` (cancel debounce on empty + sync), `TranslationDeduper` (hyphenated words) + unit tests. - `b313bda`, `ChunkingStrategyCjkTest` 5 + `TranslationDeduperTest` 11 green
+- [x] DONE T4.4 Fix `NativeSpeechTranscriber` (stop muting `STREAM_ALARM`/`STREAM_RING`, cancel `mainHandler` callbacks in `stopInternal()`, cap `onError` retries, Thai/CJK `stripCommittedPrefix`). - `629c6f4`, `NativeSpeechTranscriberTest` 4 green
+- [x] DONE T4.5 Fix `NoteTranscriber` & `VoiceNotesViewModel` (file I/O off Main, `try/finally` on `_transcribing`, `liveNoteEngine` cleanup, `best` merge, respect offline model, `WavPcm` overflow). `GlassesMicSessionHelper` extraction deferred (B-14). - `ed7ac02`, `NoteTranscriptMergeTest` 6 + `WavResampleTest` 5 green
 
 ## Phase 5 - Navigation, Maps Mirror & HUD Rendering
 
-- [ ] T5.1 Fix `G1NavFormat.distance` (stop dividing whole km/mi by 10), `GoogleMapsNotificationParser` (strip ETA before `inferTurnIcon`, word-boundary maneuver regex, comma-decimal / thousands-separator distances), `GoogleMapsNotificationListener` (channel-agnostic removal), `GoogleMapsAccessibilityService` (clear `lastPublishedDest`, `flattenToShortString`) + add unit tests.
-- [ ] T5.2 Fix GPS/IMU battery drain & Own-Nav preservation (`G1App.kt` `isOwnNavigating` guards + active-nav GPS gating instead of `isMapsMirrorEnabled` pref; `NavigateViewModel` unregister IMU when unused, fix `isLocationActive` latch, `runCatching` external intents, recycle `lensBmp` & clear tile cache in `onCleared()`).
-- [ ] T5.3 Fix `TileMiniMapFetcher` (zoom-17 `x`/`y` scaling or default zoom 16, `try/finally` bitmap recycle), `NavigationMotionFilter.shortestAngleDelta` (remove `-100f` sentinel bug), `GeoMath.offset` (`coerceIn(-1.0, 1.0)`), cooperative OkHttp cancellation + Nominatim rate limit, and `G1BitmapRenderer` bulk `getPixels()` + `yPos >= 0f`.
+- [x] DONE T5.1 `G1NavFormat.distance` whole units, `GoogleMapsNotificationParser` (ETA stripped before the icon, word-boundary maneuvers, comma/thousands distances), `GoogleMapsNotificationListener` channel-agnostic removal, `GoogleMapsAccessibilityService` (`lastPublishedDest` cleared, `flattenToShortString`) + tests. - `1ae5704`, `GoogleMapsNotificationParserTest` 8 + `NavFormatTest` 4 green
+- [x] DONE T5.2 `G1App` `isOwnNavigating` in `isNavigating` + active-nav GPS gating; `NavigateViewModel` latch release, `runCatching` intents, `lensBmp` recycle, tile cache clear. - `4063053`
+- [x] DONE T5.3 `TileMiniMapFetcher` z17 tile scaling, `NavigationMotionFilter.shortestAngleDelta` NaN sentinel, `GeoMath.offset` clamp, `G1BitmapRenderer` bulk `getPixels()` + `yPos >= 0` + tests. - `7a773e5`, `NavigationMotionFilterTest` 9 green
 
 ## Phase 6 - App Lifecycle, Security, Downloads & UI2 Polish
 
-- [ ] T6.1 Add `G1Application : Application()` owning `G1Repository` (fixes config-change split-brain), hoist `DeviceSettingsViewModel` once, and promote `WalkieTalkieController` to a `ViewModel`.
-- [ ] T6.2 Security hardening: `EncryptedSharedPreferences` for `api_key` (with migration), `android:allowBackup="false"` + `POST_NOTIFICATIONS` in manifest, invert `BuildConfig.OPENAI_API_KEY` to opt-in `-PDEV_EMBED_KEY`, gate transcript/speech `Log.*` behind `BuildConfig.DEBUG`.
-- [ ] T6.3 Downloads hardening: replace `BroadcastReceiver.goAsync()` BZip2 extraction with `WorkManager` `CoroutineWorker` (atomic `.tmp` extract + rename, `FileChannel.transferFrom()` loop, size/hash check) + move `DownloaderViewModel` polling off Main & `.use {}` on `Cursor`.
-- [ ] T6.4 Extract `PrefsJsonListStore<T>` with per-element `runCatching` (no full-store wipe on 1 corrupt record) + atomic `@Synchronized` `NoteTranscripts` + add corruption-recovery unit tests.
-- [ ] T6.5 UI2 bug fixes: `G1AssistantRoute` history persistence in ViewModel + tool `try/catch` + narrow `"invalid"` match; `UiNoteDetail` stable key on rename; `UiNoteDetailLatest` `popUpTo`; `UiTouchBar` collect `shortcutActions`; `UiNotification`/`UiNavigationSettings` `ON_RESUME` refresh; `G1TelepromptRoute` IO import cap + reset `running = false` + cleanup on dispose + `onDelete` + `"Aa"` slider; `G1Scaffold` nav-bar/IME insets; `G1Wheel` settle-only emit; `G1ApiKeysScreen` allow clearing key; `G1HomeScreen` light-mode HUD; `G1TranslateScreen` `LazyColumn`; confirmation dialogs on `G1ResetScreen` & Quick Note delete; remove redundant nested `G1Theme {}` wrappers.
+- [x] DONE T6.1 `G1Application` owning the single `G1Repository`, one `DeviceSettingsViewModel`. `WalkieTalkieController` -> ViewModel deferred (B-10). - `0670c69`
+- [x] DONE T6.2 `allowBackup=false` + `data_extraction_rules.xml`, `POST_NOTIFICATIONS`, opt-in `-PDEV_EMBED_KEY`, transcript logs behind `BuildConfig.DEBUG`. `EncryptedSharedPreferences` deferred (B-9). - `0589541`
+- [x] DONE T6.3 Atomic `.tmp` model extraction with per-entry size verification, `transferFrom` loop + length check, `DownloaderViewModel` IO polling + cursor `.use {}`. `WorkManager` worker deferred (B-11). - `806a72f`
+- [x] DONE T6.4 `PrefsJsonListStore<T>` per-record recovery for the three stores, atomic `@Synchronized` `NoteTranscripts` + corruption tests. - `74c306e`, `PrefsJsonListStoreCorruptionTest` 5 + `NoteTranscriptsAtomicTest` 2 green
+- [?] BACKLOG T6.5 UI2 polish: API-key clearing, wheel settle-only emit, nav-bar/IME insets and teleprompter import/teardown landed in `73d9cee`; the remaining items (assistant history, note-detail keying, touch-bar flows, ON_RESUME refreshes, `LazyColumn`, reset/delete confirmations, nested `G1Theme` removal) are documented in B-12 and need the G5 26-route device sweep.
 
 ## Phase 7 - Packaging, Repo Hygiene & Safe Structural Cleanup
 
-- [ ] T7.1 Repo hygiene: untrack `.idea/planningMode.xml` + add to `.gitignore`, archive obsolete docs (`TODO.md`, `MIGRATION_STATE.md`, completed `plan/*`) into `docs/archive/`.
-- [ ] T7.2 Add `gradlew` / `gradlew.bat` (Gradle 8.10.2) and `.github/workflows/android-ci.yml` (`:app:testDebugUnitTest` + `:app:lintDebug`).
-- [ ] T7.3 *(Evaluate / Backlog if manual input needed)*: ABI splits (`arm64-v8a`), `proguard-rules.pro` + R8 release config, release signing config (`BUG-013`), `G1App.kt` nav-graph split, `G1DisplayManager.kt` split. *(Put `applicationId` rename and keystore creation in `BACKLOG.md` for Jordan's sign-off.)*
+- [x] DONE T7.1 Untracked `.idea/planningMode.xml` + ignored it; `TODO.md`, `MIGRATION_STATE.md` and the four finished plan directories archived under `docs/archive/`. - `1a64459`
+- [x] DONE T7.2 `gradlew`/`gradlew.bat`/wrapper jar pinned to Gradle 8.10.2 (verified with `./gradlew.bat --version`) + `.github/workflows/android-ci.yml` running `:app:testDebugUnitTest` and `:app:lintDebug`. - `1a64459`
+- [?] BACKLOG T7.3 ABI splits, R8 + `proguard-rules.pro`, release signing (`BUG-013`), `applicationId` rename, `G1App.kt`/`G1DisplayManager.kt` splits: all need sign-off and a minified-release hardware run. See B-13.
 
 ---
 
@@ -77,4 +77,10 @@ No `[ ] TODO` may remain at the exit condition.
 | 2 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 254 tests, 0 failures |
 | 2 | Audio Lab device baseline (Pixel 7) | PASS - `short_phrases` zipformer m18 4.38% CER, 0 Del, 12 phrases after the transcriber change |
 | 3 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 266 tests, 0 failures; all 4 ABIs built |
-| 3 | G4 real G1 BLE check | NOT RUN - no G1 glasses paired; see B-7 and HANDOFF hardware matrix |
+| 3 | G4 real G1 BLE check | NOT RUN - no G1 glasses paired; see B-7 and the HANDOFF hardware matrix |
+| 4 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 282 tests, 0 failures |
+| 4 | Audio Lab device baseline (Pixel 7) | PARTIAL - no DSP/transcriber scoring change after the Phase 2 re-check; transcription-path tests re-run green |
+| 5 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 288 tests, 0 failures |
+| 5 | G5 26-route smoke sweep | NOT RUN - needs the deep-link sweep on a build with the UI2 changes; see B-12 |
+| 6 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 295 tests, 0 failures |
+| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (final HEAD) | PASS - see HANDOFF for the exact final numbers |
