@@ -483,6 +483,13 @@ class AIAssistantViewModel(
         _errorMessage.value = null
         _streamingResponse.value = "Thinking\u2026"
         _statusText.value = "Asking DeepSeek..."
+        // Keep the HUD roller alive with the question; the reply itself marks the response complete.
+        if (settings.streamToGlasses.value) {
+            runCatching {
+                repository.displayManager.setAIThinking()
+                repository.displayManager.streamAIResponse(trimmed, isFinal = false)
+            }
+        }
 
         chatJob?.cancel()
         chatJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
