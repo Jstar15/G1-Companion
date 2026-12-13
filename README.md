@@ -12,14 +12,6 @@ Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for t
 
 ---
 
-## Download
-
-👉 **[G1-Companion-v2.0.apk](https://github.com/Jstar15/G1-Companion/releases/download/v2.0/G1-Companion-v2.0.apk)** (~101.5 MB, `arm64-v8a`, Android 9+)
-
-See the [v2.0 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v2.0).
-
----
-
 ## Screenshots
 
 | Home dashboard | Live Translate | Walkie Talkie | Navigate |
