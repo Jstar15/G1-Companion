@@ -63,7 +63,21 @@ No `[ ] TODO` may remain at the exit condition.
 
 - [x] DONE T7.1 Untracked `.idea/planningMode.xml` + ignored it; `TODO.md`, `MIGRATION_STATE.md` and the four finished plan directories archived under `docs/archive/`. - `1a64459`
 - [x] DONE T7.2 `gradlew`/`gradlew.bat`/wrapper jar pinned to Gradle 8.10.2 (verified with `./gradlew.bat --version`) + `.github/workflows/android-ci.yml` running `:app:testDebugUnitTest` and `:app:lintDebug`. - `1a64459`
-- [?] BACKLOG T7.3 ABI splits, R8 + `proguard-rules.pro`, release signing (`BUG-013`), `applicationId` rename, `G1App.kt`/`G1DisplayManager.kt` splits: all need sign-off and a minified-release hardware run. See B-13.
+- [x] DONE T7.3 ABI split (`arm64-v8a`), R8 + `proguard-rules.pro`, release signing hook (`keystore.properties` / `G1_KEYSTORE_*` with a debug-key fallback) and the `applicationId` rename (`com.jstar.g1companion`) all landed in Stage 3. `G1App.kt` / `G1DisplayManager.kt` splits remain post-launch work. - `0340dce`, `2533486`; see `HANDOFF_STAGE3.md`
+
+---
+
+## Stage 3 - Pre-Release Polish & Packaging (`S3.0`-`S3.4`)
+
+Detail and evidence: `HANDOFF_STAGE3.md`.
+
+| Item | Status | Commit | Evidence |
+|---|---|---|---|
+| S3.0 concurrency edge cases (SecureSecrets, Walkie, Translator, G1Device, Sherpa) | DONE | `3b6fd7f` | `NllbDecoderPromptTest` +2 (344 total, 0 failures) |
+| S3.1 dead C++ removed + folder/package alignment (closes B-2) | DONE | `61cb362` | `:app:assembleDebug` links all four ABIs; 0 `controller/` imports |
+| S3.2 battery shortcut, sanitized diagnostics export, independence note | DONE | `0a56d91` | `DiagnosticsReportTest` 8; visible in the release 26-route sweep |
+| S3.3 APK shrink + R8 + signing hook | DONE | `0340dce` | 386.7 MB -> **101.3 MB**; m18 **4.38% / 0 Del** on the minified release |
+| S3.4 package rename to `com.jstar.g1companion` | DONE | `2533486` | 14 JNI symbols renamed (14 new / 0 old in the `.so`); m18 **4.38% / 0 Del** + `--modes rnnoise` clean + 26/26 routes on the renamed minified release |
 
 ---
 
