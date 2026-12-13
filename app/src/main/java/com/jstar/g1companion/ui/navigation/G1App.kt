@@ -67,6 +67,7 @@ sealed class Screen(val route: String) {
     object UiAssistantChat : Screen("ui_assistant_chat")
     object UiAssistantSettings : Screen("ui_assistant_settings")
     object UiAssistantModel : Screen("ui_assistant_model")
+    object UiAssistantLanguage : Screen("ui_assistant_language")
     object UiQuickNoteSettings : Screen("ui_quick_note_settings")
     object UiTelepromptSettings : Screen("ui_teleprompt_settings")
     object UiBrightness : Screen("ui_brightness")
@@ -1391,6 +1392,7 @@ fun G1App(
         }
         composable(Screen.UiAssistantSettings.route) {
             val model by aiAssistantViewModel.selectedModel.collectAsState()
+            val assistantLanguage by settingsViewModel.assistantLanguage.collectAsState()
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val store = androidx.compose.runtime.remember { com.jstar.g1companion.ui2.data.AssistantHistoryStore(ctx) }
             var historyCount by androidx.compose.runtime.remember {
@@ -1398,11 +1400,27 @@ fun G1App(
             }
             com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
                 model = model,
+                language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
                 historyCount = historyCount,
                 onModel = { navController.navigate(Screen.UiAssistantModel.route) },
+                onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
                 onClearHistory = {
                     store.clear()
                     historyCount = 0
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiAssistantLanguage.route) {
+            val selectedCode by settingsViewModel.assistantLanguage.collectAsState()
+            val names = settingsViewModel.assistantLanguageNamesInOrder()
+            com.jstar.g1companion.ui2.screens.G1SingleSelectScreen(
+                title = "Spoken language",
+                options = names,
+                selected = settingsViewModel.assistantLanguageLabel(selectedCode),
+                onSelect = { name ->
+                    settingsViewModel.assistantLanguageCodeFor(name)?.let { settingsViewModel.setAssistantLanguage(it) }
+                    navController.popBackStack()
                 },
                 onBack = { navController.popBackStack() }
             )

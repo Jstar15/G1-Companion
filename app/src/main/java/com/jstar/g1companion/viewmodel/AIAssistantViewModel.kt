@@ -408,7 +408,7 @@ class AIAssistantViewModel(
 
         val transcriber = transcriberRegistry.resolveTranscriber(settings.whisperModel.value).apply {
             apiKey = settings.apiKey.value
-            sourceLanguage = settings.sourceLanguage.value
+            sourceLanguage = settings.assistantLanguage.value
             onFinalPhrase = { text -> askDeepSeek(text) }
         }
         chatTranscriber = transcriber
