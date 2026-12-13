@@ -31,7 +31,7 @@ change has fresh evidence. This is a living checklist; update it every loop.
 | Thai drama regression | 90 s mean CER **23.45% → 22.15%** (DF0.14); short drama **16.42 → 16.04**; cafe/short phrases unchanged | ✅ |
 | Audio Lab | UI2 lab lists all WAVs, runs ONNX benchmark, writes `result_*.json` | ✅ |
 | BLE cleanup crash | `InvalidRequestException` on disconnect wrapped; source-level fix, needs a real disconnect test | 🟡 verify on hardware |
-| Release APK | **v1.8** (`versionCode 9`) includes the BLE state fix and latest UI/DSP work; uploaded and installed over the previous build | ✅ |
+| Release APK | **v1.9** (`versionCode 10`) includes BLE state and Quick Note phone/cloud fixes; uploaded and installed | ✅ |
 | Notification listener | Enabled and received a test post; with the glasses connected, `G1NotifMirror` logged `mirror com.android.shell -> glasses: true` | ✅ |
 | Maps accessibility | Enabled and bound; `dumpsys accessibility` shows the service | ✅ |
 | Release UI path | Home → Settings → Audio & Reading/Companion → Developer Mode → Audio Lab opens the lab; notification mirror works from the release build | ✅ |
