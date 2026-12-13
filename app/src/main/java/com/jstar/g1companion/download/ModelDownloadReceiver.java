@@ -42,6 +42,6 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
         }
 
         Log.d(TAG, "Enqueueing extraction for: " + ModelDownloader.DOWNLOAD_NAMES[urlIndex]);
-        ModelExtractionWorker.Companion.enqueue(appContext, urlIndex);
+        ModelExtractionWorker.Companion.enqueue(appContext, urlIndex, downloadId);
     }
 }

@@ -43,27 +43,49 @@ class ModelExtractionWorker(
             return Result.failure()
         }
         val fileName = ModelDownloader.DOWNLOAD_NAMES[urlIndex]
+        val downloadId = inputData.getLong(KEY_DOWNLOAD_ID, -1L)
 
         // Foreground service: the extraction can take minutes, and the OS may otherwise stop the
         // worker. On API 34+ the notification must declare its FGS type.
         runCatching { setForeground(foregroundInfo(fileName)) }
             .onFailure { Log.w(TAG, "Could not promote to foreground: ${it.message}") }
 
+        val downloader = ModelDownloader(applicationContext)
+        // DownloadManager appends "-1", "-2", ... when the destination exists, so the archive is not
+        // necessarily at "<external>/<fileName>". Ask the manager for the real path first; guessing
+        // it made every retry fail and leave another ~500 MB orphan behind.
+        val source = (if (downloadId >= 0) downloader.getDownloadedFile(downloadId) else null)
+            ?: File(applicationContext.getExternalFilesDir(null), fileName)
         return try {
-            handleCompletedDownload(fileName)
+            handleCompletedDownload(fileName, source)
             Log.i(TAG, "Finalised $fileName")
             Result.success()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to finalise $fileName: ${e.message}", e)
             Result.failure()
+        } finally {
+            // Never leave a multi-hundred-MB archive behind, and sweep the "-N" copies older builds
+            // accumulated (2.3 GB on the test device, which is also why extraction kept failing).
+            runCatching { if (source.exists() && source.delete()) Log.i(TAG, "Removed ${source.name}") }
+            // Only sweep while nothing is downloading: a stale DOWNLOAD_COMPLETE broadcast can arrive
+            // for a download that was already replaced, and deleting the live file would break it.
+            val stillDownloading = runCatching {
+                downloader.hasActiveDownload(ModelDownloader.DOWNLOAD_URLS[urlIndex])
+            }.getOrDefault(true)
+            if (!stillDownloading) {
+                val strayCount = runCatching { downloader.deleteStrayArchives(fileName) }.getOrDefault(0)
+                if (strayCount > 0) Log.i(TAG, "Removed $strayCount stray archive(s) for $fileName")
+            }
         }
     }
 
     /** Same behaviour the receiver had, minus the broadcast deadline. */
-    private fun handleCompletedDownload(fileName: String) {
+    private fun handleCompletedDownload(fileName: String, from: File) {
         val context = applicationContext
         val downloader = ModelDownloader(context)
-        val from = File(context.getExternalFilesDir(null), fileName)
+        if (!from.exists()) {
+            throw IOException("Downloaded archive missing: ${from.absolutePath}")
+        }
         setProgressAsync(workDataOf(KEY_PROGRESS_TEXT to "Preparing $fileName"))
 
         val zipSpec = ZipformerModelSpec.findByArchiveName(fileName)
@@ -72,7 +94,10 @@ class ModelExtractionWorker(
             val destDir = File(context.getFilesDir(), zipSpec.modelDirName)
             val ok = ZipformerModelSpec.extractInt8FromArchive(from, destDir)
             if (!ok) {
-                throw IOException("Failed to extract Zipformer INT8 files for ${zipSpec.modelName}")
+                throw IOException(
+                    "Failed to extract Zipformer INT8 files for ${zipSpec.modelName} " +
+                        "(free space: ${from.parentFile?.usableSpace?.div(1_048_576)} MB)"
+                )
             }
             Log.d(TAG, "Extracted ${zipSpec.modelName} INT8 bundle to ${destDir.absolutePath}")
         } else {
@@ -157,12 +182,18 @@ class ModelExtractionWorker(
         private const val CHANNEL_ID = "model_download"
         private const val NOTIFICATION_ID = 0x4D44
         const val KEY_URL_INDEX = "urlIndex"
+        const val KEY_DOWNLOAD_ID = "downloadId"
         const val KEY_PROGRESS_TEXT = "progressText"
 
         /** Enqueues the finalisation. Unique by work name so a duplicate broadcast is ignored. */
-        fun enqueue(context: Context, urlIndex: Int) {
+        fun enqueue(context: Context, urlIndex: Int, downloadId: Long) {
             val request = OneTimeWorkRequestBuilder<ModelExtractionWorker>()
-                .setInputData(workDataOf(KEY_URL_INDEX to urlIndex))
+                .setInputData(
+                    workDataOf(
+                        KEY_URL_INDEX to urlIndex,
+                        KEY_DOWNLOAD_ID to downloadId
+                    )
+                )
                 .addTag(TAG)
                 .build()
             WorkManager.getInstance(context).enqueue(request)
