@@ -165,15 +165,18 @@ class VoiceNotesViewModel(
         _voiceNotes.value = notes
     }
 
+    /**
+     * Duration of a WAV from its header.
+     *
+     * The old implementation built a [MediaPlayer] per note and `prepare()`d it, which touches the
+     * codec and the file on whatever thread refreshed the list. Reading the fmt/data chunk sizes is
+     * a couple of byte reads and cannot fail on a codec.
+     */
     private fun getWavDuration(file: File): Int {
         return try {
-            val mp = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                prepare()
-            }
-            val duration = mp.duration
-            mp.release()
-            duration
+            val (pcm, sampleRate) = com.example.fahrplan.note.WavPcm.readPcm16Mono(file) ?: return 0
+            if (sampleRate <= 0) 0
+            else (pcm.size.toLong() * 1000L / (sampleRate.toLong() * 2L)).toInt()
         } catch (e: Exception) {
             0
         }
@@ -403,38 +406,36 @@ class VoiceNotesViewModel(
                 .getSharedPreferences("g1_settings", android.content.Context.MODE_PRIVATE)
                 .getString("api_key", com.example.fahrplan.BuildConfig.OPENAI_API_KEY)
                 .orEmpty()
-            // Native SODA file-feeding is slow and often returns an empty final. For the Native
-            // choice, try Cloud Whisper first when a key exists; offline bundles stay local-first.
-            var text = if (prefs.quickNoteAsrModel == "Native (Android)" && apiKey.isNotBlank()) {
-                noteTranscriber.transcribe(
+            // The chosen engine runs first. An offline bundle (Zipformer) is never silently uploaded
+            // to Cloud Whisper: the user picked offline, and the old code uploaded anyway whenever the
+            // local pass returned nothing. Only the Native recogniser - whose file feeding is known
+            // to be weak - keeps the cloud fallback, as documented in PRODUCTION_READINESS.
+            val chosenModel = prefs.quickNoteAsrModel
+            val cloudModel = com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+            val nativeModel = "Native (Android)"
+            val isOfflineBundle = chosenModel != cloudModel && chosenModel != nativeModel
+            try {
+                var text = noteTranscriber.transcribe(
                     note.file,
                     language = prefs.quickNoteLanguage,
-                    model = com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+                    model = chosenModel
                 )
-            } else {
-                null
+                if (text.isNullOrBlank() && !isOfflineBundle && apiKey.isNotBlank() && chosenModel != cloudModel) {
+                    text = noteTranscriber.transcribe(
+                        note.file,
+                        language = prefs.quickNoteLanguage,
+                        model = cloudModel
+                    )
+                }
+                if (!text.isNullOrBlank()) {
+                    transcriptsStore.put(key, text)
+                    _transcripts.value = transcriptsStore.all()
+                }
+            } finally {
+                // A thrown transcribe used to leave the key in _transcribing forever, so the note
+                // could never be retried.
+                _transcribing.value = _transcribing.value - key
             }
-            if (text.isNullOrBlank()) {
-                text = noteTranscriber.transcribe(
-                    note.file,
-                    language = prefs.quickNoteLanguage,
-                    model = prefs.quickNoteAsrModel
-                )
-            }
-            if (text.isNullOrBlank() &&
-                prefs.quickNoteAsrModel != com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
-            ) {
-                text = noteTranscriber.transcribe(
-                    note.file,
-                    language = prefs.quickNoteLanguage,
-                    model = com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
-                )
-            }
-            if (!text.isNullOrBlank()) {
-                transcriptsStore.put(key, text)
-                _transcripts.value = transcriptsStore.all()
-            }
-            _transcribing.value = _transcribing.value - key
         }
     }
 
@@ -525,6 +526,16 @@ class VoiceNotesViewModel(
     override fun onCleared() {
         super.onCleared()
         stopPlayback()
+        // The live note engine owns a recognizer (up to ~150 MB for an offline bundle). It was never
+        // released here, so every visit to the notes screen leaked one.
+        liveNoteCollectJob?.cancel()
+        liveNoteCollectJob = null
+        liveNoteEngine?.let { engine ->
+            runCatching { engine.commitAudio() }
+            runCatching { engine.stop() }
+            runCatching { engine.release() }
+        }
+        liveNoteEngine = null
         micLoopbackController.release()
     }
 }

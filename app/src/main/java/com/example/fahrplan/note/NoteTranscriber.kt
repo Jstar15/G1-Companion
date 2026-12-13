@@ -31,7 +31,11 @@ object WavPcm {
         val inSamples = pcm.size / 2
         if (inSamples == 0) return pcm
         val ratio = 48_000.0 / sourceRate
-        val outSamples = (inSamples * ratio).toInt().coerceAtLeast(1)
+        val desired = (inSamples * ratio)
+        // A long 8 kHz note upscaled 6x could size the output past Int.MAX_VALUE bytes and throw /
+        // overflow; clamp instead of crashing.
+        val maxSamples = (Int.MAX_VALUE / 2) - 1
+        val outSamples = desired.toLong().coerceIn(1L, maxSamples.toLong()).toInt()
         val out = ByteArray(outSamples * 2)
         val src = java.nio.ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val dst = java.nio.ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
@@ -98,9 +102,14 @@ class NoteTranscriber(
         if (model == MODEL_CLOUD_WHISPER) {
             return transcribeCloud(file, language)
         }
-        val parsed = WavPcm.readPcm16Mono(file) ?: return null
-        val (rawPcm, sampleRate) = parsed
-        val pcm = WavPcm.resampleTo48k(rawPcm, sampleRate)
+        // Reading and resampling the whole recording is disk + CPU work; it used to run on whatever
+        // dispatcher the caller happened to be on (frequently Main).
+        val parsed = withContext(Dispatchers.IO) {
+            val read = WavPcm.readPcm16Mono(file) ?: return@withContext null
+            val (rawPcm, sampleRate) = read
+            WavPcm.resampleTo48k(rawPcm, sampleRate)
+        } ?: return null
+        val pcm = parsed
         if (pcm.size < 4_800) return null
         val spec = ZipformerModelSpec.findByModelName(model)
         // A 1:1 offline bundle defines the language; never feed English audio to the Thai model.
@@ -156,18 +165,12 @@ class NoteTranscriber(
             // Some recogniser versions only surface the text through the live transcript flow.
             val collected = synchronized(lock) { result.toString().trim() }
             val live = runCatching { engine.partialTranscript.value.trim() }.getOrDefault("")
-            val best = when {
-                collected.isEmpty() -> live
-                live.isEmpty() -> collected
-                live.length > collected.length -> live
-                else -> collected
-            }
+            val best = mergeTranscripts(collected, live)
             best.ifEmpty { null }
         } finally {
             runCatching { engine.release() }
         }
     }
-
     /** Cloud fallback for difficult audio; uses the same OpenAI key as cloud Translate. */
     private suspend fun transcribeCloud(file: File, language: String): String? {
         val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
@@ -201,5 +204,23 @@ class NoteTranscriber(
 
     companion object {
         const val MODEL_CLOUD_WHISPER = "Cloud Whisper (OpenAI)"
+
+        /**
+         * Combines the final phrases with the live transcript.
+         *
+         * The old code picked whichever string was longer, which dropped sentences: a long note
+         * whose finals and whose live transcript each covered different spans kept only one of them.
+         */
+        internal fun mergeTranscripts(collected: String, live: String): String {
+            val a = collected.trim()
+            val b = live.trim()
+            if (a.isEmpty()) return b
+            if (b.isEmpty()) return a
+            if (a.contains(b, ignoreCase = true)) return a
+            if (b.contains(a, ignoreCase = true)) return b
+            if (b.startsWith(a, ignoreCase = true)) return b
+            if (a.startsWith(b, ignoreCase = true)) return a
+            return "$a $b"
+        }
     }
 }

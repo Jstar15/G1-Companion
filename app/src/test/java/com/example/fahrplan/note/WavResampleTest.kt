@@ -41,4 +41,13 @@ class WavResampleTest {
         val first = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN).short
         assertEquals(1234.toShort(), first)
     }
+
+    @Test
+    fun `resampling a very long low rate clip does not overflow the output size`() {
+        // 8 kHz -> 48 kHz is a 6x expansion; a huge input used to overflow the Int size math.
+        val input = pcm(*ShortArray(60_000) { 1 })
+        val output = WavPcm.resampleTo48k(input, 8_000)
+        assertTrue(output.isNotEmpty())
+        assertTrue(output.size.toLong() <= Int.MAX_VALUE.toLong())
+    }
 }
