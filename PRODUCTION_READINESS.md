@@ -28,7 +28,7 @@ change has fresh evidence. This is a living checklist; update it every loop.
 | Thai drama regression | 90 s mean CER **23.45% → 22.15%** (DF0.14); short drama **16.42 → 16.04**; cafe/short phrases unchanged | ✅ |
 | Audio Lab | UI2 lab lists all WAVs, runs ONNX benchmark, writes `result_*.json` | ✅ |
 | BLE cleanup crash | `InvalidRequestException` on disconnect wrapped; source-level fix, needs a real disconnect test | 🟡 verify on hardware |
-| Release APK | **v1.7** (`versionCode 8`), built, signed, uploaded, installed over the debug build and launched cleanly | ✅ |
+| Release APK | **v1.8** (`versionCode 9`) includes the BLE state fix and latest UI/DSP work; uploaded and installed over the previous build | ✅ |
 | Notification listener | Enabled and received a test post; `G1NotifMirror` skipped because glasses were disconnected | ✅ listener / 🟡 glasses delivery |
 | Maps accessibility | Enabled and bound; `dumpsys accessibility` shows the service | ✅ |
 
