@@ -44,3 +44,6 @@ audio-lab/logs/device_corpus/
 
 # Raw device screenshots from audio-lab/ui_shots.py (only the contact sheet is tracked)
 docs/ui-shots/*.png
+
+# IDE per-user state (planning mode toggles) - not shared source
+.idea/planningMode.xml
