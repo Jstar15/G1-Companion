@@ -161,10 +161,11 @@ An OpenAI key is only needed for cloud ASR/translation and the AI Assistant (sto
 
 ## Documentation
 
-- [`AUDIO_TRANSLATION_PIPELINE.md`](./AUDIO_TRANSLATION_PIPELINE.md) — neural DSP, offline ASR, translation & mini-map pipeline
-- [`G1_BLE_PROTOCOL_MAP.md`](./G1_BLE_PROTOCOL_MAP.md) — reverse-engineered G1 FW `1.6.6` BLE protocol map
-- [`PRODUCTION_READINESS.md`](./PRODUCTION_READINESS.md) & [`BUG_LOG.md`](./BUG_LOG.md) — verification loop, test evidence & tracked issues
-- [`MIXED_MIC_PLAN.md`](./MIXED_MIC_PLAN.md) — experimental Mixed microphone design & acceptance gates
+- [`docs/AUDIO_TRANSLATION_PIPELINE.md`](./docs/AUDIO_TRANSLATION_PIPELINE.md) — neural DSP, offline ASR, translation & mini-map pipeline
+- [`docs/G1_BLE_PROTOCOL_MAP.md`](./docs/G1_BLE_PROTOCOL_MAP.md) — reverse-engineered G1 FW `1.6.6` BLE protocol map
+- [`docs/PRODUCTION_READINESS.md`](./docs/PRODUCTION_READINESS.md) & [`docs/BUG_LOG.md`](./docs/BUG_LOG.md) — verification loop, test evidence & tracked issues
+- [`docs/MIXED_MIC_PLAN.md`](./docs/MIXED_MIC_PLAN.md) — experimental Mixed microphone design & acceptance gates
+- [`docs/G1_CORE_ARCHITECTURE.md`](./docs/G1_CORE_ARCHITECTURE.md) — core architecture overview
 - [`docs/FEATURE_MATRIX.md`](./docs/FEATURE_MATRIX.md) — feature coverage
 - [`docs/UI_SPEC.md`](./docs/UI_SPEC.md) — UI2 reference specification
 - [`docs/REVIEW_GUIDE.md`](./docs/REVIEW_GUIDE.md) — review/verification guide
