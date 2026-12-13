@@ -562,7 +562,7 @@ class AIAssistantViewModel(
                 lfmInitialized = true
                 if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
                     _statusText.value = "Loading LFM3-1.7B..."
-                    val loaded = lfmLlama.load(modelFile.absolutePath, nCtx = 4096, nThreads = 4)
+                    val loaded = lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
                     if (!loaded) {
                         _errorMessage.value = "Failed to load LFM3-1.7B model. Try re-downloading in Settings \u2192 Speech Models."
                         return@launch
@@ -577,7 +577,10 @@ class AIAssistantViewModel(
                 while (rounds < 3 && finalReply == null) {
                     rounds++
                     _statusText.value = if (rounds == 1) "Thinking locally..." else "Reading search results..."
-                    val prompt = com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(turns)
+                    val prompt = com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(
+                        turns = turns,
+                        disableThinking = true
+                    )
                     val roundBuffer = StringBuilder()
                     var lastStreamedVisible = ""
 
@@ -598,6 +601,9 @@ class AIAssistantViewModel(
                     }
 
                     val parsed = com.jstar.g1companion.assistant.Lfm3ChatProtocol.parseResponse(raw)
+                    if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                        Log.i("AIAssistantVM", "LFM3 round=$rounds calls=${parsed.toolCalls.size} raw=$raw")
+                    }
                     if (parsed.toolCalls.isEmpty()) {
                         finalReply = parsed.visibleText.ifBlank { null }
                         if (finalReply == null) _errorMessage.value = "LFM3-1.7B returned an empty answer."

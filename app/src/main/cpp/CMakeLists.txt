@@ -42,6 +42,19 @@ target_link_libraries(lc3
 )
 
 # 5. Build llama.cpp (LFM3-1.7B GGUF local assistant runtime) as liblfm_llama.so
+# Always optimize llama.cpp/ggml with -O3 (even in Debug APKs!) - unoptimized -O0 ggml is ~100x slower.
+set(_SAVED_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
+set(_SAVED_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG -march=armv8.2-a+dotprod+fp16")
+    set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG -march=armv8.2-a+dotprod+fp16")
+    set(CMAKE_C_FLAGS_RELWITHDEBINFO "${CMAKE_C_FLAGS_RELWITHDEBINFO} -O3 -march=armv8.2-a+dotprod+fp16")
+    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO} -O3 -march=armv8.2-a+dotprod+fp16")
+else()
+    set(CMAKE_C_FLAGS_DEBUG "-O3 -DNDEBUG")
+    set(CMAKE_CXX_FLAGS_DEBUG "-O3 -DNDEBUG")
+endif()
+
 set(LLAMA_LOCAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/llama.cpp")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(GGML_CPU ON CACHE BOOL "" FORCE)

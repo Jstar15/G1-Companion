@@ -48,29 +48,49 @@ object Lfm3ChatProtocol {
         val toolCalls: List<ParsedToolCall>
     )
 
-    /** OpenAI-style tool list matching [AIToolRegistry] wrapped for LFM3's `<tools>` block. */
+    /** Compact tool schema for LFM3's `<tools>` block (keeps prefill ~200 tokens = ~3s on phone CPU). */
     fun buildToolsSchemaJson(): String {
         val raw = AIToolRegistry.buildToolsJson()
-        val wrapped = JSONArray()
+        val compact = JSONArray()
         for (i in 0 until raw.length()) {
             val item = raw.getJSONObject(i)
+            val name = item.getString("name")
+            val shortDesc = when (name) {
+                AIToolRegistry.TOOL_SEARCH_WEB -> "Search live web for facts, weather, news, scores, prices."
+                AIToolRegistry.TOOL_FIND_PLACE -> "Find nearby places and distance via GPS."
+                AIToolRegistry.TOOL_START_NAVIGATION -> "Start turn-by-turn navigation."
+                AIToolRegistry.TOOL_OPEN_LIVE_TRANSLATION -> "Open Live Translation."
+                AIToolRegistry.TOOL_OPEN_TRANSCRIBE -> "Open Live Transcribe."
+                else -> item.getString("description").take(60)
+            }
+            val origParams = item.getJSONObject("parameters")
+            val slimProps = JSONObject()
+            val origProps = origParams.optJSONObject("properties")
+            if (origProps != null) {
+                val keys = origProps.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val prop = origProps.getJSONObject(k)
+                    val slimProp = JSONObject().put("type", prop.optString("type", "string"))
+                    prop.optJSONArray("enum")?.let { slimProp.put("enum", it) }
+                    slimProps.put(k, slimProp)
+                }
+            }
+            val slimParams = JSONObject()
+                .put("type", "object")
+                .put("properties", slimProps)
+            origParams.optJSONArray("required")?.let { slimParams.put("required", it) }
             val fn = JSONObject()
-                .put("name", item.getString("name"))
-                .put("description", item.getString("description"))
-                .put("parameters", item.getJSONObject("parameters"))
-            wrapped.put(
-                JSONObject()
-                    .put("type", "function")
-                    .put("function", fn)
-            )
+                .put("name", name)
+                .put("description", shortDesc)
+                .put("parameters", slimParams)
+            compact.put(JSONObject().put("type", "function").put("function", fn))
         }
-        return wrapped.toString()
+        return compact.toString()
     }
 
     /**
      * Builds the full LFM3 ChatML prompt ready for `llama.cpp` completion.
-     * Pre-closes `<think>\n</think>\n` only when [disableThinking] is true (faster on-glasses
-     * replies when desired); by default lets LFM3 emit brief reasoning which we strip before HUD.
      */
     fun buildPrompt(
         turns: List<Turn>,
@@ -78,13 +98,8 @@ object Lfm3ChatProtocol {
     ): String = buildString {
         append("<|startoftext|><|im_start|>system\n")
         append(
-            "You are a fast, concise voice assistant running on Even Realities G1 smart glasses. " +
-                "Keep final answers short (1-3 crisp sentences, plain text, no markdown bullets or emojis) " +
-                "so they read cleanly on a tiny HUD.\n" +
-                "For any current facts, weather, news, scores, prices, or anything you are unsure about, " +
-                "call search_web first. For nearby places/distances call find_place. " +
-                "To call a tool, output ONLY:\n" +
-                "<tool_call>\n<function=TOOL_NAME>\n<parameter=PARAM_NAME>VALUE</parameter>\n</function>\n</tool_call>\n\n"
+            "Concise voice assistant for smart glasses. Answer in 1-2 short plain-text sentences. " +
+                "For live facts, weather, news, or prices, call search_web.\n"
         )
         append("<tools>\n")
         append(buildToolsSchemaJson())
@@ -104,20 +119,19 @@ object Lfm3ChatProtocol {
     }
 
     /**
-     * Strips `<think>...</think>` blocks (including an unclosed `<think>` during live streaming)
-     * and `<tool_call>...</tool_call>` blocks so only clean user-facing text reaches the glasses.
+     * Strips `<think>...</think>` blocks and `<tool_call>...</tool_call>` / `<|tool_call_start|>...`
+     * blocks so only clean user-facing text reaches the glasses.
      */
     fun stripHiddenBlocks(raw: String): String {
         var s = THINK_BLOCK_REGEX.replace(raw, "")
         val openThink = s.indexOf("<think>", ignoreCase = true)
-        if (openThink >= 0) {
-            s = s.substring(0, openThink)
-        }
+        if (openThink >= 0) s = s.substring(0, openThink)
         s = TOOL_CALL_BLOCK_REGEX.replace(s, "")
+        s = LFM_PYTHONIC_TOOL_REGEX.replace(s, "")
         val openTool = s.indexOf("<tool_call>", ignoreCase = true)
-        if (openTool >= 0) {
-            s = s.substring(0, openTool)
-        }
+        if (openTool >= 0) s = s.substring(0, openTool)
+        val openPyTool = s.indexOf("<|tool_call_start|>", ignoreCase = true)
+        if (openPyTool >= 0) s = s.substring(0, openPyTool)
         return s
             .replace("<|im_end|>", "")
             .replace("<|endoftext|>", "")
@@ -131,8 +145,30 @@ object Lfm3ChatProtocol {
             val body = match.groupValues[1].trim()
             parseSingleToolCall(body)?.let(calls::add)
         }
+        for (match in LFM_PYTHONIC_TOOL_REGEX.findAll(raw)) {
+            val body = match.groupValues[1].trim()
+            parsePythonicToolCalls(body).forEach(calls::add)
+        }
         val visible = stripHiddenBlocks(raw)
         return ParsedResponse(visibleText = visible, toolCalls = calls)
+    }
+
+    /** Parses Liquid AI pythonic tool syntax: `[search_web(query="Nottingham weather")]`. */
+    private fun parsePythonicToolCalls(body: String): List<ParsedToolCall> {
+        val out = mutableListOf<ParsedToolCall>()
+        for (callMatch in PYTHONIC_CALL_REGEX.findAll(body)) {
+            val name = callMatch.groupValues[1].trim()
+            val argsRaw = callMatch.groupValues[2]
+            if (name.isEmpty()) continue
+            val args = JSONObject()
+            for (kv in PYTHONIC_ARG_REGEX.findAll(argsRaw)) {
+                val key = kv.groupValues[1].trim()
+                val value = kv.groupValues[2].ifEmpty { kv.groupValues[3] }
+                if (key.isNotEmpty()) args.put(key, value)
+            }
+            out.add(ParsedToolCall(name = name, argumentsJson = args.toString()))
+        }
+        return out
     }
 
     private fun parseSingleToolCall(body: String): ParsedToolCall? {
@@ -170,6 +206,12 @@ object Lfm3ChatProtocol {
         Regex("<think>.*?</think>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val TOOL_CALL_BLOCK_REGEX =
         Regex("<tool_call>(.*?)</tool_call>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    private val LFM_PYTHONIC_TOOL_REGEX =
+        Regex("<\\|tool_call_start\\|>(.*?)<\\|tool_call_end\\|>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    private val PYTHONIC_CALL_REGEX =
+        Regex("([a-zA-Z0-9_]+)\\(([^)]*)\\)")
+    private val PYTHONIC_ARG_REGEX =
+        Regex("([a-zA-Z0-9_]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')")
     private val XML_FUNCTION_REGEX =
         Regex("<function=([^>]+)>(.*?)</function>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val XML_PARAM_REGEX =

@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -146,6 +147,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
     }
 
     // Prefill prompt in chunks of <= 512 tokens.
+    const auto tPrefillStart = std::chrono::steady_clock::now();
     const int32_t chunkSize = 512;
     for (int32_t offset = 0; offset < static_cast<int32_t>(tokens.size()); offset += chunkSize) {
         if (session->abort_requested.load()) return;
@@ -156,6 +158,9 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
             return;
         }
     }
+    const auto tPrefillEnd = std::chrono::steady_clock::now();
+    const long long prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(tPrefillEnd - tPrefillStart).count();
+    LOGI("Prefilled %d tokens in %lld ms", static_cast<int>(tokens.size()), prefillMs);
 
     // Build Liquid AI recommended sampler chain: top_k -> repeat penalty -> temp -> dist.
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
@@ -190,6 +195,8 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
 
     std::vector<char> pieceBuf(256);
     int32_t totalPos = static_cast<int32_t>(tokens.size());
+    int32_t generatedCount = 0;
+    const auto tGenStart = std::chrono::steady_clock::now();
 
     for (int32_t i = 0; i < safeMaxTokens; ++i) {
         if (session->abort_requested.load() || totalPos >= session->n_ctx - 2) break;
@@ -200,6 +207,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
         if (llama_vocab_is_eog(session->vocab, nextTok)) {
             break;
         }
+        generatedCount++;
 
         int32_t pieceLen = llama_token_to_piece(
                 session->vocab,
@@ -240,6 +248,10 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
         totalPos++;
     }
 
+    const auto tGenEnd = std::chrono::steady_clock::now();
+    const long long genMs = std::chrono::duration_cast<std::chrono::milliseconds>(tGenEnd - tGenStart).count();
+    const double tokPerSec = genMs > 0 ? (generatedCount * 1000.0 / genMs) : 0.0;
+    LOGI("Generated %d tokens in %lld ms (%.1f tok/s)", generatedCount, genMs, tokPerSec);
     llama_sampler_free(sampler);
 }
 
