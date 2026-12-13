@@ -88,7 +88,7 @@ class SettingsViewModel(
     private val _translateModel = MutableStateFlow(prefs.getString("translate_model", "Local ONNX") ?: "Local ONNX")
     val translateModel = _translateModel.asStateFlow()
 
-    private val _audioSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
+    private val _audioSource = MutableStateFlow(loadDefaultMicSource())
     val audioSource = _audioSource.asStateFlow()
 
     private val _liveTranslationSource = MutableStateFlow(MicLoopbackController.AudioSource.PHONE)
@@ -459,8 +459,10 @@ class SettingsViewModel(
         _translateModel.value = model 
         prefs.edit().putString("translate_model", model).apply()
     }
-    fun setAudioSource(source: MicLoopbackController.AudioSource) { 
-        _audioSource.value = source 
+    fun setAudioSource(source: MicLoopbackController.AudioSource) {
+        _audioSource.value = source
+        _defaultMicSource.value = source
+        prefs.edit().putString("default_mic_source", source.name).apply()
     }
     fun setLiveTranslationSource(source: MicLoopbackController.AudioSource) {
         _liveTranslationSource.value = source
