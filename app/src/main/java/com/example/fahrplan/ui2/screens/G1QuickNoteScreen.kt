@@ -268,7 +268,7 @@ fun G1QuickNoteScreen(
                 ) {
                     G1PrimaryAction(
                         label = if (isRecording) "Stop & save" else "Record note",
-                        enabled = isRecording || isConnected,
+                        enabled = true,
                         onClick = { if (isRecording) onStopRecording() else onRecord() }
                     )
                 }

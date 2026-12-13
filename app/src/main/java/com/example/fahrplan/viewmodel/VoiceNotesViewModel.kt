@@ -262,13 +262,28 @@ class VoiceNotesViewModel(
         _transcribing.value = _transcribing.value + key
         viewModelScope.launch {
             val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
-            var text = noteTranscriber.transcribe(
-                note.file,
-                language = prefs.quickNoteLanguage,
-                model = prefs.quickNoteAsrModel
-            )
-            // Native SODA can return an empty final for file-fed audio. Fall back to Cloud
-            // Whisper when a key is configured rather than silently leaving the note untitled.
+            val apiKey = getApplication<android.app.Application>()
+                .getSharedPreferences("g1_settings", android.content.Context.MODE_PRIVATE)
+                .getString("api_key", com.example.fahrplan.BuildConfig.OPENAI_API_KEY)
+                .orEmpty()
+            // Native SODA file-feeding is slow and often returns an empty final. For the Native
+            // choice, try Cloud Whisper first when a key exists; offline bundles stay local-first.
+            var text = if (prefs.quickNoteAsrModel == "Native (Android)" && apiKey.isNotBlank()) {
+                noteTranscriber.transcribe(
+                    note.file,
+                    language = prefs.quickNoteLanguage,
+                    model = com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+                )
+            } else {
+                null
+            }
+            if (text.isNullOrBlank()) {
+                text = noteTranscriber.transcribe(
+                    note.file,
+                    language = prefs.quickNoteLanguage,
+                    model = prefs.quickNoteAsrModel
+                )
+            }
             if (text.isNullOrBlank() &&
                 prefs.quickNoteAsrModel != com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
             ) {

@@ -15,6 +15,8 @@ Statuses: **FIXED** (code + verification), **VERIFIED** (device check), **OPEN**
 | BUG-008 | Quick Note | Auto-transcribe used device locale and could pick an older note; no language/model setting | **FIXED** | `e233ed3`; per-note language/model + Cloud Whisper fallback |
 | BUG-009 | Walkie | Model/language pairs could be incompatible | **FIXED** | `e32cc75`; offline bundles lock language |
 | BUG-010 | Settings | Audio Lab/Event Log/Mic Test always visible | **FIXED** | `ddcc4da`; Developer Mode gate |
+| BUG-016 | Quick Note | Record button was disabled whenever the glasses were disconnected, even though phone-mic notes work offline | **FIXED** | Record is always enabled; phone/glasses source decides the actual mic |
+| BUG-017 | Quick Note | Auto-transcribe with Native SODA could stay untitled for ~20 s or return empty | **FIXED** | Native + API key now tries Cloud Whisper first, then Native/offline; a 6 s phone note showed its title within 10 s |
 | BUG-011 | Speaker change | `>>` misses some two-person turn changes | **OPEN** | GPT-only; acoustic fbank prototype false-flagged continuously on male–male and male–female simulations, reverted |
 | BUG-012 | Audio accuracy | Thai drama scene 3 remains 28.72% CER | **OPEN** | DF0.14 improved mean to 22.15%; scene3 needs utterance-level/CAM++ work |
 | BUG-013 | Customer signing | v1.7 APK is signed with the existing Android debug certificate | **OPEN** | Produces installable builds; customer release keystore still required |
