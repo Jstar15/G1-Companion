@@ -164,7 +164,10 @@ internal class G1Device(
 
     suspend fun disconnect() {
         stopHeartbeat()
-        manager.disconnect().suspend()
+        // Nordic BLE throws InvalidRequestException when the manager is already disconnected;
+        // cleanup paths must never crash the UI/main thread because of that race.
+        runCatching { manager.disconnect().suspend() }
+            .onFailure { Log.w("G1BLEManager", "disconnect skipped/failed: ${it.message}") }
     }
 
     private suspend fun advanceQueue() {
