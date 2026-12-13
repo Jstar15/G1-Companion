@@ -18,7 +18,12 @@ import com.example.fahrplan.translator.TranslationEngine
 import com.example.fahrplan.utils.AudioCapturePipeline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.languageid.IdentifiedLanguage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -66,6 +71,13 @@ class WalkieTalkieController(
         var stateJob: Job? = null
     )
 
+    private data class FinalCandidate(
+        val sideId: Int,
+        val text: String,
+        val confidence: Double,
+        val atMs: Long
+    )
+
     private val prefs = appContext.getSharedPreferences("walkie_settings", Context.MODE_PRIVATE)
 
     var sideA by mutableStateOf(loadSide(0, "en"))
@@ -102,6 +114,9 @@ class WalkieTalkieController(
     private var captureJob: Job? = null
     private var record: AudioRecord? = null
     private var decoder: Long = 0L
+    private val arbiterMutex = Mutex()
+    private val pendingFinals = mutableListOf<FinalCandidate>()
+    private var arbitrationJob: Job? = null
 
     private fun loadMic(): MicLoopbackController.AudioSource {
         val name = prefs.getString("mergemic", MicLoopbackController.AudioSource.PHONE.name)
@@ -112,29 +127,31 @@ class WalkieTalkieController(
 
     private fun loadSide(id: Int, defaultLang: String): Side {
         val name = if (id == 0) "Person A" else "Person B"
-        val lang = prefs.getString("m_side_${id}_lang", defaultLang) ?: defaultLang
-        val asr = prefs.getString("m_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
-        val tr = prefs.getString("v3_side_${id}_translate", TranslationEngine.MODEL_GOOGLE_OFFLINE)
+        val lang = prefs.getString("v4_side_${id}_lang", defaultLang) ?: defaultLang
+        val asr = prefs.getString("v4_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
+        val tr = prefs.getString("v4_side_${id}_translate", TranslationEngine.MODEL_GOOGLE_OFFLINE)
             ?: TranslationEngine.MODEL_GOOGLE_OFFLINE
         return Side(id, name, lang, asr, tr)
     }
 
     private fun defaultAsr(language: String): String =
-        if (language == "th") SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER else "Native (Android)"
+        if (language == "th") SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
+        else SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER
+
 
     fun setLanguage(id: Int, code: String) {
         if (id == 0) sideA = sideA.copy(languageCode = code) else sideB = sideB.copy(languageCode = code)
-        prefs.edit().putString("m_side_${id}_lang", code).apply()
+        prefs.edit().putString("v4_side_${id}_lang", code).apply()
     }
 
     fun setAsrModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(asrModel = model) else sideB = sideB.copy(asrModel = model)
-        prefs.edit().putString("m_side_${id}_asr", model).apply()
+                prefs.edit().putString("v4_side_${id}_asr", model).apply()
     }
 
     fun setTranslationModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(translationModel = model) else sideB = sideB.copy(translationModel = model)
-        prefs.edit().putString("v3_side_${id}_translate", model).apply()
+                prefs.edit().putString("v4_side_${id}_translate", model).apply()
     }
 
     fun setMic(source: MicLoopbackController.AudioSource) {
@@ -229,7 +246,6 @@ class WalkieTalkieController(
     }
 
     private fun buildChannel(side: Side): Channel {
-        val other = sides.firstOrNull { it.id != side.id } ?: side
         val translation = TranslationEngine(
             apiKey = settings.apiKey.value,
             scope = scope,
@@ -242,11 +258,7 @@ class WalkieTalkieController(
         transcriber.sourceLanguage = side.languageCode
         transcriber.onFinalPhrase = { text ->
             Log.i(TAG, "${side.name} final: $text")
-            translation.queueTranslation(
-                text = text,
-                sourceLang = side.languageCode,
-                targetLang = other.languageCode
-            )
+            submitFinal(side, text)
         }
         transcriber.start()
         return Channel(side, transcriber, translation)
@@ -316,6 +328,9 @@ class WalkieTalkieController(
     fun stop() {
         if (!isListening) return
         isListening = false
+        arbitrationJob?.cancel()
+        arbitrationJob = null
+        pendingFinals.clear()
         captureJob?.cancel()
         captureJob = null
         record?.runCatching { stop() }
@@ -344,6 +359,76 @@ class WalkieTalkieController(
     fun dispose() {
         stop()
     }
+
+    private fun submitFinal(side: Side, text: String) {
+        if (text.isBlank()) return
+        scope.launch {
+            val confidence = languageConfidence(text, side.languageCode)
+            if (confidence < 0.45) {
+                Log.i(TAG, "Dropped low-confidence ${side.languageCode} text: $text ($confidence)")
+                return@launch
+            }
+            arbiterMutex.withLock {
+                val now = System.currentTimeMillis()
+                pendingFinals.removeAll { now - it.atMs > 1_500L }
+                pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
+                arbitrationJob?.cancel()
+                arbitrationJob = scope.launch {
+                    delay(300L)
+                    arbiterMutex.withLock {
+                        if (pendingFinals.isEmpty()) return@withLock
+                        // When both strict models claim the same utterance, prefer the English
+                        // side: the Thai model routinely "transliterates" English speech into
+                        // Thai script, which otherwise wins on text-language confidence.
+                        val english = pendingFinals.firstOrNull {
+                            sides.firstOrNull { side -> side.id == it.sideId }
+                                ?.languageCode?.startsWith("en") == true
+                        }
+                        val winner = english ?: pendingFinals.maxByOrNull { it.confidence }
+                        pendingFinals.clear()
+                        if (winner != null) commitWinner(winner)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun commitWinner(winner: FinalCandidate) {
+        val side = sides.firstOrNull { it.id == winner.sideId } ?: return
+        val other = sides.firstOrNull { it.id != winner.sideId } ?: return
+        val channel = channels.firstOrNull { it.side.id == winner.sideId }
+        val otherChannel = channels.firstOrNull { it.side.id == other.id }
+        channel?.translation?.queueTranslation(
+            text = winner.text,
+            sourceLang = side.languageCode,
+            targetLang = other.languageCode
+        )
+        // Cut the losing side's in-progress utterance so overlapping speakers do not both
+        // produce a translation from the same mixed audio.
+        otherChannel?.transcriber?.clearLive()
+        channel?.transcriber?.clearLive()
+        status = "${side.name} speaking\u2026"
+        Log.i(
+            TAG,
+            "Arbiter picked ${side.name} (${side.languageCode}) conf=${winner.confidence}: ${winner.text}"
+        )
+    }
+
+    private suspend fun languageConfidence(text: String, expected: String): Double =
+        suspendCancellableCoroutine { cont ->
+            LanguageIdentification.getClient()
+                .identifyPossibleLanguages(text)
+                .addOnSuccessListener { languages: List<IdentifiedLanguage> ->
+                    val target = expected.take(2).lowercase()
+                    val match = languages.firstOrNull {
+                        it.languageTag.take(2).lowercase() == target
+                    }
+                    if (cont.isActive) cont.resume(match?.confidence?.toDouble() ?: 0.0)
+                }
+                .addOnFailureListener {
+                    if (cont.isActive) cont.resume(0.0)
+                }
+        }
 
     private fun createTranscriber(side: Side): TranscriberEngine = when {
         side.asrModel.startsWith("Native", ignoreCase = true) ->
