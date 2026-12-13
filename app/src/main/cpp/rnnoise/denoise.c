@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <pthread.h>
 #include "kiss_fft.h"
 #include "common.h"
 #include <math.h>
@@ -165,9 +166,17 @@ void interp_band_gain(float *g, const float *bandE) {
 
 CommonState common;
 
-static void check_init() {
+/*
+ * `common` is process-wide and lazily built on the first frame. The original `if (common.init)
+ * return;` was a data race on ARM64: two decoder threads could both enter, one could publish a
+ * half-initialised kfft/dct_table, and a third could observe `init == 1` before the tables were
+ * visible. pthread_once guarantees exactly one initialisation and a happens-before edge for every
+ * later caller.
+ */
+static pthread_once_t common_once = PTHREAD_ONCE_INIT;
+
+static void init_common(void) {
   int i;
-  if (common.init) return;
   common.kfft = opus_fft_alloc_twiddles(2*FRAME_SIZE, NULL, NULL, NULL, 0);
   for (i=0;i<FRAME_SIZE;i++)
     common.half_window[i] = sin(.5*M_PI*sin(.5*M_PI*(i+.5)/FRAME_SIZE) * sin(.5*M_PI*(i+.5)/FRAME_SIZE));
@@ -179,6 +188,10 @@ static void check_init() {
     }
   }
   common.init = 1;
+}
+
+static void check_init() {
+  pthread_once(&common_once, init_common);
 }
 
 static void dct(float *out, const float *in) {

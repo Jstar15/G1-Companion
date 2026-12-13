@@ -11,171 +11,266 @@
 #include <android/log.h>
 #include <cstring>
 #include <cerrno>
+#include <climits>
+#include <cstddef>
+#include <cstdint>
+
+namespace {
+
+constexpr int kDtUs = 10000;           // 10 ms LC3 frames
+constexpr int kSourceHz = 16000;       // G1 always captures at 16 kHz
+constexpr int kCompressedFrameBytes = 20; // LC3 payload size from the G1
+
+/**
+ * The decoder memory returned by `lc3_setup_decoder()` lives inside the block we allocated, so it
+ * cannot be freed on its own. Keeping the PCM rate next to it lets every decode validate that the
+ * caller's buffer expectation matches the rate the decoder was actually configured for.
+ */
+struct Lc3DecoderHandle {
+    lc3_decoder_t decoder;
+    void* mem;
+    int srPcmHz;
+};
+
+jbyteArray emptyBytes(JNIEnv* env, const char* where) {
+    jbyteArray empty = env->NewByteArray(0);
+    if (empty == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "NewByteArray(0) failed in %s", where);
+    }
+    return empty;
+}
+
+/** Frame size in PCM samples, or 0 when the rate is unsupported (lc3_frame_samples returns < 0). */
+size_t frameSamplesOrZero(int srHz, const char* where) {
+    if (srHz <= 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "%s: invalid PCM rate %d", where, srHz);
+        return 0;
+    }
+    const int samples = lc3_frame_samples(kDtUs, srHz);
+    if (samples <= 0) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3",
+                            "%s: lc3_frame_samples(%d, %d) = %d", where, kDtUs, srHz, samples);
+        return 0;
+    }
+    return static_cast<size_t>(samples);
+}
+
+Lc3DecoderHandle* asHandle(jlong state) {
+    return reinterpret_cast<Lc3DecoderHandle*>(state);
+}
+
+}  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_example_fahrplan_cpp_Cpp_createLC3Decoder(JNIEnv *env, jclass clazz, jint sampleRate) {
-    int dtUs = 10000;
-    int srHz = 16000; // Source is always 16kHz from G1
-    int srPcmHz = sampleRate; // Target PCM sample rate (e.g. 16000, 24000 or 48000)
+    if (frameSamplesOrZero(sampleRate, "createLC3Decoder") == 0) {
+        return 0;
+    }
 
-    unsigned decodeSize = lc3_decoder_size(dtUs, srPcmHz);
-
+    const unsigned decodeSize = lc3_decoder_size(kDtUs, sampleRate);
     if (decodeSize == 0) {
         __android_log_print(ANDROID_LOG_ERROR, "LC3", "Invalid decoder size");
+        return 0;
+    }
+
+    auto* handle = static_cast<Lc3DecoderHandle*>(malloc(sizeof(Lc3DecoderHandle)));
+    if (handle == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "Failed to allocate handles");
         return 0;
     }
 
     void* decMem = malloc(decodeSize);
     if (decMem == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, "LC3", "Failed to allocate decoder");
+        free(handle);
         return 0;
     }
 
-    lc3_decoder_t decoder = lc3_setup_decoder(dtUs, srHz, srPcmHz, decMem);
-
+    lc3_decoder_t decoder = lc3_setup_decoder(kDtUs, kSourceHz, sampleRate, decMem);
     if (decoder == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, "LC3", "Failed to setup decoder");
         free(decMem);
+        free(handle);
         return 0;
     }
 
-    return (jlong)decoder;
+    handle->decoder = decoder;
+    handle->mem = decMem;
+    handle->srPcmHz = sampleRate;
+    return (jlong)handle;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_fahrplan_cpp_Cpp_destroyLC3Decoder(JNIEnv *env, jclass clazz, jlong state) {
-    if (state != 0) {
-        free((void*)state);
+    Lc3DecoderHandle* handle = asHandle(state);
+    if (handle != nullptr) {
+        free(handle->mem);
+        free(handle);
     }
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_example_fahrplan_cpp_Cpp_decodeLC3(JNIEnv *env, jclass instance, jlong state, jbyteArray lc3Data, jint sampleRate) {
     if (state == 0 || lc3Data == nullptr) {
-        return env->NewByteArray(0);
+        return emptyBytes(env, "decodeLC3");
     }
+
+    Lc3DecoderHandle* handle = asHandle(state);
+    if (handle == nullptr || handle->decoder == nullptr) {
+        return emptyBytes(env, "decodeLC3");
+    }
+
+    // A decoder built for one PCM rate writes that rate's frame size. Decoding into a buffer sized
+    // for a different rate is a heap overflow, so refuse instead of trusting the caller.
+    if (sampleRate != handle->srPcmHz) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3",
+                            "decodeLC3: rate %d does not match decoder rate %d",
+                            sampleRate, handle->srPcmHz);
+        return emptyBytes(env, "decodeLC3");
+    }
+
+    const size_t bytesPerFrame = frameSamplesOrZero(handle->srPcmHz, "decodeLC3") * 2;
+    if (bytesPerFrame == 0) {
+        return emptyBytes(env, "decodeLC3");
+    }
+
+    const jsize lc3Length = env->GetArrayLength(lc3Data);
+    const size_t frameCount = static_cast<size_t>(lc3Length) / kCompressedFrameBytes;
+    if (frameCount == 0) {
+        return emptyBytes(env, "decodeLC3");
+    }
+    if (frameCount > static_cast<size_t>(INT_MAX) / bytesPerFrame) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3",
+                            "decodeLC3: %zu frames overflow the output buffer", frameCount);
+        return emptyBytes(env, "decodeLC3");
+    }
+    const size_t outSize = frameCount * bytesPerFrame;
 
     jbyte *lc3Bytes = env->GetByteArrayElements(lc3Data, nullptr);
     if (lc3Bytes == nullptr) {
-        return env->NewByteArray(0);
+        return emptyBytes(env, "decodeLC3");
     }
 
-    int lc3Length = env->GetArrayLength(lc3Data);
-
-    int dtUs = 10000;
-    int srHz = sampleRate; // Use the target sample rate to calculate frame size
-    uint16_t sampleOfFrames = lc3_frame_samples(dtUs, srHz);
-    uint16_t bytesOfFrames = sampleOfFrames * 2;
-    uint16_t output_byte_count = 20; // Compressed frame size from G1
-
-    int frameCount = lc3Length / (int)output_byte_count;
-    if (frameCount <= 0) {
+    auto* outArray = static_cast<unsigned char*>(malloc(outSize));
+    if (outArray == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "decodeLC3: failed to allocate %zu bytes", outSize);
         env->ReleaseByteArrayElements(lc3Data, lc3Bytes, JNI_ABORT);
-        return env->NewByteArray(0);
+        return emptyBytes(env, "decodeLC3");
     }
 
-    int outSize = frameCount * (int)bytesOfFrames;
-    unsigned char* outArray = (unsigned char*)malloc(outSize);
-    unsigned char* outBuf = (unsigned char*)malloc(bytesOfFrames);
+    for (size_t frame = 0; frame < frameCount; frame++) {
+        const size_t inOffset = frame * kCompressedFrameBytes;
+        unsigned char* outPtr = outArray + frame * bytesPerFrame;
 
-    if (outArray == nullptr || outBuf == nullptr) {
-        env->ReleaseByteArrayElements(lc3Data, lc3Bytes, JNI_ABORT);
-        free(outArray);
-        free(outBuf);
-        return env->NewByteArray(0);
-    }
-
-    lc3_decoder_t lc3_decoder = (lc3_decoder_t)state;
-    jsize offset = 0;
-
-    for (int i = 0; i + (int)output_byte_count <= lc3Length; i += output_byte_count) {
-        unsigned char* unsignedCharPtr = reinterpret_cast<unsigned char*>(lc3Bytes + i);
-
+        // Decode straight into the final array: no per-packet scratch buffer or memcpy.
         int result = lc3_decode(
-                lc3_decoder,
-                unsignedCharPtr,
-                output_byte_count,
+                handle->decoder,
+                reinterpret_cast<const unsigned char*>(lc3Bytes) + inOffset,
+                kCompressedFrameBytes,
                 LC3_PCM_FORMAT_S16,
-                outBuf,
+                outPtr,
                 1
         );
 
         if (result < 0) {
             __android_log_print(ANDROID_LOG_WARN, "LC3", "lc3_decode failed: %d", result);
-            memset(outBuf, 0, bytesOfFrames);
+            memset(outPtr, 0, bytesPerFrame);
         }
-
-        memcpy(outArray + offset, outBuf, bytesOfFrames);
-        offset += bytesOfFrames;
     }
 
-    jbyteArray resultArray = env->NewByteArray(outSize);
-    if (resultArray != nullptr) {
-        env->SetByteArrayRegion(resultArray, 0, outSize, (jbyte*)outArray);
+    jbyteArray resultArray = env->NewByteArray(static_cast<jsize>(outSize));
+    if (resultArray == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "decodeLC3: NewByteArray(%zu) failed", outSize);
+    } else {
+        env->SetByteArrayRegion(resultArray, 0, static_cast<jsize>(outSize),
+                                reinterpret_cast<const jbyte*>(outArray));
     }
 
     env->ReleaseByteArrayElements(lc3Data, lc3Bytes, JNI_ABORT);
     free(outArray);
-    free(outBuf);
-    return resultArray;
+    return resultArray != nullptr ? resultArray : emptyBytes(env, "decodeLC3");
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_com_example_fahrplan_cpp_Cpp_concealLC3(JNIEnv *env, jclass instance, jlong state, jint numFrames, jint sampleRate) {
     if (numFrames <= 0 || state == 0) {
-        return env->NewByteArray(0);
+        return emptyBytes(env, "concealLC3");
     }
 
-    int dtUs = 10000;
-    int srHz = sampleRate;
-    uint16_t sampleOfFrames = lc3_frame_samples(dtUs, srHz);
-    uint16_t bytesOfFrames = sampleOfFrames * 2;
-
-    int outSize = numFrames * (int)bytesOfFrames;
-    unsigned char* outArray = (unsigned char*)malloc(outSize);
-    unsigned char* outBuf = (unsigned char*)malloc(bytesOfFrames);
-
-    if (outArray == nullptr || outBuf == nullptr) {
-        free(outArray);
-        free(outBuf);
-        return env->NewByteArray(0);
+    Lc3DecoderHandle* handle = asHandle(state);
+    if (handle == nullptr || handle->decoder == nullptr) {
+        return emptyBytes(env, "concealLC3");
     }
 
-    lc3_decoder_t lc3_decoder = (lc3_decoder_t)state;
-    jsize offset = 0;
+    if (sampleRate != handle->srPcmHz) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3",
+                            "concealLC3: rate %d does not match decoder rate %d",
+                            sampleRate, handle->srPcmHz);
+        return emptyBytes(env, "concealLC3");
+    }
 
-    for (int i = 0; i < numFrames; i++) {
+    const size_t bytesPerFrame = frameSamplesOrZero(handle->srPcmHz, "concealLC3") * 2;
+    if (bytesPerFrame == 0) {
+        return emptyBytes(env, "concealLC3");
+    }
+
+    if (static_cast<size_t>(numFrames) > static_cast<size_t>(INT_MAX) / bytesPerFrame) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3",
+                            "concealLC3: %d frames overflow the output buffer", numFrames);
+        return emptyBytes(env, "concealLC3");
+    }
+    const size_t outSize = static_cast<size_t>(numFrames) * bytesPerFrame;
+
+    auto* outArray = static_cast<unsigned char*>(malloc(outSize));
+    if (outArray == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "concealLC3: failed to allocate %zu bytes", outSize);
+        return emptyBytes(env, "concealLC3");
+    }
+
+    for (int frame = 0; frame < numFrames; frame++) {
+        unsigned char* outPtr = outArray + static_cast<size_t>(frame) * bytesPerFrame;
+
         int result = lc3_decode(
-                lc3_decoder,
+                handle->decoder,
                 nullptr,
                 0,
                 LC3_PCM_FORMAT_S16,
-                outBuf,
+                outPtr,
                 1
         );
 
         if (result < 0) {
             __android_log_print(ANDROID_LOG_WARN, "LC3", "PLC failed: %d", result);
-            memset(outBuf, 0, bytesOfFrames);
+            memset(outPtr, 0, bytesPerFrame);
         }
-
-        memcpy(outArray + offset, outBuf, bytesOfFrames);
-        offset += bytesOfFrames;
     }
 
-    jbyteArray resultArray = env->NewByteArray(outSize);
-    if (resultArray != nullptr) {
-        env->SetByteArrayRegion(resultArray, 0, outSize, (jbyte*)outArray);
+    jbyteArray resultArray = env->NewByteArray(static_cast<jsize>(outSize));
+    if (resultArray == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, "LC3", "concealLC3: NewByteArray(%zu) failed", outSize);
+    } else {
+        env->SetByteArrayRegion(resultArray, 0, static_cast<jsize>(outSize),
+                                reinterpret_cast<const jbyte*>(outArray));
     }
 
     free(outArray);
-    free(outBuf);
-    return resultArray;
+    return resultArray != nullptr ? resultArray : emptyBytes(env, "concealLC3");
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_example_fahrplan_cpp_Cpp_rnNoise(JNIEnv *env, jclass clazz, jlong st, jfloatArray input) {
     if (st == 0 || input == nullptr) {
+        return input;
+    }
+
+    // rnnoise_process_frame always reads and writes rnnoise_get_frame_size() floats. A shorter
+    // array was a silent heap overflow.
+    const int frameSize = rnnoise_get_frame_size();
+    const jsize inputLength = env->GetArrayLength(input);
+    if (frameSize <= 0 || inputLength < frameSize) {
+        __android_log_print(ANDROID_LOG_ERROR, "RNNoise",
+                            "input of %d floats is smaller than the %d-sample frame",
+                            static_cast<int>(inputLength), frameSize);
         return input;
     }
 
