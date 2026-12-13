@@ -41,6 +41,9 @@ class TranslationEngine(
     companion object {
         const val MODEL_GOOGLE_OFFLINE = "Google Offline (ML Kit)"
 
+        /** Upper bound for [localTranslationCache]; a long session generated unbounded keys. */
+        private const val MAX_LOCAL_CACHE_ENTRIES = 256
+
         fun isLocalOnnxModel(model: String): Boolean = model.startsWith("Local", ignoreCase = true)
         fun isGoogleOfflineModel(model: String): Boolean = model.startsWith("Google Offline", ignoreCase = true)
         fun isOfflineModel(model: String): Boolean = isLocalOnnxModel(model) || isGoogleOfflineModel(model)
@@ -91,7 +94,14 @@ class TranslationEngine(
     private val pendingCloudCommits = Channel<Deferred<CloudTranslationOutcome?>>(Channel.UNLIMITED)
 
     // Static cache used only for Local ONNX (keyed by src|tgt|text); cloud LLM always uses live context
-    private val localTranslationCache = mutableMapOf<String, String>()
+    /**
+     * Bounded cache of local (NLLB) translations. It used to grow for the life of the engine, and
+     * every distinct ASR fragment of a long session stayed in memory.
+     */
+    private val localTranslationCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
+            size > MAX_LOCAL_CACHE_ENTRIES
+    }
 
     private val _translatedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
     val translatedPhrases = _translatedPhrases.asStateFlow()
@@ -290,7 +300,7 @@ class TranslationEngine(
         }
 
         // Await completion so the FIFO translationQueue never fires overlapping local NLLB calls
-        withTimeoutOrNull(15_000L) {
+        val finished = withTimeoutOrNull(15_000L) {
             suspendCancellableCoroutine<Unit> { cont ->
                 var resumed = false
                 fun finish() {
@@ -331,11 +341,17 @@ class TranslationEngine(
 
                         override fun onFailure(reasons: IntArray, value: Long) {
                             Log.e("TranslationEngine", "Local translation failed: ${reasons.joinToString()}")
+                            // Otherwise the row stays on "Translating..." forever.
+                            removePendingPhrase(request.phraseId)
                             finish()
                         }
                     }
                 ) ?: finish()
             }
+        }
+        if (finished == null) {
+            Log.w("TranslationEngine", "Local translation timed out for phrase ${request.phraseId}")
+            removePendingPhrase(request.phraseId)
         }
     }
 
@@ -609,13 +625,37 @@ object TranslationPromptBuilder {
         "no" to "Norwegian", "pa" to "Punjabi", "pl" to "Polish", "pt" to "Portuguese",
         "ro" to "Romanian", "ru" to "Russian", "es" to "Spanish", "sv" to "Swedish",
         "tl" to "Tagalog", "ta" to "Tamil", "te" to "Telugu", "th" to "Thai",
-        "tr" to "Turkish", "uk" to "Ukrainian", "ur" to "Urdu", "vi" to "Vietnamese"
+        "tr" to "Turkish", "uk" to "Ukrainian", "ur" to "Urdu", "vi" to "Vietnamese",
+        // Common ISO 639 aliases the ML Kit / Android language pickers hand us.
+        "iw" to "Hebrew", "in" to "Indonesian", "nb" to "Norwegian", "nn" to "Norwegian",
+        "fil" to "Tagalog"
     )
 
+    /** Reverse lookup so a full language NAME wins over its two-letter prefix. */
+    private val languageNamesByFullName: Map<String, String> =
+        languageNames.values.associateBy { it.lowercase() } + mapOf(
+            // Names that are not one of the canonical values above but are still sent by the pickers.
+            "filipino" to "Tagalog"
+        )
+
+    /**
+     * Resolves a code or a full language name.
+     *
+     * The old implementation only looked at the first two characters, so a full name silently
+     * became whatever language shared its prefix: Tagalog -> Tamil (ta), Filipino -> Finnish (fi),
+     * Estonian -> Spanish (es), Armenian -> Arabic (ar), Pashto -> Punjabi (pa).
+     */
     fun resolveLanguageName(codeOrName: String): String {
         val trimmed = codeOrName.trim()
-        val key = trimmed.lowercase().substringBefore('-').take(2)
-        return languageNames[key] ?: trimmed.ifEmpty { "English" }
+        if (trimmed.isEmpty()) return "English"
+        // Strip a region suffix first so "en-US" is looked up as "en" and "zh-Hans" as "zh".
+        val base = trimmed.substringBefore('-').lowercase()
+        languageNamesByFullName[base]?.let { return it }
+        languageNames[base]?.let { return it }
+        // Anything longer than a 3-letter code is a full name we simply do not translate; returning
+        // it unchanged is what stops Estonian/Armenian/Pashto from becoming Spanish/Arabic/Punjabi.
+        if (base.length > 3) return trimmed
+        return languageNames[base.take(2)] ?: trimmed
     }
 
     fun isSameLanguage(sourceLang: String, targetLang: String): Boolean {
@@ -649,7 +689,7 @@ object TranslationPromptBuilder {
             """.trimIndent()
         } else {
             val thaiHint = if (srcName.equals("Thai", ignoreCase = true)) {
-                "Thai: idioms by meaning; à¸¢à¸²à¸¢/à¸žà¸µà¹ˆ/à¸™à¹‰à¸­à¸‡+name is casual (not Grandma); decode loanwords; keep names; split 2-speaker bursts with \" / \".\n"
+                "Thai: idioms by meaning; \u0E22\u0E32\u0E22/\u0E1E\u0E35\u0E48/\u0E19\u0E49\u0E2D\u0E07+name is casual (not Grandma); decode loanwords; keep names; split 2-speaker bursts with \" / \".\n"
             } else {
                 ""
             }

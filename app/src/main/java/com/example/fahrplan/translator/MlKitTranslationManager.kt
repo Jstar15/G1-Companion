@@ -1,4 +1,4 @@
-package com.example.fahrplan.translator
+﻿package com.example.fahrplan.translator
 
 import android.util.Log
 import com.google.mlkit.common.model.DownloadConditions
@@ -8,7 +8,9 @@ import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -59,7 +61,12 @@ object MlKitLanguageMapper {
         "tr" to TranslateLanguage.TURKISH,
         "uk" to TranslateLanguage.UKRAINIAN,
         "ur" to TranslateLanguage.URDU,
-        "vi" to TranslateLanguage.VIETNAMESE
+        "vi" to TranslateLanguage.VIETNAMESE,
+        // ISO 639 aliases the Android/ML Kit language pickers still emit.
+        "iw" to TranslateLanguage.HEBREW,
+        "in" to TranslateLanguage.INDONESIAN,
+        "nb" to TranslateLanguage.NORWEGIAN,
+        "fil" to TranslateLanguage.TAGALOG
     )
 
     fun toMlKitCode(appCode: String): String? {
@@ -140,6 +147,14 @@ class MlKitTranslationManager {
     private var cachedPair: Pair<String, String>? = null
     private var cachedTranslator: com.google.mlkit.nl.translate.Translator? = null
 
+    /**
+     * Last pair known to have both packs on device. `checkPairReadiness` runs for every phrase and
+     * used to issue a `getDownloadedModels` IPC each time; once a pair is confirmed it is trusted
+     * until a pack is downloaded/deleted or the pair changes.
+     */
+    @Volatile
+    private var verifiedPair: Pair<String, String>? = null
+
     fun clearPackError() {
         _packError.value = null
     }
@@ -166,7 +181,7 @@ class MlKitTranslationManager {
             modelManager.isModelDownloaded(model)
                 .addOnSuccessListener { isDownloaded ->
                     if (isDownloaded) {
-                        _downloadedLanguages.value = _downloadedLanguages.value + mlKitCode
+                        _downloadedLanguages.update { it + mlKitCode }
                     }
                     if (cont.isActive) cont.resume(isDownloaded)
                 }
@@ -188,15 +203,18 @@ class MlKitTranslationManager {
         val srcCode = MlKitLanguageMapper.toMlKitCode(sourceAppCode)!!
         val tgtCode = MlKitLanguageMapper.toMlKitCode(targetAppCode)!!
         if (srcCode == tgtCode) return null
+        if (verifiedPair == (srcCode to tgtCode)) return null
 
         val downloaded = refreshDownloadedModels()
         val missing = MlKitLanguageMapper.findMissingDownloadedPacks(sourceAppCode, targetAppCode, downloaded)
         if (missing.isNotEmpty()) {
+            verifiedPair = null
             return MlKitTranslateResult.MissingLanguagePacks(
                 missing,
                 MlKitLanguageMapper.formatMissingPacksError(missing)
             )
         }
+        verifiedPair = srcCode to tgtCode
         return null
     }
 
@@ -214,13 +232,14 @@ class MlKitTranslationManager {
             suspendCancellableCoroutine { cont ->
                 modelManager.download(model, conditions)
                     .addOnSuccessListener {
-                        _downloadedLanguages.value = _downloadedLanguages.value + mlKitCode
-                        _downloadingLanguages.value = _downloadingLanguages.value - mlKitCode
+                        _downloadedLanguages.update { it + mlKitCode }
+                        _downloadingLanguages.update { it - mlKitCode }
+                        verifiedPair = null
                         Log.d(TAG, "Downloaded ML Kit language pack: $mlKitCode")
                         if (cont.isActive) cont.resume(Result.success(Unit))
                     }
                     .addOnFailureListener { e ->
-                        _downloadingLanguages.value = _downloadingLanguages.value - mlKitCode
+                        _downloadingLanguages.update { it - mlKitCode }
                         val langName = TranslationPromptBuilder.resolveLanguageName(appLangCode)
                         val msg = "Failed to download $langName pack: ${e.localizedMessage ?: "Check internet connection."}"
                         _packError.value = msg
@@ -228,8 +247,11 @@ class MlKitTranslationManager {
                         if (cont.isActive) cont.resume(Result.failure(e))
                     }
             }
+        } catch (e: CancellationException) {
+            _downloadingLanguages.update { it - mlKitCode }
+            throw e
         } catch (e: Exception) {
-            _downloadingLanguages.value = _downloadingLanguages.value - mlKitCode
+            _downloadingLanguages.update { it - mlKitCode }
             val msg = "Failed to download language pack: ${e.localizedMessage ?: "Unknown error"}"
             _packError.value = msg
             Result.failure(e)
@@ -255,7 +277,7 @@ class MlKitTranslationManager {
         return suspendCancellableCoroutine { cont ->
             modelManager.deleteDownloadedModel(model)
                 .addOnSuccessListener {
-                    _downloadedLanguages.value = _downloadedLanguages.value - mlKitCode
+                    _downloadedLanguages.update { it - mlKitCode }
                     Log.d(TAG, "Deleted ML Kit language pack: $mlKitCode")
                     if (cont.isActive) cont.resume(Result.success(Unit))
                 }

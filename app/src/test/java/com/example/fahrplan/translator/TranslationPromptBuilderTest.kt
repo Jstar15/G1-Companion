@@ -17,6 +17,37 @@ class TranslationPromptBuilderTest {
     }
 
     @Test
+    fun `full language names beat the two-letter prefix collision`() {
+        // These all used to resolve to whatever language shared their first two letters.
+        assertEquals("Tagalog", TranslationPromptBuilder.resolveLanguageName("Tagalog"))
+        assertEquals("Tagalog", TranslationPromptBuilder.resolveLanguageName("Filipino"))
+        assertEquals("Finnish", TranslationPromptBuilder.resolveLanguageName("Finnish"))
+        assertEquals("Estonian", TranslationPromptBuilder.resolveLanguageName("Estonian"))
+        assertEquals("Armenian", TranslationPromptBuilder.resolveLanguageName("Armenian"))
+        assertEquals("Pashto", TranslationPromptBuilder.resolveLanguageName("Pashto"))
+        assertEquals("Tamil", TranslationPromptBuilder.resolveLanguageName("Tamil"))
+    }
+
+    @Test
+    fun `iso aliases resolve to their language`() {
+        assertEquals("Hebrew", TranslationPromptBuilder.resolveLanguageName("iw"))
+        assertEquals("Indonesian", TranslationPromptBuilder.resolveLanguageName("in"))
+        assertEquals("Norwegian", TranslationPromptBuilder.resolveLanguageName("nb"))
+        assertEquals("Tagalog", TranslationPromptBuilder.resolveLanguageName("fil"))
+    }
+
+    @Test
+    fun `thai hint is real thai text, not mojibake`() {
+        val prompt = TranslationPromptBuilder.buildSystemPrompt("th", "en")
+        // The prompt used to carry a UTF-8 string that had been decoded as Latin-1
+        // ("à¸¢à¸²à¸¢..."), so the model was told the idiom names in gibberish.
+        assertFalse(prompt.contains("à¸"))
+        assertTrue(prompt.contains("\u0E22\u0E32\u0E22"))
+        assertTrue(prompt.contains("\u0E1E\u0E35\u0E48"))
+        assertTrue(prompt.contains("\u0E19\u0E49\u0E2D\u0E07"))
+    }
+
+    @Test
     fun `computeTimingTag distinguishes start, continuation, and speaker pause`() {
         assertEquals("[start]", TranslationPromptBuilder.computeTimingTag(0L, 10_000L))
         assertEquals("[cont]", TranslationPromptBuilder.computeTimingTag(10_000L, 12_400L))
