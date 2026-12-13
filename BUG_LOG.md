@@ -21,7 +21,7 @@ Statuses: **FIXED** (code + verification), **VERIFIED** (device check), **OPEN**
 | BUG-012 | Audio accuracy | Thai drama scene 3 remains 28.72% CER | **OPEN** | DF0.14 improved mean to 22.15%; scene3 needs utterance-level/CAM++ work |
 | BUG-013 | Customer signing | v1.7 APK is signed with the existing Android debug certificate | **OPEN** | Produces installable builds; customer release keystore still required |
 | BUG-014 | BLE | True out-of-range disconnect while walking is not yet tested | **OPEN** | Bluetooth off/on cycle passed; out-of-range test pending |
-| BUG-015 | Walkie | Real two-person simultaneous conversation not re-tested after the latest builds | **OPEN** | Needs male–male + male–female hardware test |
+| BUG-015 | Walkie | Real two-person simultaneous conversation not re-tested after the latest builds | **PARTIAL** | Simultaneous English+Thai mix: only Thai B bubble, arbiter conf 0.99999; true two-person out-of-range still pending |
 
 ## Loop rule
 

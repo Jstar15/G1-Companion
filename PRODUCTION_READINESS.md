@@ -27,6 +27,9 @@ change has fresh evidence. This is a living checklist; update it every loop.
 | Japanese Native ASR | `こんにちは` / `お元気ですか` → English; `ja-JP` pack present; prefs restored to Thai after test | ✅ |
 | 26 routes crash-free | 12 core + 14 secondary debug route smoke | ✅ |
 | Walkie end-to-end release | English TTS + Thai clip through the shared mic: A bubble EN→TH, B bubble TH→EN, audio language arbitration `en` then `th`, no crash | ✅ simulated two-source |
+| Walkie simultaneous mix | English and Thai clips mixed into one 6.9 s stream: arbiter chose Thai (`conf=0.99999`), only one B bubble, no double translation, no crash | ✅ |
+| Onboarding / Connect | Three onboarding slides render; Continue reaches Connect; both stems discovered as `Even G1.69`; Continue reaches Home | ✅ |
+| Full unit suite (fresh) | **237 tests, 0 failures** after the Quick Note changes | ✅ |
 | Quick Note | Phone-mic recording works while the glasses are disconnected; a 6 s note was recorded and auto-titled by Cloud Whisper in ~10 s | ✅ |
 | Thai drama regression | 90 s mean CER **23.45% → 22.15%** (DF0.14); short drama **16.42 → 16.04**; cafe/short phrases unchanged | ✅ |
 | Audio Lab | UI2 lab lists all WAVs, runs ONNX benchmark, writes `result_*.json` | ✅ |
