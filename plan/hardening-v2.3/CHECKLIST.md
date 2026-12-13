@@ -11,9 +11,9 @@ No `[ ] TODO` may remain at the exit condition.
 
 ## Phase 0 — Safety Net, Shared HTTP Client & Dead Code
 
-- [ ] T0.1 Create `utils/G1HttpClient.kt` singleton with `SafeProxySelector()` and migrate all 9 active `OkHttpClient` callers (keep `readTimeout(0)` for WebSockets).
-- [ ] T0.2 Delete confirmed dead files (`LogMelFbankExtractor.kt`, `HomeViewModel.kt` + `MainActivity` wiring, `OsmRoadFetcher.kt` + `OsmRoadFetcherTest.kt`) and remove dead fields/unreachable `MIXED` branches/leftover `STOP_CALLER` stacktrace log. *(Keep `GeoPoint`/`GeoMath`, `MiniMapRenderer.toG1RleBytes()`, and `StandardChunkingStrategy.kt`!)*
-- [ ] T0.3 Fix `NotificationMirrorFilter.SKIPPED_CATEGORIES` (`"transport"`, `"progress"`, `"service"`, `"sys"`) + test; fix `NoteTitles.fromTranscript` dead mid-word guard + test; fix `UsageMath.accumulate` negative-delta guard + test.
+- [x] DONE T0.1 Create `utils/G1HttpClient.kt` singleton with `SafeProxySelector()` and migrate all 9 active `OkHttpClient` callers (keep `readTimeout(0)` for WebSockets). — `49ca1b6`, `:app:compileDebugKotlin` BUILD SUCCESSFUL
+- [x] DONE T0.2 Delete confirmed dead files (`LogMelFbankExtractor.kt`, `HomeViewModel.kt` + `MainActivity` wiring, `OsmRoadFetcher.kt` + `OsmRoadFetcherTest.kt`) and remove dead fields/unreachable `MIXED` branches/leftover `STOP_CALLER` stacktrace log. *(Keep `GeoPoint`/`GeoMath`, `MiniMapRenderer.toG1RleBytes()`, and `StandardChunkingStrategy.kt`!)* — `aa6b501`, `compileDebugKotlin` + `compileDebugUnitTestKotlin` BUILD SUCCESSFUL
+- [x] DONE T0.3 Fix `NotificationMirrorFilter.SKIPPED_CATEGORIES` (`"transport"`, `"progress"`, `"service"`, `"sys"`) + test; fix `NoteTitles.fromTranscript` dead mid-word guard + test; fix `UsageMath.accumulate` negative-delta guard + test. — `4a2e5dd` pending, targeted `notification.*` + `ui2.*` = 95 tests, 0 failures
 
 ## Phase 1 — C++ JNI & Audio DSP Native Safety
 

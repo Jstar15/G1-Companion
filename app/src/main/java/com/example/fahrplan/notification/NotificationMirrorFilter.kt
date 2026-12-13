@@ -8,12 +8,20 @@ package com.example.fahrplan.notification
  */
 object NotificationMirrorFilter {
 
-    /** Categories that carry no readable content for the lens. */
+    /**
+     * Categories that carry no readable content for the lens.
+     *
+     * These are the real `Notification.CATEGORY_*` values. The previous entries
+     * (`android.intent.category.PROGRESS` and friends) were fabricated constants that no app ever
+     * sets, so every media/progress/service notification was mirrored to the glasses. Values are
+     * written out rather than referenced so this object stays free of Android types and remains
+     * unit-testable on a plain JVM.
+     */
     private val SKIPPED_CATEGORIES = setOf(
-        "android.intent.category.MEDIA_TRANSPORT_CONTROLS",
-        "android.intent.category.PROGRESS",
-        "android.intent.category.SERVICE",
-        "android.intent.category.SYSTEM"
+        "transport", // Notification.CATEGORY_TRANSPORT
+        "progress",  // Notification.CATEGORY_PROGRESS
+        "service",   // Notification.CATEGORY_SERVICE
+        "sys"        // Notification.CATEGORY_SYSTEM
     )
 
     fun shouldMirror(

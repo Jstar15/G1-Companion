@@ -22,6 +22,19 @@ class NoteTitlesTest {
     }
 
     @Test
+    fun `character cap drops the partial trailing word instead of keeping half of it`() {
+        // 27 chars truncated to 20 would leave "hello wonderful worl" without the word-boundary cut.
+        val title = NoteTitles.fromTranscript("hello wonderful world today", maxChars = 20)
+        assertEquals("Hello wonderful", title)
+    }
+
+    @Test
+    fun `character cap keeps a single over-long word rather than returning nothing`() {
+        val title = NoteTitles.fromTranscript("supercalifragilisticexpialidocious", maxChars = 12)
+        assertEquals("Supercalifra", title)
+    }
+
+    @Test
     fun `empty transcripts have no title`() {
         assertNull(NoteTitles.fromTranscript("   "))
     }

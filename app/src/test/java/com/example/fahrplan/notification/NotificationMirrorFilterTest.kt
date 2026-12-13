@@ -44,8 +44,22 @@ class NotificationMirrorFilterTest {
     @Test
     fun `ongoing and progress notifications are skipped`() {
         assertFalse(should(ongoing = true))
-        assertFalse(should(category = "android.intent.category.PROGRESS"))
-        assertFalse(should(category = "android.intent.category.MEDIA_TRANSPORT_CONTROLS"))
+        // Real Notification.CATEGORY_* values, not fabricated android.intent.category.* strings.
+        assertFalse(should(category = "progress"))
+        assertFalse(should(category = "transport"))
+    }
+
+    @Test
+    fun `service and system categories are skipped`() {
+        assertFalse(should(category = "service"))
+        assertFalse(should(category = "sys"))
+    }
+
+    @Test
+    fun `content categories are still mirrored`() {
+        assertTrue(should(category = "msg"))
+        assertTrue(should(category = "email"))
+        assertTrue(should(category = "call"))
     }
 
     @Test

@@ -18,11 +18,9 @@ object NoteTitles {
         if (words.isEmpty()) return null
         var title = words.take(maxWords).joinToString(" ")
         if (title.length > maxChars) {
-            title = title.take(maxChars).trimEnd()
-        }
-        // Do not cut mid-word when we truncated by characters.
-        if (title.length < clean.length && !clean.startsWith(title)) {
-            title = title.substringBeforeLast(' ', title)
+            // Cut on a word boundary so a character cap never leaves half a word on the lens.
+            val head = title.take(maxChars)
+            title = head.substringBeforeLast(' ', "").ifBlank { head }
         }
         title = title.trimEnd(' ', '.', ',', ';', ':')
         if (title.isEmpty()) return null

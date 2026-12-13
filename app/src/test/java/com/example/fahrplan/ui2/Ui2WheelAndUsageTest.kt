@@ -51,4 +51,17 @@ class Ui2WheelAndUsageTest {
         val (month, _) = UsageMath.accumulate("2026-12", 120L, "2026-12", 0L)
         assertEquals(120L, month)
     }
+
+    @Test
+    fun `usage never subtracts a negative delta`() {
+        val (month, total) = UsageMath.accumulate("2026-12", 120L, "2026-12", -30L)
+        assertEquals(120L, month)
+        assertEquals(0L, total)
+    }
+
+    @Test
+    fun `usage cannot go negative from a corrupt stored counter`() {
+        val (month, _) = UsageMath.accumulate("2026-12", -500L, "2026-12", 30L)
+        assertEquals(30L, month)
+    }
 }

@@ -17,6 +17,9 @@ object UsageMath {
     /**
      * Rolls the monthly bucket when the month changed and adds [addSeconds].
      * Pure so it can be tested without Android.
+     *
+     * A non-positive delta is ignored rather than subtracted: clock skew or a double-stop used to
+     * drive the monthly counter negative, which rendered as a negative "minutes used".
      */
     fun accumulate(
         storedMonthKey: String,
@@ -25,7 +28,8 @@ object UsageMath {
         addSeconds: Long
     ): Pair<Long, Long> {
         val base = if (storedMonthKey == nowMonthKey) storedMonthSeconds else 0L
-        return base + addSeconds to addSeconds
+        val delta = addSeconds.coerceAtLeast(0L)
+        return (base.coerceAtLeast(0L) + delta) to delta
     }
 }
 
