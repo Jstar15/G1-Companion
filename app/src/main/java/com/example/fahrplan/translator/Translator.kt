@@ -1,7 +1,6 @@
 package com.example.fahrplan.translator
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OnnxValue
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtException
 import ai.onnxruntime.OrtSession
@@ -12,7 +11,8 @@ import android.os.Looper
 import android.util.Log
 import java.io.File
 import java.util.Locale
-import java.util.Optional
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class Translator(
     private val context: Context,
@@ -35,78 +35,90 @@ class Translator(
     private var decoderSession: OrtSession? = null
     private var cacheInitSession: OrtSession? = null
     private var embedAndLmHeadSession: OrtSession? = null
-    
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /**
+     * All NLLB work runs on one thread. The old code spawned a raw `Thread` per call, so two
+     * translations could drive the same four OrtSessions at once and interleave their KV caches.
+     */
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "nllb-translator")
+    }
+
+    @Volatile
+    private var isClosed = false
+
     init {
-        val t = Thread {
-            try {
-                Log.d("Translator", "Initializing ONNX Environment")
-                onnxEnv = OrtEnvironment.getEnvironment()
-                val filesDir = context.filesDir.path
-                
-                val encoderPath = "$filesDir/NLLB_encoder.onnx"
-                val decoderPath = "$filesDir/NLLB_decoder.onnx"
-                val vocabPath = "$filesDir/sentencepiece_bpe.model"
-                val embedAndLmHeadPath = "$filesDir/NLLB_embed_and_lm_head.onnx"
-                val cacheInitializerPath = "$filesDir/NLLB_cache_initializer.onnx"
+        executor.execute { initialize() }
+    }
 
-                // Copy vocab file from assets if it doesn't exist in internal storage
-                val vocabFile = File(vocabPath)
-                if (!vocabFile.exists()) {
-                    Log.d("Translator", "Copying vocab file from assets to internal storage")
-                    try {
-                        context.assets.open("sentencepiece_bpe.model").use { inputStream ->
-                            vocabFile.outputStream().use { outputStream ->
-                                inputStream.copyTo(outputStream)
-                            }
+    private fun initialize() {
+        try {
+            Log.d("Translator", "Initializing ONNX Environment")
+            onnxEnv = OrtEnvironment.getEnvironment()
+            val filesDir = context.filesDir.path
+
+            val encoderPath = "$filesDir/NLLB_encoder.onnx"
+            val decoderPath = "$filesDir/NLLB_decoder.onnx"
+            val vocabPath = "$filesDir/sentencepiece_bpe.model"
+            val embedAndLmHeadPath = "$filesDir/NLLB_embed_and_lm_head.onnx"
+            val cacheInitializerPath = "$filesDir/NLLB_cache_initializer.onnx"
+
+            // Copy vocab file from assets if it doesn't exist in internal storage
+            val vocabFile = File(vocabPath)
+            if (!vocabFile.exists()) {
+                Log.d("Translator", "Copying vocab file from assets to internal storage")
+                try {
+                    context.assets.open("sentencepiece_bpe.model").use { inputStream ->
+                        vocabFile.outputStream().use { outputStream ->
+                            inputStream.copyTo(outputStream)
                         }
-                    } catch (e: Exception) {
-                        Log.e("Translator", "Failed to copy vocab file from assets", e)
-                        mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), 1) }
-                        return@Thread
                     }
+                } catch (e: Exception) {
+                    Log.e("Translator", "Failed to copy vocab file from assets", e)
+                    mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), 1) }
+                    return
                 }
-
-                // Check if other files exist
-                val requiredFiles = listOf(encoderPath, decoderPath, embedAndLmHeadPath, cacheInitializerPath)
-                val missingFiles = requiredFiles.filter { !File(it).exists() }
-                if (missingFiles.isNotEmpty()) {
-                    Log.e("Translator", "Missing model files: $missingFiles")
-                    mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), missingFiles.size.toLong()) }
-                    return@Thread
-                }
-
-                val opt = OrtSession.SessionOptions().apply {
-                    setMemoryPatternOptimization(false)
-                    setCPUArenaAllocator(false)
-                    setIntraOpNumThreads(4) // Use multi-threading
-                    setInterOpNumThreads(4)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                    try {
-                        addNnapi() // Hardware Acceleration
-                    } catch (e: Exception) {
-                        Log.w("Translator", "NNAPI not available, falling back to CPU")
-                    }
-                }
-
-                Log.d("Translator", "Creating ONNX Sessions")
-                decoderSession = onnxEnv?.createSession(decoderPath, opt)
-                encoderSession = onnxEnv?.createSession(encoderPath, opt)
-                cacheInitSession = onnxEnv?.createSession(cacheInitializerPath, opt)
-                embedAndLmHeadSession = onnxEnv?.createSession(embedAndLmHeadPath, opt)
-
-                Log.d("Translator", "Initializing Tokenizer")
-                tokenizer = Tokenizer(vocabPath, if (mode == MADLAD_CACHE) Tokenizer.MADLAD else Tokenizer.NLLB)
-
-                Log.d("Translator", "Initialization finished successfully")
-                mainHandler.post { initListener.onInitializationFinished() }
-            } catch (e: Exception) {
-                Log.e("Translator", "Error during initialization", e)
-                mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), 0) }
             }
+
+            // Check if other files exist
+            val requiredFiles = listOf(encoderPath, decoderPath, embedAndLmHeadPath, cacheInitializerPath)
+            val missingFiles = requiredFiles.filter { !File(it).exists() }
+            if (missingFiles.isNotEmpty()) {
+                Log.e("Translator", "Missing model files: $missingFiles")
+                mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), missingFiles.size.toLong()) }
+                return
+            }
+
+            val opt = OrtSession.SessionOptions().apply {
+                setMemoryPatternOptimization(false)
+                setCPUArenaAllocator(false)
+                setIntraOpNumThreads(4) // Use multi-threading
+                setInterOpNumThreads(4)
+                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                try {
+                    addNnapi() // Hardware Acceleration
+                } catch (e: Exception) {
+                    Log.w("Translator", "NNAPI not available, falling back to CPU")
+                }
+            }
+
+            Log.d("Translator", "Creating ONNX Sessions")
+            decoderSession = onnxEnv?.createSession(decoderPath, opt)
+            encoderSession = onnxEnv?.createSession(encoderPath, opt)
+            cacheInitSession = onnxEnv?.createSession(cacheInitializerPath, opt)
+            embedAndLmHeadSession = onnxEnv?.createSession(embedAndLmHeadPath, opt)
+
+            Log.d("Translator", "Initializing Tokenizer")
+            tokenizer = Tokenizer(vocabPath, if (mode == MADLAD_CACHE) Tokenizer.MADLAD else Tokenizer.NLLB)
+
+            Log.d("Translator", "Initialization finished successfully")
+            mainHandler.post { initListener.onInitializationFinished() }
+        } catch (e: Exception) {
+            Log.e("Translator", "Error during initialization", e)
+            mainHandler.post { initListener.onError(intArrayOf(ErrorCodes.ERROR_LOADING_MODEL), 0) }
         }
-        t.start()
     }
 
     fun translate(
@@ -115,9 +127,42 @@ class Translator(
         outputLanguage: CustomLocale,
         listener: TranslateListener
     ) {
-        Thread {
-            performTextTranslation(textToTranslate, inputLanguage, outputLanguage, listener)
-        }.start()
+        if (isClosed) return
+        try {
+            executor.execute {
+                performTextTranslation(textToTranslate, inputLanguage, outputLanguage, listener)
+            }
+        } catch (e: RejectedExecutionException) {
+            Log.w("Translator", "translate() ignored after close()")
+        }
+    }
+
+    /**
+     * Releases all four ONNX sessions (hundreds of MB) and the tokenizer's native processor.
+     * Queued on the translator thread so no in-flight decode can still be using them.
+     */
+    fun close() {
+        if (isClosed) return
+        isClosed = true
+        try {
+            executor.execute { releaseSessions() }
+        } catch (e: RejectedExecutionException) {
+            releaseSessions()
+        }
+        executor.shutdown()
+    }
+
+    private fun releaseSessions() {
+        runCatching { encoderSession?.close() }
+        encoderSession = null
+        runCatching { decoderSession?.close() }
+        decoderSession = null
+        runCatching { cacheInitSession?.close() }
+        cacheInitSession = null
+        runCatching { embedAndLmHeadSession?.close() }
+        embedAndLmHeadSession = null
+        runCatching { tokenizer?.close() }
+        tokenizer = null
     }
 
     private fun performTextTranslation(
@@ -145,61 +190,104 @@ class Translator(
             val correctedSubtext = correctText(subtext, inputLanguage.locale)
             val input = tokenizer.tokenize(inputLanguage.code, outputLanguage.code, correctedSubtext)
 
+            var encoderResult: EncoderOutput? = null
             try {
-                val encoderResult = executeEncoder(input.inputIDs, input.attentionMask) ?: throw Exception("Encoder failed")
-                
+                encoderResult = executeEncoder(input.inputIDs, input.attentionMask)
+                    ?: throw Exception("Encoder failed")
+
                 val outputIds = mutableListOf<Int>()
                 outputIds.add(2) // Initial bos_token for NLLB
 
-                executeCacheDecoderGreedy(textToTranslate, input, encoderResult, outputIds, outputLanguage, joinedResult, object : TranslateListener {
-                    override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
-                        mainHandler.post { listener.onTranslatedText(textToTranslate, translatedText, false) }
+                executeCacheDecoderGreedy(
+                    textToTranslate,
+                    input,
+                    encoderResult.hiddenState,
+                    outputIds,
+                    outputLanguage,
+                    joinedResult,
+                    object : TranslateListener {
+                        override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
+                            mainHandler.post { listener.onTranslatedText(textToTranslate, translatedText, false) }
+                        }
+
+                        override fun onFailure(reasons: IntArray, value: Long) {
+                            mainHandler.post { listener.onFailure(reasons, value) }
+                        }
                     }
-                    override fun onFailure(reasons: IntArray, value: Long) {
-                        mainHandler.post { listener.onFailure(reasons, value) }
-                    }
-                })
+                )
 
                 val finalSplitResult = tokenizer.decode(outputIds.toIntArray())
                 joinedResult += if (joinedResult.isEmpty()) finalSplitResult else " $finalSplitResult"
-                encoderResult.close()
             } catch (e: Exception) {
                 Log.e("Translator", "Translation error", e)
                 mainHandler.post { listener.onFailure(intArrayOf(ErrorCodes.ERROR_EXECUTING_MODEL), 0) }
                 return
+            } finally {
+                runCatching { encoderResult?.close() }
             }
         }
         mainHandler.post { listener.onTranslatedText(textToTranslate, joinedResult, true) }
     }
 
-    private fun executeEncoder(inputIDs: IntArray, attentionMask: IntArray): OnnxTensor? {
+    /**
+     * Owns the encoder run result, which keeps the returned `last_hidden_state` tensor alive.
+     * ONNX Runtime frees an output tensor when its [OrtSession.Result] is closed, so the result has
+     * to travel with the tensor instead of being closed inside `executeEncoder`.
+     */
+    private class EncoderOutput(
+        private val result: OrtSession.Result?,
+        val hiddenState: OnnxTensor
+    ) : AutoCloseable {
+        override fun close() {
+            runCatching { result?.close() }
+        }
+    }
+
+    private fun executeEncoder(inputIDs: IntArray, attentionMask: IntArray): EncoderOutput? {
         val env = onnxEnv ?: return null
         val session = encoderSession ?: return null
-        
-        return try {
-            val inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIDs)
-            val attentionMaskTensor = TensorUtils.convertIntArrayToTensor(env, attentionMask)
-            
+
+        var inputIDsTensor: OnnxTensor? = null
+        var attentionMaskTensor: OnnxTensor? = null
+        var preLogitsTensor: OnnxTensor? = null
+        var useLmHeadTensor: OnnxTensor? = null
+        var embedResult: OrtSession.Result? = null
+        var result: OrtSession.Result? = null
+        try {
+            inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIDs)
+            attentionMaskTensor = TensorUtils.convertIntArrayToTensor(env, attentionMask)
+            preLogitsTensor = TensorUtils.createFloatTensorWithSingleValue(env, 0f, longArrayOf(1, 1, 1024))
+            useLmHeadTensor = TensorUtils.convertBooleanToTensor(env, false)
+
             // For NLLB_CACHE mode as in RTranslator
             val embedInput = mutableMapOf<String, OnnxTensor>()
             embedInput["input_ids"] = inputIDsTensor
-            embedInput["pre_logits"] = TensorUtils.createFloatTensorWithSingleValue(env, 0f, longArrayOf(1, 1, 1024))
-            embedInput["use_lm_head"] = TensorUtils.convertBooleanToTensor(env, false)
-            
-            val embedResult = embedAndLmHeadSession?.run(embedInput, setOf("embed_matrix"))
+            embedInput["pre_logits"] = preLogitsTensor
+            embedInput["use_lm_head"] = useLmHeadTensor
+
+            embedResult = embedAndLmHeadSession?.run(embedInput, setOf("embed_matrix"))
             val embedMatrix = embedResult?.get("embed_matrix")?.get() as OnnxTensor
 
             val encoderInput = mutableMapOf<String, OnnxTensor>()
             encoderInput["input_ids"] = inputIDsTensor
             encoderInput["attention_mask"] = attentionMaskTensor
             encoderInput["embed_matrix"] = embedMatrix
-            
-            val result = session.run(encoderInput)
-            embedResult?.close()
-            result.get("last_hidden_state").get() as OnnxTensor
+
+            result = session.run(encoderInput)
+            val lastHiddenState = result.get("last_hidden_state").get() as OnnxTensor
+            val output = EncoderOutput(result, lastHiddenState)
+            result = null // ownership transferred
+            return output
         } catch (e: OrtException) {
             Log.e("Translator", "Encoder error", e)
-            null
+            return null
+        } finally {
+            runCatching { result?.close() }
+            runCatching { embedResult?.close() }
+            runCatching { inputIDsTensor?.close() }
+            runCatching { attentionMaskTensor?.close() }
+            runCatching { preLogitsTensor?.close() }
+            runCatching { useLmHeadTensor?.close() }
         }
     }
 
@@ -220,80 +308,124 @@ class Translator(
         val nLayers = 12
         val hiddenSize = 64
 
-        var inputIds = intArrayOf(2)
-        var inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIds)
-        val encoderAttentionMaskTensor = TensorUtils.convertIntArrayToTensor(env, input.attentionMask)
+        // NLLB conditions the decoder on the target language token, not on a bare BOS. Seeding
+        // inputIds with BOS and only switching to the language id after the first step produced one
+        // corrupted leading token and shifted every later token by one position.
+        val languageId = tokenizer.getLanguageID(outputLanguage.code)
+        val seedToken = if (mode == NLLB_CACHE && languageId >= 0) languageId else 2
+        if (mode == NLLB_CACHE && languageId < 0) {
+            Log.w("Translator", "Unknown output language ${outputLanguage.code}; falling back to BOS")
+        }
+
+        var inputIds = intArrayOf(seedToken)
+        var inputIDsTensor: OnnxTensor? = TensorUtils.convertIntArrayToTensor(env, inputIds)
+        var encoderAttentionMaskTensor: OnnxTensor? = TensorUtils.convertIntArrayToTensor(env, input.attentionMask)
 
         val initInput = mutableMapOf<String, OnnxTensor>()
         initInput["encoder_hidden_states"] = encoderResult
-        val initResult = cacheInitSession?.run(initInput) ?: return
-
+        var initResult: OrtSession.Result? = null
         var result: OrtSession.Result? = null
-        val emptyPreLogits = TensorUtils.createFloatTensorWithSingleValue(env, 0f, longArrayOf(1, 1, 1024))
-        val emptyInputIds = TensorUtils.createInt64TensorWithSingleValue(env, 0, longArrayOf(1, 2))
+        var emptyPreLogits: OnnxTensor? = null
+        var emptyInputIds: OnnxTensor? = null
+        var decoderPastTensor: OnnxTensor? = null
 
-        var max = -1
-        var j = 1
-        while (max != eos && j < 100) { // Safety break at 100 tokens
-            val decoderInput = mutableMapOf<String, OnnxTensor>()
-            decoderInput["input_ids"] = inputIDsTensor
-            decoderInput["encoder_attention_mask"] = encoderAttentionMaskTensor
+        try {
+            initResult = cacheInitSession?.run(initInput) ?: return
+            emptyPreLogits = TensorUtils.createFloatTensorWithSingleValue(env, 0f, longArrayOf(1, 1, 1024))
+            emptyInputIds = TensorUtils.createInt64TensorWithSingleValue(env, 0, longArrayOf(1, 2))
 
-            val embedInput = mutableMapOf<String, OnnxTensor>()
-            embedInput["input_ids"] = inputIDsTensor
-            embedInput["pre_logits"] = emptyPreLogits
-            embedInput["use_lm_head"] = TensorUtils.convertBooleanToTensor(env, false)
-            val embedResult = embedAndLmHeadSession?.run(embedInput, setOf("embed_matrix"))
-            decoderInput["embed_matrix"] = embedResult?.get("embed_matrix")?.get() as OnnxTensor
+            var max = -1
+            var j = 1
+            while (max != eos && j < 100) { // Safety break at 100 tokens
+                val decoderInput = mutableMapOf<String, OnnxTensor>()
+                decoderInput["input_ids"] = inputIDsTensor!!
+                decoderInput["encoder_attention_mask"] = encoderAttentionMaskTensor!!
 
-            if (j == 1) {
-                val shape = longArrayOf(1, 16, 0, hiddenSize.toLong())
-                val decoderPastTensor = OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(FloatArray(0)), shape)
-                for (i in 0 until nLayers) {
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = decoderPastTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = decoderPastTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = initResult.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = initResult.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
+                var embedResult: OrtSession.Result? = null
+                var useLmHeadFalse: OnnxTensor? = null
+                var lmHeadResult: OrtSession.Result? = null
+                var lmHeadUseLmHead: OnnxTensor? = null
+                try {
+                    val embedInput = mutableMapOf<String, OnnxTensor>()
+                    embedInput["input_ids"] = inputIDsTensor!!
+                    embedInput["pre_logits"] = emptyPreLogits!!
+                    useLmHeadFalse = TensorUtils.convertBooleanToTensor(env, false)
+                    embedInput["use_lm_head"] = useLmHeadFalse
+                    embedResult = embedAndLmHeadSession?.run(embedInput, setOf("embed_matrix"))
+                    decoderInput["embed_matrix"] = embedResult?.get("embed_matrix")?.get() as OnnxTensor
+
+                    if (j == 1) {
+                        val shape = longArrayOf(1, 16, 0, hiddenSize.toLong())
+                        decoderPastTensor = OnnxTensor.createTensor(
+                            env,
+                            java.nio.FloatBuffer.wrap(FloatArray(0)),
+                            shape
+                        )
+                        for (i in 0 until nLayers) {
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = decoderPastTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = decoderPastTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] =
+                                initResult!!.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] =
+                                initResult!!.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
+                        }
+                    } else {
+                        for (i in 0 until nLayers) {
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] =
+                                result!!.get(OnnxKeys.getKey(i, "present", "decoder.key")).get() as OnnxTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] =
+                                result!!.get(OnnxKeys.getKey(i, "present", "decoder.value")).get() as OnnxTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] =
+                                initResult!!.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
+                            decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] =
+                                initResult!!.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
+                        }
+                    }
+
+                    val oldResult = result
+                    result = session.run(decoderInput)
+                    runCatching { oldResult?.close() }
+                    runCatching { embedResult?.close() }
+                    embedResult = null
+
+                    val lmHeadInput = mutableMapOf<String, OnnxTensor>()
+                    lmHeadInput["input_ids"] = emptyInputIds!!
+                    lmHeadInput["pre_logits"] = result!!.get("pre_logits").get() as OnnxTensor
+                    lmHeadUseLmHead = TensorUtils.convertBooleanToTensor(env, true)
+                    lmHeadInput["use_lm_head"] = lmHeadUseLmHead
+                    lmHeadResult = embedAndLmHeadSession?.run(lmHeadInput, setOf("logits"))
+                    val logits = lmHeadResult?.get("logits")?.get() as OnnxTensor
+
+                    val logitsBuffer = logits.floatBuffer
+                    max = Utils.findMaxIndex(logitsBuffer)
+                    completeOutput.add(max)
+                } finally {
+                    runCatching { lmHeadResult?.close() }
+                    runCatching { embedResult?.close() }
+                    runCatching { lmHeadUseLmHead?.close() }
+                    runCatching { useLmHeadFalse?.close() }
                 }
-            } else {
-                for (i in 0 until nLayers) {
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.key")] = result?.get(OnnxKeys.getKey(i, "present", "decoder.key"))?.get() as OnnxTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "decoder.value")] = result?.get(OnnxKeys.getKey(i, "present", "decoder.value"))?.get() as OnnxTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.key")] = initResult.get(OnnxKeys.getKey(i, "present", "encoder.key")).get() as OnnxTensor
-                    decoderInput[OnnxKeys.getKey(i, "past_key_values", "encoder.value")] = initResult.get(OnnxKeys.getKey(i, "present", "encoder.value")).get() as OnnxTensor
-                }
+
+                inputIds = intArrayOf(max)
+                // Every step gets a fresh tensor; the previous one is released here instead of
+                // leaking one OnnxTensor per generated token.
+                val previousTensor = inputIDsTensor
+                inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIds)
+                runCatching { previousTensor?.close() }
+
+                val partialResult = tokenizer.decode(completeOutput.toIntArray())
+                mainHandler.post { listener.onTranslatedText(textToTranslate, joinedResult + partialResult, false) }
+                j++
             }
-
-            val oldResult = result
-            result = session.run(decoderInput)
-            oldResult?.close()
-            embedResult?.close()
-
-            val lmHeadInput = mutableMapOf<String, OnnxTensor>()
-            lmHeadInput["input_ids"] = emptyInputIds
-            lmHeadInput["pre_logits"] = result.get("pre_logits").get() as OnnxTensor
-            lmHeadInput["use_lm_head"] = TensorUtils.convertBooleanToTensor(env, true)
-            val lmHeadResult = embedAndLmHeadSession?.run(lmHeadInput, setOf("logits"))
-            val logits = lmHeadResult?.get("logits")?.get() as OnnxTensor
-            
-            val logitsBuffer = logits.floatBuffer
-            max = Utils.findMaxIndex(logitsBuffer)
-            completeOutput.add(max)
-            lmHeadResult.close()
-
-            if (j == 1 && mode == NLLB_CACHE) {
-                inputIds[0] = tokenizer.getLanguageID(outputLanguage.code)
-            } else {
-                inputIds[0] = max
-            }
-            inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIds)
-            
-            val partialResult = tokenizer.decode(completeOutput.toIntArray())
-            mainHandler.post { listener.onTranslatedText(textToTranslate, joinedResult + partialResult, false) }
-            j++
+        } finally {
+            runCatching { result?.close() }
+            runCatching { initResult?.close() }
+            runCatching { decoderPastTensor?.close() }
+            runCatching { emptyPreLogits?.close() }
+            runCatching { emptyInputIds?.close() }
+            runCatching { inputIDsTensor?.close() }
+            runCatching { encoderAttentionMaskTensor?.close() }
         }
-        result?.close()
-        initResult.close()
     }
 
     private fun correctText(text: String, locale: Locale): String {

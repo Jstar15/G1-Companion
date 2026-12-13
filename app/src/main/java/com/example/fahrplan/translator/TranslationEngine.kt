@@ -568,6 +568,21 @@ class TranslationEngine(
         localTranslationCache.clear()
         lastQueuedTimestampMs = 0L
     }
+
+    /**
+     * Releases the local NLLB sessions (hundreds of MB of ONNX memory) and the shared tokenizer.
+     * Safe to call more than once; a later [ensureLocalTranslatorInitialized] rebuilds them.
+     */
+    fun release() {
+        runCatching { localTranslator?.close() }
+        localTranslator = null
+        isLocalTranslatorInitializing = false
+        synchronized(contextLock) {
+            contextBuffer.clear()
+            inFlightRawTurns.clear()
+        }
+        localTranslationCache.clear()
+    }
 }
 
 data class ContextTurn(

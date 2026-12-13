@@ -21,13 +21,38 @@ class Tokenizer(vocabFile: String, private val mode: Int) {
         spProcessor.Load(vocabFile)
     }
 
+    /** Frees the native SentencePiece processor. Safe to call more than once. */
+    fun close() {
+        spProcessor.close()
+    }
+
+    /** Longest token sequence each mode can accept before its fixed-size padding overflows. */
+    private fun maxTokensForMode(): Int = when (mode) {
+        SEAMLESS -> 512 - 2
+        NLLB_FIXED -> 256 - 2
+        MADLAD_FIXED -> 128 - 1
+        else -> 480 // NLLB/MADLAD: bounded so a runaway input cannot build a giant encoder tensor
+    }
+
     fun tokenize(srcLanguage: String, tgtLanguage: String, text: String): TokenizerResult {
         var processedText = text
         if (mode == MADLAD || mode == MADLAD_FIXED) {
             processedText = "<2$tgtLanguage> $text"
         }
-        
-        val ids = spProcessor.encode(processedText)
+
+        // A long paragraph used to overflow the fixed-size padding arrays below and throw
+        // ArrayIndexOutOfBoundsException. Clamp here, once, for every mode.
+        val maxTokens = maxTokensForMode()
+        val encoded = spProcessor.encode(processedText)
+        val ids = if (encoded.size > maxTokens) {
+            android.util.Log.w(
+                "Tokenizer",
+                "Input produced ${encoded.size} tokens; clamping to $maxTokens"
+            )
+            encoded.copyOf(maxTokens)
+        } else {
+            encoded
+        }
 
         if (mode != MADLAD && mode != MADLAD_FIXED) {
             for (i in ids.indices) {
@@ -43,7 +68,18 @@ class Tokenizer(vocabFile: String, private val mode: Int) {
         }
 
         val eos = PieceToID("</s>")
-        val srcLanguageID = getLanguageID(srcLanguage)
+        val resolvedLanguageId = getLanguageID(srcLanguage)
+        if (mode == NLLB || mode == NLLB_FIXED) {
+            if (resolvedLanguageId < 0) {
+                android.util.Log.e("Tokenizer", "Unknown NLLB language '$srcLanguage'; using a safe slot")
+            }
+        }
+        // -1 into the ONNX embedding lookup reads out of bounds, so never let it through.
+        val srcLanguageID = if (mode == NLLB || mode == NLLB_FIXED) {
+            if (resolvedLanguageId >= 0) resolvedLanguageId else DICTIONARY_LENGTH + 1
+        } else {
+            resolvedLanguageId
+        }
         val idsExtended: IntArray
         if (mode != MADLAD && mode != MADLAD_FIXED) {
             idsExtended = IntArray(ids.size + 2)
