@@ -711,8 +711,11 @@ class G1 {
                     right.sendRequestForResponse(pkt, 400L)
                 )
             }
-            val lState = lWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: 0
-            val rState = rWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: 0
+            // A timeout (null response) must not look like the clean state 0x00: `?: 0` made a
+            // silent stem pass the "already clean" check and skipped the clearing step entirely.
+            // -1 matches startNativeTeleprompt(), which encodes "no answer" the same way (B-6).
+            val lState = lWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
+            val rState = rWake?.bytes?.getOrNull(5)?.toInt()?.and(0xFF) ?: -1
             if (lState == 0x00 && rState == 0x00) break
             Log.i("G1", "startNativeEvenAI[$attempt]: clearing glasses state L=0x%02x R=0x%02x".format(lState, rState))
             setSilentMode(false)

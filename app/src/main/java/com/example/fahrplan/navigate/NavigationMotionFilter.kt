@@ -30,7 +30,13 @@ class NavigationMotionFilter(
     private var filteredPos: GeoPoint? = null
     private var lastRenderedPos: GeoPoint? = null
     private var lockedHeading: Float = 0f
-    private var lastRenderedHeading: Float = -999f
+    /**
+     * Heading of the last frame that was actually pushed to the glasses.
+     *
+     * NaN means "nothing rendered yet" and is what [shortestAngleDelta] treats as "unknown"; the old
+     * `-999f` sentinel was a magic real-looking heading that only worked by accident.
+     */
+    private var lastRenderedHeading: Float = Float.NaN
     private var lastRedrawMs: Long = 0L
 
     private var isCurrentlyMoving: Boolean = false
@@ -48,7 +54,7 @@ class NavigationMotionFilter(
         filteredPos = null
         lastRenderedPos = null
         lockedHeading = 0f
-        lastRenderedHeading = -999f
+        lastRenderedHeading = Float.NaN
         lastRedrawMs = 0L
         isCurrentlyMoving = false
         lastMovingMs = 0L

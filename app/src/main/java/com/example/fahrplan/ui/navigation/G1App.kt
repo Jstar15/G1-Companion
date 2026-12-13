@@ -888,6 +888,10 @@ fun G1App(
                         popUpTo(Screen.UiNoteDetailLatest.route) { inclusive = true }
                         launchSingleTop = true
                     }
+                } else {
+                    // Nothing to show (no notes yet, or the last one was deleted): leave the redirect
+                    // route instead of leaving the user on a blank holder that never resolves.
+                    navController.popBackStack()
                 }
             }
         }

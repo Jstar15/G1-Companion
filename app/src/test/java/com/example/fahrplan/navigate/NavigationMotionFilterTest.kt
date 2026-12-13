@@ -150,4 +150,44 @@ class NavigationMotionFilterTest {
         assertTrue(projected.lon.isFinite())
         assertTrue(projected.lat <= 90.0)
     }
+
+    // ---- Round 2 / R2.14: the "nothing rendered yet" sentinel is NaN, not -999f ---------------
+
+    @Test
+    fun theFirstFrameAfterConstructionAlwaysRedraws() {
+        // lastRenderedHeading starts as NaN ("unknown"), which shortestAngleDelta treats as a full
+        // turn, so the very first fix renders even when its heading sits inside the deadband.
+        val filter = NavigationMotionFilter(headingDeadbandDeg = 20f, minRedrawIntervalMs = 1_400L)
+        val first = filter.onGpsFix(
+            rawPos = GeoPoint(52.9850, -1.1500),
+            accuracyMeters = 8f,
+            speedMps = 2.0f,
+            bearingDegrees = 5f,
+            nowMs = 1_000L
+        )
+        assertTrue("first frame must redraw", first!!.shouldRedraw)
+    }
+
+    @Test
+    fun theFirstFrameAfterResetAlwaysRedraws() {
+        val filter = NavigationMotionFilter(headingDeadbandDeg = 20f, minRedrawIntervalMs = 1_400L)
+        filter.onGpsFix(
+            rawPos = GeoPoint(52.9850, -1.1500),
+            accuracyMeters = 8f,
+            speedMps = 2.0f,
+            bearingDegrees = 5f,
+            nowMs = 1_000L
+        )
+        filter.reset()
+
+        // Same position, same heading: without a reset sentinel this would be suppressed as "no change".
+        val afterReset = filter.onGpsFix(
+            rawPos = GeoPoint(52.9850, -1.1500),
+            accuracyMeters = 8f,
+            speedMps = 2.0f,
+            bearingDegrees = 5f,
+            nowMs = 3_000L
+        )
+        assertTrue("first frame after reset must redraw", afterReset!!.shouldRedraw)
+    }
 }
