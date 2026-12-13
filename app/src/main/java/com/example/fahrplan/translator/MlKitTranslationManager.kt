@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.translator
+package com.example.fahrplan.translator
 
 import android.util.Log
 import com.google.mlkit.common.model.DownloadConditions
@@ -223,7 +223,9 @@ class MlKitTranslationManager {
             ?: return Result.failure(IllegalArgumentException(MlKitLanguageMapper.formatUnsupportedError(listOf(appLangCode))))
 
         _packError.value = null
-        _downloadingLanguages.value = _downloadingLanguages.value + mlKitCode
+        // Atomic update: `value = value + code` lost a concurrent download's entry because two
+        // coroutines could read the same old set.
+        _downloadingLanguages.update { it + mlKitCode }
 
         val model = TranslateRemoteModel.Builder(mlKitCode).build()
         val conditions = DownloadConditions.Builder().build()
@@ -278,6 +280,10 @@ class MlKitTranslationManager {
             modelManager.deleteDownloadedModel(model)
                 .addOnSuccessListener {
                     _downloadedLanguages.update { it - mlKitCode }
+                    // The readiness check caches the last verified pair. Deleting an active pack left
+                    // checkPairReadiness() reporting "ready" forever, so the next translation failed
+                    // inside ML Kit instead of prompting for the pack again.
+                    verifiedPair = null
                     Log.d(TAG, "Deleted ML Kit language pack: $mlKitCode")
                     if (cont.isActive) cont.resume(Result.success(Unit))
                 }
