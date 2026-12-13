@@ -134,7 +134,12 @@ fun G1HomeScreen(
                             Text(
                                 text = if (batteryPercent != null) "$batteryPercent%" else "--",
                                 style = G1Type.MetricCaption,
-                                color = G1Colors.TextSecondary
+                                color = when {
+                                    batteryPercent == null -> G1Colors.TextDim
+                                    batteryPercent <= 20 -> G1Colors.Alert
+                                    batteryPercent <= 35 -> G1Colors.Highlight
+                                    else -> G1Colors.TextSecondary
+                                }
                             )
                         }
                     )
@@ -206,7 +211,7 @@ fun G1HomeScreen(
                     )
                     G1GridCard(
                         label = "Transcribe",
-                        icon = "icon_transcribe",
+                        icon = "icon_phone_voice_input",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTranscribe
                     )
@@ -220,7 +225,7 @@ fun G1HomeScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Walkie Talkie",
-                        icon = "icon_mic",
+                        icon = "icon_call",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenWalkieTalkie
                     )

@@ -64,7 +64,7 @@ fun G1SettingsRoute(
             ),
             "Companion" to listOf(
                 G1SettingRow(label = "Audio & Reading", icon = "icon_mic", onClick = onOpenCompanion),
-                G1SettingRow(label = "Speech Models", icon = "icon_list", onClick = onOpenModels),
+                G1SettingRow(label = "Speech Models", icon = "icon_inbox", onClick = onOpenModels),
                 G1SettingRow(label = "API Keys", icon = "icon_settings", onClick = onOpenApiKeys),
                 G1SettingRow(
                     label = "Replay intro",
