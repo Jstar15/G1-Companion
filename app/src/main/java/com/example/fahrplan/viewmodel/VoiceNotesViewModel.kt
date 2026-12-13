@@ -46,7 +46,6 @@ class VoiceNotesViewModel(
 ) : AndroidViewModel(application) {
 
     val micLoopbackController = MicLoopbackController(application, viewModelScope)
-    private var testDisplayJob: Job? = null
     private var liveNoteEngine: TranscriberEngine? = null
     private var liveNoteCollectJob: Job? = null
     private val liveNoteText = StringBuilder()
@@ -352,8 +351,6 @@ class VoiceNotesViewModel(
         } else {
             micLoopbackController.startRecording()
         }
-
-        testDisplayJob?.cancel()
     }
 
     fun clearError() {
@@ -367,8 +364,6 @@ class VoiceNotesViewModel(
             // Stop the recorder FIRST so the green listening indicator ends with the audio. The
             // live transcriber already holds the phrases; it is finalized below, never restarted.
             micLoopbackController.stopRecording()
-            testDisplayJob?.cancel()
-            testDisplayJob = null
             if (source == MicLoopbackController.AudioSource.GLASSES) {
                 repository.connectedG1?.stopEvenAIMode()
             }

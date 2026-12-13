@@ -7,7 +7,6 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.os.Binder
@@ -110,9 +109,6 @@ class LiveTranscriptionService : Service() {
     @Volatile private var audioRecord: AudioRecord? = null
 
     // --- Audio Focus Properties ---
-    private var audioManager: AudioManager? = null
-    private var audioFocusRequest: AudioFocusRequest? = null
-
     private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -705,8 +701,6 @@ class LiveTranscriptionService : Service() {
     }
 
     fun stopListening() {
-        // Temporarily instrumented to identify what stops a phone-mic session (see STOP_CALLER tag).
-        Log.i(TAG, "STOP_CALLER stopListening() invoked", Throwable("stopListening caller"))
         if (rawWavRecorder.isRecording.value) {
             rawWavRecorder.stop()
             isRecordingRawSample.value = false

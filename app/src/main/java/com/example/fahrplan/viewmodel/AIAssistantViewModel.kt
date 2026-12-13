@@ -61,7 +61,6 @@ class AIAssistantViewModel(
     val toolActions: SharedFlow<AIToolCall> = _toolActions.asSharedFlow()
 
     private var g1AudioJob: Job? = null
-    private var lastTriggerMs: Long = 0L
     private val messageLock = Any()
     private var pendingUserMessageId: Long? = null
     private var activeTurnUserMessageId: Long? = null

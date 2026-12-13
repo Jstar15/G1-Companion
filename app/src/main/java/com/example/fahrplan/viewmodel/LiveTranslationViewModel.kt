@@ -18,12 +18,9 @@ import com.example.fahrplan.utils.TtsManager
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LiveTranslationViewModel(
@@ -88,10 +85,8 @@ class LiveTranslationViewModel(
     val errorMessage = _errorMessage.asStateFlow()
 
     private var g1AudioJob: Job? = null
-    private var liveTranscriptionDisplayJob: Job? = null
     private val sentToGlassesIds = mutableSetOf<Long>()
     private val sentCorrectedIds = mutableSetOf<Long>()
-    private var lastHeadUpTriggerMs: Long = 0L
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
@@ -449,12 +444,6 @@ class LiveTranslationViewModel(
 
                     if (firstPacket == null) {
                         Log.e("LiveTranslationVM", "Glasses microphone failed to emit initial packets.")
-                        if (source == MicLoopbackController.AudioSource.MIXED) {
-                            // Mixed degrades to the available primary mic instead of failing.
-                            liveTranscriptionController.glassesMicFlow = null
-                            liveTranscriptionController.startListening()
-                            return@launch
-                        }
                         _errorMessage.value = "Translation failed: No audio received from glasses."
                         g1.setMicEnabled(false)
                         repository.displayManager.stopNativeMode()
@@ -484,13 +473,6 @@ class LiveTranslationViewModel(
             }
             liveTranscriptionController.startListening()
         }
-
-        liveTranscriptionDisplayJob?.cancel()
-        liveTranscriptionDisplayJob = viewModelScope.launch {
-            while (this.isActive) {
-                delay(5000.milliseconds)
-            }
-        }
     }
 
     fun clearError() {
@@ -503,8 +485,6 @@ class LiveTranslationViewModel(
         liveTranscriptionController.stopListening()
         repository.displayManager.setMicListening(false)
         repository.displayManager.stopNativeMode()
-        liveTranscriptionDisplayJob?.cancel()
-        liveTranscriptionDisplayJob = null
         if (source == MicLoopbackController.AudioSource.GLASSES ||
             source == MicLoopbackController.AudioSource.MIXED
         ) {

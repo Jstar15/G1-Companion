@@ -71,7 +71,6 @@ class LiveTranscriptionViewModel(
 
     private var g1AudioJob: Job? = null
     private var lastSentToGlassesId: Long = 0
-    private var lastHeadUpTriggerMs: Long = 0L
 
     private val languageIdentifier = LanguageIdentification.getClient()
 
@@ -287,11 +286,6 @@ class LiveTranscriptionViewModel(
 
                     if (firstPacket == null) {
                         Log.e("LiveTranscriptionVM", "Glasses microphone failed to emit initial packets.")
-                        if (source == MicLoopbackController.AudioSource.MIXED) {
-                            liveTranscriptionController.glassesMicFlow = null
-                            liveTranscriptionController.startListening()
-                            return@launch
-                        }
                         _errorMessage.value = "Transcription failed: No audio received from glasses."
                         g1.setMicEnabled(false)
                         repository.displayManager.stopNativeMode()

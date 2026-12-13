@@ -19,7 +19,6 @@ import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.ui.navigation.G1App
 import com.example.fahrplan.viewmodel.ConnectionViewModel
 import com.example.fahrplan.viewmodel.DeviceSettingsViewModel
-import com.example.fahrplan.viewmodel.HomeViewModel
 import com.example.fahrplan.viewmodel.LiveTranslationViewModel
 import com.example.fahrplan.viewmodel.LiveTranscriptionViewModel
 import com.example.fahrplan.viewmodel.VoiceNotesViewModel
@@ -42,9 +41,6 @@ class G1ViewModelFactory(
         return when {
             modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
                 SettingsViewModel(application, repository) as T
-            }
-            modelClass.isAssignableFrom(HomeViewModel::class.java) -> {
-                HomeViewModel(application, repository) as T
             }
             modelClass.isAssignableFrom(ConnectionViewModel::class.java) -> {
                 ConnectionViewModel(application, repository) as T
