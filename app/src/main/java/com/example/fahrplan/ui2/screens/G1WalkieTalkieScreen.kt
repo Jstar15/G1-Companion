@@ -64,8 +64,18 @@ fun G1WalkieTalkieScreen(
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    SideCard(controller.sideA, Modifier.weight(1f))
-                    SideCard(controller.sideB, Modifier.weight(1f))
+                    SideCard(
+                        side = controller.sideA,
+                        liveText = controller.partialA,
+                        error = controller.errorA,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SideCard(
+                        side = controller.sideB,
+                        liveText = controller.partialB,
+                        error = controller.errorB,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -162,7 +172,12 @@ fun G1WalkieTalkieScreen(
 }
 
 @Composable
-private fun SideCard(side: WalkieTalkieController.Side, modifier: Modifier = Modifier) {
+private fun SideCard(
+    side: WalkieTalkieController.Side,
+    liveText: String,
+    error: String?,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
@@ -201,6 +216,23 @@ private fun SideCard(side: WalkieTalkieController.Side, modifier: Modifier = Mod
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (!error.isNullOrBlank()) {
+            Text(
+                text = error,
+                style = G1Type.MetricCaption,
+                color = G1Colors.Alert,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else if (liveText.isNotBlank()) {
+            Text(
+                text = liveText,
+                style = G1Type.RowValue,
+                color = G1Colors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
