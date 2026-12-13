@@ -1409,18 +1409,39 @@ fun G1App(
             var historyCount by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(store.all().size)
             }
-            com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
-                model = model,
-                language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
-                historyCount = historyCount,
-                onModel = { navController.navigate(Screen.UiAssistantModel.route) },
-                onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
-                onClearHistory = {
-                    store.clear()
-                    historyCount = 0
-                },
-                onBack = { navController.popBackStack() }
-            )
+            val aiTeleprompterSpeed by settingsViewModel.aiTeleprompterSpeed.collectAsState()
+            var pickingTeleprompterSpeed by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            if (pickingTeleprompterSpeed) {
+                com.jstar.g1companion.ui2.screens.G1SingleSelectScreen(
+                    title = "Teleprompter speed",
+                    options = settingsViewModel.aiTeleprompterSpeedOptions(),
+                    selected = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
+                    onSelect = { label ->
+                        settingsViewModel.aiTeleprompterSpeedForLabel(label)?.let {
+                            settingsViewModel.setAiTeleprompterSpeed(it)
+                        }
+                        pickingTeleprompterSpeed = false
+                    },
+                    onBack = { pickingTeleprompterSpeed = false }
+                )
+            } else {
+                com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
+                    model = model,
+                    language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
+                    teleprompterSpeed = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
+                    historyCount = historyCount,
+                    onModel = { navController.navigate(Screen.UiAssistantModel.route) },
+                    onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
+                    onTeleprompterSpeed = { pickingTeleprompterSpeed = true },
+                    onClearHistory = {
+                        store.clear()
+                        historyCount = 0
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
         composable(Screen.UiAssistantLanguage.route) {
             val selectedCode by settingsViewModel.assistantLanguage.collectAsState()

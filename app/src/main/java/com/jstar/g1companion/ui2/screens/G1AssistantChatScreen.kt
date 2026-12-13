@@ -49,6 +49,11 @@ fun G1AssistantChatScreen(
     isListening: Boolean,
     selectedModel: String,
     errorMessage: String? = null,
+    teleprompterSpeedLabel: String = "1.0×",
+    canSlowDown: Boolean = true,
+    canSpeedUp: Boolean = true,
+    onSlowDown: () -> Unit = {},
+    onSpeedUp: () -> Unit = {},
     onOpenApiKeys: (() -> Unit)? = null,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -116,6 +121,36 @@ fun G1AssistantChatScreen(
                     Spacer(Modifier.height(16.dp))
                 }
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Teleprompter speed",
+                        style = G1Type.RowValue,
+                        color = G1Colors.TextSecondary
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpeedStepButton(label = "−", enabled = canSlowDown, onClick = onSlowDown)
+                        Text(
+                            text = teleprompterSpeedLabel,
+                            style = G1Type.RowLabel,
+                            color = G1Colors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(min = 44.dp)
+                        )
+                        SpeedStepButton(label = "+", enabled = canSpeedUp, onClick = onSpeedUp)
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     G1PrimaryAction(
                         label = if (isListening) "Stop" else "Engage",
@@ -169,6 +204,23 @@ private fun HeaderAction(icon: String, onClick: () -> Unit) {
             name = icon,
             modifier = Modifier.size(G1Dimens.HeaderIcon),
             tint = G1Colors.TextSecondary
+        )
+    }
+}
+
+@Composable
+private fun SpeedStepButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(width = 36.dp, height = 32.dp)
+            .background(G1Colors.SurfaceAlt, RoundedCornerShape(8.dp))
+            .g1Pressable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = G1Type.RowLabel,
+            color = if (enabled) G1Colors.TextPrimary else G1Colors.TextDim
         )
     }
 }

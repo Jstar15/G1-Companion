@@ -16,9 +16,11 @@ import androidx.compose.runtime.setValue
 fun G1AssistantSettingsScreen(
     model: String,
     language: String,
+    teleprompterSpeed: String = "1.0× (Normal)",
     historyCount: Int,
     onModel: () -> Unit,
     onLanguage: () -> Unit,
+    onTeleprompterSpeed: () -> Unit = {},
     onClearHistory: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -30,6 +32,13 @@ fun G1AssistantSettingsScreen(
             "Model" to listOf(
                 G1SettingRow(label = "AI Model", value = model, onClick = onModel),
                 G1SettingRow(label = "Spoken language", value = language, onClick = onLanguage)
+            ),
+            "Glasses HUD" to listOf(
+                G1SettingRow(
+                    label = "Teleprompter speed",
+                    value = teleprompterSpeed,
+                    onClick = onTeleprompterSpeed
+                )
             ),
             "History" to listOf(
                 G1SettingRow(

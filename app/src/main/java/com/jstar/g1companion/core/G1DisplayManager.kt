@@ -87,6 +87,14 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     @Volatile
     var readPaceMultiplier: Float = 1.0f // 0.5x = faster, 1.0x = balanced default, 2.0x = slower
 
+    /**
+     * AI Assistant teleprompter scroll speed multiplier:
+     * 0.5f = half speed (slower), 1.0f = normal default, 2.0f = double speed (faster).
+     * Applied live on every 80 ms tick of the AI teleprompter loop.
+     */
+    @Volatile
+    var aiTeleprompterSpeed: Float = 1.0f
+
     @Volatile
     var maxCharsPerLine: Int = DEFAULT_CHARS_PER_LINE // Configurable HUD text width (18..50, default 33)
 
@@ -772,7 +780,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     } else {
                         (380L + topLineLen * 18L).coerceIn(600L, 1050L)
                     }
-                    val targetHoldMs = (baseHoldMs * readPaceMultiplier).toLong().coerceIn(350L, 3000L)
+                    val targetHoldMs = computeAiHoldMs(
+                        baseHoldMs = baseHoldMs,
+                        aiSpeed = aiTeleprompterSpeed,
+                        readPaceMultiplier = readPaceMultiplier
+                    )
                     val elapsed = System.currentTimeMillis() - windowFirstShownMs
                     if (elapsed >= targetHoldMs) {
                         startLine += 1
@@ -1133,6 +1145,23 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         private const val MAX_LINES = 4
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
+        const val MIN_AI_TELEPROMPTER_SPEED = 0.5f
+        const val MAX_AI_TELEPROMPTER_SPEED = 2.0f
+
+        /**
+         * Pure hold-time calculation for the AI Assistant teleprompter.
+         * Higher [aiSpeed] means faster scrolling (shorter hold per line); lower [aiSpeed] means
+         * slower scrolling (longer hold per line).
+         */
+        fun computeAiHoldMs(
+            baseHoldMs: Long,
+            aiSpeed: Float,
+            readPaceMultiplier: Float = 1.0f
+        ): Long {
+            val safeSpeed = aiSpeed.coerceIn(MIN_AI_TELEPROMPTER_SPEED, MAX_AI_TELEPROMPTER_SPEED)
+            val safePace = readPaceMultiplier.coerceIn(0.5f, 2.0f)
+            return (baseHoldMs * safePace / safeSpeed).toLong().coerceIn(250L, 4500L)
+        }
         /** Blanked-HUD keep-alive; must stay below the glasses' ~12 s sleep window. */
         private const val BLANK_KEEP_ALIVE_INTERVAL_MS = 9_000L
         /**

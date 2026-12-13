@@ -51,6 +51,11 @@ class AIAssistantViewModel(
         prefs.getString("assistant_model", REALTIME_MODEL)?.takeIf { it.isNotBlank() } ?: REALTIME_MODEL
     )
     val selectedModel = _selectedModel.asStateFlow()
+    val teleprompterSpeed = settings.aiTeleprompterSpeed
+
+    fun slowerTeleprompter() = settings.stepAiTeleprompterSpeed(-1)
+    fun fasterTeleprompter() = settings.stepAiTeleprompterSpeed(+1)
+    fun teleprompterSpeedShortLabel(speed: Float): String = settings.aiTeleprompterSpeedShortLabel(speed)
 
     /** True when the selected model runs the text chat pipeline instead of the realtime socket. */
     private fun isChatModel(model: String): Boolean =
