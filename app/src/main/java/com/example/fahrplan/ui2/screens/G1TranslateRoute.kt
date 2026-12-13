@@ -90,6 +90,7 @@ fun G1TranslateRoute(
         canSwapSource = settings.canSelectSourceLanguage(targetCode),
         onEngage = { translation.startLiveTranscription() },
         onStop = { translation.stopLiveTranscription() },
+        onClear = { translation.clearLiveTranscription() },
         onBack = onBack,
         onOpenTranslationSettings = onOpenFeatureSettings
     )

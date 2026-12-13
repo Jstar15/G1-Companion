@@ -40,6 +40,7 @@ import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
+import com.example.fahrplan.ui2.components.G1ClearAction
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1Wheel
@@ -77,6 +78,7 @@ fun G1TranslateScreen(
     onSwap: () -> Unit,
     onEngage: () -> Unit,
     onStop: () -> Unit,
+    onClear: () -> Unit,
     onBack: () -> Unit,
     canSwapSource: Boolean = true,
     onOpenTranslationSettings: (() -> Unit)? = null
@@ -214,15 +216,19 @@ fun G1TranslateScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                     }
-                    G1PrimaryAction(
-                        label = when {
-                            isStarting -> "Starting\u2026"
-                            isListening -> "Stop"
-                            else -> "Engage"
-                        },
-                        enabled = !isStarting,
-                        onClick = { if (isListening) onStop() else onEngage() }
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        G1PrimaryAction(
+                            label = when {
+                                isStarting -> "Starting\u2026"
+                                isListening -> "Stop"
+                                else -> "Engage"
+                            },
+                            modifier = Modifier.weight(1f),
+                            enabled = !isStarting,
+                            onClick = { if (isListening) onStop() else onEngage() }
+                        )
+                        G1ClearAction(onClick = onClear)
+                    }
                 }
             }
         }

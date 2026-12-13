@@ -76,6 +76,7 @@ fun G1TranscribeRoute(
         isStarting = false,
         onEngage = { transcription.startLiveTranscription() },
         onStop = { transcription.stopLiveTranscription() },
+        onClear = { transcription.clearLiveTranscription() },
         onBack = onBack,
         onOpenSettings = onOpenSettings
     )

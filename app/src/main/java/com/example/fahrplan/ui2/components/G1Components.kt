@@ -275,6 +275,31 @@ fun G1PrimaryAction(
     }
 }
 
+/** Compact destructive/secondary action that sits to the right of a primary button. */
+@Composable
+fun G1ClearAction(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(52.dp)
+            .background(
+                if (enabled) G1Colors.Surface else G1Colors.Surface.copy(alpha = 0.6f),
+                RoundedCornerShape(G1Dimens.ButtonRadius)
+            )
+            .g1Pressable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        G1Icon(
+            name = "icon_delete",
+            modifier = Modifier.size(20.dp),
+            tint = if (enabled) G1Colors.TextSecondary else G1Colors.TextDim
+        )
+    }
+}
+
 /** Small helper copy under groups (`To use the phone's microphone\u2026`). */
 @Composable
 fun G1HelperText(text: String, modifier: Modifier = Modifier) {

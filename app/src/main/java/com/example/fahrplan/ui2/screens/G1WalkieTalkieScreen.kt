@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.controller.MicLoopbackController
+import com.example.fahrplan.ui2.components.G1ClearAction
 import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
@@ -143,10 +144,19 @@ fun G1WalkieTalkieScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    G1PrimaryAction(
-                        label = if (controller.isListening) "Stop listening" else "Start listening",
-                        onClick = { if (controller.isListening) controller.stop() else controller.start() }
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        G1PrimaryAction(
+                            label = if (controller.isListening) "Stop listening" else "Start listening",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (controller.isListening) controller.stop() else controller.start()
+                            }
+                        )
+                        G1ClearAction(
+                            enabled = controller.messages.isNotEmpty(),
+                            onClick = { controller.clearMessages() }
+                        )
+                    }
                 }
                 G1HelperText(
                     "Shared ${micLabel(controller.sharedMic)} feeds both models. A (${controller.sideA.asrModel} / " +
