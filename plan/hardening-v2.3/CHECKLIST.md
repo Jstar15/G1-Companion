@@ -84,4 +84,4 @@ No `[ ] TODO` may remain at the exit condition.
 | 5 | G5 26-route smoke sweep | PASS (run after the T6.5 fixes) - 26/26 routes captured by `audio-lab/ui_shots.py` on the Pixel 7, `adb logcat -b crash` empty; repeated after the app-level `G1Theme` change with the same result, plus a light-mode pass |
 | 6 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 295 tests, 0 failures |
 | 6 | Device checks for the security/download work | PASS - plaintext `api_key` absent from `g1_settings.xml` after launch, `g1_secure.xml` holds the GCM ciphertext, and Settings > API Keys still shows the masked key; reset-row two-tap confirm exercised on device |
-| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (HEAD `9012331`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs) |
+| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (HEAD `8d3cbeb`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors, 0 skipped**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs, `app-debug.apk` 386,724,774 bytes) |
