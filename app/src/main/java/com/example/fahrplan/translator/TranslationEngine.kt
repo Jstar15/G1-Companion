@@ -312,15 +312,22 @@ class TranslationEngine(
                     object : Translator.TranslateListener {
                         override fun onTranslatedText(textToTranslate: String, translatedText: String, isFinal: Boolean) {
                             if (isFinal) {
+                                val cleaned = sanitizeLocalRepetition(translatedText)
+                                if (cleaned != translatedText) {
+                                    Log.w(
+                                        "TranslationEngine",
+                                        "Collapsed repeated local translation (${translatedText.length} -> ${cleaned.length} chars)"
+                                    )
+                                }
                                 val cacheKey = "${model.lowercase()}|${request.sourceLang.lowercase()}|${request.targetLang.lowercase()}|${request.originalText}"
-                                localTranslationCache[cacheKey] = translatedText
+                                localTranslationCache[cacheKey] = cleaned
                                 _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                                     if (phrase.id == request.phraseId) {
-                                        phrase.copy(translatedText = translatedText, confidence = "high")
+                                        phrase.copy(translatedText = cleaned, confidence = "high")
                                     } else phrase
                                 }
                                 synchronized(contextLock) {
-                                    contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
+                                    contextBuffer.add(ContextTurn(request.timingTag, request.originalText, cleaned))
                                     if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
                                 }
                                 finish()
@@ -334,6 +341,64 @@ class TranslationEngine(
                     }
                 ) ?: finish()
             }
+        }
+    }
+
+    /**
+     * Local NLLB occasionally gets stuck in a decoding loop and returns the same word/phrase dozens
+     * of times. Keep at most two consecutive copies, and cap pathological output length.
+     */
+    internal fun sanitizeLocalRepetition(text: String, maxRepeats: Int = 2): String {
+        val normalized = text.replace(Regex("\\s+"), " ").trim()
+        if (normalized.isEmpty()) return normalized
+        // Cap before the n-gram scan so a pathological local decode cannot stall the thread.
+        val source = if (normalized.length > 20_000) normalized.take(20_000) else normalized
+
+        // Scripts without spaces can repeat one whole unit; detect a string made only of 3+ copies.
+        if (!source.contains(' ')) {
+            for (unit in 1..minOf(40, source.length / 3)) {
+                if (source.length % unit != 0) continue
+                val first = source.substring(0, unit)
+                if (source.chunked(unit).all { it == first }) {
+                    return List(maxRepeats) { first }.joinToString("")
+                }
+            }
+        }
+
+        val tokens = source.split(' ')
+        if (tokens.size < 3) return normalized
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < tokens.size) {
+            var handled = false
+            val maxUnit = minOf(8, (tokens.size - i) / 2)
+            for (unit in maxUnit downTo 1) {
+                val phrase = tokens.subList(i, i + unit)
+                var repeats = 1
+                while (i + (repeats + 1) * unit <= tokens.size) {
+                    val next = tokens.subList(i + repeats * unit, i + (repeats + 1) * unit)
+                    if (!next.indices.all { phrase[it].equals(next[it], ignoreCase = true) }) break
+                    repeats++
+                }
+                if (repeats > 1) {
+                    repeat(minOf(repeats, maxRepeats)) { out.addAll(phrase) }
+                    i += repeats * unit
+                    handled = true
+                    break
+                }
+            }
+            if (!handled) {
+                out.add(tokens[i])
+                i++
+            }
+        }
+        val collapsed = out.joinToString(" ")
+        return if (collapsed.length > 4_000) {
+            collapsed.take(4_000).substringBeforeLast(' ', collapsed.take(4_000)).ifBlank {
+                collapsed.take(4_000)
+            }
+        } else {
+            collapsed
         }
     }
 
