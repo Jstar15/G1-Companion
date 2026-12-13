@@ -1,4 +1,4 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.app.DownloadManager
@@ -6,7 +6,9 @@ import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.download.ModelDownloader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -76,58 +78,66 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun startPolling() {
-        viewModelScope.launch {
-            while (true) {
-                updateActiveDownloads()
-                delay(500) // Poll more frequently (twice a second)
+        // File-system checks and DownloadManager queries are disk work; they used to run on the
+        // Main dispatcher twice a second for as long as the screen existed.
+        viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val idle = updateActiveDownloads()
+                // A finished/idle downloader does not need a 500 ms poll; just keep the list fresh.
+                delay(if (idle) 5_000 else 500)
             }
         }
     }
 
-    private fun updateActiveDownloads() {
+    /** Returns true when no download is active (the caller can back off). */
+    private fun updateActiveDownloads(): Boolean {
         val currentDownloadId = prefs.getLong("currentDownloadId", -1)
         if (currentDownloadId == -1L) {
-            // Always refresh once in a while to ensure filesystem sync, 
+            // Always refresh once in a while to ensure filesystem sync,
             // especially when transitioning to no active downloads.
             refreshStatuses()
-            return
+            return true
         }
 
+        // `.use` closes the cursor on every path (including the early return and exceptions).
         val cursor = downloader.query(currentDownloadId)
-        if (cursor != null && cursor.moveToFirst()) {
-            val statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            val bytesDownloadedIndex = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-            val totalBytesIndex = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-            val urlIndex = cursor.getColumnIndex(DownloadManager.COLUMN_URI)
+        cursor.use { c ->
+            if (c != null && c.moveToFirst()) {
+                val statusIndex = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val bytesDownloadedIndex = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                val totalBytesIndex = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val urlIndex = c.getColumnIndex(DownloadManager.COLUMN_URI)
 
-            if (statusIndex != -1 && bytesDownloadedIndex != -1 && totalBytesIndex != -1 && urlIndex != -1) {
-                val status = cursor.getInt(statusIndex)
-                val bytesDownloaded = cursor.getLong(bytesDownloadedIndex)
-                val totalBytes = cursor.getLong(totalBytesIndex)
-                val url = cursor.getString(urlIndex)
+                if (statusIndex != -1 && bytesDownloadedIndex != -1 && totalBytesIndex != -1 && urlIndex != -1) {
+                    val status = c.getInt(statusIndex)
+                    val bytesDownloaded = c.getLong(bytesDownloadedIndex)
+                    val totalBytes = c.getLong(totalBytesIndex)
+                    val url = c.getString(urlIndex)
 
-                var progress = if (totalBytes > 0) bytesDownloaded.toFloat() / totalBytes else 0f
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    progress = 1f
-                }
-                
-                _downloadStatuses.value = _downloadStatuses.value.map {
-                    if (it.url == url) {
-                        it.copy(progress = progress, status = status)
-                    } else {
-                        it
+                    var progress = if (totalBytes > 0) bytesDownloaded.toFloat() / totalBytes else 0f
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        progress = 1f
                     }
-                }
 
-                if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) {
-                    refreshStatuses()
+                    _downloadStatuses.value = _downloadStatuses.value.map {
+                        if (it.url == url) {
+                            it.copy(progress = progress, status = status)
+                        } else {
+                            it
+                        }
+                    }
+
+                    if (status == DownloadManager.STATUS_SUCCESSFUL || status == DownloadManager.STATUS_FAILED) {
+                        refreshStatuses()
+                        return true
+                    }
+                    return false
                 }
             }
-            cursor.close()
-        } else {
-            // If currentDownloadId is set but query fails, it might have finished and cleared from DownloadManager.
-            refreshStatuses()
         }
+        // If currentDownloadId is set but query fails, it might have finished and cleared from DownloadManager.
+        refreshStatuses()
+        return true
     }
 
     fun startDownloads() {

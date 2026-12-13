@@ -166,42 +166,91 @@ data class ZipformerModelSpec(
         @JvmStatic
         fun extractInt8FromArchive(archiveFile: File, destDir: File): Boolean {
             if (!archiveFile.exists()) return false
-            if (!destDir.exists()) destDir.mkdirs()
+
+            // Extract into a sibling staging directory and swap it in only once every required file
+            // is present. Writing straight into destDir meant a killed extraction (the process can
+            // be stopped at any time during a multi-minute 635 MB unpack) left a half-written model
+            // that looked installed.
+            val staging = File(destDir.parentFile, destDir.name + ".tmp")
+            if (staging.exists()) staging.deleteRecursively()
+            if (!staging.mkdirs()) return false
 
             val buffer = ByteArray(64 * 1024)
+            try {
+                FileInputStream(archiveFile).use { fis ->
+                    BufferedInputStream(fis, 64 * 1024).use { bis ->
+                        BZip2CompressorInputStream(bis).use { bzis ->
+                            TarArchiveInputStream(bzis).use { tis ->
+                                while (true) {
+                                    val entry = tis.nextEntry ?: break
+                                    if (entry.isDirectory) continue
+                                    val baseName = File(entry.name).name
+                                    if (!isWantedModelFile(baseName)) continue
 
-            FileInputStream(archiveFile).use { fis ->
-                BufferedInputStream(fis, 64 * 1024).use { bis ->
-                    BZip2CompressorInputStream(bis).use { bzis ->
-                        TarArchiveInputStream(bzis).use { tis ->
-                            while (true) {
-                                val entry = tis.nextEntry ?: break
-                                if (entry.isDirectory) continue
-                                val baseName = File(entry.name).name
-                                if (!isWantedModelFile(baseName)) continue
-
-                                val outFile = File(destDir, baseName)
-                                FileOutputStream(outFile).use { fos ->
-                                    while (true) {
-                                        val read = tis.read(buffer)
-                                        if (read <= 0) break
-                                        fos.write(buffer, 0, read)
+                                    // Each entry is itself written to .part first, so a truncated
+                                    // encoder can never masquerade as a complete one.
+                                    val partFile = File(staging, "$baseName.part")
+                                    FileOutputStream(partFile).use { fos ->
+                                        var written = 0L
+                                        while (true) {
+                                            val read = tis.read(buffer)
+                                            if (read <= 0) break
+                                            fos.write(buffer, 0, read)
+                                            written += read
+                                        }
+                                        fos.fd.sync()
+                                        if (entry.size > 0 && written != entry.size) {
+                                            throw java.io.IOException(
+                                                "Short read for $baseName: $written/${entry.size}"
+                                            )
+                                        }
+                                    }
+                                    val outFile = File(staging, baseName)
+                                    if (!partFile.renameTo(outFile)) {
+                                        partFile.copyTo(outFile, overwrite = true)
+                                        partFile.delete()
                                     }
                                 }
                             }
                         }
                     }
                 }
+            } catch (e: Exception) {
+                staging.deleteRecursively()
+                throw e
             }
 
-            val ok = findRoleFile(destDir, "encoder") != null &&
-                findRoleFile(destDir, "decoder") != null &&
-                findRoleFile(destDir, "joiner") != null &&
-                File(destDir, "tokens.txt").let { it.isFile && it.length() > 0L }
-            if (ok) {
-                archiveFile.delete()
+            val ok = findRoleFile(staging, "encoder") != null &&
+                findRoleFile(staging, "decoder") != null &&
+                findRoleFile(staging, "joiner") != null &&
+                File(staging, "tokens.txt").let { it.isFile && it.length() > 0L }
+            if (!ok) {
+                staging.deleteRecursively()
+                return false
             }
-            return ok
+
+            // Swap the finished directory in.
+            if (destDir.exists() && !destDir.deleteRecursively()) {
+                staging.deleteRecursively()
+                return false
+            }
+            if (!staging.renameTo(destDir)) {
+                // Same-filesystem rename should always work; fall back to a copy so the download is
+                // not lost if it does not.
+                if (!destDir.mkdirs()) {
+                    staging.deleteRecursively()
+                    return false
+                }
+                val moved = staging.listFiles()?.all { f ->
+                    val target = File(destDir, f.name)
+                    f.renameTo(target) || runCatching { f.copyTo(target, overwrite = true) }.isSuccess
+                } ?: false
+                staging.deleteRecursively()
+                if (!moved) return false
+            }
+
+            archiveFile.delete()
+            return true
         }
     }
 }

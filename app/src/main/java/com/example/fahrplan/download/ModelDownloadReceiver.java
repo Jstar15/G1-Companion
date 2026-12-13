@@ -90,12 +90,25 @@ public class ModelDownloadReceiver extends BroadcastReceiver {
         if (!destFile.getParentFile().exists()) {
             destFile.getParentFile().mkdirs();
         }
+        // transferFrom() can return 0 before the file is complete on some filesystems; the old
+        // single call silently produced a truncated model that was then reported as installed.
+        long size = sourceFile.length();
+        long transferred = 0L;
         try (FileChannel source = new FileInputStream(sourceFile).getChannel();
              FileChannel destination = new FileOutputStream(destFile).getChannel()) {
-            destination.transferFrom(source, 0, source.size());
+            while (transferred < size) {
+                long moved = destination.transferFrom(source, transferred, size - transferred);
+                if (moved <= 0) {
+                    break;
+                }
+                transferred += moved;
+            }
         }
-        if (sourceFile.exists()) {
-            sourceFile.delete();
+        if (destFile.length() != size) {
+            throw new IOException("Copy incomplete: " + destFile.length() + "/" + size + " bytes");
+        }
+        if (sourceFile.exists() && !sourceFile.delete()) {
+            Log.w(TAG, "Could not delete source archive " + sourceFile.getAbsolutePath());
         }
     }
 }
