@@ -65,17 +65,18 @@ class DeepFilterNetHelper(private val context: Context) {
                 longArrayOf(1)
             )
 
-            val inputs = mapOf(
-                "input_frame" to inputTensor,
-                "states" to statesTensor,
-                "atten_lim_db" to attenTensor
-            )
-
-            val result = currentSession.run(inputs)
-            result.close()
-            inputTensor.close()
-            statesTensor.close()
-            attenTensor.close()
+            try {
+                val inputs = mapOf(
+                    "input_frame" to inputTensor,
+                    "states" to statesTensor,
+                    "atten_lim_db" to attenTensor
+                )
+                currentSession.run(inputs).close()
+            } finally {
+                inputTensor.close()
+                statesTensor.close()
+                attenTensor.close()
+            }
 
             // Reset recurrent state back to zero
             stateArray = FloatArray(stateSize)
@@ -86,6 +87,8 @@ class DeepFilterNetHelper(private val context: Context) {
         }
     }
 
+    /** Clears recurrent state and any partially buffered audio. */
+    @Synchronized
     fun reset() {
         stateArray = FloatArray(stateSize)
         buffer.clear()
@@ -101,15 +104,32 @@ class DeepFilterNetHelper(private val context: Context) {
             buffer.clear()
         }
 
-        buffer.put(pcmData)
-        buffer.flip()
+        val outputStream = ByteArrayOutputStream(pcmData.size + frameBytes)
+        var offset = 0
+        // Feed the ring buffer in pieces that fit. A packet larger than the 19,200-byte buffer
+        // used to throw BufferOverflowException mid-recording.
+        while (offset < pcmData.size) {
+            val take = minOf(buffer.remaining(), pcmData.size - offset)
+            buffer.put(pcmData, offset, take)
+            offset += take
+            drainFullFrames(currentSession, strength, outputStream)
+        }
+        return outputStream.toByteArray()
+    }
 
-        val outputStream = ByteArrayOutputStream()
+    /** Processes every complete 960-byte frame currently buffered. */
+    private fun drainFullFrames(
+        currentSession: OrtSession,
+        strength: Float,
+        outputStream: ByteArrayOutputStream
+    ) {
+        if (buffer.position() < frameBytes) return
+
         val chunkBytes = ByteArray(frameBytes)
         val originalChunkFloats = FloatArray(frameSamples)
         val processedChunkFloats = FloatArray(frameSamples)
 
-        // Process audio exactly 960 bytes (480 samples) at a time
+        buffer.flip()
         while (buffer.remaining() >= frameBytes) {
             buffer.get(chunkBytes)
 
@@ -122,6 +142,10 @@ class DeepFilterNetHelper(private val context: Context) {
                 processedChunkFloats[i] = sample
             }
 
+            var inputRef: OnnxTensor? = null
+            var statesRef: OnnxTensor? = null
+            var attenRef: OnnxTensor? = null
+            var resultRef: OrtSession.Result? = null
             try {
                 // 1. Prepare ONNX input tensors
                 val inputTensor = OnnxTensor.createTensor(
@@ -129,16 +153,19 @@ class DeepFilterNetHelper(private val context: Context) {
                     FloatBuffer.wrap(processedChunkFloats),
                     longArrayOf(frameSamples.toLong())
                 )
+                inputRef = inputTensor
                 val statesTensor = OnnxTensor.createTensor(
                     env,
                     FloatBuffer.wrap(stateArray),
                     longArrayOf(stateSize.toLong())
                 )
+                statesRef = statesTensor
                 val attenTensor = OnnxTensor.createTensor(
                     env,
                     FloatBuffer.wrap(floatArrayOf(0.0f)),
                     longArrayOf(1)
                 )
+                attenRef = attenTensor
 
                 val inputs = mapOf(
                     "input_frame" to inputTensor,
@@ -148,6 +175,7 @@ class DeepFilterNetHelper(private val context: Context) {
 
                 // 2. Run Inference
                 val result = currentSession.run(inputs)
+                resultRef = result
 
                 // 3. Extract Output Audio
                 val outputValue = result.get("enhanced_audio_frame").orElseThrow {
@@ -160,12 +188,7 @@ class DeepFilterNetHelper(private val context: Context) {
                     IllegalStateException("Output new_states missing")
                 } as OnnxTensor
                 newStatesValue.floatBuffer.get(stateArray)
-
-                // 5. Clean up ONNX tensors and result container
-                inputTensor.close()
-                statesTensor.close()
-                attenTensor.close()
-                result.close()
+                sanitizeState()
 
                 // Mix dry and wet signals based on strength
                 if (strength < 1.0f) {
@@ -186,13 +209,36 @@ class DeepFilterNetHelper(private val context: Context) {
             } catch (e: Exception) {
                 Log.e(TAG, "DeepFilterNet processing error in loop", e)
                 outputStream.write(chunkBytes)
+            } finally {
+                // Every per-frame tensor and the result container must be released even when the
+                // inference or the output extraction throws; this leaked up to 100 tensors/sentence.
+                runCatching { resultRef?.close() }
+                runCatching { inputRef?.close() }
+                runCatching { statesRef?.close() }
+                runCatching { attenRef?.close() }
             }
         }
-
         buffer.compact()
-        return outputStream.toByteArray()
     }
 
+    /**
+     * A single non-finite recurrent state poisons every later frame (NaN spreads through the
+     * network). Zero just the offending entries so audio keeps flowing.
+     */
+    private fun sanitizeState() {
+        var repaired = 0
+        for (i in stateArray.indices) {
+            if (!stateArray[i].isFinite()) {
+                stateArray[i] = 0.0f
+                repaired++
+            }
+        }
+        if (repaired > 0) {
+            Log.w(TAG, "DeepFilterNet recurrent state had $repaired non-finite values; zeroed them")
+        }
+    }
+
+    @Synchronized
     fun release() {
         session?.close()
         session = null

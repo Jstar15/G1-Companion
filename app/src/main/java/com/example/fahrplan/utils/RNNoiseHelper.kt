@@ -22,23 +22,39 @@ class RNNoiseHelper {
     private val chunkBytes = ByteArray(frameBytes)
     private val chunkFloats = FloatArray(frameSamples)
 
+    /**
+     * Rebuilds the native state. Synchronised because the native pointer is freed and recreated
+     * here: a concurrent (or Main-dispatched) [process] used to be able to call into freed memory.
+     */
+    @Synchronized
     fun reset() {
         buffer.clear()
         release() // Clean up old state if we are restarting
         rnnoiseState = Cpp.createRNNoiseState()
     }
 
+    @Synchronized
     fun process(pcmData: ByteArray): ByteArray {
         if (rnnoiseState == 0L) return pcmData // Failsafe if not initialized
 
-        buffer.put(pcmData)
+        val outputStream = ByteArrayOutputStream(pcmData.size + frameBytes)
+        var offset = 0
+        // Feed the ring buffer in pieces small enough to fit. A single packet larger than the
+        // 19,200-byte buffer used to throw BufferOverflowException.
+        while (offset < pcmData.size) {
+            val take = minOf(buffer.remaining(), pcmData.size - offset)
+            buffer.put(pcmData, offset, take)
+            offset += take
+            drainFullFrames(outputStream)
+        }
+        return outputStream.toByteArray()
+    }
+
+    /** Processes every complete 960-byte frame currently buffered. */
+    private fun drainFullFrames(outputStream: ByteArrayOutputStream) {
+        if (buffer.position() < frameBytes) return
         buffer.flip()
-
-        val outputStream = ByteArrayOutputStream()
-
-        // Process audio exactly 960 bytes at a time
         while (buffer.remaining() >= frameBytes) {
-
             // 1. Read exactly 960 bytes from the buffer
             buffer.get(chunkBytes)
 
@@ -77,12 +93,11 @@ class RNNoiseHelper {
             // 5. Write the cleaned chunk to the output stream
             outputStream.write(chunkBytes)
         }
-
         // Keep any leftover bytes (under 960) for the next incoming packet
         buffer.compact()
-        return outputStream.toByteArray()
     }
 
+    @Synchronized
     fun release() {
         if (rnnoiseState != 0L) {
             Cpp.destroyRNNoiseState(rnnoiseState)
