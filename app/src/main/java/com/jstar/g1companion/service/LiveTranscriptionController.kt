@@ -9,7 +9,7 @@ import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.jstar.g1companion.audio.AudioTelemetrySnapshot
+import com.jstar.speechdsp.AudioTelemetrySnapshot
 import com.jstar.g1companion.transcribe.TranscriberEngine
 import com.jstar.g1companion.transcribe.TranscriberRegistry
 import com.jstar.g1companion.service.LiveTranscriptionService

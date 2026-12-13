@@ -10,14 +10,24 @@ import android.util.Log
 import java.io.RandomAccessFile
 import com.jstar.g1companion.BuildConfig
 import com.jstar.g1companion.service.MicLoopbackController
+import com.jstar.g1companion.service.toMicProfile
 import com.jstar.g1companion.transcribe.CloudWhisperTranscriber
 import com.jstar.g1companion.transcribe.NativeSpeechTranscriber
 import com.jstar.g1companion.transcribe.TranscriberEngine
 import com.jstar.g1companion.utils.AudioCapturePipeline
-import com.jstar.g1companion.utils.AudioClassifierHelper
-import com.jstar.g1companion.utils.DeepFilterNetHelper
-import com.jstar.g1companion.utils.HighPassFilter
-import com.jstar.g1companion.utils.RNNoiseHelper
+import com.jstar.speechdsp.AudioClassifierHelper
+import com.jstar.speechdsp.CausalDereverbFilter
+import com.jstar.speechdsp.NeuralAdaptiveAudioEngine
+import com.jstar.speechdsp.SpeechGatedGainController
+import com.jstar.speechdsp.VocalPresenceEqFilter
+import com.jstar.speechdsp.YamnetScores
+import com.jstar.speechdsp.MicProfile
+import com.jstar.speechdsp.DspTargetProfile
+import com.jstar.speechdsp.AudioEnvironmentMode
+import com.jstar.speechdsp.MicCalibration
+import com.jstar.speechdsp.DeepFilterNetHelper
+import com.jstar.speechdsp.HighPassFilter
+import com.jstar.speechdsp.RNNoiseHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -284,9 +294,9 @@ object AudioBenchmarkRunner {
             micSource.equals("bluetooth", ignoreCase = true) -> MicLoopbackController.AudioSource.BLUETOOTH
             else -> MicLoopbackController.AudioSource.PHONE
         }
-        val agc = SpeechGatedGainController().apply { reset(audioSourceEnum) }
+        val agc = SpeechGatedGainController().apply { reset(audioSourceEnum.toMicProfile()) }
         val neuralEngine = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) {
-            NeuralAdaptiveAudioEngine(context).apply { reset(audioSourceEnum) }
+            NeuralAdaptiveAudioEngine(context).apply { reset(audioSourceEnum.toMicProfile()) }
         } else null
         val yamnetHelper = if (mode == BenchmarkMode.ONNX || mode == BenchmarkMode.CLOUD_ONNX || mode == BenchmarkMode.ZIPFORMER_ONNX) AudioClassifierHelper(context) else null
         val yamnetRing = FloatArray(16_000)

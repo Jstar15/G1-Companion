@@ -1,5 +1,11 @@
 package com.jstar.g1companion.cpp
 
+/**
+ * LC3 codec bridge for the G1 glasses' BLE microphone.
+ *
+ * RNNoise used to live here as well; it now belongs to `com.github.Jstar15:adaptive-speech-dsp`
+ * (`libdsp_rnnoise.so`), so this class is only the glasses codec plus SentencePiece's sibling JNI.
+ */
 object Cpp {
 
     init {
@@ -18,13 +24,4 @@ object Cpp {
     // NEW: Method to trigger PLC for missing frames
     @JvmStatic
     external fun concealLC3(state: Long, numFrames: Int, sampleRate: Int): ByteArray
-
-    @JvmStatic
-    external fun rnNoise(st: Long, input: FloatArray): FloatArray
-
-    @JvmStatic
-    external fun createRNNoiseState(): Long
-
-    @JvmStatic
-    external fun destroyRNNoiseState(st: Long)
 }

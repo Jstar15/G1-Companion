@@ -2,7 +2,7 @@ package com.jstar.g1companion.transcribe
 
 import android.content.Context
 import android.util.Log
-import com.jstar.g1companion.audio.SileroVadHelper
+import com.jstar.speechdsp.SileroVadHelper
 import com.jstar.g1companion.download.ZipformerModelSpec
 import com.jstar.g1companion.utils.WhisperTranscriptFilter
 import com.k2fsa.sherpa.onnx.FeatureConfig

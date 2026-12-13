@@ -7,7 +7,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "include/lc3.h"
-#include "include/rnnoise.h"
+
 #include <android/log.h>
 #include <cstring>
 #include <cerrno>
@@ -255,43 +255,4 @@ Java_com_jstar_g1companion_cpp_Cpp_concealLC3(JNIEnv *env, jclass instance, jlon
 
     free(outArray);
     return resultArray != nullptr ? resultArray : emptyBytes(env, "concealLC3");
-}
-
-extern "C" JNIEXPORT jfloatArray JNICALL
-Java_com_jstar_g1companion_cpp_Cpp_rnNoise(JNIEnv *env, jclass clazz, jlong st, jfloatArray input) {
-    if (st == 0 || input == nullptr) {
-        return input;
-    }
-
-    // rnnoise_process_frame always reads and writes rnnoise_get_frame_size() floats. A shorter
-    // array was a silent heap overflow.
-    const int frameSize = rnnoise_get_frame_size();
-    const jsize inputLength = env->GetArrayLength(input);
-    if (frameSize <= 0 || inputLength < frameSize) {
-        __android_log_print(ANDROID_LOG_ERROR, "RNNoise",
-                            "input of %d floats is smaller than the %d-sample frame",
-                            static_cast<int>(inputLength), frameSize);
-        return input;
-    }
-
-    jfloat *inputArray = env->GetFloatArrayElements(input, NULL);
-    if (inputArray == nullptr) {
-        return input;
-    }
-
-    rnnoise_process_frame((DenoiseState*)st, inputArray, inputArray);
-    env->ReleaseFloatArrayElements(input, inputArray, 0);
-    return input;
-}
-
-extern "C" JNIEXPORT jlong JNICALL
-Java_com_jstar_g1companion_cpp_Cpp_createRNNoiseState(JNIEnv *env, jclass clazz) {
-    return (jlong)rnnoise_create(NULL);
-}
-
-extern "C" JNIEXPORT void JNICALL
-Java_com_jstar_g1companion_cpp_Cpp_destroyRNNoiseState(JNIEnv *env, jclass clazz, jlong st) {
-    if (st != 0) {
-        rnnoise_destroy((DenoiseState*)st);
-    }
 }
