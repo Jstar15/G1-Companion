@@ -34,6 +34,12 @@ class RealtimeAIClient(
     companion object {
         private const val TAG = "RealtimeAIClient"
         private const val BASE_WS_URL = "wss://api.openai.com/v1/realtime?model="
+        /** Reconnects the old loop did forever, once every 1.5 s. */
+        private const val MAX_RECONNECT_ATTEMPTS = 5
+        private const val INITIAL_RECONNECT_DELAY_MS = 1_000L
+        private const val MAX_RECONNECT_DELAY_MS = 15_000L
+        /** Audio queued for the peer above this is dropped rather than delaying it further. */
+        private const val MAX_QUEUED_AUDIO_BYTES = 512L * 1024L
     }
 
     var onUserSpeechStarted: (() -> Unit)? = null
@@ -69,6 +75,11 @@ class RealtimeAIClient(
     @Volatile private var webSocket: WebSocket? = null
     @Volatile private var lifecycleGeneration = 0
     private val currentResponse = StringBuilder()
+    /** Guards [currentResponse] (written on the WebSocket thread, read on stop()/clearLive()). */
+    private val responseLock = Any()
+
+    /** Consecutive reconnect attempts for the current generation; reset on a successful open. */
+    private var reconnectAttempt = 0
 
     private val _isConnected = MutableStateFlow(false)
     override val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
@@ -93,7 +104,12 @@ class RealtimeAIClient(
         }
         val gen = ++lifecycleGeneration
         _error.value = null
-        currentResponse.clear()
+        synchronized(responseLock) { currentResponse.clear() }
+        // Close any session still open from a previous start(); the old socket kept streaming to a
+        // server that no longer had a listener.
+        webSocket?.close(1000, "Restart")
+        webSocket = null
+        reconnectAttempt = 0
         connect(gen)
     }
 
@@ -111,6 +127,7 @@ class RealtimeAIClient(
                 }
                 _isConnected.value = true
                 _error.value = null
+                reconnectAttempt = 0
                 sendSessionUpdate(ws)
                 Log.i(TAG, "Connected to Realtime AI ($model)")
             }
@@ -124,10 +141,26 @@ class RealtimeAIClient(
                 if (gen != lifecycleGeneration) return
                 Log.e(TAG, "Realtime AI connection failed: ${t.message}")
                 _isConnected.value = false
+                val code = response?.code ?: 0
+                if (code == 401 || code == 403) {
+                    // Retrying a rejected key just hammers the API and hides the real problem.
+                    _error.value = "OpenAI rejected the API key (HTTP $code). Check Settings."
+                    lifecycleGeneration++
+                    webSocket = null
+                    return
+                }
                 _error.value = "AI connection error: ${t.localizedMessage ?: "Disconnected"}"
+                reconnectAttempt++
+                if (reconnectAttempt > MAX_RECONNECT_ATTEMPTS) {
+                    _error.value = "AI connection lost after $MAX_RECONNECT_ATTEMPTS attempts."
+                    return
+                }
+                val backoffMs = (INITIAL_RECONNECT_DELAY_MS shl (reconnectAttempt - 1))
+                    .coerceAtMost(MAX_RECONNECT_DELAY_MS)
+                val attempt = reconnectAttempt
                 scope.launch(Dispatchers.IO) {
-                    delay(1500)
-                    if (gen == lifecycleGeneration) connect(gen)
+                    delay(backoffMs)
+                    if (gen == lifecycleGeneration && attempt == reconnectAttempt) connect(gen)
                 }
             }
 
@@ -179,6 +212,12 @@ class RealtimeAIClient(
         // Stream directly to OpenAI Realtime server_vad so narrowband Bluetooth HFP/SCO mics
         // are never dropped by local 48kHz WebRTC VAD.
         val socket = webSocket ?: return
+        // If the socket is already backlogged, drop this frame instead of letting the queue grow
+        // without bound: the server would receive audio seconds late, which is worse than losing it.
+        if (socket.queueSize() > MAX_QUEUED_AUDIO_BYTES) {
+            Log.w(TAG, "Dropping audio frame: ${socket.queueSize()} bytes queued")
+            return
+        }
         val resampled = AudioConverter.resample48To24(pcm)
         val audioB64 = Base64.encodeToString(resampled, Base64.NO_WRAP)
         socket.send(
@@ -215,12 +254,13 @@ class RealtimeAIClient(
         _isConnected.value = false
         webSocket?.close(1000, "Stopped")
         webSocket = null
-        currentResponse.clear()
+        reconnectAttempt = 0
+        clearResponse()
         _partialTranscript.value = ""
     }
 
     override fun clearLive() {
-        currentResponse.clear()
+        clearResponse()
         _partialTranscript.value = ""
     }
 
@@ -231,6 +271,16 @@ class RealtimeAIClient(
     override fun release() {
         stop()
     }
+
+    /** Appends a delta under the response lock and returns the accumulated text. */
+    private fun appendResponse(delta: String): String = synchronized(responseLock) {
+        currentResponse.append(delta)
+        currentResponse.toString()
+    }
+
+    private fun currentResponseText(): String = synchronized(responseLock) { currentResponse.toString() }
+
+    private fun clearResponse() = synchronized(responseLock) { currentResponse.clear() }
 
     private fun handleMessage(text: String) {
         try {
@@ -250,21 +300,20 @@ class RealtimeAIClient(
                     }
                 }
                 "response.created" -> {
-                    currentResponse.clear()
+                    clearResponse()
                     _partialTranscript.value = ""
                     onAIResponseStart?.invoke()
                 }
                 "response.output_text.delta", "response.text.delta" -> {
                     val delta = json.optString("delta")
                     if (delta.isNotEmpty()) {
-                        currentResponse.append(delta)
-                        val full = currentResponse.toString()
+                        val full = appendResponse(delta)
                         _partialTranscript.value = full
                         onAIResponseDelta?.invoke(full)
                     }
                 }
                 "response.output_text.done", "response.text.done" -> {
-                    val finalText = json.optString("text").ifBlank { currentResponse.toString() }.trim()
+                    val finalText = json.optString("text").ifBlank { currentResponseText() }.trim()
                     if (finalText.isNotEmpty()) {
                         onAIResponseDone?.invoke(finalText)
                     }

@@ -143,6 +143,12 @@ class CloudWhisperTranscriber(
                 if (this@CloudWhisperTranscriber.webSocket === webSocket) this@CloudWhisperTranscriber.webSocket = null
                 _isConnected.value = false
                 _error.value = t.message
+                val code = response?.code ?: 0
+                if (code == 401 || code == 403) {
+                    Log.e(TAG, "Realtime API rejected the API key (HTTP $code); not retrying")
+                    synchronized(stateLock) { lifecycleGeneration++ }
+                    return
+                }
                 scheduleReconnect(generation, attempt + 1)
             }
 
@@ -227,7 +233,15 @@ class CloudWhisperTranscriber(
             You are a strict, unilingual transcription engine. Your ONLY job is to transcribe speech in $languageName.
             Follow these rules absolutely:
             1. If the audio is in $languageName, output exactly what they said in $languageName.
-            2. If the audio is in English or ANY other language, IGNORE IT. Output absolutely nothing.
+            2. ${
+                if (languageName.equals("English", ignoreCase = true)) {
+                    "If the audio is in ANY other language, IGNORE IT. Output absolutely nothing."
+                } else {
+                    // English is the most common stray language in noisy audio; it is only an
+                    // exception when it is not the language we are transcribing.
+                    "If the audio is in English or ANY other language, IGNORE IT. Output absolutely nothing."
+                }
+            }
             3. NEVER translate speech from one language to another. 
             4. NEVER answer questions or act like an assistant.
         """.trimIndent()
@@ -294,7 +308,35 @@ class CloudWhisperTranscriber(
                     if (WhisperTranscriptFilter.isUseful(delta)) appendTranscript(delta)
                 }
 
-                "error" -> _error.value = json.optJSONObject("error")?.optString("message")
+                "conversation.item.input_audio_transcription.completed" -> {
+                    // The completed event carries the final text for one utterance. Without this
+                    // branch Walkie's cloud ASR never produced a final phrase at all; only deltas
+                    // were appended to the running partial.
+                    val finalText = json.optString("transcript").trim()
+                    if (finalText.isNotEmpty() && WhisperTranscriptFilter.isUseful(finalText)) {
+                        appendTranscript(finalText)
+                        onFinalPhrase?.invoke(finalText)
+                    }
+                }
+
+                "error" -> {
+                    val message = json.optJSONObject("error")?.optString("message")
+                    _error.value = message
+                    val code = json.optJSONObject("error")?.optString("code").orEmpty()
+                    if (code.contains("auth", ignoreCase = true) ||
+                        code.contains("api_key", ignoreCase = true) ||
+                        message?.contains("401") == true ||
+                        message?.contains("403") == true
+                    ) {
+                        // Retrying an authentication failure just burns quota and keeps the UI in
+                        // a reconnect loop; surface it instead.
+                        Log.e(TAG, "Auth error from realtime API; stopping reconnects: $message")
+                        synchronized(stateLock) { lifecycleGeneration++ }
+                        webSocket?.close(1000, "Auth failure")
+                        webSocket = null
+                        _isConnected.value = false
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Parse error", e)
@@ -323,7 +365,9 @@ class CloudWhisperTranscriber(
     }
 
     override fun clearLive() {
-        _partialTranscript.value = ""
+        synchronized(transcriptLock) {
+            _partialTranscript.value = ""
+        }
     }
 
     override fun stop() {
@@ -331,10 +375,13 @@ class CloudWhisperTranscriber(
         synchronized(stateLock) {
             lifecycleGeneration++
             webSocket = null
+            _isConnected.value = false
+        }
+        synchronized(transcriptLock) {
+            _partialTranscript.value = ""
         }
 
         socketToClose?.close(1000, "Stopped")
-        _isConnected.value = false
     }
 
     override fun release() {
