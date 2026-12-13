@@ -54,10 +54,10 @@ No `[ ] TODO` may remain at the exit condition.
 ## Phase 6 - App Lifecycle, Security, Downloads & UI2 Polish
 
 - [x] DONE T6.1 `G1Application` owning the single `G1Repository`, one `DeviceSettingsViewModel`. `WalkieTalkieController` -> ViewModel deferred (B-10). - `0670c69`
-- [x] DONE T6.2 `allowBackup=false` + `data_extraction_rules.xml`, `POST_NOTIFICATIONS`, opt-in `-PDEV_EMBED_KEY`, transcript logs behind `BuildConfig.DEBUG`. `EncryptedSharedPreferences` deferred (B-9). - `0589541`
+- [x] DONE T6.2 `allowBackup=false` + `data_extraction_rules.xml`, `POST_NOTIFICATIONS`, opt-in `-PDEV_EMBED_KEY`, transcript logs behind `BuildConfig.DEBUG`, and (follow-up `9012331`) the OpenAI key moved to Keystore-encrypted storage with a device-verified plaintext migration. - `0589541` + `9012331`
 - [x] DONE T6.3 Atomic `.tmp` model extraction with per-entry size verification, `transferFrom` loop + length check, `DownloaderViewModel` IO polling + cursor `.use {}`. `WorkManager` worker deferred (B-11). - `806a72f`
 - [x] DONE T6.4 `PrefsJsonListStore<T>` per-record recovery for the three stores, atomic `@Synchronized` `NoteTranscripts` + corruption tests. - `74c306e`, `PrefsJsonListStoreCorruptionTest` 5 + `NoteTranscriptsAtomicTest` 2 green
-- [?] BACKLOG T6.5 UI2 polish: API-key clearing, wheel settle-only emit, nav-bar/IME insets and teleprompter import/teardown landed in `73d9cee`; the remaining items (assistant history, note-detail keying, touch-bar flows, ON_RESUME refreshes, `LazyColumn`, reset/delete confirmations, nested `G1Theme` removal) are documented in B-12 and need the G5 26-route device sweep.
+- [x] DONE T6.5 All 13 UI2 items: API-key clearing, wheel settle-only emit, nav-bar/IME insets, teleprompter import/teardown, assistant history in the ViewModel, narrowed auth-error match, tool-call safety, stable note ids, `popUpTo`, touch-bar collection, `ON_RESUME` refreshes, keyed `LazyColumn`, two-tap destructive confirms, light-mode HUD, "Aa" slider direction, single app-level `G1Theme` with idempotent palette writes. - `73d9cee`, `281692a`, `1253a5a`; device-verified with 2x 26-route `ui_shots.py` sweeps (empty crash buffer)
 
 ## Phase 7 - Packaging, Repo Hygiene & Safe Structural Cleanup
 
@@ -81,6 +81,7 @@ No `[ ] TODO` may remain at the exit condition.
 | 4 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 282 tests, 0 failures |
 | 4 | Audio Lab device baseline (Pixel 7) | PARTIAL - no DSP/transcriber scoring change after the Phase 2 re-check; transcription-path tests re-run green |
 | 5 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 288 tests, 0 failures |
-| 5 | G5 26-route smoke sweep | NOT RUN - needs the deep-link sweep on a build with the UI2 changes; see B-12 |
+| 5 | G5 26-route smoke sweep | PASS (run after the T6.5 fixes) - 26/26 routes captured by `audio-lab/ui_shots.py` on the Pixel 7, `adb logcat -b crash` empty; repeated after the app-level `G1Theme` change with the same result, plus a light-mode pass |
 | 6 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | PASS - 295 tests, 0 failures |
-| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (final HEAD `717e2a8`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs, `app-debug.apk` 387,937,190 bytes) |
+| 6 | Device checks for the security/download work | PASS - plaintext `api_key` absent from `g1_settings.xml` after launch, `g1_secure.xml` holds the GCM ciphertext, and Settings > API Keys still shows the masked key; reset-row two-tap confirm exercised on device |
+| 7 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` (HEAD `9012331`, via `./gradlew.bat`) | PASS - **295 tests, 0 failures, 0 errors**; `assembleDebug` BUILD SUCCESSFUL (all 4 ABIs) |

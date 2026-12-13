@@ -23,6 +23,7 @@ Format per entry:
 - **Files:** `app/src/main/cpp/sentencepiece/src/SentencePieceProcessorInterface.cpp` (`encodeNative`), `app/src/main/java/com/example/fahrplan/translator/Tokenizer.kt`
 - **Detail:** `SentencePieceProcessor::Encode(input, std::vector<int>*)` **appends**; it does not clear. `encodeNative` passes `std::vector<int> ids(1024, 0)`, so every encode returns 1024 zeros followed by the real token ids, and `Tokenizer.tokenize()` then adds 1 and remaps `1 -> 3`. The local NLLB encoder is therefore fed ~1024 bogus BOS-like tokens before the sentence.
 - **Why deferred:** Removing the prefix changes the token stream that the local NLLB path feeds to the model. It needs a device A/B (translate a fixed sentence with both builds and compare output) before shipping; T1.2 was a pure safety change.
+- **Readiness (updated):** the Pixel 7 **does** have the local bundle installed (`files/NLLB_encoder.onnx` 266 MB, `NLLB_decoder.onnx`, `NLLB_embed_and_lm_head.onnx`, `sentencepiece_bpe.model`), so the A/B is executable: build A (today), build B (empty vector), then drive Text Translate with a fixed Thai sentence on each and diff. There is no headless hook for local NLLB (`AudioBenchmarkRunner.runTranslateBatch` uses the cloud `TranslationEngine` and `--modes` only covers ASR), so this needs either UI automation or a new benchmark action.
 - **Options:** (a) `std::vector<int> ids; ids.reserve(...)` — one-line fix, needs the A/B above. (b) Leave it and disable local NLLB if the output is confirmed unusable.
 
 ## [B-2] `CacheContainerNative.cpp` has no Java counterpart (dead native code)
@@ -81,13 +82,13 @@ Format per entry:
 - **Why deferred:** cosmetic refactor of hardware-timing code with no test coverage; not worth the risk without the glasses.
 - **Options:** Extract in the T7.3 `G1DisplayManager` split, where the per-mode controllers own their heartbeat anyway.
 
-## [B-9] `api_key` is not yet in EncryptedSharedPreferences
-- **Discovered during:** T6.2
-- **Severity:** high
-- **Files:** `app/src/main/java/com/example/fahrplan/viewmodel/SettingsViewModel.kt:147,524`, `app/src/main/java/com/example/fahrplan/note/NoteTranscriber.kt:177`, `CloudWhisperTranscriber.kt:327`, `VoiceNotesViewModel.kt:204,407`
-- **Detail:** The key still lives in the `g1_settings` SharedPreferences file. It is now excluded from backups (`allowBackup=false` + `data_extraction_rules.xml`) and cannot be embedded by accident, but on a rooted/backed-up device it is plain text.
-- **Why deferred:** needs either `androidx.security:security-crypto` (alpha line; adds Tink) or a hand-rolled Keystore AES-GCM layer, **plus** a migration of existing keys. The prefs file name is protected by the plan's invariants, so the migration must read the old key, write the encrypted one and delete the plaintext — and it has to be verified on a device that already has a key stored.
-- **Options:** (a) `security-crypto:1.1.0-alpha06` + one-time migration (preferred). (b) Keystore AES-GCM helper, no new dependency. Either way: run the migration on the Pixel 7 with an existing key before merging.
+## [B-9] RESOLVED (`9012331`) - `api_key` now Keystore-encrypted
+- **Discovered during:** T6.2, resolved after T7 close-out
+- **Severity:** high (was)
+- **Files:** new `utils/SecureSecrets.kt`; `SettingsViewModel.kt`, `NoteTranscriber.kt`, `VoiceNotesViewModel.kt` (2 sites), `AudioBenchmarkRunner.kt`
+- **Resolution:** AES-256-GCM key in the Android Keystore seals the key into a new `g1_secure.xml`. `migrateLegacyApiKey()` moves a plaintext `api_key` out of `g1_settings` and deletes it there (no existing prefs file renamed, so the plan's invariant holds). Every reader goes through `SecureSecrets`; a decryption failure degrades to "no key" instead of crashing.
+- **Device evidence (Pixel 7, upgrade in place):** before - `g1_settings.xml` held the plaintext key; after launch - plaintext absent, `g1_secure.xml` holds `api_key_cipher` (`<b64 iv>:<b64 ciphertext>`), and Settings > API Keys still renders `sk-...dMAA`, i.e. decryption works.
+- **Remaining:** none. A future optional hardening is `setUserAuthenticationRequired(true)`, which would break headless cloud transcription after a reboot until unlock.
 
 ## [B-10] `WalkieTalkieController` is still a plain controller, not a ViewModel
 - **Discovered during:** T6.1
@@ -105,19 +106,24 @@ Format per entry:
 - **Why deferred:** needs the `androidx.work` dependency and a real 635 MB re-download to verify; every model is already installed on the connected Pixel 7, so this path cannot be exercised in this session.
 - **Options:** (a) Add WorkManager + a foreground `CoroutineWorker` that re-runs the (now atomic) extraction. (b) Keep `goAsync()` and accept that a kill requires a manual re-import.
 
-## [B-12] Remaining T6.5 UI2 polish items
-- **Discovered during:** T6.5
-- **Severity:** medium
-- **Files:** see the individual bullets
-- **Detail:** Landed: API-key clearing, wheel settle-only emit, navigation-bar/IME insets, teleprompter import off Main + cap + end-of-script reset + dispose teardown. Still open:
-  - `G1AssistantRoute` history persistence in `AIAssistantViewModel` + tool `try/catch` + narrower `"invalid"` match.
-  - `UiNoteDetail` stable key on rename; `UiNoteDetailLatest` `popUpTo`.
-  - `UiTouchBar` collecting `shortcutActions`; `ON_RESUME` refresh for `UiNotification` / `UiNavigationSettings`.
-  - `G1TranslateScreen` `LazyColumn` (currently a `Column` + `verticalScroll`, so every phrase row is composed).
-  - Confirmation dialogs on `G1ResetScreen` and Quick Note delete.
-  - `G1HomeScreen` light-mode HUD (`isSystemInDarkTheme()` for `"system"`), teleprompter `"Aa"` slider inversion, removing the ~36 nested `G1Theme {}` wrappers.
-- **Why deferred:** each is a Compose behaviour change that needs the 26-route device sweep (`audio-lab/ui_shots.py` + deep-link walk, gate G5) to verify visually; batching them without that sweep risks shipping a broken screen.
-- **Options:** Do them in one UI2 pass with the Pixel 7 attached and `ui_shots.py` run before/after.
+## [B-12] RESOLVED (`281692a`, `1253a5a`) - T6.5 UI2 polish
+- **Discovered during:** T6.5, resolved after T7 close-out
+- **Severity:** medium (was)
+- **Detail:** All 13 sub-items are done:
+  1. `AIAssistantViewModel` owns assistant history (session start on listen, persist on stop and in `onCleared`, `assistantHistory` StateFlow) - chats started from the chat route now appear in the list.
+  2. Tool calls wrapped in `runCatching` and always answered (`{"error":...}`), so a failed search no longer leaves the model waiting.
+  3. `friendlyError` matches `invalid_api_key` / `invalid api key` / `incorrect api key` / `401` instead of a bare `contains("invalid")`.
+  4. Quick-note identity is `noteStableId()` (file mtime), applied to rows, the detail lookup, the latest redirect and play/delete; a rename no longer pops the user out of the detail screen.
+  5. `UiNoteDetailLatest` uses `popUpTo(inclusive)` + `launchSingleTop`.
+  6. `UiTouchBar` collects `shortcutActions` (picked actions re-render).
+  7. `ON_RESUME` refresh for `UiNotification` and `UiNavigationSettings` (`rememberResumeTick`).
+  8. `G1TranslateScreen` uses a keyed `LazyColumn` with `animateScrollToItem`.
+  9. Destructive reset rows and the Quick Note delete icon require a second tap (armed state, 4 s auto-disarm).
+  10. `G1HomeScreen` resolves the HUD artwork through `G1Appearance.isLight()` (system mode now gets light artwork on a light phone).
+  11. Teleprompt "Aa" slider inverted so right = larger type.
+  12. Teleprompt import off Main + 256 K cap, `running = false` at script end, dispose teardown (earlier commit `73d9cee`).
+  13. Nested `G1Theme` churn addressed structurally: one app-level `G1Theme` in `G1App` plus idempotent `G1Colors.apply*()` (the 36 per-screen wrappers remain but are now no-ops). The purely textual removal of those wrappers was not worth 36 files of churn.
+- **Device evidence (Pixel 7):** 26/26 routes captured by `audio-lab/ui_shots.py` twice (before and after the theme change), `adb logcat -b crash` empty both times, contact sheet regenerated; the armed reset row was tapped on device (shows "Confirm", auto-disarms after 4 s); light system mode renders the whole app light with the light HUD artwork.
 
 ## [B-13] T7.3 packaging items need sign-off
 - **Discovered during:** T7.3
@@ -139,3 +145,11 @@ Format per entry:
 - **Detail:** The four-times-duplicated glasses-mic start / first-packet / rollback flow is still inline in the three ViewModels. T4.5's correctness fixes landed (`ed7ac02`), including the MIXED/mic ordering already fixed in `49a8952`.
 - **Why deferred:** the helper owns the mic start/rollback path for every audio source; extracting it touches all three ViewModels and can only be validated with the glasses streaming (G3 mic matrix: Phone / Bluetooth / G1 / Mixed).
 - **Options:** Extract after a G3 hardware session, then re-run the Mixed immediate-start check (`49a8952`) explicitly.
+
+## [B-15] System-bar icons are white on the light palette
+- **Discovered during:** T6.5 verification (light-mode screenshot)
+- **Severity:** low
+- **Files:** `app/src/main/java/com/example/fahrplan/MainActivity.kt` (window appearance), `ui2/theme/G1Theme.kt`
+- **Detail:** In light mode the status-bar clock and battery icons stay white on the near-white background, so they are hard to read. The app never calls `WindowCompat.setDecorFitsSystemWindows` / `WindowInsetsControllerCompat.isAppearanceLightStatusBars`, so the system keeps its default icons.
+- **Why deferred:** needs an Activity-level appearance change tied to the resolved theme (not the raw pref), plus a visual pass over all 26 routes in both palettes; it is a chrome detail, not a functional defect.
+- **Options:** In `MainActivity`, observe the resolved palette and call `window.insetsController?.setSystemBarsAppearance(APPEARANCE_LIGHT_STATUS_BARS, APPEARANCE_LIGHT_STATUS_BARS)` when it is light.
