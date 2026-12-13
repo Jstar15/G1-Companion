@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.ui2.screens
+package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

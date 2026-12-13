@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.viewmodel
+package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.app.DownloadManager

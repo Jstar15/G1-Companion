@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.ui2.screens
+package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.utils
+package com.example.fahrplan.utils
 
 import java.io.File
 import java.io.FileOutputStream

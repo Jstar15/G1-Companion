@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.core
+package com.example.fahrplan.core
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice

@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.dashboard
+package com.example.fahrplan.dashboard
 
 /**
  * Dashboard content frame captured from the reference app while its lens was drawing the panel:
