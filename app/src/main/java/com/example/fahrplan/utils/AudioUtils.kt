@@ -59,4 +59,21 @@ object AudioUtils {
         }
         return output
     }
+
+    /**
+     * Peak amplitude of 16-bit little-endian PCM, normalised to 0..1.
+     *
+     * Both audio services and the Walkie controller had their own copy of this loop, so the
+     * amplitude meters could drift apart.
+     */
+    fun computePeakAmplitude(pcm: ByteArray): Float {
+        if (pcm.size < 2) return 0f
+        var max = 0
+        for (i in 0 until pcm.size - 1 step 2) {
+            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
+            val value = abs(sample)
+            if (value > max) max = value
+        }
+        return max / 32768.0f
+    }
 }

@@ -140,53 +140,21 @@ class AudioRecorderService : Service() {
         return binder
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Voice Notes Recording",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
     private fun promoteToForeground() {
         if (isForegroundPromoted) return
-
-        createNotificationChannel()
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Voice Note Service")
-            .setContentText("Connection active")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Replace with your app's drawable
-            .setOngoing(true)
-            .build()
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-            isForegroundPromoted = true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start foreground service", e)
-        }
+        isForegroundPromoted = ForegroundServiceHelper.promote(
+            service = this,
+            channelId = CHANNEL_ID,
+            channelName = "Voice Notes Recording",
+            notificationId = NOTIFICATION_ID,
+            title = "Voice Note Service",
+            text = "Connection active"
+        )
     }
 
     private fun demoteFromForeground() {
         if (!isForegroundPromoted) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        ForegroundServiceHelper.demote(this)
         isForegroundPromoted = false
     }
 
@@ -212,8 +180,17 @@ class AudioRecorderService : Service() {
             return
         }
 
-        recordingJob?.cancel()
-        recordingJob = null
+        val previousJob = recordingJob
+        isRecording.value = true
+        recordingJob = serviceScope.launch {
+            // Wait for the previous capture to finish. It still owns the AudioRecord, the temp PCM
+            // file and the native helpers, so resetting them underneath it was a use-after-free.
+            runCatching { previousJob?.cancelAndJoin() }
+            prepareAndRecord(this)
+        }
+    }
+
+    private suspend fun prepareAndRecord(scope: CoroutineScope) {
         highPassFilter.reset()
         rnNoiseHelper.reset()
         adaptiveGainController.reset(audioGain)
@@ -224,49 +201,42 @@ class AudioRecorderService : Service() {
         audioClassifierHelper = AudioClassifierHelper(this).apply {
             classificationThreshold = yamnetThreshold
         }
-        
+
         deepFilterNetHelper?.release()
         deepFilterNetHelper = DeepFilterNetHelper(this)
-        
+
         _detectedEvents.value = emptyList()
 
         amplitude.value = 0f
-        isRecording.value = true
 
         runCatching {
             if (tempPcmFile.exists()) tempPcmFile.delete()
         }.onFailure { Log.e(TAG, "Unable to delete old recording", it) }
 
-        recordingJob = serviceScope.launch {
-            if (activeSource == MicLoopbackController.AudioSource.GLASSES) {
-                recordFromGlasses(this)
-            } else {
-                recordFromPhone(this)
-            }
+        if (activeSource == MicLoopbackController.AudioSource.GLASSES) {
+            recordFromGlasses(scope)
+        } else {
+            recordFromPhone(scope)
+        }
 
-            if (tempPcmFile.exists() && tempPcmFile.length() > 0) {
-                val timestamp = System.currentTimeMillis()
-                val wavFile = File(voiceNotesDir, "Recording_$timestamp.wav")
-                WavUtils.writeWavHeader(tempPcmFile, wavFile, SAMPLE_RATE)
-                tempPcmFile.delete()
-                Log.i(TAG, "Saved recording to ${wavFile.absolutePath}")
-            }
+        if (tempPcmFile.exists() && tempPcmFile.length() > 0) {
+            val timestamp = System.currentTimeMillis()
+            val wavFile = File(voiceNotesDir, "Recording_$timestamp.wav")
+            WavUtils.writeWavHeader(tempPcmFile, wavFile, SAMPLE_RATE)
+            tempPcmFile.delete()
+            Log.i(TAG, "Saved recording to ${wavFile.absolutePath}")
         }
     }
 
     @SuppressLint("MissingPermission")
     private fun recordFromPhone(coroutineScope: CoroutineScope) {
-        var totalPcmBytes = 0L
-        var readIterations = 0
-
         adaptiveGainController.reset(audioGain)
         adaptiveGainController.enabled = adaptiveMicGainEnabled
         if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
 
         // Buffer for classification (1 second at 48kHz = 48000 samples = 96000 bytes)
-        val classificationBufferSamples = SAMPLE_RATE 
-        val classificationPcmBuffer = FloatArray(classificationBufferSamples)
-        var classificationSampleIndex = 0
+        val classificationPcmBuffer = FloatArray(SAMPLE_RATE)
+        val frameState = FrameState()
 
         try {
             Log.i(TAG, "START PHONE MICROPHONE: sampleRate=$SAMPLE_RATE buffer=$recordingBufferSize")
@@ -292,61 +262,11 @@ class AudioRecorderService : Service() {
                     if (bytesRead < 0) break
                     if (bytesRead == 0) continue
 
-                    readIterations++
                     val validBytes = bytesRead - (bytesRead % 2)
                     if (validBytes <= 0) continue
 
                     val pcm = if (validBytes == readBuffer.size) readBuffer.copyOf() else readBuffer.copyOf(validBytes)
-                    
-                    // 1. High-Pass Filter Processing
-                    val hpfProcessed = if (highPassEnabled) highPassFilter.process(pcm) else pcm
-
-                    // 2. DeepFilterNet Processing
-                    val dfProcessed = if (deepFilterEnabled) {
-                        Log.v(TAG, "DF-IN: ${hpfProcessed.size} bytes")
-                        val result = runCatching { deepFilterNetHelper?.process(hpfProcessed, deepFilterStrength) ?: hpfProcessed }.getOrElse { hpfProcessed }
-                        Log.v(TAG, "DF-OUT: ${result.size} bytes")
-                        result
-                    } else hpfProcessed
-
-                    // 3. RNNoise Processing
-                    val noiseFreePcm = if (rnNoiseEnabled) {
-                        Log.v(TAG, "RN-IN: ${dfProcessed.size} bytes")
-                        val result = runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
-                        Log.v(TAG, "RN-OUT: ${result.size} bytes")
-                        result
-                    } else dfProcessed
-
-                    val gain = if (adaptiveMicGainEnabled) {
-                        adaptiveGainController.update(pcm, noiseFreePcm, true)
-                    } else {
-                        audioGain
-                    }
-                    val processedPcm = if (notePlaybackMode) {
-                        AudioUtils.applyGainSoftLimit(noiseFreePcm, gain)
-                    } else {
-                        AudioUtils.applyGain(noiseFreePcm, gain)
-                    }
-
-                    fos.write(processedPcm)
-                    _pcmFrames.tryEmit(processedPcm)
-                    totalPcmBytes += processedPcm.size.toLong()
-                    calculateAmplitude(processedPcm)
-
-                    // Audio Classification Logic - Optimized
-                    val pcmFloats = AudioConverter.pcmToFloat(pcm)
-                    val remaining = classificationBufferSamples - classificationSampleIndex
-                    val toCopy = minOf(pcmFloats.size, remaining)
-                    
-                    System.arraycopy(pcmFloats, 0, classificationPcmBuffer, classificationSampleIndex, toCopy)
-                    classificationSampleIndex += toCopy
-
-                    if (classificationSampleIndex >= classificationBufferSamples) {
-                        val inputForClassifier = AudioConverter.resample48To16(classificationPcmBuffer)
-                        val results = audioClassifierHelper?.classify(inputForClassifier) ?: emptyList()
-                        _detectedEvents.value = results
-                        classificationSampleIndex = 0
-                    }
+                    processAndWriteFrame(pcm, fos, classificationPcmBuffer, frameState)
                 }
             }
         } catch (e: Exception) {
@@ -360,6 +280,67 @@ class AudioRecorderService : Service() {
         }
     }
 
+    /** Mutable per-session state for [processAndWriteFrame]. */
+    private class FrameState(var classificationSampleIndex: Int = 0)
+
+    /**
+     * Runs the shared per-frame DSP chain plus YAMNet classification and writes the processed PCM.
+     *
+     * `recordFromPhone` and `recordFromGlasses` each carried a 45-line copy of this, and the copies
+     * had already drifted (only the phone path logged the DF stage).
+     */
+    private fun processAndWriteFrame(
+        pcm: ByteArray,
+        fos: FileOutputStream,
+        classificationPcmBuffer: FloatArray,
+        state: FrameState
+    ) {
+        // 1. High-Pass Filter Processing
+        val hpfProcessed = if (highPassEnabled) highPassFilter.process(pcm) else pcm
+
+        // 2. DeepFilterNet Processing
+        val dfProcessed = if (deepFilterEnabled) {
+            runCatching { deepFilterNetHelper?.process(hpfProcessed, deepFilterStrength) ?: hpfProcessed }
+                .getOrElse { hpfProcessed }
+        } else hpfProcessed
+
+        // 3. RNNoise Processing
+        val noiseFreePcm = if (rnNoiseEnabled) {
+            runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
+        } else dfProcessed
+
+        val gain = if (adaptiveMicGainEnabled) {
+            adaptiveGainController.update(pcm, noiseFreePcm, true)
+        } else {
+            audioGain
+        }
+        // Quick Note keeps the proven natural playback gain (addade8): soft knee above 0.7 FS and
+        // never the 64x ASR gain ladder.
+        val processedPcm = if (notePlaybackMode) {
+            AudioUtils.applyGainSoftLimit(noiseFreePcm, gain)
+        } else {
+            AudioUtils.applyGain(noiseFreePcm, gain)
+        }
+
+        fos.write(processedPcm)
+        _pcmFrames.tryEmit(processedPcm)
+        calculateAmplitude(processedPcm)
+
+        // Audio Classification Logic - Optimized
+        val pcmFloats = AudioConverter.pcmToFloat(pcm)
+        val remaining = classificationPcmBuffer.size - state.classificationSampleIndex
+        val toCopy = minOf(pcmFloats.size, remaining)
+        System.arraycopy(pcmFloats, 0, classificationPcmBuffer, state.classificationSampleIndex, toCopy)
+        state.classificationSampleIndex += toCopy
+
+        if (state.classificationSampleIndex >= classificationPcmBuffer.size) {
+            val inputForClassifier = AudioConverter.resample48To16(classificationPcmBuffer)
+            val results = audioClassifierHelper?.classify(inputForClassifier) ?: emptyList()
+            _detectedEvents.value = results
+            state.classificationSampleIndex = 0
+        }
+    }
+
     private suspend fun recordFromGlasses(coroutineScope: CoroutineScope) {
         val flow = glassesMicFlow ?: return.also {
             Log.e(TAG, "Glasses mic flow not provided")
@@ -367,16 +348,13 @@ class AudioRecorderService : Service() {
             abandonAudioFocus()
         }
 
-        var totalPcmBytes = 0L
-
         adaptiveGainController.reset(audioGain)
         adaptiveGainController.enabled = adaptiveMicGainEnabled
         if (adaptiveMicGainEnabled) adaptiveGainController.seedFromManualGain(audioGain)
 
         // Buffer for classification
-        val classificationBufferSamples = SAMPLE_RATE
-        val classificationPcmBuffer = FloatArray(classificationBufferSamples)
-        var classificationSampleIndex = 0
+        val classificationPcmBuffer = FloatArray(SAMPLE_RATE)
+        val frameState = FrameState()
 
         try {
             Log.i(TAG, "START GLASSES MICROPHONE (LC3 DECODE)")
@@ -387,50 +365,7 @@ class AudioRecorderService : Service() {
                     .collect { encodedData ->
                         val pcm = Cpp.decodeLC3(lc3DecoderState, encodedData, SAMPLE_RATE)
                         if (pcm == null || pcm.isEmpty()) return@collect
-
-                        // 1. High-Pass Filter Processing
-                        val hpfProcessed = if (highPassEnabled) highPassFilter.process(pcm) else pcm
-
-                        // 2. DeepFilterNet Processing
-                        val dfProcessed = if (deepFilterEnabled) {
-                            runCatching { deepFilterNetHelper?.process(hpfProcessed, deepFilterStrength) ?: hpfProcessed }.getOrElse { hpfProcessed }
-                        } else hpfProcessed
-
-                        // 3. RNNoise Processing
-                        val noiseFreePcm = if (rnNoiseEnabled) {
-                            runCatching { rnNoiseHelper.process(dfProcessed) }.getOrElse { dfProcessed }
-                        } else dfProcessed
-
-                        val gain = if (adaptiveMicGainEnabled) {
-                            adaptiveGainController.update(pcm, noiseFreePcm, true)
-                        } else {
-                            audioGain
-                        }
-                        val processedPcm = if (notePlaybackMode) {
-                            AudioUtils.applyGainSoftLimit(noiseFreePcm, gain)
-                        } else {
-                            AudioUtils.applyGain(noiseFreePcm, gain)
-                        }
-
-                        fos.write(processedPcm)
-                        _pcmFrames.tryEmit(processedPcm)
-                        totalPcmBytes += processedPcm.size.toLong()
-                        calculateAmplitude(processedPcm)
-
-                        // Audio Classification Logic - Optimized
-                        val pcmFloats = AudioConverter.pcmToFloat(pcm)
-                        val remaining = classificationBufferSamples - classificationSampleIndex
-                        val toCopy = minOf(pcmFloats.size, remaining)
-
-                        System.arraycopy(pcmFloats, 0, classificationPcmBuffer, classificationSampleIndex, toCopy)
-                        classificationSampleIndex += toCopy
-
-                        if (classificationSampleIndex >= classificationBufferSamples) {
-                            val inputForClassifier = AudioConverter.resample48To16(classificationPcmBuffer)
-                            val results = audioClassifierHelper?.classify(inputForClassifier) ?: emptyList()
-                            _detectedEvents.value = results
-                            classificationSampleIndex = 0
-                        }
+                        processAndWriteFrame(pcm, fos, classificationPcmBuffer, frameState)
                     }
             }
         } catch (e: Exception) {
@@ -445,14 +380,7 @@ class AudioRecorderService : Service() {
     }
 
     private fun calculateAmplitude(pcm: ByteArray) {
-        if (pcm.size < 2) return
-        var max = 0
-        for (i in 0 until pcm.size - 1 step 2) {
-            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
-            val value = abs(sample)
-            if (value > max) max = value
-        }
-        amplitude.value = max / 32768.0f
+        amplitude.value = AudioUtils.computePeakAmplitude(pcm)
     }
 
     fun stopRecording() {
@@ -468,14 +396,26 @@ class AudioRecorderService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        stopRecording()
+        isRecording.value = false
+        abandonAudioFocus()
+        val job = recordingJob
+        recordingJob = null
 
         // ONLY tear down the foreground state here
         demoteFromForeground()
 
-        serviceScope.cancel()
-        runCatching { rnNoiseHelper.release() }
-        runCatching { audioClassifierHelper?.release() }
-        runCatching { deepFilterNetHelper?.release() }
+        // The capture coroutine still owns the AudioRecord and the native helpers, so release
+        // them only after it has finished. serviceScope.cancel() alone left them running.
+        serviceScope.launch {
+            runCatching { job?.cancelAndJoin() }
+            runCatching { audioRecord?.stop() }
+            runCatching { audioRecord?.release() }
+            audioRecord = null
+            runCatching { audioPipeline.releaseAudioEffects() }
+            runCatching { rnNoiseHelper.release() }
+            runCatching { audioClassifierHelper?.release() }
+            runCatching { deepFilterNetHelper?.release() }
+            serviceScope.cancel()
+        }
     }
 }

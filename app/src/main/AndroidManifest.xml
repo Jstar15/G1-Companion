@@ -44,7 +44,7 @@
             android:name=".service.AudioRecorderService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice|microphone" />
 
         <service
             android:name=".service.LiveTranscriptionService"

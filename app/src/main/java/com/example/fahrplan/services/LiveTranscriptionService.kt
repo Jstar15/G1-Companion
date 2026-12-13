@@ -149,60 +149,21 @@ class LiveTranscriptionService : Service() {
         return binder
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Live Transcription",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
-    }
-
     private fun promoteToForeground() {
         if (isForegroundPromoted) return
-
-        createNotificationChannel()
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Live Transcription Active")
-            .setContentText("Connection active")
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now) // Update to your app's icon
-            .setOngoing(true)
-            .build()
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-            isForegroundPromoted = true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start foreground service", e)
-        }
+        isForegroundPromoted = ForegroundServiceHelper.promote(
+            service = this,
+            channelId = CHANNEL_ID,
+            channelName = "Live Transcription",
+            notificationId = NOTIFICATION_ID,
+            title = "Live Transcription Active",
+            text = "Connection active"
+        )
     }
 
     private fun demoteFromForeground() {
         if (!isForegroundPromoted) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        ForegroundServiceHelper.demote(this)
         isForegroundPromoted = false
     }
 
@@ -680,14 +641,7 @@ class LiveTranscriptionService : Service() {
     }
 
     private fun calculateAmplitude(pcm: ByteArray) {
-        if (pcm.size < 2) return
-        var max = 0
-        for (i in 0 until pcm.size - 1 step 2) {
-            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort().toInt()
-            val value = abs(sample)
-            if (value > max) max = value
-        }
-        amplitude.value = max / 32768.0f
+        amplitude.value = AudioUtils.computePeakAmplitude(pcm)
     }
 
     fun toggleRawSampleRecording() {

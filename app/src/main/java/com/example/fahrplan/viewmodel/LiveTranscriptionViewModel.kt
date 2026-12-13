@@ -10,6 +10,7 @@ import com.example.fahrplan.core.G1Event
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.transcribe.TranscriberRegistry
 import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.utils.TranscriptProcessor
@@ -28,21 +29,12 @@ class LiveTranscriptionViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    private val cloudWhisperTranscriber = CloudWhisperTranscriber(viewModelScope, settings.apiKey.value)
-    private val nativeSpeechTranscriber = NativeSpeechTranscriber(viewModelScope, application)
-    private val zipformerThaiTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
-        viewModelScope, application, com.example.fahrplan.download.ZipformerModelSpec.THAI
-    )
-    private val zipformerEnglishTranscriber = com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber(
-        viewModelScope, application, com.example.fahrplan.download.ZipformerModelSpec.ENGLISH
-    )
+    private val transcriberRegistry = TranscriberRegistry(viewModelScope, application, settings.apiKey.value)
+    private val cloudWhisperTranscriber = transcriberRegistry.cloudWhisper
+    private val nativeSpeechTranscriber = transcriberRegistry.nativeSpeech
 
-    private fun resolveTranscriber(model: String): TranscriberEngine = when {
-        model == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER -> zipformerThaiTranscriber
-        model == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER -> zipformerEnglishTranscriber
-        model.startsWith("Native", ignoreCase = true) -> nativeSpeechTranscriber
-        else -> cloudWhisperTranscriber
-    }
+    private fun resolveTranscriber(model: String): TranscriberEngine =
+        transcriberRegistry.resolveTranscriber(model)
 
     private val activeTranscriberFlow = settings.whisperModel.map { model ->
         resolveTranscriber(model)
@@ -155,57 +147,22 @@ class LiveTranscriptionViewModel(
             .onEach { key -> cloudWhisperTranscriber.apiKey = key }
             .launchIn(viewModelScope)
 
-        settings.audioGain
-            .onEach { gain -> liveTranscriptionController.audioGain = gain }
-            .launchIn(viewModelScope)
-
-        settings.isHighPassEnabled
-            .onEach { enabled -> liveTranscriptionController.highPassEnabled = enabled }
-            .launchIn(viewModelScope)
-
-        settings.isRNNoiseEnabled
-            .onEach { enabled -> liveTranscriptionController.rnNoiseEnabled = enabled }
-            .launchIn(viewModelScope)
-
-        settings.isDeepFilterEnabled
-            .onEach { enabled -> liveTranscriptionController.deepFilterEnabled = enabled }
-            .launchIn(viewModelScope)
-
-        settings.deepFilterStrength
-            .onEach { strength -> liveTranscriptionController.deepFilterStrength = strength }
-            .launchIn(viewModelScope)
-
-        settings.isHardwareNSEnabled
-            .onEach { enabled -> liveTranscriptionController.hardwareNSEnabled = enabled }
-            .launchIn(viewModelScope)
-
-        settings.isHardwareAGCEnabled
-            .onEach { enabled -> liveTranscriptionController.hardwareAGCEnabled = enabled }
-            .launchIn(viewModelScope)
+        liveTranscriptionController.bindAudioSettings(
+            settings,
+            transcriberRegistry,
+            viewModelScope
+        ) {
+            if (liveTranscriptionController.isListening.value) {
+                stopLiveTranscription()
+                startLiveTranscription()
+            }
+        }
 
         settings.whisperModel
             .onEach { model ->
                 val engine = resolveTranscriber(model)
                 engine.model = model
                 liveTranscriptionController.transcriber = engine
-            }
-            .launchIn(viewModelScope)
-
-        settings.vadSensitivity
-            .onEach { sensitivity -> 
-                cloudWhisperTranscriber.vadSensitivity = sensitivity 
-                nativeSpeechTranscriber.vadSensitivity = sensitivity
-                if (liveTranscriptionController.isListening.value) {
-                    stopLiveTranscription()
-                    startLiveTranscription()
-                }
-            }
-            .launchIn(viewModelScope)
-
-        settings.isCloudVadEnabled
-            .onEach { enabled -> 
-                cloudWhisperTranscriber.isCloudVadEnabled = enabled 
-                nativeSpeechTranscriber.isCloudVadEnabled = enabled
             }
             .launchIn(viewModelScope)
 
@@ -334,8 +291,7 @@ class LiveTranscriptionViewModel(
     fun clearLiveTranscription() {
         stabilizer.clear()
         lastSentToGlassesId = 0
-        cloudWhisperTranscriber.clearLive()
-        nativeSpeechTranscriber.clearLive()
+        transcriberRegistry.clearAllLive()
         _transcribedPhrases.value = emptyList()
         repository.displayManager.clear()
         repository.displayManager.setMicListening(false)
@@ -344,8 +300,8 @@ class LiveTranscriptionViewModel(
     override fun onCleared() {
         super.onCleared()
         liveTranscriptionController.release()
-        cloudWhisperTranscriber.release()
-        nativeSpeechTranscriber.release()
+        // Releases all four engines, including the two Zipformer models that used to leak.
+        transcriberRegistry.releaseAll()
         languageIdentifier.close()
     }
 }

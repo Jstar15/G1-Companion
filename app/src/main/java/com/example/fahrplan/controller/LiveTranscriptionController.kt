@@ -11,11 +11,16 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.fahrplan.audio.AudioTelemetrySnapshot
 import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.transcribe.TranscriberRegistry
 import com.example.fahrplan.service.LiveTranscriptionService
+import com.example.fahrplan.viewmodel.SettingsViewModel
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 class LiveTranscriptionController(
@@ -169,38 +174,44 @@ class LiveTranscriptionController(
         service.telemetryEnabled = telemetryEnabled
     }
 
+    // Collectors from the current binding; re-binding used to stack a second set on top.
+    private val serviceCollectJobs = mutableListOf<Job>()
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as LiveTranscriptionService.LocalBinder
             audioService = binder.getService()
             isBound = true
 
+            serviceCollectJobs.forEach { it.cancel() }
+            serviceCollectJobs.clear()
+
             // Only push config on bind if nothing is currently actively listening
             if (audioService?.isListening?.value != true) {
                 syncConfigToService()
             }
 
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.isListening?.collect { listening ->
                     _isListening.value = listening && (audioService?.transcriber === transcriber)
                 }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.amplitude?.collect { amp ->
                     _amplitude.value = if (audioService?.transcriber === transcriber) amp else 0f
                 }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.audioTelemetry?.collect { snap ->
                     _audioTelemetry.value = if (audioService?.transcriber === transcriber) snap else null
                 }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.isRecordingRawSample?.collect { rec ->
                     _isRecordingRawSample.value = rec
                 }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.lastRawSampleName?.collect { name ->
                     _lastRawSampleName.value = name
                 }
@@ -208,6 +219,8 @@ class LiveTranscriptionController(
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            serviceCollectJobs.forEach { it.cancel() }
+            serviceCollectJobs.clear()
             audioService = null
             isBound = false
         }
@@ -221,6 +234,36 @@ class LiveTranscriptionController(
             context.startService(intent)
         }
         context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+    }
+
+    /**
+     * Wires every audio-related settings flow into this controller and its transcriber registry.
+     *
+     * Both ViewModels carried an identical copy of these ten collectors, so a new knob had to be
+     * added twice and the two copies had already started to drift.
+     */
+    fun bindAudioSettings(
+        settings: SettingsViewModel,
+        registry: TranscriberRegistry,
+        scope: CoroutineScope,
+        onVadSensitivityChanged: () -> Unit = {}
+    ) {
+        settings.audioGain.onEach { audioGain = it }.launchIn(scope)
+        settings.isHighPassEnabled.onEach { highPassEnabled = it }.launchIn(scope)
+        settings.isRNNoiseEnabled.onEach { rnNoiseEnabled = it }.launchIn(scope)
+        settings.isDeepFilterEnabled.onEach { deepFilterEnabled = it }.launchIn(scope)
+        settings.deepFilterStrength.onEach { deepFilterStrength = it }.launchIn(scope)
+        settings.isHardwareNSEnabled.onEach { hardwareNSEnabled = it }.launchIn(scope)
+        settings.isHardwareAGCEnabled.onEach { hardwareAGCEnabled = it }.launchIn(scope)
+        settings.vadSensitivity.onEach { sensitivity ->
+            registry.cloudWhisper.vadSensitivity = sensitivity
+            registry.nativeSpeech.vadSensitivity = sensitivity
+            onVadSensitivityChanged()
+        }.launchIn(scope)
+        settings.isCloudVadEnabled.onEach { enabled ->
+            registry.cloudWhisper.isCloudVadEnabled = enabled
+            registry.nativeSpeech.isCloudVadEnabled = enabled
+        }.launchIn(scope)
     }
 
     fun startListening() {

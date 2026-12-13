@@ -6,11 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.example.fahrplan.service.AudioRecorderService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,12 +125,18 @@ class MicLoopbackController(
         File(context.filesDir, "voice_notes").apply { if (!exists()) mkdirs() }
     }
 
+    // Collectors from the current binding. Re-binding used to start a second set on top of the
+    // first, so every value was delivered N times and frames were double-relayed.
+    private val serviceCollectJobs = mutableListOf<Job>()
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             val binder = service as AudioRecorderService.LocalBinder
             audioService = binder.getService()
             isBound = true
 
+            serviceCollectJobs.forEach { it.cancel() }
+            serviceCollectJobs.clear()
             // Sync configurations to service
             audioService?.activeSource = activeSource
             audioService?.glassesMicFlow = glassesMicFlow
@@ -144,21 +152,23 @@ class MicLoopbackController(
             audioService?.notePlaybackMode = notePlaybackMode
 
             // Observe service states
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.isRecording?.collect { _isRecording.value = it }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.amplitude?.collect { _amplitude.value = it }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.detectedEvents?.collect { _detectedEvents.value = it }
             }
-            scope.launch {
+            serviceCollectJobs += scope.launch {
                 audioService?.pcmFrames?.collect { _pcmFrames.emit(it) }
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            serviceCollectJobs.forEach { it.cancel() }
+            serviceCollectJobs.clear()
             audioService = null
             isBound = false
         }
@@ -166,7 +176,13 @@ class MicLoopbackController(
 
     init {
         val intent = Intent(context, AudioRecorderService::class.java)
-        context.startService(intent)
+        // API 26+ requires startForegroundService for a service that promotes itself; a plain
+        // startService there can be killed as soon as the app leaves the foreground.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
         context.bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }
 
