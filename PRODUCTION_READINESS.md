@@ -36,7 +36,7 @@ change has fresh evidence. This is a living checklist; update it every loop.
 
 | # | Risk | Why it matters | Next check |
 |---|---|---|---|
-| P0-1 | Real G1 connect / disconnect / reconnect after sleep | The smoke sweep only launches routes; it does not stress BLE | Toggle glasses, walk out of range, reconnect, check no crash and Home telemetry |
+| P0-1 | Real G1 connect / disconnect / reconnect after sleep | Bluetooth off/on cycle survived without a crash; Home briefly showed the cached “Connected · 87%” state before reconnect | Re-test a true out-of-range disconnect and confirm the UI flips to Disconnected |
 | P0-2 | Walkie Talkie real two-person conversation | Shared mic + acoustic arbitration needs a real second speaker | Run English↔Thai with two people; verify one bubble per turn and B→A glasses only |
 | P0-3 | Translate end-to-end on Japanese Native | UI is proven; cloud translation output quality is not | Speak 3 Japanese sentences; verify translation and `>>` behavior |
 | P1-1 | Speaker-change `>>` | GPT-only; acoustic prototype false-flagged and was reverted | Do not ship until utterance-level embedding validated on male–male + male–female |
