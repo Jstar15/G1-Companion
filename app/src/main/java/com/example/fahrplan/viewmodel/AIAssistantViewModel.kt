@@ -81,7 +81,26 @@ class AIAssistantViewModel(
         settings.developerMode.onEach { liveTranscriptionController.telemetryEnabled = it }.launchIn(viewModelScope)
 
         aiClient.error.onEach { err ->
-            if (err != null) _errorMessage.value = err
+            if (err != null) {
+                val friendly = friendlyError(err)
+                _errorMessage.value = friendly
+                // A dead key/credits is not a transient connection blip: stop the session instead of
+                // leaving a fake "Listening" state with a live-looking Stop button.
+                if (err.contains("credits", ignoreCase = true) ||
+                    err.contains("invalid", ignoreCase = true) ||
+                    err.contains("401") ||
+                    err.contains("missing", ignoreCase = true)
+                ) {
+                    stopSession()
+                    runCatching { aiClient.stop() }
+                    _errorMessage.value = friendly
+                    _statusText.value = "Companion AI unavailable"
+                }
+            }
+        }.launchIn(viewModelScope)
+
+        aiClient.isConnected.onEach { connected ->
+            if (connected) _errorMessage.value = null
         }.launchIn(viewModelScope)
 
         aiClient.onUserSpeechStarted = {
@@ -229,9 +248,25 @@ class AIAssistantViewModel(
         aiClient.model = model
     }
 
+    private fun friendlyError(raw: String): String = when {
+        raw.contains("credits", ignoreCase = true) ->
+            "OpenAI credits are exhausted. Add credits or use another API key in Settings \u2192 API Keys."
+        raw.contains("invalid", ignoreCase = true) || raw.contains("401") ->
+            "OpenAI API key is invalid. Update it in Settings \u2192 API Keys."
+        raw.contains("missing", ignoreCase = true) ->
+            "OpenAI API key missing. Add it in Settings \u2192 API Keys."
+        else -> raw
+    }
+
     fun startSession() {
         if (liveTranscriptionController.isListening.value) return
         _errorMessage.value = null
+        val key = settings.apiKey.value.trim()
+        if (key.isEmpty() || key == "KEY_NOT_FOUND") {
+            _errorMessage.value = "OpenAI API key missing. Add it in Settings \u2192 API Keys."
+            _statusText.value = "API key required"
+            return
+        }
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
         liveTranscriptionController.activeSource = source

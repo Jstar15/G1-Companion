@@ -1251,7 +1251,8 @@ fun G1App(
         composable(Screen.UiAssistantChat.route) {
             com.example.fahrplan.ui2.screens.G1AssistantChatRoute(
                 aiAssistant = aiAssistantViewModel,
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) }
             )
         }
         composable(Screen.UiAssistant.route) {

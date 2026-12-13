@@ -44,6 +44,8 @@ fun G1AssistantChatScreen(
     statusText: String,
     isListening: Boolean,
     selectedModel: String,
+    errorMessage: String? = null,
+    onOpenApiKeys: (() -> Unit)? = null,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenModels: () -> Unit,
@@ -87,6 +89,23 @@ fun G1AssistantChatScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 48.dp, start = 16.dp, end = 16.dp)
+                        )
+                    }
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage,
+                            style = G1Type.RowValue,
+                            color = G1Colors.Alert,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .g1Pressable(enabled = onOpenApiKeys != null) {
+                                    onOpenApiKeys?.invoke()
+                                }
+                                .background(
+                                    G1Colors.Surface,
+                                    RoundedCornerShape(G1Dimens.CardRadius)
+                                )
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     }
                     lines.forEach { line -> ChatBubble(line) }

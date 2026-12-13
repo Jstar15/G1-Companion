@@ -15,11 +15,13 @@ import com.example.fahrplan.viewmodel.AIAssistantViewModel
 @Composable
 fun G1AssistantChatRoute(
     aiAssistant: AIAssistantViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenApiKeys: (() -> Unit)? = null
 ) {
     val messages by aiAssistant.messages.collectAsState()
     val streaming by aiAssistant.streamingResponse.collectAsState()
     val status by aiAssistant.statusText.collectAsState()
+    val errorMessage by aiAssistant.errorMessage.collectAsState()
     val isListening by aiAssistant.liveTranscriptionController.isListening.collectAsState()
     val selectedModel by aiAssistant.selectedModel.collectAsState()
 
@@ -45,6 +47,8 @@ fun G1AssistantChatRoute(
         statusText = status,
         isListening = isListening,
         selectedModel = selectedModel,
+        errorMessage = errorMessage,
+        onOpenApiKeys = onOpenApiKeys,
         onStart = { aiAssistant.startSession() },
         onStop = { aiAssistant.stopSession() },
         onOpenModels = { pickingModel = true },
