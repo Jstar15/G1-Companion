@@ -44,7 +44,73 @@ All runs below used the **minified release APK** (QA build with `-PVERIFY_BUILD`
 
 ---
 
-## Known issues / follow-ups found during Stage 3
+## Post-Stage-3 regression (found in real use, fixed in `1600520`)
+
+**Symptom reported:** "transcribe no longer works, translate no longer works, errors when flicking in
+the UI, nothing shows in the glasses at all."
+
+**Root cause (one bug, three symptoms):** `G1Device`'s request/response queue deadlocked.
+
+- The BLE response handler matched `currentRequest`, invoked its callback and then called
+  `advanceQueue()` — **without clearing `currentRequest`**. The S3.0 hardening added
+  `if (currentRequest != null) return` to `advanceQueue()`, so from the very first answered packet the
+  queue refused to send anything again.
+- `sendBatteryCheck()`'s 15 s sweep also never cleared the head, so nothing could recover it.
+
+Evidence from the device (each call preceded by success before S3.0):
+
+```
+D G1 : sendBothSequential(WAKE_SYNC): L=false R=false
+D G1 : sendRightAck(SESSION_INIT): R=false
+D G1 : sendBothSequential(TRANSCRIBE_CTRL): L=false R=false
+D G1 : sendRightAck(MIC_CONTROL): R=false
+E LiveTranscriptionVM: Glasses microphone failed to emit initial packets.
+```
+
+Plain fire-and-forget writes (battery/silent-mode polls) still worked, which is why the glasses looked
+"connected" while nothing reached the lenses.
+
+**Fix (`1600520`):** the response handler now removes the matched head under `requestMutex` before
+invoking the callback; `advanceQueue()` treats an expired head as gone (completing it outside the
+monitor) and only refuses to send while a live request is genuinely in flight;
+`sendRequestForResponse()` purges an expired head before queueing; the heartbeat just calls
+`advanceQueue()`.
+
+**Verified after the fix (Pixel 7, debug build):**
+
+```
+D G1 : sendBothSequential(WAKE_SYNC): L=true R=true
+D G1 : sendBothSequential(TRANSCRIBE_CTRL): L=true R=true
+D G1 : sendBothSequential(TRANSCRIBE_TEXT): L=true R=true
+I LiveTranscribeService: START GLASSES MICROPHONE (LC3 -> 48kHz PCM)
+```
+
+Transcribe shows "Live / Listening…", the HUD session and text writes succeed, so the lenses update
+again.
+
+**Translate was a second, independent breakage:** after the package rename the app is a fresh install,
+so the ~1 GB NLLB bundle was gone while the default engine was still "Local ONNX". The UI showed
+`Initialization error: 100` and sat on "Loading the offline model…" forever. Two things fixed:
+- `TextTranslationViewModel` now reports an actionable message ("Local translation model not installed
+  (N file(s) missing). Download it in Settings → Speech Models, or switch the engine…") and the screen
+  shows "Translation model unavailable" instead of an endless loader.
+- The NLLB bundle was re-downloaded through Settings → Speech Models (the four `.onnx` files chain
+  automatically); the device log now shows `Translator: Initialization finished successfully` and
+  `TranslationEngine: Local translator initialized successfully`.
+
+**16 KB page size:** the Pixel 7 showed Android's "This app isn't 16 KB-compatible" dialog on debug
+builds. Our own libraries are now linked with `-Wl,-z,max-page-size=16384` (verified: all three LOAD
+segments of `liblc3.so` in the release APK are `0x4000`). Third-party AARs (onnxruntime, sherpa-onnx,
+tensorflow-lite, webrtc-vad, ML Kit) are still 4 KB-aligned and need vendor updates — tracked as B-16.
+
+**After the `applicationId` rename the user must re-grant, once:**
+1. Notification access (Settings → Notification access → G1 Companion) — otherwise the glasses mirror
+   nothing.
+2. Accessibility service (Settings → Accessibility → G1 Companion) — needed for Google Maps navigation.
+3. Battery optimisation exemption (the new Settings → Battery row).
+4. The OpenAI API key (the encrypted store is per-app) and any downloaded models.
+
+---
 
 1. **B-11 promoted to HIGH with hard evidence.** Downloading a model on the release build produces
    `ANR in com.jstar.g1companion / Reason: Broadcast of Intent { act=android.intent.action.DOWNLOAD_COMPLETE ... ModelDownloadReceiver }`

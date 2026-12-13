@@ -159,3 +159,10 @@ Format per entry:
 - **Detail:** In Bright Mode the status-bar clock/battery stayed white on a near-white background because nothing set the system-bar appearance.
 - **Fix:** `applySystemBarAppearance()` resolves the palette (explicit light/dark, or the phone's night-mode configuration for `"system"`) and sets `isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`; it runs in `onCreate` and on every `onResume`, so a change made on the Theme screen or by the phone's dark-mode toggle is picked up.
 - **Evidence:** Pixel 7 with night mode off renders dark, readable status-bar icons (`docs/ui-shots/ui_home_light_sysbars.png`); dark mode still shows light icons.
+## [B-16] Third-party native libraries are still 4 KB page aligned
+- **Discovered during:** post-Stage-3 device testing (Android's "This app isn't 16 KB-compatible" dialog)
+- **Severity:** medium (blocks Android 15/16 devices configured with 16 KB pages; the Pixel 7 only warns)
+- **Files:** `app/build.gradle.kts` dependencies, `app/src/main/cpp/CMakeLists.txt`
+- **Detail:** Our own libraries (`liblc3.so`, `libsentencepiece*.so`) are now linked with `-Wl,-z,max-page-size=16384` - verified in the release APK: every LOAD segment of `liblc3.so` is `0x4000`. The prebuilt `.so` files inside third-party AARs are still 4 KB aligned: `libonnxruntime.so`, `libonnxruntime4j_jni.so`, `libonnxruntime_extensions4j_jni.so`, `libsherpa-onnx-jni.so`, `libtask_audio_jni.so`, `libvad_jni.so`, `liblanguage_id_l2c_jni.so`, `libtranslate_jni.so`, `libandroidx.graphics.path.so`.
+- **Why deferred:** each needs a dependency bump to a version whose AAR ships 16 KB-aligned binaries (ONNX Runtime >= 1.20, newer sherpa-onnx, newer TensorFlow Lite, ML Kit). That is an upgrade with its own ASR/translation regression risk, so it belongs in a dedicated change with an Audio Lab re-baseline.
+- **Options:** (a) upgrade ONNX Runtime + sherpa-onnx first (both are pinned by us), then TFLite/ML Kit; (b) verify on a 16 KB emulator image before merging.
