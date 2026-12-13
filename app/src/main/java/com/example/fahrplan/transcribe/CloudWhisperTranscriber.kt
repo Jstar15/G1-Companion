@@ -17,10 +17,9 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 class CloudWhisperTranscriber(
     private val scope: CoroutineScope,
@@ -79,11 +78,8 @@ class CloudWhisperTranscriber(
         private const val MAX_RECONNECT_DELAY_MS = 5_000L
     }
 
-    private val client = OkHttpClient.Builder()
-        .proxySelector(SafeProxySelector())
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
-        .build()
+    // readTimeout(0) = no read timeout; the session is a long-lived WebSocket.
+    private val client: OkHttpClient = G1HttpClient.client(connectSec = 15, readSec = 0)
 
     @Volatile
     private var webSocket: WebSocket? = null

@@ -20,7 +20,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 data class NearbyPlaceResult(
@@ -172,11 +171,7 @@ class LocationToolService(private val context: Context) {
         private const val OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .proxySelector(com.example.fahrplan.utils.SafeProxySelector())
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .build()
+            com.example.fahrplan.utils.G1HttpClient.client(connectSec = 8, readSec = 20)
         }
     }
 

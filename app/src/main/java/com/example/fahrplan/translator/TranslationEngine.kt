@@ -20,10 +20,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 data class TranslatedPhrase(
     val originalText: String,
@@ -72,11 +71,7 @@ class TranslationEngine(
     private var localTranslator: Translator? = null
     private var isLocalTranslatorInitializing = false
 
-    private val client = OkHttpClient.Builder()
-        .proxySelector(SafeProxySelector())
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val client: OkHttpClient = G1HttpClient.client(connectSec = 10, readSec = 20)
 
     // Compact rolling context for natural, ASR-error-resilient translations
     private val contextLock = Any()

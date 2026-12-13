@@ -16,6 +16,7 @@ import com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.translator.TranslationEngine
 import com.example.fahrplan.utils.AudioCapturePipeline
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -29,12 +30,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -127,10 +126,7 @@ class WalkieTalkieController(
     private val pendingFinals = mutableListOf<FinalCandidate>()
     private var arbitrationJob: Job? = null
     private val arbiterClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
-            .build()
+        G1HttpClient.client(connectSec = 6, readSec = 18)
     }
     private val pcmLock = Any()
     private val pcmHistory = ArrayDeque<ByteArray>()

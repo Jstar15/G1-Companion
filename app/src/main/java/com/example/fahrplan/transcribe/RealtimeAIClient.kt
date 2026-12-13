@@ -5,7 +5,7 @@ import android.util.Log
 import com.example.fahrplan.BuildConfig
 import com.example.fahrplan.translator.AudioConverter
 import com.example.fahrplan.utils.CloudSilenceSuppressor
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,7 +20,6 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.TimeUnit
 
 /**
  * All-in-one OpenAI Realtime voice-in -> streaming text-out AI assistant client.
@@ -62,11 +61,8 @@ class RealtimeAIClient(
             }
         }
 
-    private val client = OkHttpClient.Builder()
-        .proxySelector(SafeProxySelector())
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.SECONDS)
-        .build()
+    // readTimeout(0) = no read timeout; the session is a long-lived WebSocket.
+    private val client: OkHttpClient = G1HttpClient.client(connectSec = 15, readSec = 0)
 
     private val cloudSilenceSuppressor = CloudSilenceSuppressor("NORMAL")
 

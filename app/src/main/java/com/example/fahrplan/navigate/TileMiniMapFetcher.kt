@@ -10,7 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.Log
 import com.example.fahrplan.core.G1TurnIcon
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -19,7 +19,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -71,11 +70,7 @@ class TileMiniMapFetcher {
         private val SUBDOMAINS = arrayOf("a", "b", "c", "d")
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .proxySelector(SafeProxySelector())
-                .connectTimeout(6, TimeUnit.SECONDS)
-                .readTimeout(8, TimeUnit.SECONDS)
-                .build()
+            G1HttpClient.client(connectSec = 6, readSec = 8)
         }
     }
 

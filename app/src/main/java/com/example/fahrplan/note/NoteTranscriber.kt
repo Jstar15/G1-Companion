@@ -6,13 +6,13 @@ import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
 import com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
@@ -190,7 +190,7 @@ class NoteTranscriber(
             .build()
         return withContext(Dispatchers.IO) {
             runCatching {
-                OkHttpClient().newCall(request).execute().use { response ->
+                G1HttpClient.oneShot().newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext null
                     val raw = response.body?.string() ?: return@withContext null
                     JSONObject(raw).optString("text").trim().ifBlank { null }

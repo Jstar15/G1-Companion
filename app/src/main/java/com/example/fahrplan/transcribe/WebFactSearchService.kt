@@ -3,7 +3,7 @@ package com.example.fahrplan.transcribe
 import android.util.Log
 import com.example.fahrplan.navigate.UserLocationDetails
 import com.example.fahrplan.navigate.WebPlaceSearchProtocol
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,7 +16,6 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /**
  * Pure, JVM unit-testable protocol helpers for live web fact search:
@@ -139,11 +138,7 @@ class WebFactSearchService {
         private const val USER_AGENT = "G1Companion/1.4 (Android; Even Realities G1)"
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .proxySelector(SafeProxySelector())
-                .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(18, TimeUnit.SECONDS)
-                .build()
+            G1HttpClient.client(connectSec = 8, readSec = 18)
         }
     }
 

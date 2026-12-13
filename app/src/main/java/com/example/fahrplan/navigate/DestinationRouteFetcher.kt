@@ -1,7 +1,7 @@
 package com.example.fahrplan.navigate
 
 import android.util.Log
-import com.example.fahrplan.utils.SafeProxySelector
+import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -9,7 +9,6 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -327,11 +326,7 @@ class DestinationRouteFetcher {
         private const val USER_AGENT = "G1Companion/1.2 (Android; Even Realities G1)"
 
         private val httpClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .proxySelector(SafeProxySelector())
-                .connectTimeout(7, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .build()
+            G1HttpClient.client(connectSec = 7, readSec = 10)
         }
     }
 
