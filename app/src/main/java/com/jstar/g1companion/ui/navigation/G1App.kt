@@ -1524,6 +1524,7 @@ fun G1App(
             val whisperModel by settingsViewModel.whisperModel.collectAsState()
             val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
             val hudShowOriginal by settingsViewModel.hudShowOriginal.collectAsState()
+            val speakerChange by settingsViewModel.isSpeakerChangeDetectionEnabled.collectAsState()
             val modelCtx = androidx.compose.ui.platform.LocalContext.current
             val whisperStatus = androidx.compose.runtime.remember(whisperModel) {
                 val spec = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(whisperModel)
@@ -1573,6 +1574,14 @@ fun G1App(
                             label = "Show original text",
                             switchValue = hudShowOriginal,
                             onToggle = { settingsViewModel.setHudShowOriginal(it) }
+                        ),
+                        // Drives the ">>" marker in front of a translated line. It previously lived
+                        // only under Settings > Advanced Audio, so it was invisible from the feature
+                        // it belongs to; both switches read the same preference.
+                        com.jstar.g1companion.ui2.screens.G1SettingRow(
+                            label = "Different speakers (>>)",
+                            switchValue = speakerChange,
+                            onToggle = { settingsViewModel.setSpeakerChangeDetectionEnabled(it) }
                         )
                     )
                 ),
