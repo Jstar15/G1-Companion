@@ -19,6 +19,8 @@ import com.example.fahrplan.utils.AudioCapturePipeline
 import com.example.fahrplan.utils.G1HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.languageid.IdentifiedLanguage
@@ -117,17 +119,25 @@ class WalkieTalkieController(
         private set
 
     private val channels = mutableListOf<Channel>()
+    private val channelsLock = Any()
     private val seenKeys = mutableSetOf<String>()
+    private val seenKeysLock = Any()
     private val displayMutex = Mutex()
     private var captureJob: Job? = null
+    private var capturePipeline: AudioCapturePipeline? = null
     private var record: AudioRecord? = null
     private var decoder: Long = 0L
     private val arbiterMutex = Mutex()
     private val pendingFinals = mutableListOf<FinalCandidate>()
+    private val pendingFinalsLock = Any()
     private var arbitrationJob: Job? = null
     private val arbiterClient by lazy {
         G1HttpClient.client(connectSec = 6, readSec = 18)
     }
+    private val languageIdentifier = LanguageIdentification.getClient()
+    // Teardown must outlive the caller's scope: stop() is also called from dispose() while the
+    // owning scope is being cancelled.
+    private val teardownScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pcmLock = Any()
     private val pcmHistory = ArrayDeque<ByteArray>()
     private var pcmHistoryBytes = 0
@@ -139,6 +149,15 @@ class WalkieTalkieController(
         return MicLoopbackController.AudioSource.entries.firstOrNull { it.name == name }
             ?: MicLoopbackController.AudioSource.PHONE
     }
+
+    private fun hasSeenKey(key: String): Boolean = synchronized(seenKeysLock) { key in seenKeys }
+
+    private fun markSeenKeys(keys: Collection<String>) {
+        synchronized(seenKeysLock) { seenKeys.addAll(keys) }
+    }
+
+    /** Snapshot so the capture loop never iterates a list that teardown is clearing. */
+    private fun snapshotChannels(): List<Channel> = synchronized(channelsLock) { channels.toList() }
 
     private fun loadSide(id: Int, defaultLang: String): Side {
         val name = if (id == 0) "Person A" else "Person B"
@@ -193,7 +212,8 @@ class WalkieTalkieController(
             return
         }
         messages = emptyList()
-        seenKeys.clear()
+        synchronized(seenKeysLock) { seenKeys.clear() }
+        synchronized(pendingFinalsLock) { pendingFinals.clear() }
         clearPcmHistory()
         partialA = ""
         partialB = ""
@@ -210,10 +230,10 @@ class WalkieTalkieController(
                 channel.translation.translatedPhrases.collect { phrases ->
                     val fresh = phrases.filter {
                         val key = "${channel.side.id}-${it.id}"
-                        key !in seenKeys && it.translatedText != "Translating..."
+                        it.translatedText != "Translating..." && !hasSeenKey(key)
                     }
                     if (fresh.isNotEmpty()) {
-                        seenKeys.addAll(fresh.map { "${channel.side.id}-${it.id}" })
+                        markSeenKeys(fresh.map { "${channel.side.id}-${it.id}" })
                         scope.launch(Dispatchers.Main) {
                             messages = messages + fresh.map {
                                 Message(
@@ -306,7 +326,7 @@ class WalkieTalkieController(
                     val pcm = Cpp.decodeLC3(decoder, encoded, 48_000)
                     if (pcm != null && pcm.isNotEmpty()) {
                         appendPcm(pcm)
-                        channels.forEach { it.transcriber.sendAudio(pcm) }
+                        snapshotChannels().forEach { it.transcriber.sendAudio(pcm) }
                     }
                     packets++
                     val now = System.currentTimeMillis()
@@ -317,6 +337,7 @@ class WalkieTalkieController(
                 }
             } else {
                 val pipeline = AudioCapturePipeline(appContext)
+                capturePipeline = pipeline
                 val rec = pipeline.createAudioRecord(
                     hardwareNSEnabled = true,
                     hardwareAGCEnabled = true,
@@ -333,10 +354,17 @@ class WalkieTalkieController(
                 var lastLog = 0L
                 while (isListening && scope.isActive) {
                     val read = rec.read(buffer, 0, buffer.size)
-                    if (read <= 0) continue
+                    if (read < 0) {
+                        // A negative read means the record was invalidated (DEAD_OBJECT, for
+                        // example). Continuing used to spin this loop at 100% CPU forever.
+                        Log.e(TAG, "AudioRecord.read returned $read; stopping capture")
+                        status = "Microphone stopped (read error $read)"
+                        break
+                    }
+                    if (read == 0) continue
                     val pcm = buffer.copyOf(read)
                     appendPcm(pcm)
-                    channels.forEach { it.transcriber.sendAudio(pcm) }
+                    snapshotChannels().forEach { it.transcriber.sendAudio(pcm) }
                     total += read
                     val now = System.currentTimeMillis()
                     if (now - lastLog >= 2_000L) {
@@ -345,12 +373,26 @@ class WalkieTalkieController(
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             status = "Microphone stopped: ${e.localizedMessage}"
         } finally {
-            channels.forEach {
-                it.transcriber.commitAudio()
-                it.transcriber.stop()
+            // Release everything this loop owns BEFORE it reports completion. stop() joins this
+            // job, so releasing here guarantees the native decoder and the AudioRecord are gone
+            // before anything else can touch them.
+            runCatching { record?.stop() }
+            runCatching { record?.release() }
+            record = null
+            runCatching { capturePipeline?.releaseAudioEffects() }
+            capturePipeline = null
+            if (decoder != 0L) {
+                runCatching { Cpp.destroyLC3Decoder(decoder) }
+                decoder = 0L
+            }
+            snapshotChannels().forEach {
+                runCatching { it.transcriber.commitAudio() }
+                runCatching { it.transcriber.stop() }
             }
         }
     }
@@ -358,31 +400,42 @@ class WalkieTalkieController(
     fun stop() {
         if (!isListening) return
         isListening = false
+        status = "Stopped"
+        partialA = ""
+        partialB = ""
         arbitrationJob?.cancel()
         arbitrationJob = null
-        pendingFinals.clear()
+        synchronized(pendingFinalsLock) { pendingFinals.clear() }
         clearPcmHistory()
-        captureJob?.cancel()
+        val job = captureJob
         captureJob = null
-        record?.runCatching { stop() }
-        record?.release()
-        record = null
-        if (decoder != 0L) Cpp.destroyLC3Decoder(decoder)
-        decoder = 0L
-        channels.forEach { channel ->
-            channel.translationJob?.cancel()
-            channel.stateJob?.cancel()
-            channel.transcriber.stop()
+        // Join the capture loop before clearing `channels`: cancelling alone left it iterating a
+        // list that stop() had already emptied, and calling into a released LC3 decoder.
+        teardownScope.launch {
+            runCatching { job?.cancelAndJoin() }
+            finishTeardown()
         }
-        channels.clear()
+    }
+
+    /** Runs after the capture loop has fully exited, so nothing else is using these resources. */
+    private fun finishTeardown() {
+        synchronized(channelsLock) {
+            channels.forEach { channel ->
+                channel.translationJob?.cancel()
+                channel.stateJob?.cancel()
+                runCatching { channel.transcriber.stop() }
+                runCatching { channel.transcriber.release() }
+                runCatching { channel.translation.release() }
+            }
+            channels.clear()
+        }
+        record = null
+        decoder = 0L
         runCatching { repository.displayManager.setWalkieMode(false) }
         runCatching { repository.displayManager.stopNativeMode() }
         repository.connectedG1?.let { g1 ->
-            scope.launch { runCatching { g1.setMicEnabled(false) } }
+            teardownScope.launch { runCatching { g1.setMicEnabled(false) } }
         }
-        partialA = ""
-        partialB = ""
-        status = "Stopped"
     }
 
     fun clearMessages() {
@@ -391,6 +444,7 @@ class WalkieTalkieController(
 
     fun dispose() {
         stop()
+        runCatching { languageIdentifier.close() }
     }
 
     private fun submitFinal(side: Side, text: String) {
@@ -403,15 +457,20 @@ class WalkieTalkieController(
             }
             arbiterMutex.withLock {
                 val now = System.currentTimeMillis()
-                pendingFinals.removeAll { now - it.atMs > 1_500L }
-                pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
+                synchronized(pendingFinalsLock) {
+                    pendingFinals.removeAll { now - it.atMs > 1_500L }
+                    pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
+                }
                 arbitrationJob?.cancel()
                 arbitrationJob = scope.launch {
                     delay(700L)
                     arbiterMutex.withLock {
-                        if (pendingFinals.isEmpty()) return@withLock
-                        val candidates = pendingFinals.toList()
-                        pendingFinals.clear()
+                        val candidates = synchronized(pendingFinalsLock) {
+                            val snapshot = pendingFinals.toList()
+                            pendingFinals.clear()
+                            snapshot
+                        }
+                        if (candidates.isEmpty()) return@withLock
                         val winner = if (candidates.size >= 2) {
                             val language = detectAudioLanguage()
                             Log.i(TAG, "Audio language detected: $language")
@@ -552,7 +611,9 @@ class WalkieTalkieController(
 
     private suspend fun languageConfidence(text: String, expected: String): Double =
         suspendCancellableCoroutine { cont ->
-            LanguageIdentification.getClient()
+            // One shared client: creating a LanguageIdentification per final phrase leaked a
+            // model handle every turn.
+            languageIdentifier
                 .identifyPossibleLanguages(text)
                 .addOnSuccessListener { languages: List<IdentifiedLanguage> ->
                     val target = expected.take(2).lowercase()
