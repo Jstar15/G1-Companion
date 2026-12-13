@@ -16,7 +16,8 @@ import com.jstar.g1companion.viewmodel.AIAssistantViewModel
 fun G1AssistantChatRoute(
     aiAssistant: AIAssistantViewModel,
     onBack: () -> Unit,
-    onOpenApiKeys: (() -> Unit)? = null
+    onOpenApiKeys: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val messages by aiAssistant.messages.collectAsState()
     val streaming by aiAssistant.streamingResponse.collectAsState()
@@ -53,6 +54,8 @@ fun G1AssistantChatRoute(
         onStop = { aiAssistant.stopSession() },
         onClear = { aiAssistant.clearChat() },
         onOpenModels = { pickingModel = true },
+        onOpenSettings = { onOpenSettings?.invoke() },
+        onNewChat = { aiAssistant.startNewChat() },
         onBack = onBack
     )
 }

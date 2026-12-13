@@ -1,0 +1,66 @@
+package com.jstar.g1companion.translator
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Minimal chat-completions client contract for the assistant's DeepSeek mode.
+ *
+ * The realtime assistant speaks a WebSocket audio protocol that DeepSeek does not offer, so a
+ * deepseek-chat session runs as: speech -> local/cloud ASR -> this text request -> spoken answer.
+ * The JSON body builder is pure so the request shape can be unit-tested without a network key.
+ */
+object DeepSeekChat {
+
+    /** Keeps answers speakable: the assistant is used hands-free, so long essays are not helpful. */
+    const val SYSTEM_PROMPT =
+        "You are G1 Companion, a concise hands-free voice assistant. " +
+            "Answer in at most two short sentences unless the user explicitly asks for detail. " +
+            "No markdown, no lists, no emoji - your reply is read aloud and shown on smart glasses. " +
+            "If you do not know something, say so briefly."
+
+    /**
+     * Request body for one turn.
+     *
+     * @param history prior turns, oldest first (the current utterance is [userText])
+     */
+    fun buildRequestJson(
+        model: String = TranslationEngine.MODEL_DEEPSEEK_CHAT,
+        userText: String,
+        history: List<Pair<Boolean, String>> = emptyList(),
+        maxTokens: Int = 220
+    ): JSONObject {
+        val messages = JSONArray()
+        messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+        // Only the tail of the conversation matters for a short spoken answer.
+        history.takeLast(MAX_HISTORY_TURNS).forEach { (isUser, text) ->
+            if (text.isBlank()) return@forEach
+            messages.put(
+                JSONObject()
+                    .put("role", if (isUser) "user" else "assistant")
+                    .put("content", text)
+            )
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userText.trim()))
+
+        return JSONObject()
+            .put("model", model)
+            .put("messages", messages)
+            .put("temperature", 0.3)
+            .put("max_tokens", maxTokens)
+            .put("stream", false)
+    }
+
+    /** Extracts `choices[0].message.content` from a chat-completions response. */
+    fun parseReply(body: String): String? = runCatching {
+        JSONObject(body)
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .getString("content")
+            .trim()
+            .takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    const val MAX_HISTORY_TURNS = 8
+}

@@ -51,6 +51,8 @@ fun G1AssistantChatScreen(
     onStop: () -> Unit,
     onClear: () -> Unit,
     onOpenModels: () -> Unit,
+    onOpenSettings: () -> Unit = onOpenModels,
+    onNewChat: () -> Unit = onClear,
     onBack: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -63,17 +65,11 @@ fun G1AssistantChatScreen(
         G1Scaffold(
             title = "Companion AI",
             onBack = onBack,
-            actions = {
-                Text(
-                    text = selectedModel,
-                    style = G1Type.RowValue,
-                    color = G1Colors.TextSecondary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .g1Pressable(onClick = onOpenModels)
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                )
-            }
+            // Matches the other feature screens: the top-right action opens this feature's settings
+            // (model + history) instead of an inline model text in the title bar.
+            actionIcon = "icon_settings",
+            actionDescription = "Companion AI settings",
+            onAction = onOpenSettings
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
                 Column(
@@ -125,6 +121,14 @@ fun G1AssistantChatScreen(
                     )
                     G1ClearAction(onClick = onClear)
                 }
+                Spacer(Modifier.height(8.dp))
+                // Same bottom-action idiom as the other feature screens: one full-width primary
+                // action starts a fresh conversation (the previous one is kept in History).
+                G1PrimaryAction(
+                    label = "New chat",
+                    enabled = lines.isNotEmpty() || streamingText.isNotEmpty(),
+                    onClick = onNewChat
+                )
                 Spacer(Modifier.height(24.dp))
             }
         }

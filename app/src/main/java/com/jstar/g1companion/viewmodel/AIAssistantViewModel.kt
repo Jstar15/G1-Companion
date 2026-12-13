@@ -14,6 +14,10 @@ import com.jstar.g1companion.repository.G1Repository
 import com.jstar.g1companion.transcribe.AIToolCall
 import com.jstar.g1companion.transcribe.RealtimeAIClient
 import com.jstar.g1companion.transcribe.WebFactSearchService
+import com.jstar.g1companion.transcribe.TranscriberRegistry
+import com.jstar.g1companion.transcribe.TranscriberEngine
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
@@ -33,17 +37,30 @@ class AIAssistantViewModel(
     private val settings: SettingsViewModel
 ) : AndroidViewModel(application) {
 
-    val aiModelOptions = listOf("gpt-realtime-2.1-mini")
+    val aiModelOptions = listOf(REALTIME_MODEL, com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT)
     val isConnected = repository.isConnected
 
-    private val _selectedModel = MutableStateFlow("gpt-realtime-2.1-mini")
+    companion object {
+        const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
+    }
+
+    private val _selectedModel = MutableStateFlow(REALTIME_MODEL)
     val selectedModel = _selectedModel.asStateFlow()
+
+    /** True when the selected model runs the text chat pipeline instead of the realtime socket. */
+    private fun isChatModel(model: String): Boolean =
+        com.jstar.g1companion.translator.TranslationProvider.isDeepSeekModel(model)
 
     private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
     private val locationToolService = LocationToolService(application)
     private val webFactSearchService = WebFactSearchService()
     @Volatile private var cachedLocationDetails: UserLocationDetails? = null
     val liveTranscriptionController = LiveTranscriptionController(application, viewModelScope, aiClient)
+
+    // Chat mode (deepseek-chat): speech is transcribed on device, then sent as text.
+    private val transcriberRegistry = TranscriberRegistry(viewModelScope, getApplication(), settings.apiKey.value)
+    private var chatTranscriber: TranscriberEngine? = null
+    private var chatJob: Job? = null
 
     private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
     val messages = _messages.asStateFlow()
@@ -301,6 +318,11 @@ class AIAssistantViewModel(
     fun startSession() {
         if (liveTranscriptionController.isListening.value) return
         _errorMessage.value = null
+        // deepseek-chat has no realtime audio API: run speech -> ASR -> chat -> spoken reply instead.
+        if (isChatModel(_selectedModel.value)) {
+            startChatSession()
+            return
+        }
         val key = settings.apiKey.value.trim()
         if (key.isEmpty() || key == "KEY_NOT_FOUND") {
             _errorMessage.value = "OpenAI API key missing. Add it in Settings \u2192 API Keys."
@@ -359,9 +381,166 @@ class AIAssistantViewModel(
         }
     }
 
+    // ---------------------------------------------------------------- chat mode (deepseek-chat)
+
+    /**
+     * Starts a text-chat session: the microphone feeds the regular on-device/cloud recogniser, every
+     * finished utterance becomes a chat turn, and the reply is spoken and shown.
+     *
+     * The realtime model listens continuously on its own socket; DeepSeek only offers request/response,
+     * so this path reuses the same microphone plumbing with an ASR engine in front of it.
+     */
+    private fun startChatSession() {
+        val deepSeekKey = settings.deepSeekApiKey.value.trim()
+        if (deepSeekKey.isEmpty()) {
+            _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
+                com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
+            )
+            _statusText.value = "DeepSeek API key required"
+            return
+        }
+        val g1 = repository.connectedG1
+        val source = settings.liveTranslationSource.value
+        if (source == MicLoopbackController.AudioSource.GLASSES && g1 == null) {
+            _errorMessage.value = "Glasses not connected."
+            return
+        }
+
+        val transcriber = transcriberRegistry.resolveTranscriber(settings.whisperModel.value).apply {
+            apiKey = settings.apiKey.value
+            sourceLanguage = settings.sourceLanguage.value
+            onFinalPhrase = { text -> askDeepSeek(text) }
+        }
+        chatTranscriber = transcriber
+        // Swap the realtime socket for the recogniser; the controller owns the mic session.
+        liveTranscriptionController.transcriber = transcriber
+        resetChatHistory()
+
+        liveTranscriptionController.activeSource = source
+        liveTranscriptionController.preferredBluetoothDeviceId = settings.selectedBluetoothMicId.value
+
+        g1AudioJob?.cancel()
+        g1AudioJob = viewModelScope.launch {
+            try {
+                if (settings.streamToGlasses.value && g1 != null) {
+                    repository.displayManager.startNativeAIMode()
+                }
+                if (source == MicLoopbackController.AudioSource.GLASSES) {
+                    g1 ?: run {
+                        _errorMessage.value = "Glasses not connected."
+                        return@launch
+                    }
+                    g1.setMicEnabled(true)
+                    liveTranscriptionController.glassesMicFlow = g1.micData
+                    val firstPacket = withTimeoutOrNull(1500) { g1.micData.first() }
+                    if (firstPacket == null) {
+                        _errorMessage.value = "No audio received from glasses mic."
+                        g1.setMicEnabled(false)
+                        repository.displayManager.stopNativeMode()
+                        return@launch
+                    }
+                }
+                _statusText.value = "Listening \u2014 ask anything..."
+                liveTranscriptionController.startListening()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("AIAssistantVM", "Failed to start chat session", e)
+                _errorMessage.value = e.localizedMessage ?: "Failed to start AI"
+                g1?.setMicEnabled(false)
+                repository.displayManager.stopNativeMode()
+            }
+        }
+    }
+
+    /** Sends one utterance to DeepSeek and appends the reply. */
+    private fun askDeepSeek(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val key = settings.deepSeekApiKey.value.trim()
+        if (key.isEmpty()) {
+            _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
+                com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
+            )
+            return
+        }
+        val history = synchronized(messageLock) {
+            val turns = _messages.value.takeLast(com.jstar.g1companion.translator.DeepSeekChat.MAX_HISTORY_TURNS)
+            _messages.value = _messages.value + AIChatMessage(isUser = true, text = trimmed)
+            turns.map { it.isUser to it.text }
+        }
+        _errorMessage.value = null
+        _streamingResponse.value = "Thinking\u2026"
+        _statusText.value = "Asking DeepSeek..."
+
+        chatJob?.cancel()
+        chatJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val provider = com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
+            val body = com.jstar.g1companion.translator.DeepSeekChat.buildRequestJson(
+                model = _selectedModel.value,
+                userText = trimmed,
+                history = history
+            )
+            val request = okhttp3.Request.Builder()
+                .url(provider.endpoint)
+                .addHeader("Authorization", "Bearer $key")
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            runCatching {
+                com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 60)
+                    .newCall(request).execute().use { response ->
+                        val raw = response.body?.string().orEmpty()
+                        if (!response.isSuccessful) {
+                            Log.e("AIAssistantVM", "DeepSeek HTTP ${response.code}: $raw")
+                            _errorMessage.value =
+                                com.jstar.g1companion.translator.OpenAiErrorMessages.forStatus(
+                                    response.code, raw, provider
+                                )
+                            return@use
+                        }
+                        val reply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(raw)
+                        if (reply == null) {
+                            _errorMessage.value = "DeepSeek returned an empty answer."
+                            return@use
+                        }
+                        synchronized(messageLock) {
+                            _messages.value = _messages.value + AIChatMessage(isUser = false, text = reply)
+                        }
+                    }
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                Log.e("AIAssistantVM", "DeepSeek request failed", error)
+                _errorMessage.value = error.localizedMessage ?: "DeepSeek request failed."
+            }.also {
+                _streamingResponse.value = ""
+                _statusText.value = if (liveTranscriptionController.isListening.value) {
+                    "Listening \u2014 ask anything..."
+                } else {
+                    "Double-tap Left TouchBar or tap Start"
+                }
+            }
+        }
+    }
+
+    private fun resetChatHistory() {
+        synchronized(messageLock) {
+            pendingUserMessageId = null
+            activeTurnUserMessageId = null
+            _messages.value = emptyList()
+        }
+        _streamingResponse.value = ""
+    }
+
     fun stopSession() {
         val source = liveTranscriptionController.activeSource
         liveTranscriptionController.stopListening()
+        // Return the controller to the realtime socket so the next session behaves normally.
+        if (chatTranscriber != null) {
+            chatTranscriber?.onFinalPhrase = null
+            liveTranscriptionController.transcriber = aiClient
+            chatTranscriber = null
+        }
+        chatJob?.cancel()
+        chatJob = null
         synchronized(messageLock) {
             val staleId = pendingUserMessageId
             if (staleId != null) {
@@ -376,6 +555,20 @@ class AIAssistantViewModel(
         g1AudioJob?.cancel()
         if (source == MicLoopbackController.AudioSource.GLASSES) {
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.setMicEnabled(false) }
+        }
+    }
+
+    /**
+     * Starts a fresh conversation: the current one is archived to History first, and listening
+     * continues if the session was running, so "New chat" never drops you out of hands-free mode.
+     */
+    fun startNewChat() {
+        val wasListening = liveTranscriptionController.isListening.value
+        persistHistorySession()
+        clearChat()
+        refreshAssistantHistory()
+        if (wasListening) {
+            _statusText.value = "Listening \u2014 ask anything..."
         }
     }
 

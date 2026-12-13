@@ -1378,7 +1378,8 @@ fun G1App(
             com.jstar.g1companion.ui2.screens.G1AssistantChatRoute(
                 aiAssistant = aiAssistantViewModel,
                 onBack = { navController.popBackStack() },
-                onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) }
+                onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
+                onOpenSettings = { navController.navigate(Screen.UiAssistantSettings.route) }
             )
         }
         composable(Screen.UiAssistant.route) {
