@@ -22,33 +22,41 @@ public class SentencePieceProcessorJava implements AutoCloseable {
         nativePointer = SentencePieceProcessorNative();
     }
 
-    public void Load(String vocab_file) {
+    /**
+     * Loads the model into the native processor.
+     *
+     * Every method that touches the native pointer is `synchronized` on this instance, the same
+     * monitor `close()` takes. Reading the pointer under the lock and then calling JNI outside it was
+     * a use-after-free: a concurrent `close()` could `delete` the C++ processor while a call was in
+     * flight.
+     */
+    public synchronized void Load(String vocab_file) {
         long pointer = requirePointer("Load");
         if (pointer == 0L) return;
         LoadNative(pointer, vocab_file);
     }
 
     /** Encoded token ids, or an empty array when the processor is closed or the encode fails. */
-    public int[] encode(String text) {
+    public synchronized int[] encode(String text) {
         long pointer = requirePointer("encode");
         if (pointer == 0L) return new int[0];
         int[] ids = encodeNative(pointer, text);
         return ids != null ? ids : new int[0];
     }
 
-    public int PieceToID(String token) {
+    public synchronized int PieceToID(String token) {
         long pointer = requirePointer("PieceToID");
         if (pointer == 0L) return -1;
         return PieceToIDNative(pointer, token);
     }
 
-    public String IDToPiece(int id) {
+    public synchronized String IDToPiece(int id) {
         long pointer = requirePointer("IDToPiece");
         if (pointer == 0L) return "";
         return utf8(IDToPieceNative(pointer, id));
     }
 
-    public String decode(int[] ids) {
+    public synchronized String decode(int[] ids) {
         long pointer = requirePointer("decode");
         if (pointer == 0L) return "";
         return utf8(decodeNative(pointer, ids));
@@ -63,8 +71,7 @@ public class SentencePieceProcessorJava implements AutoCloseable {
         }
     }
 
-    private synchronized long requirePointer(String operation) {
-        if (nativePointer == 0L) {
+    private synchronized long requirePointer(String operation) {        if (nativePointer == 0L) {
             android.util.Log.w("SentencePiece", operation + " called after close()");
         }
         return nativePointer;
