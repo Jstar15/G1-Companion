@@ -620,7 +620,7 @@ fun G1App(
             com.example.fahrplan.ui2.screens.G1HomeScreen(
                 isConnected = connected,
                 isConnecting = connecting,
-                batteryPercent = glasses?.batteryPercentage,
+                batteryPercent = if (connected) glasses?.batteryPercentage else null,
                 hudMap = if (isNavigating) hudMapBitmap?.asImageBitmap() else null,
                 isNavigating = isNavigating,
                 glassesInCase = homeTelemetry.worn != true &&

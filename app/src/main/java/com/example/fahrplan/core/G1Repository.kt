@@ -54,6 +54,21 @@ class G1Repository(private val application: Application) {
                     repositoryScope.launch {
                         found.state.collect { state ->
                             _glassesState.value = state
+                            when (state.connectionState) {
+                                G1.ConnectionState.DISCONNECTED,
+                                G1.ConnectionState.ERROR -> {
+                                    if (_isConnected.value) {
+                                        Log.i("G1Repository", "Glasses state lost -> Disconnected")
+                                    }
+                                    _isConnected.value = false
+                                    connectedG1 = null
+                                    displayManager.setG1(null)
+                                    _telemetry.value = DeviceTelemetry()
+                                    _silentMode.value = null
+                                }
+                                G1.ConnectionState.CONNECTED -> _isConnected.value = true
+                                else -> Unit
+                            }
                         }
                     }
 
@@ -78,8 +93,12 @@ class G1Repository(private val application: Application) {
 
     fun disconnect() {
         displayManager.setG1(null)
-        repositoryScope.launch { connectedG1?.disconnect() }
+        val g1 = connectedG1
+        connectedG1 = null
+        repositoryScope.launch { g1?.disconnect() }
         _isConnected.value = false
+        _glassesState.value = G1.State(G1.ConnectionState.DISCONNECTED, null)
+        _silentMode.value = null
         // Telemetry is per-session; stale case/charging values would be misleading after unpairing.
         _telemetry.value = DeviceTelemetry()
     }
