@@ -105,7 +105,6 @@ fun G1HomeScreen(
         ) {
             G1HomeTopBar(
                 onMenu = onOpenShortcuts,
-                onNotifications = onOpenSettings,
                 onSettings = onOpenSettings
             )
 
@@ -242,7 +241,7 @@ fun G1HomeScreen(
 }
 
 @Composable
-private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSettings: () -> Unit) {
+private fun G1HomeTopBar(onMenu: () -> Unit, onSettings: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -264,10 +263,6 @@ private fun G1HomeTopBar(onMenu: () -> Unit, onNotifications: () -> Unit, onSett
             color = G1Colors.TextPrimary
         )
         Spacer(Modifier.weight(1f))
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            G1Icon("os_notification", Modifier.size(24.dp), G1Colors.TextSecondary)
-            Box(Modifier.size(48.dp).g1Pressable(onClick = onNotifications))
-        }
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             G1Icon("icon_filter", Modifier.size(24.dp), G1Colors.TextSecondary)
             Box(Modifier.size(48.dp).g1Pressable(onClick = onSettings))
