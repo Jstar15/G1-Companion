@@ -39,6 +39,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -117,6 +118,14 @@ class NavigateViewModel(
     val ownCue: StateFlow<NavigationCue?> = _ownCue.asStateFlow()
 
     @Volatile private var lastOwnCueKey: String? = null
+
+    private val _destinationSuggestions = MutableStateFlow<List<DestinationInfo>>(emptyList())
+    val destinationSuggestions: StateFlow<List<DestinationInfo>> = _destinationSuggestions.asStateFlow()
+
+    private val _isSearchingDestinations = MutableStateFlow(false)
+    val isSearchingDestinations: StateFlow<Boolean> = _isSearchingDestinations.asStateFlow()
+
+    private var destinationSearchJob: Job? = null
 
     // Live OSM Mini-Map preview state
     private val _miniMapPreview = MutableStateFlow<Bitmap?>(null)
@@ -323,56 +332,100 @@ class NavigateViewModel(
                 _ownNavStatus.value = "Destination not found"
                 return@launch
             }
-            _ownNavStatus.value = "Routing to ${destination.name}..."
-            val route = streetRouteFetcher.fetchRouteWithSteps(
-                origin = origin,
-                destination = destination.point,
-                driving = _isDrivingZoom.value
-            )
-            if (route == null || route.points.size < 2) {
-                _ownNavStatus.value = "No route found to ${destination.name}"
+            beginNavigation(destination, origin)
+        }
+    }
+
+    /** Starts immediately from an autocomplete suggestion (already geocoded). */
+    fun startNavigationTo(destination: DestinationInfo) {
+        startMapPreview()
+        viewModelScope.launch(Dispatchers.IO) {
+            val origin = lastGeoPoint
+            if (origin == null) {
+                _ownNavStatus.value = "Waiting for a GPS fix..."
                 return@launch
             }
-            ownNav = OwnNavigation(
-                route = route.points,
-                // Some OSRM responses omit steps; keep a synthetic depart step so the HUD always
-                // receives a turn/status payload instead of staying on the overview screen.
-                steps = route.steps.ifEmpty {
-                    listOf(OsrmStep(route.distanceMeters, "depart", "", destination.name))
-                },
-                distanceMeters = route.distanceMeters,
-                durationSeconds = route.durationSeconds,
-                destinationName = destination.name
-            )
-            explicitDestinationPoint = destination.point
-            pendingDestinationQuery = null
-            activeRoutePoints = route.points
-            lastRenderedFrameKey = null
-            lastOwnCueKey = null
-            _isOwnNavigating.value = true
-            _ownDestinationAddress.value = destination.address
-            _ownNavStatus.value = "To ${destination.address} · " +
-                String.format(java.util.Locale.US, "%.1f km", route.distanceMeters / 1000.0)
-            _statusText.value = "Navigating to ${destination.name}"
-            if (repository.isConnected.value && !repository.displayManager.isNavigateModeActive()) {
-                repository.displayManager.startNativeNavigateMode()
+            beginNavigation(destination, origin)
+        }
+    }
+
+    /** Debounced address autocomplete for the Navigate search field. */
+    fun searchDestinations(query: String) {
+        destinationSearchJob?.cancel()
+        val q = query.trim()
+        if (q.length < 2) {
+            _destinationSuggestions.value = emptyList()
+            _isSearchingDestinations.value = false
+            return
+        }
+        destinationSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(350L)
+            _isSearchingDestinations.value = true
+            val suggestions = streetRouteFetcher.searchSuggestions(q, lastGeoPoint, limit = 6)
+            if (isActive) {
+                _destinationSuggestions.value = suggestions
+                _isSearchingDestinations.value = false
             }
-            _isMirroringActive.value = repository.isConnected.value
-            // Cue + map first: they are small and replace the glasses' "route is being generated"
-            // screen immediately. The 16 KB overview is uploaded afterwards.
-            updateOwnCue(origin)
-            rerenderMiniMap()
-            val overview = tileMiniMapFetcher.renderOverview(
-                location = origin,
-                headingDegrees = _headingDegrees.value,
-                destination = destination.point,
-                routePoints = route.points,
-                zoom = 15
-            )
-            if (overview != null) {
-                repository.displayManager.updateNavigateOverview(overview.g1Bytes)
-                overview.previewBitmap.recycle()
-            }
+        }
+    }
+
+    fun clearDestinationSuggestions() {
+        destinationSearchJob?.cancel()
+        _destinationSuggestions.value = emptyList()
+        _isSearchingDestinations.value = false
+    }
+
+    private suspend fun beginNavigation(destination: DestinationInfo, origin: GeoPoint) {
+        _ownNavStatus.value = "Routing to ${destination.name}..."
+        val route = streetRouteFetcher.fetchRouteWithSteps(
+            origin = origin,
+            destination = destination.point,
+            driving = _isDrivingZoom.value
+        )
+        if (route == null || route.points.size < 2) {
+            _ownNavStatus.value = "No route found to ${destination.name}"
+            return
+        }
+        ownNav = OwnNavigation(
+            route = route.points,
+            // Some OSRM responses omit steps; keep a synthetic depart step so the HUD always
+            // receives a turn/status payload instead of staying on the overview screen.
+            steps = route.steps.ifEmpty {
+                listOf(OsrmStep(route.distanceMeters, "depart", "", destination.name))
+            },
+            distanceMeters = route.distanceMeters,
+            durationSeconds = route.durationSeconds,
+            destinationName = destination.name
+        )
+        explicitDestinationPoint = destination.point
+        pendingDestinationQuery = null
+        activeRoutePoints = route.points
+        lastRenderedFrameKey = null
+        lastOwnCueKey = null
+        _isOwnNavigating.value = true
+        _ownDestinationAddress.value = destination.address
+        clearDestinationSuggestions()
+        _ownNavStatus.value = "To ${destination.address} · " +
+            String.format(java.util.Locale.US, "%.1f km", route.distanceMeters / 1000.0)
+        _statusText.value = "Navigating to ${destination.name}"
+        if (repository.isConnected.value && !repository.displayManager.isNavigateModeActive()) {
+            repository.displayManager.startNativeNavigateMode()
+        }
+        _isMirroringActive.value = repository.isConnected.value
+        // Cue + map first: they are small and replace the glasses' "route is being generated"
+        // screen immediately. The 16 KB overview is uploaded afterwards.
+        updateOwnCue(origin)
+        rerenderMiniMap()
+        val overview = tileMiniMapFetcher.renderOverview(
+            location = origin,
+            headingDegrees = _headingDegrees.value,
+            destination = destination.point,
+            routePoints = route.points,
+            zoom = 15
+        )
+        if (overview != null) {
+            repository.displayManager.updateNavigateOverview(overview.g1Bytes)
+            overview.previewBitmap.recycle()
         }
     }
 
@@ -382,6 +435,7 @@ class NavigateViewModel(
         _ownCue.value = null
         _ownNavStatus.value = "Navigation stopped"
         _ownDestinationAddress.value = null
+        clearDestinationSuggestions()
         explicitDestinationPoint = null
         activeRoutePoints = emptyList()
         lastRenderedFrameKey = null
@@ -643,6 +697,8 @@ class NavigateViewModel(
     }
 
     private suspend fun resolveDestinationInfo(query: String, origin: GeoPoint): DestinationInfo? {
+        // Photon ranks local matches first and knows landmarks by name ("Big Ben" -> London).
+        streetRouteFetcher.searchPhoton(query, origin, limit = 1).firstOrNull()?.let { return it }
         val country = countryNameFor(origin)
         val queries = buildList {
             if (!country.isNullOrBlank()) add("$query, $country")

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,10 +30,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -38,13 +43,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.core.G1DistanceUnit
+import com.example.fahrplan.navigate.DestinationInfo
 import com.example.fahrplan.navigate.NavigationCue
 import com.example.fahrplan.ui2.components.G1Group
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1Motion
+import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Scaffold
@@ -77,6 +86,11 @@ fun G1NavigateScreen(
     ownNavStatus: String?,
     detectedDestination: String?,
     resolvedDestinationAddress: String?,
+    suggestions: List<DestinationInfo>,
+    isSearchingSuggestions: Boolean,
+    onQueryChange: (String) -> Unit,
+    onSelectSuggestion: (DestinationInfo) -> Unit,
+    onClearSuggestions: () -> Unit,
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
     onToggleMirror: (Boolean) -> Unit,
@@ -87,6 +101,7 @@ fun G1NavigateScreen(
     onBack: () -> Unit
 ) {
     var destinationQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchFocused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(detectedDestination) {
         if (!isOwnNavigating && !detectedDestination.isNullOrBlank()) {
@@ -109,7 +124,7 @@ fun G1NavigateScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Text(
                         text = "Destination",
@@ -117,31 +132,145 @@ fun G1NavigateScreen(
                         color = G1Colors.TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
-                    BasicTextField(
-                        value = destinationQuery,
-                        onValueChange = { destinationQuery = it },
-                        singleLine = true,
-                        textStyle = G1Type.RowLabel.copy(color = G1Colors.TextPrimary),
-                        cursorBrush = SolidColor(G1Colors.TextBright),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(
-                            onSearch = {
-                                keyboard?.hide()
-                                onStartOwnNavigation(destinationQuery)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(G1Colors.SurfaceAlt, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        G1Icon(
+                            name = "icon_search",
+                            modifier = Modifier.size(18.dp),
+                            tint = G1Colors.TextSecondary
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        BasicTextField(
+                            value = destinationQuery,
+                            onValueChange = {
+                                destinationQuery = it
+                                onQueryChange(it)
+                            },
+                            singleLine = true,
+                            textStyle = G1Type.RowLabel.copy(color = G1Colors.TextPrimary),
+                            cursorBrush = SolidColor(G1Colors.TextBright),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    keyboard?.hide()
+                                    isSearchFocused = false
+                                    onClearSuggestions()
+                                    onStartOwnNavigation(destinationQuery)
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { isSearchFocused = it.isFocused },
+                            decorationBox = { inner ->
+                                if (destinationQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search address or place",
+                                        style = G1Type.RowLabel,
+                                        color = G1Colors.TextDim
+                                    )
+                                }
+                                inner()
                             }
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        decorationBox = { inner ->
-                            if (destinationQuery.isEmpty()) {
+                        )
+                        if (destinationQuery.isNotEmpty()) {
+                            G1Icon(
+                                name = "icon_close",
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .g1Pressable {
+                                        destinationQuery = ""
+                                        onQueryChange("")
+                                        onClearSuggestions()
+                                    },
+                                tint = G1Colors.TextDim
+                            )
+                        }
+                    }
+                }
+
+                if (isSearchFocused && (suggestions.isNotEmpty() || isSearchingSuggestions)) {
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                    ) {
+                        if (isSearchingSuggestions && suggestions.isEmpty()) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                G1MotionView(
+                                    motion = G1Motion.Loading,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.size(10.dp))
                                 Text(
-                                    text = "Search any address or place",
-                                    style = G1Type.RowLabel,
-                                    color = G1Colors.TextDim
+                                    text = "Searching\u2026",
+                                    style = G1Type.RowValue,
+                                    color = G1Colors.TextSecondary
                                 )
                             }
-                            inner()
+                        } else {
+                            LazyColumn {
+                                items(suggestions, key = { "${it.point.lat},${it.point.lon},${it.address}" }) { suggestion ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .g1Pressable {
+                                                destinationQuery = suggestion.address
+                                                keyboard?.hide()
+                                                isSearchFocused = false
+                                                onClearSuggestions()
+                                                onSelectSuggestion(suggestion)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        G1Icon(
+                                            name = "icon_pin",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = G1Colors.Accent
+                                        )
+                                        Spacer(Modifier.size(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = suggestion.name,
+                                                style = G1Type.RowLabel,
+                                                color = G1Colors.TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = suggestion.address,
+                                                style = G1Type.RowValue,
+                                                color = G1Colors.TextSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        G1Icon(
+                                            name = "icon_navigate",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = G1Colors.TextDim
+                                        )
+                                    }
+                                    Spacer(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(G1Colors.Divider)
+                                    )
+                                }
+                            }
                         }
-                    )
+                    }
                 }
                 if (ownNavStatus != null) {
                     G1HelperText(ownNavStatus)

@@ -1083,6 +1083,8 @@ fun G1App(
             val detectedDestination by navigateViewModel.googleDestination.collectAsState()
             val googleAddress by navigateViewModel.googleDestinationAddress.collectAsState()
             val resolvedDestinationAddress by navigateViewModel.ownDestinationAddress.collectAsState()
+            val suggestions by navigateViewModel.destinationSuggestions.collectAsState()
+            val searchingSuggestions by navigateViewModel.isSearchingDestinations.collectAsState()
             val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
@@ -1145,6 +1147,11 @@ fun G1App(
                 ownNavStatus = ownNavStatus,
                 detectedDestination = googleAddress ?: detectedDestination,
                 resolvedDestinationAddress = resolvedDestinationAddress,
+                suggestions = suggestions,
+                isSearchingSuggestions = searchingSuggestions,
+                onQueryChange = { navigateViewModel.searchDestinations(it) },
+                onSelectSuggestion = { navigateViewModel.startNavigationTo(it) },
+                onClearSuggestions = { navigateViewModel.clearDestinationSuggestions() },
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
                 onToggleMirror = { navigateViewModel.setMapsMirrorEnabled(it) },

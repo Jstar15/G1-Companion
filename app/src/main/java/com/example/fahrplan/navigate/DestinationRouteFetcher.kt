@@ -159,6 +159,56 @@ object DestinationJsonParser {
     fun parseNominatimFirst(json: String): DestinationInfo? =
         parseNominatimBest(json, near = null, preferredBearingDeg = null)
 
+    /** Photon (komoot) suggestions: local-first autocomplete, open data, no API key. */
+    fun parsePhotonSuggestions(json: String): List<DestinationInfo> {
+        val root = JSONObject(json)
+        val features = root.optJSONArray("features") ?: return emptyList()
+        val out = ArrayList<DestinationInfo>(features.length())
+        for (i in 0 until features.length()) {
+            val feature = features.optJSONObject(i) ?: continue
+            val props = feature.optJSONObject("properties") ?: continue
+            val geom = feature.optJSONObject("geometry") ?: continue
+            val coords = geom.optJSONArray("coordinates") ?: continue
+            if (coords.length() < 2) continue
+            val lon = coords.optDouble(0, Double.NaN)
+            val lat = coords.optDouble(1, Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) continue
+            val name = props.optString("name").ifBlank {
+                props.optString("street").ifBlank { "Destination" }
+            }
+            val parts = ArrayList<String>(5)
+            parts.add(name)
+            val house = props.optString("housenumber")
+            val street = props.optString("street")
+            if (street.isNotBlank() && !name.contains(street, ignoreCase = true)) {
+                parts.add(if (house.isNotBlank()) "$house $street" else street)
+            }
+            val city = props.optString("city").ifBlank { props.optString("district") }
+            if (city.isNotBlank() && !name.contains(city, ignoreCase = true)) parts.add(city)
+            props.optString("postcode").takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            props.optString("country").takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            out.add(DestinationInfo(name, GeoPoint(lat, lon), parts.joinToString(", ")))
+        }
+        return out
+    }
+
+    /** Ordered Nominatim results for the autocomplete dropdown. */
+    fun parseNominatimSuggestions(json: String): List<DestinationInfo> {
+        val arr = JSONArray(json)
+        val out = ArrayList<DestinationInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val lat = obj.optString("lat").toDoubleOrNull() ?: continue
+            val lon = obj.optString("lon").toDoubleOrNull() ?: continue
+            val display = obj.optString("display_name", "")
+            val name = obj.optString("name", "").ifBlank {
+                display.substringBefore(",").trim()
+            }.ifBlank { "Destination" }
+            out.add(DestinationInfo(name, GeoPoint(lat, lon), display.ifBlank { name }))
+        }
+        return out
+    }
+
     /**
      * Parses all Nominatim candidates and selects the closest road/place to [near].
      * When [preferredBearingDeg] is known (e.g. "Head north on ..."), prefers candidates
@@ -318,6 +368,71 @@ class DestinationRouteFetcher {
         } catch (e: Exception) {
             Log.w(TAG, "Destination search failed: ${e.message}")
             null
+        }
+    }
+
+    /** Photon autocomplete (local-first, no key); falls back to Nominatim if Photon is down. */
+    suspend fun searchSuggestions(
+        query: String,
+        near: GeoPoint?,
+        limit: Int = 6
+    ): List<DestinationInfo> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext emptyList()
+        val photon = searchPhoton(trimmed, near, limit)
+        if (photon.isNotEmpty()) return@withContext photon
+        try {
+            val encoded = URLEncoder.encode(trimmed, "UTF-8")
+            val biasParam = if (near != null) {
+                val d = 0.5
+                "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
+            } else ""
+            val url = "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=$limit" +
+                "&addressdetails=1$biasParam"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "Nominatim suggestions HTTP ${resp.code}")
+                    return@withContext emptyList()
+                }
+                val body = resp.body?.string() ?: return@withContext emptyList()
+                DestinationJsonParser.parseNominatimSuggestions(body)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Suggestion search failed: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun searchPhoton(
+        query: String,
+        near: GeoPoint?,
+        limit: Int = 6
+    ): List<DestinationInfo> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return@withContext emptyList()
+        try {
+            val encoded = URLEncoder.encode(trimmed, "UTF-8")
+            val bias = if (near != null) "&lat=${near.lat}&lon=${near.lon}" else ""
+            val url = "https://photon.komoot.io/api/?q=$encoded&limit=$limit&lang=en$bias"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "Photon HTTP ${resp.code}")
+                    return@withContext emptyList()
+                }
+                val body = resp.body?.string() ?: return@withContext emptyList()
+                DestinationJsonParser.parsePhotonSuggestions(body)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Photon search failed: ${e.message}")
+            emptyList()
         }
     }
 
