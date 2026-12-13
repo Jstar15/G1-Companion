@@ -951,6 +951,7 @@ fun G1App(
                 voiceNotes = voiceVm,
                 isConnected = qnConnected,
                 onOpenNote = { navController.navigate(Screen.UiNoteDetail.route(it)) },
+                onOpenSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -1294,10 +1295,51 @@ fun G1App(
             var autoTranscribe by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(prefs.autoTranscribeNotes)
             }
+            var noteLanguage by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(prefs.quickNoteLanguage)
+            }
+            var noteModel by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(prefs.quickNoteAsrModel)
+            }
             val transcripts by voiceNotesViewModel.transcripts.collectAsState()
+            val languageLabels = settingsViewModel.supportedLanguages
+            fun labelForCode(code: String): String =
+                languageLabels.entries.firstOrNull { it.value == code }?.key ?: code.uppercase()
+            val modelChoices = listOf(
+                "Native (Android)" to "Native (Android)",
+                "Offline Thai" to com.example.fahrplan.download.ZipformerModelSpec.THAI.modelName,
+                "Offline English" to com.example.fahrplan.download.ZipformerModelSpec.ENGLISH.modelName,
+                "Cloud Whisper" to com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+            )
+            val selectedModelLabel = modelChoices.firstOrNull { it.second == noteModel }?.first
+                ?: noteModel
+            val lockedLanguage = SettingsViewModel.lockedSourceLanguageForModel(noteModel)
+            val languageOptions = if (lockedLanguage != null) {
+                listOf(labelForCode(lockedLanguage))
+            } else {
+                settingsViewModel.sourceLanguagesForModel(noteModel).keys.sorted()
+            }
             com.example.fahrplan.ui2.screens.G1QuickNoteSettingsScreen(
                 autoTranscribe = autoTranscribe,
                 transcriptCount = transcripts.size,
+                languageLabel = labelForCode(noteLanguage),
+                languageOptions = languageOptions,
+                speechModelLabel = selectedModelLabel,
+                speechModelOptions = modelChoices.map { it.first },
+                onSelectLanguage = { label ->
+                    val code = languageLabels[label] ?: noteLanguage
+                    noteLanguage = code
+                    prefs.quickNoteLanguage = code
+                },
+                onSelectSpeechModel = { label ->
+                    val model = modelChoices.firstOrNull { it.first == label }?.second ?: noteModel
+                    noteModel = model
+                    prefs.quickNoteAsrModel = model
+                    SettingsViewModel.lockedSourceLanguageForModel(model)?.let { locked ->
+                        noteLanguage = locked
+                        prefs.quickNoteLanguage = locked
+                    }
+                },
                 onToggleAutoTranscribe = {
                     autoTranscribe = it
                     prefs.autoTranscribeNotes = it

@@ -14,6 +14,7 @@ fun G1QuickNoteRoute(
     voiceNotes: VoiceNotesViewModel,
     isConnected: Boolean,
     onOpenNote: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     val notes by voiceNotes.voiceNotes.collectAsState()
@@ -48,6 +49,7 @@ fun G1QuickNoteRoute(
             notes.firstOrNull { it.file.absolutePath.hashCode().toLong() == row.id }
                 ?.let { voiceNotes.deleteNote(it) }
         },
+        onOpenSettings = onOpenSettings,
         onBack = onBack
     )
 }

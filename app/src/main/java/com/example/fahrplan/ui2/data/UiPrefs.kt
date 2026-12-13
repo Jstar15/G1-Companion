@@ -15,8 +15,21 @@ class UiPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_TRANSCRIBE, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_TRANSCRIBE, value).apply()
 
+    /** Language used when auto-transcribing a Quick Note (ISO code, e.g. `th`, `en`). */
+    var quickNoteLanguage: String
+        get() = prefs.getString(KEY_QUICK_NOTE_LANGUAGE, java.util.Locale.getDefault().language)
+            ?: "en"
+        set(value) = prefs.edit().putString(KEY_QUICK_NOTE_LANGUAGE, value).apply()
+
+    /** Speech model for Quick Note transcription; Native or a concrete Zipformer bundle. */
+    var quickNoteAsrModel: String
+        get() = prefs.getString(KEY_QUICK_NOTE_ASR, "Native (Android)") ?: "Native (Android)"
+        set(value) = prefs.edit().putString(KEY_QUICK_NOTE_ASR, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_AUTO_TRANSCRIBE = "auto_transcribe_notes"
+        const val KEY_QUICK_NOTE_LANGUAGE = "quick_note_language"
+        const val KEY_QUICK_NOTE_ASR = "quick_note_asr"
     }
 }

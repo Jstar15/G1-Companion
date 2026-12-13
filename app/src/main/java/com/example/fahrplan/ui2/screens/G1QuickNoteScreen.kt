@@ -32,6 +32,7 @@ import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
+import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.components.G1SectionHeader
 import com.example.fahrplan.ui2.components.g1Pressable
@@ -80,6 +81,7 @@ fun G1QuickNoteScreen(
     onPlay: (G1NoteRow) -> Unit,
     onStopPlayback: () -> Unit,
     onDelete: (G1NoteRow) -> Unit,
+    onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -97,33 +99,17 @@ fun G1QuickNoteScreen(
         G1Scaffold(
             title = "Quick Note",
             onBack = onBack,
-            actions = {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .g1Pressable(enabled = isRecording || isConnected) {
-                            if (isRecording) onStopRecording() else onRecord()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    G1Icon(
-                        name = if (isRecording) "icon_pause" else "icon_mic",
-                        modifier = Modifier.size(22.dp),
-                        tint = when {
-                            isRecording -> G1Colors.Alert
-                            isConnected -> G1Colors.TextPrimary
-                            else -> G1Colors.TextDim
-                        }
-                    )
-                }
-            }
+            actionIcon = "icon_settings",
+            actionDescription = "Quick Note settings",
+            onAction = onOpenSettings
         ) { modifier ->
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Spacer(Modifier.height(G1Dimens.GroupGap))
+            Column(modifier = modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Spacer(Modifier.height(G1Dimens.GroupGap))
 
                 Box(
                     modifier = Modifier
@@ -272,7 +258,20 @@ fun G1QuickNoteScreen(
                     "Notes are recorded on the phone" +
                         if (isConnected) " or through the glasses microphone, whichever source is selected." else "."
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    G1PrimaryAction(
+                        label = if (isRecording) "Stop & save" else "Record note",
+                        enabled = isRecording || isConnected,
+                        onClick = { if (isRecording) onStopRecording() else onRecord() }
+                    )
+                }
             }
         }
     }

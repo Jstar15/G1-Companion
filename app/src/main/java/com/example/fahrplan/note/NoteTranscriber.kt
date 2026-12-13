@@ -1,11 +1,21 @@
 package com.example.fahrplan.note
 
 import android.content.Context
+import com.example.fahrplan.BuildConfig
+import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
+import com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
+import com.example.fahrplan.transcribe.TranscriberEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -79,25 +89,39 @@ class NoteTranscriber(
     private val context: Context,
     private val scope: CoroutineScope
 ) {
-    suspend fun transcribe(file: File, language: String = "en", timeoutSeconds: Int = 90): String? {
+    suspend fun transcribe(
+        file: File,
+        language: String = "en",
+        model: String = "Native (Android)",
+        timeoutSeconds: Int = 90
+    ): String? {
+        if (model == MODEL_CLOUD_WHISPER) {
+            return transcribeCloud(file, language)
+        }
         val parsed = WavPcm.readPcm16Mono(file) ?: return null
         val (rawPcm, sampleRate) = parsed
         val pcm = WavPcm.resampleTo48k(rawPcm, sampleRate)
         if (pcm.size < 4_800) return null
+        val spec = ZipformerModelSpec.findByModelName(model)
+        // A 1:1 offline bundle defines the language; never feed English audio to the Thai model.
+        val effectiveLanguage = spec?.languageCode ?: language
 
         val result = StringBuilder()
         val lock = Any()
         var lastPhraseAt = 0L
-        val engine = NativeSpeechTranscriber(scope, context).apply {
-            sourceLanguage = language
-            onFinalPhrase = { phrase ->
-                val cleaned = phrase.trim()
-                if (cleaned.isNotEmpty()) {
-                    synchronized(lock) {
-                        if (result.isNotEmpty()) result.append(' ')
-                        result.append(cleaned)
-                        lastPhraseAt = System.currentTimeMillis()
-                    }
+        val engine: TranscriberEngine = if (spec != null) {
+            SherpaZipformerThaiTranscriber(scope, context, spec)
+        } else {
+            NativeSpeechTranscriber(scope, context)
+        }
+        engine.sourceLanguage = effectiveLanguage
+        engine.onFinalPhrase = { phrase ->
+            val cleaned = phrase.trim()
+            if (cleaned.isNotEmpty()) {
+                synchronized(lock) {
+                    if (result.isNotEmpty()) result.append(' ')
+                    result.append(cleaned)
+                    lastPhraseAt = System.currentTimeMillis()
                 }
             }
         }
@@ -142,5 +166,40 @@ class NoteTranscriber(
         } finally {
             runCatching { engine.release() }
         }
+    }
+
+    /** Cloud fallback for difficult audio; uses the same OpenAI key as cloud Translate. */
+    private suspend fun transcribeCloud(file: File, language: String): String? {
+        val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
+        val key = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY)
+            ?: BuildConfig.OPENAI_API_KEY
+        if (key.isBlank()) return null
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", file.name, file.readBytes().toRequestBody("audio/wav".toMediaType()))
+            .addFormDataPart("model", "whisper-1")
+            .addFormDataPart("response_format", "json")
+            .apply {
+                if (language.isNotBlank()) addFormDataPart("language", language.take(2))
+            }
+            .build()
+        val request = Request.Builder()
+            .url("https://api.openai.com/v1/audio/transcriptions")
+            .addHeader("Authorization", "Bearer $key")
+            .post(body)
+            .build()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                OkHttpClient().newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@withContext null
+                    val raw = response.body?.string() ?: return@withContext null
+                    JSONObject(raw).optString("text").trim().ifBlank { null }
+                }
+            }.getOrNull()
+        }
+    }
+
+    companion object {
+        const val MODEL_CLOUD_WHISPER = "Cloud Whisper (OpenAI)"
     }
 }

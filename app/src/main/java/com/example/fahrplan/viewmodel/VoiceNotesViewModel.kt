@@ -228,6 +228,7 @@ class VoiceNotesViewModel(
     fun stopMicRecording() {
         viewModelScope.launch {
             val source = micLoopbackController.activeSource
+            val existing = _voiceNotes.value.map { it.name }.toSet()
             micLoopbackController.stopRecording()
             testDisplayJob?.cancel()
             testDisplayJob = null
@@ -236,9 +237,12 @@ class VoiceNotesViewModel(
             }
             delay(500)
             refreshVoiceNotes()
-            // Transcribe the note we just recorded, unless the user turned that off.
-            if (com.example.fahrplan.ui2.data.UiPrefs(getApplication()).autoTranscribeNotes) {
-                _voiceNotes.value.firstOrNull { it.name !in _transcripts.value.keys }
+            // Transcribe only the note that was just created, with the Quick Note language/model.
+            val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
+            if (prefs.autoTranscribeNotes) {
+                _voiceNotes.value
+                    .filter { it.name !in existing && it.name !in _transcripts.value.keys }
+                    .maxByOrNull { it.timestamp }
                     ?.let { note -> transcribeNote(note) }
             }
         }
@@ -257,11 +261,23 @@ class VoiceNotesViewModel(
         if (_transcripts.value.containsKey(key)) return
         _transcribing.value = _transcribing.value + key
         viewModelScope.launch {
-            val text = noteTranscriber.transcribe(
+            val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
+            var text = noteTranscriber.transcribe(
                 note.file,
-                // Notes follow the phone's own language; the translate source pref is separate.
-                language = java.util.Locale.getDefault().language
+                language = prefs.quickNoteLanguage,
+                model = prefs.quickNoteAsrModel
             )
+            // Native SODA can return an empty final for file-fed audio. Fall back to Cloud
+            // Whisper when a key is configured rather than silently leaving the note untitled.
+            if (text.isNullOrBlank() &&
+                prefs.quickNoteAsrModel != com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+            ) {
+                text = noteTranscriber.transcribe(
+                    note.file,
+                    language = prefs.quickNoteLanguage,
+                    model = com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+                )
+            }
             if (!text.isNullOrBlank()) {
                 transcriptsStore.put(key, text)
                 _transcripts.value = transcriptsStore.all()
