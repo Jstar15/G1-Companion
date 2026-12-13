@@ -24,6 +24,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,6 +75,7 @@ fun G1NavigateScreen(
     statusText: String,
     isOwnNavigating: Boolean,
     ownNavStatus: String?,
+    detectedDestination: String?,
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
     onToggleMirror: (Boolean) -> Unit,
@@ -85,6 +87,11 @@ fun G1NavigateScreen(
 ) {
     var destinationQuery by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(detectedDestination) {
+        if (!isOwnNavigating && destinationQuery.isBlank() && !detectedDestination.isNullOrBlank()) {
+            destinationQuery = detectedDestination
+        }
+    }
     G1Theme {
         G1Scaffold(title = "Navigate", onBack = onBack) { modifier ->
             Column(
@@ -134,6 +141,8 @@ fun G1NavigateScreen(
                 }
                 if (ownNavStatus != null) {
                     G1HelperText(ownNavStatus)
+                } else if (!detectedDestination.isNullOrBlank() && !isOwnNavigating) {
+                    G1HelperText("Destination from Google Maps: $detectedDestination")
                 }
 
                 Box(

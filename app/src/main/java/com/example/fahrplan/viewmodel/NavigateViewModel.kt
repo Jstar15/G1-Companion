@@ -68,6 +68,8 @@ class NavigateViewModel(
 
     val isConnected: StateFlow<Boolean> = repository.isConnected
     val currentCue: StateFlow<NavigationCue?> = GoogleMapsNavBus.currentCue
+    /** Destination read from Google Maps' Directions UI by the Accessibility service. */
+    val googleDestination: StateFlow<String?> = GoogleMapsNavBus.destinationName
     val isListenerConnected: StateFlow<Boolean> = GoogleMapsNavBus.isListenerConnected
 
     private val _isMapsMirrorEnabled = MutableStateFlow(prefs.getBoolean("maps_mirror_enabled", false))
