@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -97,20 +98,24 @@ fun G1QuickNoteScreen(
             title = "Quick Note",
             onBack = onBack,
             actions = {
-                Text(
-                    text = if (isRecording) "Stop" else "Record",
-                    style = G1Type.RowValue,
-                    color = when {
-                        isRecording -> G1Colors.Alert
-                        isConnected -> G1Colors.TextPrimary
-                        else -> G1Colors.TextDim
-                    },
+                Box(
                     modifier = Modifier
+                        .size(48.dp)
                         .g1Pressable(enabled = isRecording || isConnected) {
                             if (isRecording) onStopRecording() else onRecord()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    G1Icon(
+                        name = if (isRecording) "icon_pause" else "icon_mic",
+                        modifier = Modifier.size(22.dp),
+                        tint = when {
+                            isRecording -> G1Colors.Alert
+                            isConnected -> G1Colors.TextPrimary
+                            else -> G1Colors.TextDim
                         }
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                )
+                    )
+                }
             }
         ) { modifier ->
             Column(
@@ -160,17 +165,31 @@ fun G1QuickNoteScreen(
 
                 G1SectionHeader("Notes  ${notes.size}")
                 if (notes.isEmpty()) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
-                            .padding(20.dp)
+                            .padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "No notes yet.",
-                            style = G1Type.RowLabel,
-                            color = G1Colors.TextSecondary
+                        G1Icon(
+                            name = "icon_quick_note",
+                            modifier = Modifier.size(22.dp),
+                            tint = G1Colors.TextDim
                         )
+                        Column {
+                            Text(
+                                text = "No notes yet",
+                                style = G1Type.RowLabel,
+                                color = G1Colors.TextSecondary
+                            )
+                            Text(
+                                text = "Hold the right TouchBar to record one",
+                                style = G1Type.RowValue,
+                                color = G1Colors.TextDim
+                            )
+                        }
                     }
                 } else {
                     G1Group {
@@ -179,11 +198,23 @@ fun G1QuickNoteScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(G1Dimens.RowHeight)
-                                    .padding(horizontal = 20.dp),
+                                    .heightIn(min = G1Dimens.RowHeight)
+                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(G1Colors.SurfaceAlt, RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    G1Icon(
+                                        name = "icon_quick_note",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = G1Colors.TextSecondary
+                                    )
+                                }
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
@@ -202,24 +233,36 @@ fun G1QuickNoteScreen(
                                         color = G1Colors.TextSecondary
                                     )
                                 }
-                                Text(
-                                    text = if (playingId == note.id) "Stop" else "Play",
-                                    style = G1Type.RowValue,
-                                    color = if (playingId == note.id) G1Colors.Alert else G1Colors.Accent,
+                                Box(
                                     modifier = Modifier
+                                        .size(40.dp)
                                         .g1Pressable {
                                             if (playingId == note.id) onStopPlayback() else onPlay(note)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    G1Icon(
+                                        name = if (playingId == note.id) "icon_pause" else "icon_play",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (playingId == note.id) {
+                                            G1Colors.Alert
+                                        } else {
+                                            G1Colors.Accent
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                                )
-                                Text(
-                                    text = "Delete",
-                                    style = G1Type.RowValue,
-                                    color = G1Colors.TextSecondary,
+                                    )
+                                }
+                                Box(
                                     modifier = Modifier
-                                        .g1Pressable { onDelete(note) }
-                                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                                )
+                                        .size(40.dp)
+                                        .g1Pressable { onDelete(note) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    G1Icon(
+                                        name = "icon_delete",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = G1Colors.TextDim
+                                    )
+                                }
                             }
                         }
                     }
