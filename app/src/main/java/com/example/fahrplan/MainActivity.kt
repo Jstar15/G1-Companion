@@ -131,6 +131,9 @@ class MainActivity : ComponentActivity() {
             return
         }
         val wavName = intent?.getStringExtra("benchmark_wav") ?: return
+        // Route the cold start straight to Audio Lab; the benchmark screen consumes the request
+        // and auto-starts it. Without this the splash's onReady can replace the lab with Home.
+        intent.putExtra("ui_route", "audio_benchmark")
         val mode = BenchmarkMode.fromCli(intent.getStringExtra("benchmark_mode"))
         val lang = intent.getStringExtra("benchmark_lang") ?: "th"
         val durationSec = intent.getIntExtra("benchmark_duration_sec", 122)
