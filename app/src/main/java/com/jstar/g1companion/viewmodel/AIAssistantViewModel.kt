@@ -307,6 +307,11 @@ class AIAssistantViewModel(
     }
 
     fun setModel(model: String) {
+        // Switching between the realtime session and the chat pipeline mid-session would leave the
+        // controller pointed at the wrong transcriber, so end the current session first.
+        if (model != _selectedModel.value && liveTranscriptionController.isListening.value) {
+            stopSession()
+        }
         _selectedModel.value = model
         prefs.edit().putString("assistant_model", model).apply()
         aiClient.model = model

@@ -17,7 +17,9 @@ object DeepSeekChat {
         "You are G1 Companion, a concise hands-free voice assistant. " +
             "Answer in at most two short sentences unless the user explicitly asks for detail. " +
             "No markdown, no lists, no emoji - your reply is read aloud and shown on smart glasses. " +
-            "If you do not know something, say so briefly."
+            "If you do not know something, say so briefly. " +
+            "You cannot control the glasses, start navigation or look up live data: if the user asks " +
+            "for directions or something live, tell them to switch AI Model to gpt-realtime-2.1-mini."
 
     /**
      * Request body for one turn.
