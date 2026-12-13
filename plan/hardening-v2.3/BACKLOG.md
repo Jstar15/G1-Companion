@@ -152,10 +152,10 @@ Format per entry:
 - **Why deferred:** the helper owns the mic start/rollback path for every audio source; extracting it touches all three ViewModels and can only be validated with the glasses streaming (G3 mic matrix: Phone / Bluetooth / G1 / Mixed).
 - **Options:** Extract after a G3 hardware session, then re-run the Mixed immediate-start check (`49a8952`) explicitly.
 
-## [B-15] System-bar icons are white on the light palette
+## [B-15] RESOLVED (`0bb2329`) - status-bar icons are readable in Bright Mode
 - **Discovered during:** T6.5 verification (light-mode screenshot)
-- **Severity:** low
-- **Files:** `app/src/main/java/com/example/fahrplan/MainActivity.kt` (window appearance), `ui2/theme/G1Theme.kt`
-- **Detail:** In light mode the status-bar clock and battery icons stay white on the near-white background, so they are hard to read. The app never calls `WindowCompat.setDecorFitsSystemWindows` / `WindowInsetsControllerCompat.isAppearanceLightStatusBars`, so the system keeps its default icons.
-- **Why deferred:** needs an Activity-level appearance change tied to the resolved theme (not the raw pref), plus a visual pass over all 26 routes in both palettes; it is a chrome detail, not a functional defect.
-- **Options:** In `MainActivity`, observe the resolved palette and call `window.insetsController?.setSystemBarsAppearance(APPEARANCE_LIGHT_STATUS_BARS, APPEARANCE_LIGHT_STATUS_BARS)` when it is light.
+- **Severity:** low (was)
+- **Files:** `app/src/main/java/com/example/fahrplan/MainActivity.kt`
+- **Detail:** In Bright Mode the status-bar clock/battery stayed white on a near-white background because nothing set the system-bar appearance.
+- **Fix:** `applySystemBarAppearance()` resolves the palette (explicit light/dark, or the phone's night-mode configuration for `"system"`) and sets `isAppearanceLightStatusBars` / `isAppearanceLightNavigationBars`; it runs in `onCreate` and on every `onResume`, so a change made on the Theme screen or by the phone's dark-mode toggle is picked up.
+- **Evidence:** Pixel 7 with night mode off renders dark, readable status-bar icons (`docs/ui-shots/ui_home_light_sysbars.png`); dark mode still shows light icons.

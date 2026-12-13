@@ -72,7 +72,7 @@ Only `T7.3` remains `[?] BACKLOG` (documented in `BACKLOG.md` B-13); `T6.5` was 
 | **B-10** `WalkieTalkieController` → ViewModel | Conversion changes scope ownership; unverifiable without a two-person walkie session (P0-2) | `WalkieTalkieController.kt` | Promote to `AndroidViewModel`, then run P0-2 |
 | **B-11** Downloader still uses `goAsync()` | Needs `androidx.work` + a 635 MB re-download; all models are installed on the test device | `ModelDownloadReceiver.java` | (a) WorkManager foreground worker over the now-atomic extraction; (b) keep `goAsync()` |
 | **B-12** ~~Remaining T6.5 UI2 items~~ **RESOLVED** | All 13 landed; nested-theme churn solved structurally | see B-12 | Done in `281692a` + `1253a5a` |
-| **B-15** System-bar icons white in light mode | Chrome-only; needs an Activity-level appearance change + a visual pass in both palettes | `MainActivity.kt` | Set `APPEARANCE_LIGHT_STATUS_BARS` when the resolved palette is light |
+| **B-15** ~~System-bar icons white in light mode~~ **RESOLVED** | Fixed in `0bb2329` (appearance set from the resolved palette, re-applied on resume) | `MainActivity.kt` | Verified in light mode on the Pixel 7 |
 | **B-13** T7.3 packaging | `applicationId` + keystore are human decisions; R8/ABI changes need a minified-release hardware run | `build.gradle.kts`, keystore, `G1App.kt`, `G1DisplayManager.kt` | Reviewer decides: defer to v2.4, or a dedicated PR with hardware |
 | **B-14** `GlassesMicSessionHelper` extraction (T4.5) | Touches all three ViewModels' mic start/rollback; needs the G3 mic matrix | 3 ViewModels | Extract after G3, re-check Mixed immediate start (`49a8952`) |
 
