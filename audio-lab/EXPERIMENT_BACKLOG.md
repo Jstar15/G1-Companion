@@ -18,12 +18,15 @@ measurable gain on the same clip set. A PC win is only a hypothesis until the Pi
 
 ## Ranked ideas
 
-### 1. TEN-VAD instead of / alongside Silero v5 (fast, small) — **NOT TRIED**
-- 2025 streaming VAD; sherpa-onnx has support work and the model is tiny compared with the ASR.
-- Why: our biggest wins/losses are segmentation/endpointing (short phrases, drama gaps, cafe deletions).
-- Test: PC suite with TEN-VAD segmentation vs Silero v5 on set4/set5/drama; then Pixel 7 short-phrase
-  ladder. KEEP only if mean CER improves and `Del` does not regress >3.
-- Sources: https://pypi.org/project/ten-vad/ · https://github.com/k2-fsa/sherpa-onnx/pull/2377
+### 1. TEN-VAD instead of / alongside Silero v5 — **TRIED, REJECTED (2026-12-13)**
+- Used the sherpa-onnx-compatible `ten-vad.onnx` (the upstream model without metadata fails at init).
+- Android AAR already links TEN-VAD; a thin `TenVadHelper` fed the same 16 kHz stream into the
+  Zipformer segmenter.
+- **Scene 1 (90 s): Silero CER 21.56%, 20 phrases → TEN-VAD CER 29.72%, 13 phrases.** The longer
+  min-silence/merge behaviour deleted too much; no short-phrase/cafe run was needed after this.
+- **REJECTED**; experiment code and model were removed.
+- Sources: https://k2-fsa.github.io/sherpa/onnx/vad/ten-vad.html ·
+  https://github.com/TEN-framework/ten-vad
 
 ### 2. Zipformer hotwords / contextual biasing — **TRIED, NO GAIN (2026-12-13)**
 - Android AAR accepts `hotwordsFile`, `hotwordsScore`, `modelingUnit="bpe"`, and `bpeVocab`.
@@ -36,11 +39,13 @@ measurable gain on the same clip set. A PC win is only a hypothesis until the Pi
 - The experiment code was reverted; no hotword file is enabled in production.
 - Source: https://github.com/k2-fsa/sherpa/blob/66cccb7875e0e4d0f4eecb2110d78656f77ddf48/docs/source/onnx/hotwords/index.rst
 
-### 3. Utterance-level CAM++ / 3D-Speaker embeddings for `>>` — **NOT TRIED**
-- `LogMelFbankExtractor` already mirrors CAM++ fbank preprocessing; a small speaker-embedding ONNX
-  (~25–40 MB) with a pause-gated utterance profile would be far safer than the sliding-window detector
-  that was rejected.
-- Test male–male and male–female scripts on PC; require **zero false changes** on same-speaker turns.
+### 3. Utterance-level CAM++ / 3D-Speaker embeddings for `>>` — **PC SCREENED (2026-12-13)**
+- `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx` (28 MB) via sherpa-onnx Python.
+- Same-speaker cosine: male1 **0.629 mean** (min **0.196**), male2 **0.748** (0.706–0.813),
+  female1 **0.899**. Cross-speaker: male1/male2 **0.268** (max **0.475**), male/female **0.078–0.107**.
+- **Verdict:** male–female changes are easy; **male–male overlaps** (same-speaker min below
+  cross-speaker max), so a single threshold still false-flags. Needs a two-utterance confirmation
+  and a pause gate before any Kotlin integration. Do not ship a threshold yet.
 - Why: current `>>` is GPT-only and misses fast turn-taking; a wrong marker is worse than none.
 
 ### 4. Typhoon ASR Real-Time (Thai FastConformer-Transducer) — **PC ceiling test only**
