@@ -5,16 +5,16 @@ single Compose **UI2** design. It is a daily-driver translation and travel app: 
 recognition, live two-way translation, a phone-side conversation translator for the glasses, exact OSRM
 navigation, Quick Notes, transcription and teleprompter.
 
-> Current app version: **1.9** (`versionCode 10`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
+> Current app version: **2.0** (`versionCode 11`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
 > Other Android 9+ (API 28+) devices should work, YMMV.
 
 ---
 
 ## Download
 
-👉 **[G1-Companion-v1.9.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.9/G1-Companion-v1.9.apk)** (351 MB, Android 9+)
+👉 **[G1-Companion-v2.0.apk](https://github.com/Jstar15/G1-Companion/releases/download/v2.0/G1-Companion-v2.0.apk)** (351 MB, Android 9+)
 
-See the [v1.9 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v1.9).
+See the [v2.0 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v2.0).
 
 ---
 
