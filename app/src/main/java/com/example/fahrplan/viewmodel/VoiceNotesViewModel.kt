@@ -180,16 +180,12 @@ class VoiceNotesViewModel(
      * The old implementation built a [MediaPlayer] per note and `prepare()`d it, which touches the
      * codec and the file on whatever thread refreshed the list. Reading the fmt/data chunk sizes is
      * a couple of byte reads and cannot fail on a codec.
+     *
+     * It now skips the PCM payload entirely: [com.example.fahrplan.note.WavPcm.readPcm16Mono] loads
+     * and copies the whole recording, which was two full copies of every note just to render a label.
      */
-    private fun getWavDuration(file: File): Int {
-        return try {
-            val (pcm, sampleRate) = com.example.fahrplan.note.WavPcm.readPcm16Mono(file) ?: return 0
-            if (sampleRate <= 0) 0
-            else (pcm.size.toLong() * 1000L / (sampleRate.toLong() * 2L)).toInt()
-        } catch (e: Exception) {
-            0
-        }
-    }
+    private fun getWavDuration(file: File): Int =
+        com.example.fahrplan.note.WavPcm.readDurationMs(file)
 
     private fun formatDuration(ms: Int): String {
         val minutes = TimeUnit.MILLISECONDS.toMinutes(ms.toLong())

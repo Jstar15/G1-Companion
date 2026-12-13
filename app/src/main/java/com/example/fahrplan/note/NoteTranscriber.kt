@@ -50,8 +50,72 @@ object WavPcm {
         return out
     }
 
-    fun readPcm16Mono(file: File): Pair<ByteArray, Int>? {
-        if (!file.exists()) return null
+    /**
+     * Duration in milliseconds, read from the RIFF chunk headers only.
+     *
+     * The note list used to call [readPcm16Mono] per row, which does `file.readBytes()` plus a
+     * `copyOfRange` for the PCM payload — two full copies of every recording just to render a
+     * "00:42" label. This walks the headers with a [RandomAccessFile] and skips every chunk body, so
+     * its cost is independent of the file size.
+     *
+     * Returns 0 for anything that is not a 16-bit PCM WAV.
+     */
+    fun readDurationMs(file: File): Int {
+        if (!file.exists()) return 0
+        return try {
+            java.io.RandomAccessFile(file, "r").use { raf ->
+                val fileLength = raf.length()
+                if (fileLength < 44L) return 0
+                val header = ByteArray(12)
+                if (raf.read(header) != 12) return 0
+                if (String(header, 0, 4, Charsets.US_ASCII) != "RIFF") return 0
+                if (String(header, 8, 4, Charsets.US_ASCII) != "WAVE") return 0
+
+                var sampleRate = 0
+                var channels = 0
+                var bits = 0
+                var dataBytes = -1L
+                var offset = 12L
+                val chunkHeader = ByteArray(8)
+                while (offset + 8 <= fileLength) {
+                    raf.seek(offset)
+                    if (raf.read(chunkHeader) != 8) break
+                    val id = String(chunkHeader, 0, 4, Charsets.US_ASCII)
+                    // Unsigned 32-bit chunk size; a negative Int would walk the offset backwards.
+                    val size = ByteBuffer.wrap(chunkHeader, 4, 4)
+                        .order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+                    val body = offset + 8
+                    when (id) {
+                        "fmt " -> {
+                            val fmt = ByteArray(16)
+                            if (raf.read(fmt) == 16) {
+                                channels = ByteBuffer.wrap(fmt, 2, 2)
+                                    .order(ByteOrder.LITTLE_ENDIAN).short.toInt()
+                                sampleRate = ByteBuffer.wrap(fmt, 4, 4)
+                                    .order(ByteOrder.LITTLE_ENDIAN).int
+                                bits = ByteBuffer.wrap(fmt, 14, 2)
+                                    .order(ByteOrder.LITTLE_ENDIAN).short.toInt()
+                            }
+                        }
+                        "data" -> {
+                            dataBytes = size.coerceAtMost(fileLength - body).coerceAtLeast(0L)
+                            break
+                        }
+                    }
+                    // Chunks are word-aligned: an odd size is followed by one pad byte.
+                    offset = body + size + (size and 1L)
+                }
+
+                if (sampleRate <= 0 || channels <= 0 || bits != 16 || dataBytes <= 0L) return 0
+                val bytesPerSecond = sampleRate.toLong() * channels.toLong() * 2L
+                (dataBytes * 1000L / bytesPerSecond).toInt()
+            }
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    fun readPcm16Mono(file: File): Pair<ByteArray, Int>? {        if (!file.exists()) return null
         val bytes = file.readBytes()
         if (bytes.size < 44) return null
         if (String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF") return null
