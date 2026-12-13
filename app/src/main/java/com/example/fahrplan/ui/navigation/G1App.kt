@@ -515,7 +515,11 @@ fun G1App(
             val ctx = androidx.compose.ui.platform.LocalContext.current
             com.example.fahrplan.ui2.screens.G1SplashScreen(
                 onReady = {
-                    if (deepLinkRoute == null) {
+                    if (pendingBenchmark != null) {
+                        navController.navigate(Screen.AudioBenchmark.route) {
+                            popUpTo(Screen.UiSplash.route) { inclusive = true }
+                        }
+                    } else if (deepLinkRoute == null) {
                         val onboarded = com.example.fahrplan.ui2.data.UiPrefs(ctx).onboarded
                         navController.navigate(
                             if (onboarded) Screen.UiHome.route else Screen.UiOnboarding.route

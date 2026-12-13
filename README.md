@@ -101,6 +101,19 @@ A dedicated page for two people speaking different languages, with a left/right 
   Developer Mode for raw telemetry and benchmarks.
 - Dashboard settings control which lens widgets appear; the map only appears while navigating.
 
+### 6. Developer Audio Lab (UI2)
+
+- **Settings → Companion → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
+- Pick **any WAV** already pushed to `Android/data/com.example.fahrplan/files/audio_lab` (Set 1–5, hard scenes,
+  quiet ladder, stress clips, recorded mics), choose a mode and language, then run.
+- Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.
+- Writes the same `result_<mode>.json` consumed by `audio-lab/run_phone_benchmark.py`, so the PC training loop and
+  device benchmark stay interchangeable.
+- Regression check (2026-12-13, `quiet_set1_m00.wav`, `onnx`): **3.095 ms/frame** vs stored baseline **3.370 ms**,
+  same 3 phrases, 97% transcript similarity, 100% audio sent.
+
+![Developer Audio Lab](./docs/screenshots/audio-lab.png)
+
 ---
 
 ## Model & language compatibility
