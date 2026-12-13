@@ -36,7 +36,7 @@ Format per entry:
 - **Discovered during:** T1.3
 - **Severity:** low
 - **Files:** `app/src/main/cpp/sentencepiece/src/CacheContainerNative.cpp`
-- **Detail:** The JNI symbols target `com.example.fahrplan.translator.CacheContainerNative`, which does not exist in `app/src/main/java`. The file is compiled into `liblc3.so` but can never be called. It was hardened in T1.3 as instructed, but deleting it would remove ~200 lines of unreachable code.
+- **Detail:** The JNI symbols target `com.jstar.g1companion.translator.CacheContainerNative`, which does not exist in `app/src/main/java`. The file is compiled into `liblc3.so` but can never be called. It was hardened in T1.3 as instructed, but deleting it would remove ~200 lines of unreachable code.
 - **Why deferred:** Deleting compiled native code was out of scope for T1.3 (hardening) and the file is referenced by `CMakeLists.txt`.
 - **Options:** Delete the file and its `CMakeLists.txt` entry, or keep it if a future NLLB cache path needs it.
 
@@ -104,13 +104,13 @@ Format per entry:
 - **Why deferred:** the conversion cannot be validated without a real two-person walkie session (P0-2), and a mistake would strand the microphone or the glasses translation session.
 - **Options:** Promote to `AndroidViewModel` with `viewModelScope`, keep the teardown scope, then run the P0-2 walkie test from PRODUCTION_READINESS.
 
-## [B-11] Model download finalisation still uses `BroadcastReceiver.goAsync()`
-- **Discovered during:** T6.3
-- **Severity:** medium
+## [B-11] Model download finalisation still uses `BroadcastReceiver.goAsync()` - **confirmed ANR (S3.3)**
+- **Discovered during:** T6.3, reproduced on a real download in S3.3
+- **Severity:** HIGH (raised from medium - now measured, not theoretical)
 - **Files:** `app/src/main/java/com/example/fahrplan/download/ModelDownloadReceiver.java`
-- **Detail:** The extraction work now runs against a staging directory, verifies every entry and swaps atomically (so a kill cannot leave a corrupt model), but it still runs inside `goAsync()` rather than a `WorkManager` `CoroutineWorker`. A process death during extraction now fails safely instead of corrupting, but the receipt is not resumable.
-- **Why deferred:** needs the `androidx.work` dependency and a real 635 MB re-download to verify; every model is already installed on the connected Pixel 7, so this path cannot be exercised in this session.
-- **Options:** (a) Add WorkManager + a foreground `CoroutineWorker` that re-runs the (now atomic) extraction. (b) Keep `goAsync()` and accept that a kill requires a manual re-import.
+- **Detail:** The extraction runs against a staging directory, verifies every entry and swaps atomically (so a kill cannot leave a corrupt model), but it still runs inside `goAsync()` rather than a `WorkManager` `CoroutineWorker`. **Measured on the Pixel 7 with the minified release APK (S3.3):** downloading `sherpa-onnx-zipformer-thai-2024-06-20.tar.bz2` (149.8 MB) produced `ANR in com.jstar.g1companion / Reason: Broadcast of Intent { act=android.intent.action.DOWNLOAD_COMPLETE ... ModelDownloadReceiver }` while the archive decompressed. The extraction still finished ("Extracted Offline Thai (Zipformer ONNX) INT8 bundle") and the model shows "Ready", so it is recoverable, but the user sees an "app isn't responding" dialog on a normal action.
+- **Why deferred:** needs the `androidx.work` dependency plus a device run; this was explicitly out of scope for S3.0-S3.4 (the review's triage kept B-11 for v2.4).
+- **Options:** (a) **Recommended for v2.4:** `androidx.work` foreground `CoroutineWorker` that runs the (already atomic) extraction, with a notification channel; the receiver just enqueues. (b) Move the work into a foreground service using the existing `ForegroundServiceHelper`. (c) Keep `goAsync()` and accept the ANR dialog.
 
 ## [B-12] RESOLVED (`281692a`, `1253a5a`) - T6.5 UI2 polish
 - **Discovered during:** T6.5, resolved after T7 close-out
@@ -136,7 +136,7 @@ Format per entry:
 - **Severity:** high (release gate)
 - **Files:** `app/build.gradle.kts`, new `app/proguard-rules.pro`, keystore, `applicationId`
 - **Detail:**
-  - **`applicationId` rename** (`com.example.fahrplan` → e.g. `com.g1companion.app`) — the plan itself says to put this in BACKLOG for Jordan's sign-off; it invalidates installed test data and every deep link.
+  - **`applicationId` rename** (`com.jstar.g1companion` → e.g. `com.g1companion.app`) — the plan itself says to put this in BACKLOG for Jordan's sign-off; it invalidates installed test data and every deep link.
   - **Keystore + release signing** (`BUG-013`) — needs the keystore file and its passwords, which must never be committed.
   - **ABI splits / `abiFilters arm64-v8a`** — removes ~250 MB from the APK but drops x86/x86_64 emulator support; harmless for the Pixel 7, so it needs a decision on whether an emulator build is still wanted.
   - **R8 minify + `proguard-rules.pro`** — the keep rules for JNI (`Cpp`, `SentencePieceProcessorJava`, Sherpa-ONNX, ONNX Runtime, ML Kit, Nordic BLE) can only be validated by running the **release** APK on hardware (G2/G3/G4 on a minified build). A missed rule breaks audio or BLE only in release.

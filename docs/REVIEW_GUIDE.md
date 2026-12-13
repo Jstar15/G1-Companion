@@ -62,7 +62,7 @@ already marked verified.
 
 ```powershell
 # targeted unit tests for the ported UI
-:app:testDebugUnitTest --tests "com.example.fahrplan.ui2.*"     # 29 tests
+:app:testDebugUnitTest --tests "com.jstar.g1companion.ui2.*"     # 29 tests
 
 # re-capture every screen + rebuild the contact sheet
 python audio-lab/ui_shots.py

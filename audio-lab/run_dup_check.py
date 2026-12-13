@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(r"C:\Users\Jordan\workspace\G1-Companion")
 LOGS = ROOT / "audio-lab" / "logs"
 ADB = Path(os.environ["USERPROFILE"]) / r"AppData\Local\Android\Sdk\platform-tools\adb.exe"
-REMOTE = "/sdcard/Android/data/com.example.fahrplan/files/audio_lab"
+REMOTE = "/sdcard/Android/data/com.jstar.g1companion/files/audio_lab"
 INPUT = "e2e_en_dup_input.json"
 MODEL = "gpt-4.1-mini"
 
@@ -28,11 +28,11 @@ def norm(text: str) -> str:
 def main() -> int:
     subprocess.run([str(ADB), "shell", f"mkdir -p {REMOTE}; rm -f {REMOTE}/e2e_translate_result.json"], check=True)
     subprocess.run([str(ADB), "push", str(LOGS / INPUT), f"{REMOTE}/{INPUT}"], check=True, capture_output=True)
-    subprocess.run([str(ADB), "shell", "am force-stop com.example.fahrplan"], check=True)
+    subprocess.run([str(ADB), "shell", "am force-stop com.jstar.g1companion"], check=True)
     subprocess.run([str(ADB), "logcat", "-c"], check=True)
     subprocess.run([
         str(ADB), "shell",
-        f"am start -n com.example.fahrplan/.MainActivity "
+        f"am start -n com.jstar.g1companion/.MainActivity "
         f"--es benchmark_translate_json {INPUT} --es benchmark_translate_model {MODEL}"
     ], check=True, capture_output=True)
 

@@ -10,7 +10,7 @@ This file governs AI agent work in `G1-Companion`, with special focus on the **A
 - **Targeted Unit Tests (Windows PowerShell)**:
   ```powershell
   $env:ANDROID_HOME = "C:\Users\Jordan\AppData\Local\Android\Sdk"
-  & "C:\Users\Jordan\.gradle\wrapper\dists\gradle-8.10.2-all\7iv73wktx1xtkvlq19urqw1wm\gradle-8.10.2\bin\gradle.bat" :app:testDebugUnitTest --tests "com.example.fahrplan.<package>.*" --console=plain
+  & "C:\Users\Jordan\.gradle\wrapper\dists\gradle-8.10.2-all\7iv73wktx1xtkvlq19urqw1wm\gradle-8.10.2\bin\gradle.bat" :app:testDebugUnitTest --tests "com.jstar.g1companion.<package>.*" --console=plain
   ```
 - **Install Debug APK on Connected Phone**:
   ```powershell

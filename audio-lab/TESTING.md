@@ -110,7 +110,7 @@ Regression tests for the normaliser: `test_norm_thai.py` (10 cases, must be all-
 |---|---|
 | `--modes onnx` is **SODA**, not Zipformer | A feature inside `SherpaZipformerThaiTranscriber` is invisible to it. If two configs give byte-identical numbers, nothing was exercised |
 | `--modes zipformer_onnx` | The offline Zipformer path — use this to test transcriber changes |
-| Device capture | `adb shell touch /sdcard/Android/data/com.example.fahrplan/files/audio_lab/DUMP`, run a benchmark, then pull `zipformer_in_16k.raw` + `zipformer_probs.csv`. Writes the exact PCM the recognizer sees. Remove the marker afterwards |
+| Device capture | `adb shell touch /sdcard/Android/data/com.jstar.g1companion/files/audio_lab/DUMP`, run a benchmark, then pull `zipformer_in_16k.raw` + `zipformer_probs.csv`. Writes the exact PCM the recognizer sees. Remove the marker afterwards |
 | Reference alignment | `bt_env`/`real_env` manifests carry `delay_sec` — it is applied at **build** time, not scoring time. Do not apply it again |
 | ~35 s per zipformer clip | Budget accordingly; SODA runs are faster |
 

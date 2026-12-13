@@ -33,7 +33,7 @@ OUT_DIR = ROOT / "logs" / "device_corpus"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 ADB = str(Path.home() / "AppData/Local/Android/Sdk/platform-tools/adb.exe")
-DEVICE_DIR = "/sdcard/Android/data/com.example.fahrplan/files/audio_lab"
+DEVICE_DIR = "/sdcard/Android/data/com.jstar.g1companion/files/audio_lab"
 
 # Mix of clean and noisy, spread across suites.
 DEFAULT_CLIPS = [

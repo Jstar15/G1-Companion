@@ -31,7 +31,7 @@ std::vector<int> jintArrayTointVector(JNIEnv* env, jintArray jarray);
 jbyteArray stringToJbyteArray(JNIEnv* env, const std::string& str);
 
 extern "C" jlong
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_SentencePieceProcessorNative(JNIEnv* env,jobject){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_SentencePieceProcessorNative(JNIEnv* env,jobject){
     auto* processor = new (std::nothrow) SentencePieceProcessor();
     if (processor == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "out of memory creating processor");
@@ -46,13 +46,13 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_SentencePiecePro
  * Without this every Translator instance leaked its processor for the life of the process.
  */
 extern "C" void
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_DestroyNative(JNIEnv* env,jobject,jlong processor){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_DestroyNative(JNIEnv* env,jobject,jlong processor){
     if (processor == 0) return;
     delete reinterpret_cast<SentencePieceProcessor*>(processor);
 }
 
 extern "C" void
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_LoadNative(JNIEnv* env,jobject,jlong processor, jstring vocab_file){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_LoadNative(JNIEnv* env,jobject,jlong processor, jstring vocab_file){
     auto* proc = reinterpret_cast<SentencePieceProcessor*>(processor);
     if (proc == nullptr || vocab_file == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "LoadNative: null processor or vocab file");
@@ -69,7 +69,7 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_LoadNative(JNIEn
 }
 
 extern "C" jintArray
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_encodeNative(JNIEnv* env,jobject,jlong processor, jstring text){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_encodeNative(JNIEnv* env,jobject,jlong processor, jstring text){
     auto* proc = reinterpret_cast<SentencePieceProcessor*>(processor);
     if (proc == nullptr || text == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "encodeNative: null processor or text");
@@ -93,7 +93,7 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_encodeNative(JNI
 }
 
 extern "C" jint
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_PieceToIDNative(JNIEnv* env,jobject,jlong processor, jstring token){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_PieceToIDNative(JNIEnv* env,jobject,jlong processor, jstring token){
     auto* proc = reinterpret_cast<SentencePieceProcessor*>(processor);
     if (proc == nullptr || token == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "PieceToIDNative: null processor or token");
@@ -110,7 +110,7 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_PieceToIDNative(
  * `new String(bytes, StandardCharsets.UTF_8)`, which accepts plain UTF-8.
  */
 extern "C" jbyteArray
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_IDToPieceNative(JNIEnv* env,jobject,jlong processor, jint id){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_IDToPieceNative(JNIEnv* env,jobject,jlong processor, jint id){
     auto* proc = reinterpret_cast<SentencePieceProcessor*>(processor);
     if (proc == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "IDToPieceNative: null processor");
@@ -120,7 +120,7 @@ Java_com_example_fahrplan_translator_SentencePieceProcessorJava_IDToPieceNative(
 }
 
 extern "C" jbyteArray
-Java_com_example_fahrplan_translator_SentencePieceProcessorJava_decodeNative(JNIEnv* env,jobject,jlong processor, jintArray ids){
+Java_com_jstar_g1companion_translator_SentencePieceProcessorJava_decodeNative(JNIEnv* env,jobject,jlong processor, jintArray ids){
     auto* proc = reinterpret_cast<SentencePieceProcessor*>(processor);
     if (proc == nullptr || ids == nullptr) {
         __android_log_print(ANDROID_LOG_ERROR, SP_TAG, "decodeNative: null processor or ids");

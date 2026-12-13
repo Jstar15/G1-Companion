@@ -35,11 +35,11 @@ val hasReleaseKeystore = releaseStoreFile != null && releaseStorePassword != nul
     releaseKeyAlias != null && releaseKeyPassword != null
 
 android {
-    namespace = "com.example.fahrplan"
+    namespace = "com.jstar.g1companion"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.fahrplan"
+        applicationId = "com.jstar.g1companion"
         minSdk = 28
         targetSdk = 35
         versionCode = 13

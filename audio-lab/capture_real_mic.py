@@ -23,7 +23,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
-PKG = "com.example.fahrplan"
+PKG = "com.jstar.g1companion"
 DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/audio_lab"
 
 SETS = {

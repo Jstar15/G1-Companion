@@ -105,7 +105,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 ### 6. Developer Audio Lab (UI2)
 
 - **Settings → Developer Mode → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
-- Pick **any WAV** already pushed to `Android/data/com.example.fahrplan/files/audio_lab` (Set 1–5, hard scenes,
+- Pick **any WAV** already pushed to `Android/data/com.jstar.g1companion/files/audio_lab` (Set 1–5, hard scenes,
   quiet ladder, stress clips, recorded mics), choose a mode and language, then run.
 - Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.
 - Writes the same `result_<mode>.json` consumed by `audio-lab/run_phone_benchmark.py`, so the PC training loop and
@@ -149,7 +149,7 @@ gradle -p G1-Companion :app:assembleRelease -PPUBLIC_BUILD --console=plain
 Targeted tests:
 
 ```powershell
-gradle -p G1-Companion :app:testDebugUnitTest --tests "com.example.fahrplan.ui2.*" --console=plain
+gradle -p G1-Companion :app:testDebugUnitTest --tests "com.jstar.g1companion.ui2.*" --console=plain
 ```
 
 An OpenAI key is only needed for cloud ASR/translation and the AI Assistant; offline Thai/English, ML Kit translation and OSRM navigation work without one.

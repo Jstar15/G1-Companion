@@ -21,7 +21,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ADB = r"C:\Users\Jordan\AppData\Local\Android\Sdk\platform-tools\adb.exe"
-PKG = "com.example.fahrplan"
+PKG = "com.jstar.g1companion"
 ACTIVITY = f"{PKG}/.MainActivity"
 
 # Routes in the order a reviewer should walk them.

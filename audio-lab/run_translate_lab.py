@@ -19,7 +19,7 @@ LOGS = AUDIO_LAB / "logs"
 DATA = AUDIO_LAB / "data"
 ADB = Path(os.environ["USERPROFILE"]) / r"AppData\Local\Android\Sdk\platform-tools\adb.exe"
 GRADLE = Path(r"C:\Users\Jordan\.gradle\wrapper\dists\gradle-8.10.2-all\7iv73wktx1xtkvlq19urqw1wm\gradle-8.10.2\bin\gradle.bat")
-REMOTE_DIR = "/sdcard/Android/data/com.example.fahrplan/files/audio_lab"
+REMOTE_DIR = "/sdcard/Android/data/com.jstar.g1companion/files/audio_lab"
 
 # 14 general-purpose diagnostic probes from real failure modes in baseline_v0
 # (scene_id, phrase_1based_idx, label, good_any_regex, bad_any_regex)
@@ -76,7 +76,7 @@ def run_on_pixel(model: str, out_path: Path):
     subprocess.run([str(ADB), "logcat", "-c"], check=True)
     subprocess.run([
         str(ADB), "shell",
-        f"am start -n com.example.fahrplan/.MainActivity --es benchmark_translate_json e2e_drama_input.json --es benchmark_translate_model {model}"
+        f"am start -n com.jstar.g1companion/.MainActivity --es benchmark_translate_json e2e_drama_input.json --es benchmark_translate_model {model}"
     ], check=True, capture_output=True)
     t0 = time.time()
     while time.time() - t0 < 200:

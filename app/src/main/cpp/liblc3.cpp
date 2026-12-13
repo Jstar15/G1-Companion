@@ -62,7 +62,7 @@ Lc3DecoderHandle* asHandle(jlong state) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_fahrplan_cpp_Cpp_createLC3Decoder(JNIEnv *env, jclass clazz, jint sampleRate) {
+Java_com_jstar_g1companion_cpp_Cpp_createLC3Decoder(JNIEnv *env, jclass clazz, jint sampleRate) {
     if (frameSamplesOrZero(sampleRate, "createLC3Decoder") == 0) {
         return 0;
     }
@@ -101,7 +101,7 @@ Java_com_example_fahrplan_cpp_Cpp_createLC3Decoder(JNIEnv *env, jclass clazz, ji
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_fahrplan_cpp_Cpp_destroyLC3Decoder(JNIEnv *env, jclass clazz, jlong state) {
+Java_com_jstar_g1companion_cpp_Cpp_destroyLC3Decoder(JNIEnv *env, jclass clazz, jlong state) {
     Lc3DecoderHandle* handle = asHandle(state);
     if (handle != nullptr) {
         free(handle->mem);
@@ -110,7 +110,7 @@ Java_com_example_fahrplan_cpp_Cpp_destroyLC3Decoder(JNIEnv *env, jclass clazz, j
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_example_fahrplan_cpp_Cpp_decodeLC3(JNIEnv *env, jclass instance, jlong state, jbyteArray lc3Data, jint sampleRate) {
+Java_com_jstar_g1companion_cpp_Cpp_decodeLC3(JNIEnv *env, jclass instance, jlong state, jbyteArray lc3Data, jint sampleRate) {
     if (state == 0 || lc3Data == nullptr) {
         return emptyBytes(env, "decodeLC3");
     }
@@ -192,7 +192,7 @@ Java_com_example_fahrplan_cpp_Cpp_decodeLC3(JNIEnv *env, jclass instance, jlong 
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_com_example_fahrplan_cpp_Cpp_concealLC3(JNIEnv *env, jclass instance, jlong state, jint numFrames, jint sampleRate) {
+Java_com_jstar_g1companion_cpp_Cpp_concealLC3(JNIEnv *env, jclass instance, jlong state, jint numFrames, jint sampleRate) {
     if (numFrames <= 0 || state == 0) {
         return emptyBytes(env, "concealLC3");
     }
@@ -258,7 +258,7 @@ Java_com_example_fahrplan_cpp_Cpp_concealLC3(JNIEnv *env, jclass instance, jlong
 }
 
 extern "C" JNIEXPORT jfloatArray JNICALL
-Java_com_example_fahrplan_cpp_Cpp_rnNoise(JNIEnv *env, jclass clazz, jlong st, jfloatArray input) {
+Java_com_jstar_g1companion_cpp_Cpp_rnNoise(JNIEnv *env, jclass clazz, jlong st, jfloatArray input) {
     if (st == 0 || input == nullptr) {
         return input;
     }
@@ -285,12 +285,12 @@ Java_com_example_fahrplan_cpp_Cpp_rnNoise(JNIEnv *env, jclass clazz, jlong st, j
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_fahrplan_cpp_Cpp_createRNNoiseState(JNIEnv *env, jclass clazz) {
+Java_com_jstar_g1companion_cpp_Cpp_createRNNoiseState(JNIEnv *env, jclass clazz) {
     return (jlong)rnnoise_create(NULL);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_fahrplan_cpp_Cpp_destroyRNNoiseState(JNIEnv *env, jclass clazz, jlong st) {
+Java_com_jstar_g1companion_cpp_Cpp_destroyRNNoiseState(JNIEnv *env, jclass clazz, jlong st) {
     if (st != 0) {
         rnnoise_destroy((DenoiseState*)st);
     }

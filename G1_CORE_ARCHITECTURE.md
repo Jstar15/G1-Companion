@@ -4,7 +4,7 @@ This document explains the low-level hardware integration, audio DSP pipeline, a
 
 For full byte-level packet tables and sniffed ACKs, see [`G1_BLE_PROTOCOL_MAP.md`](./G1_BLE_PROTOCOL_MAP.md).
 
-## 1. Core BLE Package: `com.example.fahrplan.core`
+## 1. Core BLE Package: `com.jstar.g1companion.core`
 
 The core package acts as a hardware abstraction layer (HAL) for the G1 glasses, converting high-level UI/session operations into flow-controlled Bluetooth LE (BLE) packets.
 

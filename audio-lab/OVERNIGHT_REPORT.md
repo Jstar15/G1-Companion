@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-07  
 **Device:** Pixel 7 (Android 16, `th-TH` Google SODA via `EXTRA_AUDIO_SOURCE`)  
-**Final Champion:** `v2.9-safe-floor` (installed on Pixel 7, `svc power stayon` reset to `false`, all targeted unit tests in `com.example.fahrplan.audio.*` passing)  
+**Final Champion:** `v2.9-safe-floor` (installed on Pixel 7, `svc power stayon` reset to `false`, all targeted unit tests in `com.jstar.g1companion.audio.*` passing)  
 **Settings Toggle:** `Settings -> Neural Adaptive Audio (ONNX)` (off by default; falls back safely to `AutoAudioEnvironmentEngine` on any error; `Audio Lab` benchmark UI hidden behind Developer Mode).
 
 ---

@@ -27,7 +27,7 @@ DATA_DIR = ROOT / "data"
 LOGS_DIR = ROOT / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
-PKG = "com.example.fahrplan"
+PKG = "com.jstar.g1companion"
 DEVICE_DIR = f"/sdcard/Android/data/{PKG}/files/audio_lab"
 
 SETS = {
