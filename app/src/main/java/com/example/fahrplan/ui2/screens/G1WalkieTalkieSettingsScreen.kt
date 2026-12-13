@@ -35,7 +35,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.WalkieTalkieController
 
-private enum class WalkiePicker { ALang, AMic, AAsr, ATranslate, BLang, BMic, BAsr, BTranslate }
+private enum class WalkiePicker { ALang, AAsr, ATranslate, BLang, BAsr, BTranslate, Mic }
 
 /** Per-side microphone and language assignment for Walkie Talkie. */
 @Composable
@@ -70,16 +70,16 @@ fun G1WalkieTalkieSettingsScreen(
             onSelect = { controller.setLanguage(1, codeFor(it)); picker = null },
             onBack = { picker = null }
         )
-        WalkiePicker.AMic -> G1SingleSelectScreen(
-            title = "Person A microphone",
+        WalkiePicker.Mic -> G1SingleSelectScreen(
+            title = "Shared microphone",
             options = micNames,
-            selected = G1MicSources.firstOrNull { it.first == controller.sideA.mic.name }?.second
+            selected = G1MicSources.firstOrNull { it.first == controller.sharedMic.name }?.second
                 ?: "Phone",
             onSelect = { label ->
                 G1MicSources.firstOrNull { it.second == label }?.let {
                     MicLoopbackController.AudioSource.entries
                         .firstOrNull { source -> source.name == it.first }
-                        ?.let { source -> controller.setMic(0, source) }
+                        ?.let { source -> controller.setMic(source) }
                 }
                 picker = null
             },
@@ -97,21 +97,6 @@ fun G1WalkieTalkieSettingsScreen(
             options = settings.translateModelOptions,
             selected = controller.sideA.translationModel,
             onSelect = { controller.setTranslationModel(0, it); picker = null },
-            onBack = { picker = null }
-        )
-        WalkiePicker.BMic -> G1SingleSelectScreen(
-            title = "Person B microphone",
-            options = micNames,
-            selected = G1MicSources.firstOrNull { it.first == controller.sideB.mic.name }?.second
-                ?: "Phone",
-            onSelect = { label ->
-                G1MicSources.firstOrNull { it.second == label }?.let {
-                    MicLoopbackController.AudioSource.entries
-                        .firstOrNull { source -> source.name == it.first }
-                        ?.let { source -> controller.setMic(1, source) }
-                }
-                picker = null
-            },
             onBack = { picker = null }
         )
         WalkiePicker.BAsr -> G1SingleSelectScreen(
@@ -145,13 +130,6 @@ fun G1WalkieTalkieSettingsScreen(
                         )
                         G1GroupDivider(indent = false)
                         SettingRow(
-                            label = "Microphone",
-                            value = G1MicSources.firstOrNull { it.first == controller.sideA.mic.name }
-                                ?.second ?: "Phone",
-                            onClick = { picker = WalkiePicker.AMic }
-                        )
-                        G1GroupDivider(indent = false)
-                        SettingRow(
                             label = "Speech model",
                             value = controller.sideA.asrModel,
                             onClick = { picker = WalkiePicker.AAsr }
@@ -170,13 +148,6 @@ fun G1WalkieTalkieSettingsScreen(
                             label = "Language",
                             value = labelFor(controller.sideB.languageCode),
                             onClick = { picker = WalkiePicker.BLang }
-                        )
-                        G1GroupDivider(indent = false)
-                        SettingRow(
-                            label = "Microphone",
-                            value = G1MicSources.firstOrNull { it.first == controller.sideB.mic.name }
-                                ?.second ?: "Phone",
-                            onClick = { picker = WalkiePicker.BMic }
                         )
                         G1GroupDivider(indent = false)
                         SettingRow(
@@ -200,10 +171,17 @@ fun G1WalkieTalkieSettingsScreen(
                                 labelFor(controller.sideA.languageCode),
                             onClick = { controller.swapLanguages() }
                         )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Shared microphone",
+                            value = G1MicSources.firstOrNull { it.first == controller.sharedMic.name }
+                                ?.second ?: "Phone",
+                            onClick = { picker = WalkiePicker.Mic }
+                        )
                     }
                     G1HelperText(
-                        "Use one Glasses mic and one Phone mic for simultaneous capture. Models are " +
-                            "independent per person; Local Offline is Thai/English only."
+                        "One shared microphone feeds both models. Each side has its own speech and " +
+                            "translation model; the strict-language models ignore the other language."
                     )
                     Spacer(Modifier.height(24.dp))
                 }

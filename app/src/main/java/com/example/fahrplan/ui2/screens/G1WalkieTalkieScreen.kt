@@ -124,18 +124,6 @@ fun G1WalkieTalkieScreen(
                     }
                 }
 
-                if (controller.partialTranscript.isNotBlank()) {
-                    Text(
-                        text = controller.partialTranscript,
-                        style = G1Type.RowValue.copy(
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                        ),
-                        color = G1Colors.TextDim,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-                    )
-                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -161,7 +149,7 @@ fun G1WalkieTalkieScreen(
                     )
                 }
                 G1HelperText(
-                    "Two independent models run at once: A (${controller.sideA.asrModel} / " +
+                    "Shared ${micLabel(controller.sharedMic)} feeds both models. A (${controller.sideA.asrModel} / " +
                         "${controller.sideA.translationModel}), B (${controller.sideB.asrModel} / " +
                         "${controller.sideB.translationModel})."
                 )
@@ -192,13 +180,6 @@ private fun SideCard(
             text = languageName(side.languageCode),
             style = G1Type.RowLabel,
             color = G1Colors.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = micLabel(side.mic),
-            style = G1Type.MetricCaption,
-            color = G1Colors.TextDim,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

@@ -7,15 +7,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.fahrplan.controller.MicLoopbackController
-import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.cpp.Cpp
+import com.example.fahrplan.download.ZipformerModelSpec
+import com.example.fahrplan.repository.G1Repository
 import com.example.fahrplan.transcribe.CloudWhisperTranscriber
 import com.example.fahrplan.transcribe.NativeSpeechTranscriber
 import com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
 import com.example.fahrplan.transcribe.TranscriberEngine
 import com.example.fahrplan.translator.TranslationEngine
 import com.example.fahrplan.utils.AudioCapturePipeline
-import com.example.fahrplan.download.ZipformerModelSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,12 +23,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Two independent live-translation channels.
+ * Merged-microphone conversation translator.
  *
- * Each side owns its own capture, transcriber and translation engine, so Person A and Person B can
- * use different speech/translation models and listen simultaneously. The supported independent
- * capture pair is Glasses (BLE LC3) + Phone (AudioRecord); two phone/BT captures are rejected by
- * most devices, so that combination reports an error instead of pretending to work.
+ * One shared microphone feeds both language pipelines at the same time. Each side still has its own
+ * speech and translation model; the two strict-language models ignore the other language, so an
+ * English phrase lands on the English side and a Thai phrase on the Thai side. This avoids opening
+ * two capture sessions (which crashes or silences one mic on most devices).
  */
 class WalkieTalkieController(
     private val appContext: Context,
@@ -39,11 +39,11 @@ class WalkieTalkieController(
     companion object {
         private const val TAG = "WalkieTalkie"
     }
+
     data class Side(
         val id: Int,
         val name: String,
         val languageCode: String,
-        val mic: MicLoopbackController.AudioSource,
         val asrModel: String,
         val translationModel: String
     )
@@ -60,21 +60,21 @@ class WalkieTalkieController(
         val side: Side,
         val transcriber: TranscriberEngine,
         val translation: TranslationEngine,
-        var job: Job? = null,
         var translationJob: Job? = null,
-        var stateJob: Job? = null,
-        var record: AudioRecord? = null,
-        var decoder: Long = 0L
+        var stateJob: Job? = null
     )
 
     private val prefs = appContext.getSharedPreferences("walkie_settings", Context.MODE_PRIVATE)
 
-    var sideA by mutableStateOf(loadSide(0, "en", MicLoopbackController.AudioSource.PHONE))
+    var sideA by mutableStateOf(loadSide(0, "en"))
         private set
-    var sideB by mutableStateOf(loadSide(1, "th", MicLoopbackController.AudioSource.GLASSES))
+    var sideB by mutableStateOf(loadSide(1, "th"))
         private set
 
     val sides: List<Side> get() = listOf(sideA, sideB)
+
+    var sharedMic by mutableStateOf(loadMic())
+        private set
 
     var messages by mutableStateOf<List<Message>>(emptyList())
         private set
@@ -83,9 +83,6 @@ class WalkieTalkieController(
         private set
 
     var status by mutableStateOf("Start when both people are ready")
-        private set
-
-    var partialTranscript by mutableStateOf("")
         private set
 
     var partialA by mutableStateOf("")
@@ -99,15 +96,23 @@ class WalkieTalkieController(
 
     private val channels = mutableListOf<Channel>()
     private val seenKeys = mutableSetOf<String>()
+    private var captureJob: Job? = null
+    private var record: AudioRecord? = null
+    private var decoder: Long = 0L
 
-    private fun loadSide(id: Int, defaultLang: String, defaultMic: MicLoopbackController.AudioSource): Side {
+    private fun loadMic(): MicLoopbackController.AudioSource {
+        val name = prefs.getString("mergemic", MicLoopbackController.AudioSource.PHONE.name)
+            ?: MicLoopbackController.AudioSource.PHONE.name
+        return MicLoopbackController.AudioSource.entries.firstOrNull { it.name == name }
+            ?: MicLoopbackController.AudioSource.PHONE
+    }
+
+    private fun loadSide(id: Int, defaultLang: String): Side {
         val name = if (id == 0) "Person A" else "Person B"
-        val lang = prefs.getString("v2_side_${id}_lang", defaultLang) ?: defaultLang
-        val micName = prefs.getString("v2_side_${id}_mic", defaultMic.name) ?: defaultMic.name
-        val mic = MicLoopbackController.AudioSource.entries.firstOrNull { it.name == micName } ?: defaultMic
-        val asr = prefs.getString("v2_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
-        val tr = prefs.getString("v2_side_${id}_translate", "Local ONNX") ?: "Local ONNX"
-        return Side(id, name, lang, mic, asr, tr)
+        val lang = prefs.getString("m_side_${id}_lang", defaultLang) ?: defaultLang
+        val asr = prefs.getString("m_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
+        val tr = prefs.getString("m_side_${id}_translate", "Local ONNX") ?: "Local ONNX"
+        return Side(id, name, lang, asr, tr)
     }
 
     private fun defaultAsr(language: String): String =
@@ -115,22 +120,22 @@ class WalkieTalkieController(
 
     fun setLanguage(id: Int, code: String) {
         if (id == 0) sideA = sideA.copy(languageCode = code) else sideB = sideB.copy(languageCode = code)
-        prefs.edit().putString("v2_side_${id}_lang", code).apply()
-    }
-
-    fun setMic(id: Int, source: MicLoopbackController.AudioSource) {
-        if (id == 0) sideA = sideA.copy(mic = source) else sideB = sideB.copy(mic = source)
-        prefs.edit().putString("v2_side_${id}_mic", source.name).apply()
+        prefs.edit().putString("m_side_${id}_lang", code).apply()
     }
 
     fun setAsrModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(asrModel = model) else sideB = sideB.copy(asrModel = model)
-        prefs.edit().putString("v2_side_${id}_asr", model).apply()
+        prefs.edit().putString("m_side_${id}_asr", model).apply()
     }
 
     fun setTranslationModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(translationModel = model) else sideB = sideB.copy(translationModel = model)
-        prefs.edit().putString("v2_side_${id}_translate", model).apply()
+        prefs.edit().putString("m_side_${id}_translate", model).apply()
+    }
+
+    fun setMic(source: MicLoopbackController.AudioSource) {
+        sharedMic = source
+        prefs.edit().putString("mergemic", source.name).apply()
     }
 
     fun swapLanguages() {
@@ -144,16 +149,8 @@ class WalkieTalkieController(
 
     fun start() {
         if (isListening) return
-        val g1 = repository.connectedG1
-        val glassesSide = sides.firstOrNull { it.mic == MicLoopbackController.AudioSource.GLASSES }
-        val phoneSide = sides.firstOrNull { it.mic != MicLoopbackController.AudioSource.GLASSES }
-        val available = buildList {
-            if (glassesSide != null && g1 != null) add(glassesSide)
-            if (phoneSide != null) add(phoneSide)
-        }
-        if (available.isEmpty()) {
-            status = if (glassesSide != null) "Connect the glasses first" else
-                "Choose a microphone for at least one person"
+        if (sharedMic == MicLoopbackController.AudioSource.GLASSES && repository.connectedG1 == null) {
+            status = "Connect the glasses first, or use the Phone mic"
             return
         }
         messages = emptyList()
@@ -162,19 +159,13 @@ class WalkieTalkieController(
         partialB = ""
         errorA = null
         errorB = null
-        partialTranscript = ""
         isListening = true
-        status = if (available.size == 2) "Listening on both sides\u2026" else
-            "Listening on ${available.first().name} only\u2026"
+        status = "Listening on the shared microphone\u2026"
 
         channels.clear()
-        available.forEach { channels.add(buildChannel(it)) }
-        if (channels.isEmpty()) {
-            isListening = false
-            status = "Could not start any microphone"
-            return
-        }
-        for (channel in channels) {
+        channels.add(buildChannel(sideA))
+        channels.add(buildChannel(sideB))
+        channels.forEach { channel ->
             channel.translationJob = scope.launch(Dispatchers.IO) {
                 channel.translation.translatedPhrases.collect { phrases ->
                     val fresh = phrases.filter {
@@ -202,9 +193,6 @@ class WalkieTalkieController(
                     }
                 }
             }
-            channel.job = scope.launch(Dispatchers.IO) {
-                captureChannel(channel, g1)
-            }
             channel.stateJob = scope.launch {
                 launch {
                     channel.transcriber.partialTranscript.collect { text ->
@@ -227,6 +215,7 @@ class WalkieTalkieController(
                 }
             }
         }
+        captureJob = scope.launch(Dispatchers.IO) { captureShared() }
     }
 
     private fun buildChannel(side: Side): Channel {
@@ -253,84 +242,86 @@ class WalkieTalkieController(
         return Channel(side, transcriber, translation)
     }
 
-    private suspend fun captureChannel(channel: Channel, g1: com.example.fahrplan.core.G1?) {
+    private suspend fun captureShared() {
         try {
-            if (channel.side.mic == MicLoopbackController.AudioSource.GLASSES) {
-                if (g1 == null) {
-                    status = "Connect the glasses first"
-                    return
-                }
+            if (sharedMic == MicLoopbackController.AudioSource.GLASSES) {
+                val g1 = repository.connectedG1 ?: return
                 g1.setMicrophoneHeadLift(true)
                 g1.setMicEnabled(true)
-                channel.decoder = Cpp.createLC3Decoder(48_000)
+                decoder = Cpp.createLC3Decoder(48_000)
                 var packets = 0
                 var lastLog = 0L
                 g1.micData.collect { encoded ->
                     if (!isListening) return@collect
-                    val pcm = Cpp.decodeLC3(channel.decoder, encoded, 48_000)
-                    if (pcm != null && pcm.isNotEmpty()) channel.transcriber.sendAudio(pcm)
+                    val pcm = Cpp.decodeLC3(decoder, encoded, 48_000)
+                    if (pcm != null && pcm.isNotEmpty()) {
+                        channels.forEach { it.transcriber.sendAudio(pcm) }
+                    }
                     packets++
                     val now = System.currentTimeMillis()
                     if (now - lastLog >= 2_000L) {
-                        Log.i(TAG, "${channel.side.name} glasses packets=$packets pcm=${pcm?.size ?: 0}")
+                        Log.i(TAG, "glasses packets=$packets pcm=${pcm?.size ?: 0}")
                         lastLog = now
                     }
                 }
             } else {
                 val pipeline = AudioCapturePipeline(appContext)
-                val record = pipeline.createAudioRecord(
+                val rec = pipeline.createAudioRecord(
                     hardwareNSEnabled = true,
                     hardwareAGCEnabled = true,
                     useCommunicationSource = false
                 )
-                if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
-                    status = "${channel.side.name}: phone microphone unavailable"
+                if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+                    status = "Phone microphone unavailable"
                     return
                 }
-                channel.record = record
-                record.startRecording()
+                record = rec
+                rec.startRecording()
                 val buffer = ByteArray(4096)
                 var total = 0L
                 var lastLog = 0L
                 while (isListening && scope.isActive) {
-                    val read = record.read(buffer, 0, buffer.size)
+                    val read = rec.read(buffer, 0, buffer.size)
                     if (read <= 0) continue
-                    channel.transcriber.sendAudio(buffer.copyOf(read))
+                    val pcm = buffer.copyOf(read)
+                    channels.forEach { it.transcriber.sendAudio(pcm) }
                     total += read
                     val now = System.currentTimeMillis()
                     if (now - lastLog >= 2_000L) {
-                        Log.i(TAG, "${channel.side.name} phone bytes=$total")
+                        Log.i(TAG, "phone bytes=$total")
                         lastLog = now
                     }
                 }
             }
         } catch (e: Exception) {
-            status = "${channel.side.name} capture stopped: ${e.localizedMessage}"
+            status = "Microphone stopped: ${e.localizedMessage}"
         } finally {
-            channel.transcriber.commitAudio()
-            channel.transcriber.stop()
+            channels.forEach {
+                it.transcriber.commitAudio()
+                it.transcriber.stop()
+            }
         }
     }
 
     fun stop() {
         if (!isListening) return
         isListening = false
-        channels.forEach { channel ->
-            channel.job?.cancel()
-            channel.record?.runCatching { stop() }
-            channel.record?.release()
-            channel.record = null
-            if (channel.decoder != 0L) Cpp.destroyLC3Decoder(channel.decoder)
-            channel.decoder = 0L
-            channel.translationJob?.cancel()
-            channel.stateJob?.cancel()
-            channel.transcriber.stop()
+        captureJob?.cancel()
+        captureJob = null
+        record?.runCatching { stop() }
+        record?.release()
+        record = null
+        if (decoder != 0L) Cpp.destroyLC3Decoder(decoder)
+        decoder = 0L
+        channels.forEach {
+            it.translationJob?.cancel()
+            it.stateJob?.cancel()
+            it.transcriber.stop()
         }
         channels.clear()
         repository.connectedG1?.let { g1 ->
             scope.launch { runCatching { g1.setMicEnabled(false) } }
         }
-        partialTranscript = ""
         partialA = ""
         partialB = ""
         status = "Stopped"
@@ -344,7 +335,8 @@ class WalkieTalkieController(
         stop()
     }
 
-    private fun createTranscriber(side: Side): TranscriberEngine = when {        side.asrModel.startsWith("Native", ignoreCase = true) ->
+    private fun createTranscriber(side: Side): TranscriberEngine = when {
+        side.asrModel.startsWith("Native", ignoreCase = true) ->
             NativeSpeechTranscriber(scope, appContext)
         side.asrModel == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER ||
             (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE && side.languageCode == "th") ->
