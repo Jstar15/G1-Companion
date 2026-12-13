@@ -21,6 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Merged-microphone conversation translator.
@@ -96,6 +98,7 @@ class WalkieTalkieController(
 
     private val channels = mutableListOf<Channel>()
     private val seenKeys = mutableSetOf<String>()
+    private val displayMutex = Mutex()
     private var captureJob: Job? = null
     private var record: AudioRecord? = null
     private var decoder: Long = 0L
@@ -111,7 +114,8 @@ class WalkieTalkieController(
         val name = if (id == 0) "Person A" else "Person B"
         val lang = prefs.getString("m_side_${id}_lang", defaultLang) ?: defaultLang
         val asr = prefs.getString("m_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
-        val tr = prefs.getString("m_side_${id}_translate", "Local ONNX") ?: "Local ONNX"
+        val tr = prefs.getString("v3_side_${id}_translate", TranslationEngine.MODEL_GOOGLE_OFFLINE)
+            ?: TranslationEngine.MODEL_GOOGLE_OFFLINE
         return Side(id, name, lang, asr, tr)
     }
 
@@ -130,7 +134,7 @@ class WalkieTalkieController(
 
     fun setTranslationModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(translationModel = model) else sideB = sideB.copy(translationModel = model)
-        prefs.edit().putString("m_side_${id}_translate", model).apply()
+        prefs.edit().putString("v3_side_${id}_translate", model).apply()
     }
 
     fun setMic(source: MicLoopbackController.AudioSource) {
@@ -186,9 +190,15 @@ class WalkieTalkieController(
                             }
                         }
                         fresh.forEach {
-                            repository.displayManager.enqueue(
-                                "${channel.side.name.takeLast(1)}: ${it.translatedText}"
-                            )
+                            scope.launch {
+                                displayMutex.withLock {
+                                    runCatching {
+                                        repository.displayManager.enqueue(
+                                            "${channel.side.name.takeLast(1)}: ${it.translatedText}"
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
