@@ -112,6 +112,33 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        applySystemBarAppearance()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The theme can change while the app is away (Theme screen or the phone's dark-mode toggle),
+        // so the status/navigation bar icon colour is re-applied on every resume.
+        applySystemBarAppearance()
+    }
+
+    /**
+     * Dark status/navigation icons on a light palette, light icons on a dark one.
+     *
+     * The app never set this, so in Bright Mode the clock and battery stayed white on a near-white
+     * background (BACKLOG B-15).
+     */
+    private fun applySystemBarAppearance() {
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        val resolvedDark = when (com.example.fahrplan.ui2.theme.G1Appearance.mode) {
+            "light" -> false
+            "dark" -> true
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        controller.isAppearanceLightStatusBars = !resolvedDark
+        controller.isAppearanceLightNavigationBars = !resolvedDark
     }
 
     override fun onNewIntent(intent: Intent) {
