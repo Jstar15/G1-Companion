@@ -26,10 +26,16 @@ class UiPrefs(context: Context) {
         get() = prefs.getString(KEY_QUICK_NOTE_ASR, "Native (Android)") ?: "Native (Android)"
         set(value) = prefs.edit().putString(KEY_QUICK_NOTE_ASR, value).apply()
 
+    /** True once the first-connect prompt offering to download offline ONNX models has been shown. */
+    var offlineModelsPromptShown: Boolean
+        get() = prefs.getBoolean(KEY_OFFLINE_MODELS_PROMPT_SHOWN, false)
+        set(value) = prefs.edit().putBoolean(KEY_OFFLINE_MODELS_PROMPT_SHOWN, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_AUTO_TRANSCRIBE = "auto_transcribe_notes"
         const val KEY_QUICK_NOTE_LANGUAGE = "quick_note_language"
         const val KEY_QUICK_NOTE_ASR = "quick_note_asr"
+        const val KEY_OFFLINE_MODELS_PROMPT_SHOWN = "offline_models_prompt_shown"
     }
 }

@@ -108,6 +108,23 @@ class ModelExtractionWorker(
         }
 
         val prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE)
+        val downloadAllOnnx = prefs.getBoolean(ModelDownloader.PREF_DOWNLOAD_ALL_ONNX, false)
+        if (downloadAllOnnx) {
+            val nextMissingIndex = downloader.findNextMissingModelIndex()
+            if (nextMissingIndex != -1) {
+                if (!downloader.hasActiveDownload(ModelDownloader.DOWNLOAD_URLS[nextMissingIndex])) {
+                    val newDownloadId = downloader.downloadModel(nextMissingIndex)
+                    prefs.edit().putLong("currentDownloadId", newDownloadId).apply()
+                }
+            } else {
+                prefs.edit()
+                    .remove("currentDownloadId")
+                    .remove(ModelDownloader.PREF_DOWNLOAD_ALL_ONNX)
+                    .apply()
+                Log.d(TAG, "ALL MISSING ONNX MODELS DOWNLOADED SUCCESSFULLY!")
+            }
+            return
+        }
         if (zipSpec != null) {
             // Individual Zipformer download completed - don't auto-queue unrelated NLLB models.
             prefs.edit().remove("currentDownloadId").apply()

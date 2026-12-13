@@ -207,14 +207,34 @@ public class ModelDownloader {
         return deletedInternal && deletedTemp;
     }
 
-    // Starts downloading only missing models.
+    public static final String PREF_DOWNLOAD_ALL_ONNX = "downloadAllOnnx";
+
+    // Starts downloading only missing models (NLLB bundle by default).
     public void startInitialDownload() {
         SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
         int nextMissingIndex = findNextMissingModelIndex();
         if (nextMissingIndex == -1) {
-            prefs.edit().remove("currentDownloadId").apply();
+            prefs.edit().remove("currentDownloadId").remove(PREF_DOWNLOAD_ALL_ONNX).apply();
             return;
         }
+        if (hasActiveDownload(DOWNLOAD_URLS[nextMissingIndex])) return;
+        long downloadId = downloadModel(nextMissingIndex);
+        prefs.edit().putLong("currentDownloadId", downloadId).apply();
+    }
+
+    /**
+     * Queues every missing offline ONNX model (NLLB translation + Zipformer/Parakeet ASR,
+     * never Google ML Kit) sequentially via ModelExtractionWorker.
+     */
+    public void startAllOnnxDownloads() {
+        SharedPreferences prefs = context.getSharedPreferences("ModelDownloads", Context.MODE_PRIVATE);
+        int nextMissingIndex = findNextMissingModelIndex();
+        if (nextMissingIndex == -1) {
+            prefs.edit().remove("currentDownloadId").remove(PREF_DOWNLOAD_ALL_ONNX).apply();
+            return;
+        }
+        prefs.edit().putBoolean(PREF_DOWNLOAD_ALL_ONNX, true).apply();
+        if (hasActiveDownload(DOWNLOAD_URLS[nextMissingIndex])) return;
         long downloadId = downloadModel(nextMissingIndex);
         prefs.edit().putLong("currentDownloadId", downloadId).apply();
     }

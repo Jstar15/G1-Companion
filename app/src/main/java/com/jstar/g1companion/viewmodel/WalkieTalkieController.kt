@@ -179,8 +179,10 @@ class WalkieTalkieController(
         val name = if (id == 0) "Person A" else "Person B"
         val lang = prefs.getString("v4_side_${id}_lang", defaultLang) ?: defaultLang
         val asr = prefs.getString("v4_side_${id}_asr", defaultAsr(defaultLang)) ?: defaultAsr(defaultLang)
-        val tr = prefs.getString("v4_side_${id}_translate", TranslationEngine.MODEL_GOOGLE_OFFLINE)
-            ?: TranslationEngine.MODEL_GOOGLE_OFFLINE
+        val tr = prefs.getString(
+            "v4_side_${id}_translate",
+            com.jstar.g1companion.download.ModelReadinessMessage.LOCAL_TRANSLATION_ENGINE
+        ) ?: com.jstar.g1companion.download.ModelReadinessMessage.LOCAL_TRANSLATION_ENGINE
         return Side(id, name, lang, asr, tr)
     }
 

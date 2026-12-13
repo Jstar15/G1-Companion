@@ -145,6 +145,11 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
         refreshStatuses()
     }
 
+    fun startAllOnnxDownloads() {
+        downloader.startAllOnnxDownloads()
+        refreshStatuses()
+    }
+
     fun downloadSingleModel(status: DownloadStatus) {
         val index = ModelDownloader.DOWNLOAD_NAMES.indexOf(status.name)
         if (index == -1 || downloader.isModelDownloaded(index)) return

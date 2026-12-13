@@ -644,6 +644,25 @@ fun G1App(
                     navigateViewModel.stopMapPreview()
                 }
             }
+            val homeCtx = androidx.compose.ui.platform.LocalContext.current
+            val homeUiPrefs = androidx.compose.runtime.remember {
+                com.jstar.g1companion.ui2.data.UiPrefs(homeCtx)
+            }
+            var showOfflineModelsOffer by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            androidx.compose.runtime.LaunchedEffect(connected) {
+                if (connected && !homeUiPrefs.offlineModelsPromptShown) {
+                    val hasMissing = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.jstar.g1companion.download.ModelDownloader(homeCtx).findNextMissingModelIndex() != -1
+                    }
+                    if (hasMissing) {
+                        showOfflineModelsOffer = true
+                    } else {
+                        homeUiPrefs.offlineModelsPromptShown = true
+                    }
+                }
+            }
             val isDeveloper by settingsViewModel.developerMode.collectAsState()
             com.jstar.g1companion.ui2.screens.G1HomeScreen(
                 isConnected = connected,
@@ -676,6 +695,56 @@ fun G1App(
                 onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) },
                 developerMode = isDeveloper
             )
+            if (showOfflineModelsOffer) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {
+                        homeUiPrefs.offlineModelsPromptShown = true
+                        showOfflineModelsOffer = false
+                    },
+                    containerColor = com.jstar.g1companion.ui2.theme.G1Colors.Surface,
+                    titleContentColor = com.jstar.g1companion.ui2.theme.G1Colors.TextBright,
+                    textContentColor = com.jstar.g1companion.ui2.theme.G1Colors.TextDim,
+                    title = {
+                        androidx.compose.material3.Text("Download offline models?")
+                    },
+                    text = {
+                        androidx.compose.material3.Text(
+                            "G1 Companion defaults to Native speech recognition and offline ONNX " +
+                                "models for translation (plus offline Thai and English speech). " +
+                                "Download all offline ONNX models now (~1.8 GB, Wi-Fi recommended)? " +
+                                "You can also manage them anytime in Settings \u2192 Speech Models."
+                        )
+                    },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                homeUiPrefs.offlineModelsPromptShown = true
+                                showOfflineModelsOffer = false
+                                com.jstar.g1companion.download.ModelDownloader(homeCtx).startAllOnnxDownloads()
+                                navController.navigate(Screen.UiModels.route)
+                            }
+                        ) {
+                            androidx.compose.material3.Text(
+                                "Download all",
+                                color = com.jstar.g1companion.ui2.theme.G1Colors.Accent
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                homeUiPrefs.offlineModelsPromptShown = true
+                                showOfflineModelsOffer = false
+                            }
+                        ) {
+                            androidx.compose.material3.Text(
+                                "Not now",
+                                color = com.jstar.g1companion.ui2.theme.G1Colors.TextDim
+                            )
+                        }
+                    }
+                )
+            }
         }
         composable(Screen.UiTranscribe.route) {
             val micSource by settingsViewModel.audioSource.collectAsState()
