@@ -1,12 +1,14 @@
 # Stage 3 — Pre-Release Polish & Packaging — Handoff
 
 - **Branch:** `hardening/v2.3`
-- **Base:** `1341f05` (end of Round 2) -> **Head:** `2533486`
+- **Base:** `1341f05` (end of Round 2) -> **Head:** `52ea74a`
 - **Unit tests:** **344 passing, 0 failures** (`./gradlew.bat :app:testDebugUnitTest`)
 - **Release build:** `./gradlew.bat :app:assembleRelease -PPUBLIC_BUILD` **BUILD SUCCESSFUL**
   - `app/build/outputs/apk/release/app-arm64-v8a-release.apk`
   - **101.3 MB** (106,209,595 bytes) — down from the 386.7 MB four-ABI debug APK
-  - **SHA-256:** `2F7E24D9ACBCFA8090FE03482DCFBCBEE75A5C4A5D7E9B0B9A220B950DF03C15`
+  - **SHA-256 of the latest local build:** `F479C2553DD3144D79442F42B5E5468857B8357BD704A5D84748C13061D5E8D0`
+    (the APK is not byte-reproducible — zip timestamps change per build — so re-hash whatever you
+    actually publish)
   - Signed with the **debug key** locally (no release keystore on this machine — see the manual checklist)
 - **Package:** `com.jstar.g1companion` (namespace + applicationId)
 
@@ -86,7 +88,6 @@ All runs below used the **minified release APK** (QA build with `-PVERIFY_BUILD`
    Silent Mode stays ON > 20 s, BT off/on, true walk-away + return, mode switching, mic matrix
    (Phone / BT / G1 / Mixed), Walkie EN<->TH, plus the LC3 glasses-mic path on this minified build.
 5. **Bump `versionCode` / `versionName`** (`app/build.gradle.kts` is still `13` / `2.2`) and rebuild.
-6. **Publish:** upload `app-arm64-v8a-release.apk`, the SHA-256
-   (`2F7E24D9ACBCFA8090FE03482DCFBCBEE75A5C4A5D7E9B0B9A220B950DF03C15` for the locally-built,
-   debug-signed artifact — it will change once the real keystore is used), and the release notes.
+6. **Publish:** upload `app-arm64-v8a-release.apk`, its own SHA-256 (re-hash the published file — the
+   APK is not byte-reproducible), and the release notes.
 7. **Update `README.md`** screenshots/download link with the new package name and the final APK size.
