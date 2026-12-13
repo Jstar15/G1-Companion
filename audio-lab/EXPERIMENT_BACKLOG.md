@@ -44,8 +44,10 @@ measurable gain on the same clip set. A PC win is only a hypothesis until the Pi
 - Same-speaker cosine: male1 **0.629 mean** (min **0.196**), male2 **0.748** (0.706–0.813),
   female1 **0.899**. Cross-speaker: male1/male2 **0.268** (max **0.475**), male/female **0.078–0.107**.
 - **Verdict:** male–female changes are easy; **male–male overlaps** (same-speaker min below
-  cross-speaker max), so a single threshold still false-flags. Needs a two-utterance confirmation
-  and a pause gate before any Kotlin integration. Do not ship a threshold yet.
+  cross-speaker max), so a single threshold still false-flags. An Android smoke test initialized the
+  192-d extractor, but the paired VAD segments scored `0.37–0.78` and did not produce a reliable
+  change; the code was reverted. Needs a two-utterance confirmation and a pause gate before any
+  Kotlin integration. Do not ship a threshold yet.
 - Why: current `>>` is GPT-only and misses fast turn-taking; a wrong marker is worse than none.
 
 ### 4. Typhoon ASR Real-Time (Thai FastConformer-Transducer) — **PC ceiling test only**
