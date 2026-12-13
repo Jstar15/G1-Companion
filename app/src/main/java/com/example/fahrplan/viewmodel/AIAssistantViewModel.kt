@@ -346,6 +346,10 @@ class AIAssistantViewModel(
             _messages.value = emptyList()
         }
         _streamingResponse.value = ""
+        _errorMessage.value = null
+        if (!liveTranscriptionController.isListening.value) {
+            _statusText.value = "Double-tap Left TouchBar or tap Start"
+        }
     }
 
     override fun onCleared() {

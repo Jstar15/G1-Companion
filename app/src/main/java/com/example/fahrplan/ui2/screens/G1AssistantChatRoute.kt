@@ -51,6 +51,7 @@ fun G1AssistantChatRoute(
         onOpenApiKeys = onOpenApiKeys,
         onStart = { aiAssistant.startSession() },
         onStop = { aiAssistant.stopSession() },
+        onClear = { aiAssistant.clearChat() },
         onOpenModels = { pickingModel = true },
         onBack = onBack
     )

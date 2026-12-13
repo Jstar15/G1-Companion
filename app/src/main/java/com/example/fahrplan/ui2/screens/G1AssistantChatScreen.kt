@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.g1Pressable
+import com.example.fahrplan.ui2.components.G1ClearAction
 import com.example.fahrplan.ui2.components.G1PrimaryAction
 import com.example.fahrplan.ui2.components.G1Scaffold
 import com.example.fahrplan.ui2.theme.G1Colors
@@ -48,6 +49,7 @@ fun G1AssistantChatScreen(
     onOpenApiKeys: (() -> Unit)? = null,
     onStart: () -> Unit,
     onStop: () -> Unit,
+    onClear: () -> Unit,
     onOpenModels: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -115,10 +117,14 @@ fun G1AssistantChatScreen(
                     Spacer(Modifier.height(16.dp))
                 }
 
-                G1PrimaryAction(
-                    label = if (isListening) "Stop" else "Engage",
-                    onClick = { if (isListening) onStop() else onStart() }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    G1PrimaryAction(
+                        label = if (isListening) "Stop" else "Engage",
+                        modifier = Modifier.weight(1f),
+                        onClick = { if (isListening) onStop() else onStart() }
+                    )
+                    G1ClearAction(onClick = onClear)
+                }
                 Spacer(Modifier.height(24.dp))
             }
         }
