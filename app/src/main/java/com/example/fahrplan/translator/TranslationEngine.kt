@@ -94,15 +94,15 @@ class TranslationEngine(
     private val cloudConcurrency = Semaphore(3)
     private val pendingCloudCommits = Channel<Deferred<CloudTranslationOutcome?>>(Channel.UNLIMITED)
 
-    // Static cache used only for Local ONNX (keyed by src|tgt|text); cloud LLM always uses live context
     /**
      * Bounded cache of local (NLLB) translations. It used to grow for the life of the engine, and
      * every distinct ASR fragment of a long session stayed in memory.
+     *
+     * [BoundedLruCache] also serializes access: an `accessOrder = true` LinkedHashMap mutates itself
+     * on every read, so unsynchronized gets on the UI thread racing puts on the IO thread could throw
+     * ConcurrentModificationException.
      */
-    private val localTranslationCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
-            size > MAX_LOCAL_CACHE_ENTRIES
-    }
+    private val localTranslationCache = BoundedLruCache<String, String>(MAX_LOCAL_CACHE_ENTRIES)
 
     private val _translatedPhrases = MutableStateFlow<List<TranslatedPhrase>>(emptyList())
     val translatedPhrases = _translatedPhrases.asStateFlow()
