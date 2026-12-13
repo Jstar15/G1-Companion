@@ -509,8 +509,7 @@ class NavigateViewModel(
         _mapStatus.value = "Redrawing mini-map..."
         try {
             val targetBearing = computeCurrentTargetBearing(pt)
-            // Render once at preview resolution so the phone shows a crisp map, then downscale for the
-            // 136 px lens bitmap. The route polyline is drawn at full preview resolution.
+            // Phone preview: large, crisp, grey palette (looks good in the app UI).
             val previewBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
                 location = pt,
                 headingDegrees = heading,
@@ -525,18 +524,29 @@ class NavigateViewModel(
                 backgroundColor = android.graphics.Color.parseColor("#232323"),
                 drawFrame = false
             )
-            val bmp = previewBmp?.let {
-                Bitmap.createScaledBitmap(it, MiniMapMath.DEFAULT_SIZE, MiniMapMath.DEFAULT_SIZE, true)
-            }
-            if (previewBmp != null && bmp != null) {
+            // Lens bitmap: render small (136 px) natively instead of downscaling the 408 px preview.
+            // Downscaling kept too many fine roads and thinned the route/arrow into noise; the native
+            // 136 px render is bold, green and matches the good map from earlier.
+            val lensBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = zoom,
+                size = MiniMapMath.DEFAULT_SIZE,
+                routePoints = route,
+                targetBearingDeg = targetBearing
+            )
+            if (previewBmp != null) {
                 lastRenderedFrameKey = frameKey
                 _miniMapPreview.value = previewBmp
                 val count = _mapRedrawCount.value + 1
                 _mapRedrawCount.value = count
                 val routeTag = if (route.size >= 2) " · route locked" else ""
                 _mapStatus.value = "Steady (z$zoom · $count redraw${if (count == 1) "" else "s"}$routeTag)"
-                if (_isMirroringActive.value && repository.displayManager.isNavigateModeActive()) {
-                    val rle = MiniMapRenderer.toG1RleBytes(bmp)
+                if (lensBmp != null &&
+                    _isMirroringActive.value &&
+                    repository.displayManager.isNavigateModeActive()
+                ) {
+                    val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
                     repository.displayManager.updateNavigateMiniMap(rle)
                 }
             } else {
