@@ -122,6 +122,10 @@ class NavigateViewModel(
     private val _destinationSuggestions = MutableStateFlow<List<DestinationInfo>>(emptyList())
     val destinationSuggestions: StateFlow<List<DestinationInfo>> = _destinationSuggestions.asStateFlow()
 
+    private val _selectedDestination = MutableStateFlow<DestinationInfo?>(null)
+    /** Suggestion chosen from autocomplete; waits for the user to press Start. */
+    val selectedDestination: StateFlow<DestinationInfo?> = _selectedDestination.asStateFlow()
+
     private val _isSearchingDestinations = MutableStateFlow(false)
     val isSearchingDestinations: StateFlow<Boolean> = _isSearchingDestinations.asStateFlow()
 
@@ -318,6 +322,12 @@ class NavigateViewModel(
     fun startOwnNavigation(query: String) {
         val q = query.trim()
         if (q.isEmpty()) return
+        val selected = _selectedDestination.value
+        if (selected != null && selected.address.equals(q, ignoreCase = true)) {
+            startNavigationTo(selected)
+            return
+        }
+        _selectedDestination.value = null
         startMapPreview()
         _ownNavStatus.value = "Searching for \"$q\"..."
         viewModelScope.launch(Dispatchers.IO) {
@@ -348,10 +358,21 @@ class NavigateViewModel(
         }
     }
 
+    /** Selects a suggestion without navigating; the user presses Start when ready. */
+    fun selectDestination(destination: DestinationInfo) {
+        _selectedDestination.value = destination
+        _ownDestinationAddress.value = destination.address
+        _ownNavStatus.value = null
+        clearDestinationSuggestions()
+    }
+
     /** Debounced address autocomplete for the Navigate search field. */
     fun searchDestinations(query: String) {
         destinationSearchJob?.cancel()
         val q = query.trim()
+        if (_selectedDestination.value?.address != q) {
+            _selectedDestination.value = null
+        }
         if (q.length < 2) {
             _destinationSuggestions.value = emptyList()
             _isSearchingDestinations.value = false
@@ -403,6 +424,7 @@ class NavigateViewModel(
         lastOwnCueKey = null
         _isOwnNavigating.value = true
         _ownDestinationAddress.value = destination.address
+        _selectedDestination.value = null
         clearDestinationSuggestions()
         _ownNavStatus.value = "To ${destination.address} · " +
             String.format(java.util.Locale.US, "%.1f km", route.distanceMeters / 1000.0)
@@ -452,6 +474,7 @@ class NavigateViewModel(
         _ownCue.value = null
         _ownNavStatus.value = null
         _ownDestinationAddress.value = null
+        _selectedDestination.value = null
         _googleDestinationAddress.value = null
         _destinationSuggestions.value = emptyList()
         explicitDestinationPoint = null

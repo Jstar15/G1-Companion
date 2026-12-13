@@ -1155,7 +1155,7 @@ fun G1App(
                 suggestions = suggestions,
                 isSearchingSuggestions = searchingSuggestions,
                 onQueryChange = { navigateViewModel.searchDestinations(it) },
-                onSelectSuggestion = { navigateViewModel.startNavigationTo(it) },
+                onSelectSuggestion = { navigateViewModel.selectDestination(it) },
                 onClearSuggestions = { navigateViewModel.clearDestinationSuggestions() },
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
