@@ -208,10 +208,12 @@ class VoiceNotesViewModel(
         val model = prefs.quickNoteAsrModel
         val language = prefs.quickNoteLanguage
         val spec = ZipformerModelSpec.findByModelName(model)
-        val apiKey = getApplication<android.app.Application>()
-            .getSharedPreferences("g1_settings", android.content.Context.MODE_PRIVATE)
-            .getString("api_key", com.example.fahrplan.BuildConfig.OPENAI_API_KEY)
-            .orEmpty()
+        val apiKey = com.example.fahrplan.utils.SecureSecrets.apiKey(getApplication())
+            ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
+                context = getApplication(),
+                legacyPrefsName = "g1_settings",
+                fallback = com.example.fahrplan.BuildConfig.OPENAI_API_KEY
+            )
         // Respect the user's selected engine for the live pass. Native is the offline default; only
         // an explicit Cloud Whisper selection streams to the cloud.
         val useCloudLive = model == com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
@@ -411,10 +413,12 @@ class VoiceNotesViewModel(
         _transcribing.value = _transcribing.value + key
         viewModelScope.launch {
             val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
-            val apiKey = getApplication<android.app.Application>()
-                .getSharedPreferences("g1_settings", android.content.Context.MODE_PRIVATE)
-                .getString("api_key", com.example.fahrplan.BuildConfig.OPENAI_API_KEY)
-                .orEmpty()
+            val apiKey = com.example.fahrplan.utils.SecureSecrets.apiKey(getApplication())
+                ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
+                    context = getApplication(),
+                    legacyPrefsName = "g1_settings",
+                    fallback = com.example.fahrplan.BuildConfig.OPENAI_API_KEY
+                )
             // The chosen engine runs first. An offline bundle (Zipformer) is never silently uploaded
             // to Cloud Whisper: the user picked offline, and the old code uploaded anyway whenever the
             // local pass returned nothing. Only the Native recogniser - whose file feeding is known

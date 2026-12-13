@@ -173,9 +173,13 @@ class NoteTranscriber(
     }
     /** Cloud fallback for difficult audio; uses the same OpenAI key as cloud Translate. */
     private suspend fun transcribeCloud(file: File, language: String): String? {
-        val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
-        val key = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY)
-            ?: BuildConfig.OPENAI_API_KEY
+        // The key lives encrypted now; the plaintext copy in g1_settings is migrated away on launch.
+        val key = com.example.fahrplan.utils.SecureSecrets.apiKey(context)
+            ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
+                context = context,
+                legacyPrefsName = "g1_settings",
+                fallback = BuildConfig.OPENAI_API_KEY
+            )
         if (key.isBlank()) return null
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)

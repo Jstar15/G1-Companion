@@ -215,8 +215,13 @@ object AudioBenchmarkRunner {
         val isZipformer = mode == BenchmarkMode.ZIPFORMER_ONNX
         val transcriber: TranscriberEngine = when {
             isCloud -> {
-                val prefs = context.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
-                val savedKey = prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY
+                // Encrypted store only (plaintext is migrated away at launch).
+                val savedKey = com.example.fahrplan.utils.SecureSecrets.apiKey(context)
+                    ?: com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
+                        context = context,
+                        legacyPrefsName = "g1_settings",
+                        fallback = BuildConfig.OPENAI_API_KEY
+                    )
                 CloudWhisperTranscriber(scope, apiKey = savedKey).apply {
                     sourceLanguage = language
                     model = "gpt-realtime-2.1-mini"

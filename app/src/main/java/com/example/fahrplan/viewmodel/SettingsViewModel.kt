@@ -1,4 +1,4 @@
-package com.example.fahrplan.viewmodel
+﻿package com.example.fahrplan.viewmodel
 
 import android.app.Application
 import android.content.Context
@@ -144,7 +144,15 @@ class SettingsViewModel(
     private val _isSpeakerChangeDetectionEnabled = MutableStateFlow(prefs.getBoolean("speaker_change_detection", true))
     val isSpeakerChangeDetectionEnabled = _isSpeakerChangeDetectionEnabled.asStateFlow()
 
-    private val _apiKey = MutableStateFlow(prefs.getString("api_key", BuildConfig.OPENAI_API_KEY) ?: BuildConfig.OPENAI_API_KEY)
+    // Encrypted at rest (Keystore AES-GCM). The first read migrates a plaintext `api_key` out of
+    // g1_settings and deletes it there; see SecureSecrets.
+    private val _apiKey = MutableStateFlow(
+        com.example.fahrplan.utils.SecureSecrets.migrateLegacyApiKey(
+            context = application,
+            legacyPrefsName = "g1_settings",
+            fallback = BuildConfig.OPENAI_API_KEY
+        )
+    )
     val apiKey = _apiKey.asStateFlow()
 
     private val _shortcutActions = MutableStateFlow(loadShortcutActions())
@@ -521,7 +529,8 @@ class SettingsViewModel(
     }
     fun setApiKey(key: String) {
         _apiKey.value = key
-        prefs.edit().putString("api_key", key).apply()
+        // Encrypted store only: the plaintext field in g1_settings is no longer written.
+        com.example.fahrplan.utils.SecureSecrets.setApiKey(getApplication(), key)
     }
     fun setDeveloperMode(enabled: Boolean) {
         _developerMode.value = enabled
