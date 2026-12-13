@@ -99,9 +99,15 @@ class TranslationEngine(
     private var lastUtteranceText: String = ""
     private var lastUtteranceAtMs: Long = 0L
     private val speakerTurnDetector = SpeakerTurnDetector()
+
+    /** Minimum gap between partial local-translation UI updates (throttles recomposition). */
+    private val localPartialThrottleMs = 90L
+
+    /** Last time a partial local hypothesis reached the UI. */
+    private var lastLocalPartialAtMs = 0L
     private val clearGeneration = AtomicLong(0L)
 
-    // Parallel cloud HTTP calls (up to 3 in-flight) with strict FIFO commit ordering
+    // Parallel cloud HTTP calls (up to 3 in-flight); each outcome commits as soon as it returns
     private val cloudConcurrency = Semaphore(3)
     private val pendingCloudCommits = Channel<Deferred<CloudTranslationOutcome?>>(Channel.UNLIMITED)
 
@@ -142,17 +148,28 @@ class TranslationEngine(
             ensureLocalTranslatorInitialized()
         }
 
-        // Strict FIFO committer: awaits parallel cloud calls in submission order so HUD & context never reorder
+        // Commit each translation the moment its own HTTP call returns.
+        //
+        // This used to be a strict FIFO committer: it awaited the in-flight calls in submission order,
+        // so ONE slow request (a DeepSeek tail, a retry, a 429) held back every later phrase that had
+        // already finished. On device that showed up as "nothing for a few seconds, then three lines
+        // appear at once", because the queue drained in a burst as soon as the head arrived.
+        //
+        // Ordering is preserved in the UI by phrase id (see commitCloudOutcome), so committing out of
+        // order only changes *when* a line appears, never where it sits.
         scope.launch(Dispatchers.Default) {
             for (deferred in pendingCloudCommits) {
-                val outcome = try {
-                    deferred.await()
-                } catch (e: Exception) {
-                    Log.e("TranslationEngine", "Cloud commit await error", e)
-                    null
-                }
-                if (outcome != null) {
-                    commitCloudOutcome(outcome)
+                // One collector coroutine per call: a slow head cannot block its siblings.
+                launch {
+                    val outcome = try {
+                        deferred.await()
+                    } catch (e: Exception) {
+                        Log.e("TranslationEngine", "Cloud commit await error", e)
+                        null
+                    }
+                    if (outcome != null) {
+                        commitCloudOutcome(outcome)
+                    }
                 }
             }
         }
@@ -229,6 +246,16 @@ class TranslationEngine(
         lastUtteranceAtMs = queueNowMs
         if (localTurnChange && BuildConfig.DEBUG) {
             Log.d("TranslationEngine", "Local turn change after ${gapMs}ms: '$trimmedText'")
+        }
+
+        // Same language on both sides needs no model at all. This used to run the full NLLB decode
+        // (and the cloud prompt) for an en->en pair, which cost ~1 s per phrase and could rewrite the
+        // text - the classic "nothing appears for a while, then everything lands at once".
+        if (TranslationPromptBuilder.isSameLanguage(sourceLang, targetLang)) {
+            _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(
+                trimmedText, trimmedText, "high", isSpeakerChange = isTurnChange
+            )
+            return
         }
 
         val isOffline = isOfflineModel(model)
@@ -361,6 +388,20 @@ class TranslationEngine(
                                     if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
                                 }
                                 finish()
+                            } else if (translatedText.isNotBlank()) {
+                                // NLLB emits the running hypothesis while it decodes. Showing it makes
+                                // a local phrase fill in word by word instead of appearing (and only
+                                // then the next one appearing) as a single block. Throttled so the
+                                // Compose list is not recomposed on every token.
+                                val now = System.currentTimeMillis()
+                                if (now - lastLocalPartialAtMs >= localPartialThrottleMs) {
+                                    lastLocalPartialAtMs = now
+                                    _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
+                                        if (phrase.id == request.phraseId) {
+                                            phrase.copy(translatedText = translatedText)
+                                        } else phrase
+                                    }
+                                }
                             }
                         }
 
@@ -552,7 +593,14 @@ class TranslationEngine(
 
         // Short chunks arrive back to back, and the model likes to restate the line above before
         // translating the new fragment. Strip that overlap so the same sentence never renders twice.
-        val previousTranslation = currentList.getOrNull(targetIdx - 1)
+        //
+        // Commits are no longer strictly ordered (a slow request must not hold back faster ones), so
+        // the row above may still be "Translating...". dedupeForDisplay handles an empty previous line
+        // by returning the text unchanged, and the correction below is skipped in that case - the
+        // previous line's own response is the better source for it.
+        val previousRow = currentList.getOrNull(targetIdx - 1)
+        val previousIsPending = previousRow?.translatedText == "Translating..."
+        val previousTranslation = previousRow
             ?.translatedText
             ?.takeUnless { it == "Translating..." }
             .orEmpty()
@@ -575,8 +623,10 @@ class TranslationEngine(
                         isSpeakerChange = speakerChanged
                     )
 
-                // Apply correction to the phrase immediately preceding THIS request (safe under parallel calls!)
-                correction.isNotEmpty() && index == targetIdx - 1 ->
+                // Apply the correction to the line immediately preceding THIS request, but only once
+                // that line has its own translation: writing a correction over a row that is still
+                // "Translating..." would be overwritten (or shown) out of order.
+                correction.isNotEmpty() && !previousIsPending && index == targetIdx - 1 ->
                     phrase.copy(translatedText = correction)
 
                 else -> phrase
