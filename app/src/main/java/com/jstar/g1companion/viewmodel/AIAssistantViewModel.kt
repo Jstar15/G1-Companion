@@ -426,9 +426,22 @@ class AIAssistantViewModel(
             return
         }
 
-        val transcriber = transcriberRegistry.resolveTranscriber(settings.whisperModel.value).apply {
+        // Pick the recogniser that can actually decode the chosen Spoken language. The Thai Zipformer
+        // is Thai-only and ignores sourceLanguage, so "Spoken language: English" with the Thai bundle
+        // selected still transcribed - and therefore answered - in Thai.
+        val language = settings.assistantLanguage.value
+        val preferredModel = when {
+            language.startsWith("th") -> SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
+            language.startsWith("en") -> SettingsViewModel.MODEL_OFFLINE_ENGLISH
+            else -> settings.whisperModel.value
+        }
+        val bundle = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(preferredModel)
+        val bundleInstalled = bundle != null &&
+            com.jstar.g1companion.download.ZipformerModelSpec.isDownloaded(getApplication(), bundle)
+        val modelToUse = if (bundleInstalled) preferredModel else settings.whisperModel.value
+        val transcriber = transcriberRegistry.resolveTranscriber(modelToUse).apply {
             apiKey = settings.apiKey.value
-            sourceLanguage = settings.assistantLanguage.value
+            sourceLanguage = language
             onFinalPhrase = { text -> askDeepSeek(text) }
         }
         chatTranscriber = transcriber
@@ -497,11 +510,12 @@ class AIAssistantViewModel(
         _errorMessage.value = null
         _streamingResponse.value = "Thinking\u2026"
         _statusText.value = "Asking DeepSeek..."
-        // Keep the HUD roller alive with the question; the reply itself marks the response complete.
+        // Order matters: initAIDisplay() clears aiLatestFullText, so arm the roller FIRST and set the
+        // text afterwards - the roller polls every 80 ms and picks it up.
         if (settings.streamToGlasses.value) {
             runCatching {
-                repository.displayManager.streamAIResponse(trimmed, isFinal = false)
                 repository.displayManager.initAIDisplay()
+                repository.displayManager.streamAIResponse(trimmed, isFinal = false)
             }
         }
 
@@ -563,9 +577,10 @@ class AIAssistantViewModel(
                 synchronized(messageLock) {
                     _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
                 }
-                // Mirror the answer onto the glasses, exactly like the realtime session does.
+                // Mirror the answer onto the glasses. One call sets the text AND arms a roller that
+                // keeps it; arm-then-set lost the answer because initAIDisplay() clears the text.
                 if (settings.streamToGlasses.value) {
-                    runCatching { repository.displayManager.streamAIResponse(finalReply, isFinal = true) }
+                    runCatching { repository.displayManager.showAIAnswer(finalReply) }
                 }
             }
         }.also {

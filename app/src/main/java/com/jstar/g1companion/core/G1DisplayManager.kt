@@ -698,9 +698,17 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    fun initAIDisplay() {
+    /**
+     * Starts the AI teleprompter.
+     *
+     * @param keepText when true the caller has already set [aiLatestFullText] and wants it rendered;
+     *   the default clears it (the "AI Listening..." style reset).
+     */
+    fun initAIDisplay(keepText: Boolean = false) {
         aiTeleprompterJob?.cancel()
-        aiLatestFullText = ""
+        if (!keepText) {
+            aiLatestFullText = ""
+        }
         aiResponseComplete = false
         aiTeleprompterJob = scope.launch(Dispatchers.Default) {
             displayMutex.withLock {
@@ -793,6 +801,22 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         if (isFinal) {
             aiResponseComplete = true
         }
+    }
+
+/**
+     * Shows a finished answer on the lenses.
+     *
+     * The teleprompter job exits once a response is complete, so this sets the text first and then
+     * arms a roller that keeps it (`keepText = true`) - calling initAIDisplay() afterwards without
+     * that flag wipes the very text it is meant to display.
+     */
+    fun showAIAnswer(text: String) {
+        if (displayMode != DisplayMode.NATIVE_AI) return
+        aiLatestFullText = normalizePunctuation(text)
+        aiResponseComplete = true
+        initAIDisplay(keepText = true)
+        aiLatestFullText = normalizePunctuation(text)
+        aiResponseComplete = true
     }
 
     suspend fun startNativeNavigateMode() {
