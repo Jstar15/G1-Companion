@@ -26,6 +26,15 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -117,6 +126,16 @@ class WalkieTalkieController(
     private val arbiterMutex = Mutex()
     private val pendingFinals = mutableListOf<FinalCandidate>()
     private var arbitrationJob: Job? = null
+    private val arbiterClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS)
+            .build()
+    }
+    private val pcmLock = Any()
+    private val pcmHistory = ArrayDeque<ByteArray>()
+    private var pcmHistoryBytes = 0
+    private val maxPcmHistoryBytes = 48_000 * 2 * 8 // last 8 s of 48 kHz PCM16
 
     private fun loadMic(): MicLoopbackController.AudioSource {
         val name = prefs.getString("mergemic", MicLoopbackController.AudioSource.PHONE.name)
@@ -176,6 +195,7 @@ class WalkieTalkieController(
         }
         messages = emptyList()
         seenKeys.clear()
+        clearPcmHistory()
         partialA = ""
         partialB = ""
         errorA = null
@@ -281,6 +301,7 @@ class WalkieTalkieController(
                     if (!isListening) return@collect
                     val pcm = Cpp.decodeLC3(decoder, encoded, 48_000)
                     if (pcm != null && pcm.isNotEmpty()) {
+                        appendPcm(pcm)
                         channels.forEach { it.transcriber.sendAudio(pcm) }
                     }
                     packets++
@@ -310,6 +331,7 @@ class WalkieTalkieController(
                     val read = rec.read(buffer, 0, buffer.size)
                     if (read <= 0) continue
                     val pcm = buffer.copyOf(read)
+                    appendPcm(pcm)
                     channels.forEach { it.transcriber.sendAudio(pcm) }
                     total += read
                     val now = System.currentTimeMillis()
@@ -335,6 +357,7 @@ class WalkieTalkieController(
         arbitrationJob?.cancel()
         arbitrationJob = null
         pendingFinals.clear()
+        clearPcmHistory()
         captureJob?.cancel()
         captureJob = null
         record?.runCatching { stop() }
@@ -379,23 +402,126 @@ class WalkieTalkieController(
                 pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
                 arbitrationJob?.cancel()
                 arbitrationJob = scope.launch {
-                    delay(300L)
+                    delay(700L)
                     arbiterMutex.withLock {
                         if (pendingFinals.isEmpty()) return@withLock
-                        // When both strict models claim the same utterance, prefer the English
-                        // side: the Thai model routinely "transliterates" English speech into
-                        // Thai script, which otherwise wins on text-language confidence.
-                        val english = pendingFinals.firstOrNull {
-                            sides.firstOrNull { side -> side.id == it.sideId }
-                                ?.languageCode?.startsWith("en") == true
-                        }
-                        val winner = english ?: pendingFinals.maxByOrNull { it.confidence }
+                        val candidates = pendingFinals.toList()
                         pendingFinals.clear()
+                        val winner = if (candidates.size >= 2) {
+                            val language = detectAudioLanguage()
+                            Log.i(TAG, "Audio language detected: $language")
+                            candidates.firstOrNull {
+                                sides.firstOrNull { side -> side.id == it.sideId }
+                                    ?.languageCode?.take(2)?.equals(language, true) == true
+                            } ?: fallbackWinner(candidates)
+                        } else {
+                            candidates.firstOrNull()
+                        }
                         if (winner != null) commitWinner(winner)
                     }
                 }
             }
         }
+    }
+
+    private fun fallbackWinner(candidates: List<FinalCandidate>): FinalCandidate? =
+        candidates.firstOrNull {
+            sides.firstOrNull { side -> side.id == it.sideId }
+                ?.languageCode?.startsWith("en") == true
+        } ?: candidates.maxByOrNull { it.confidence }
+
+    /**
+     * Acoustic language check: send the last few seconds of the shared mic to Whisper and use the
+     * detected language to pick the candidate. This is the only reliable way to reject a model that
+     * transliterates the other language.
+     */
+    private suspend fun detectAudioLanguage(): String? {
+        val apiKey = settings.apiKey.value
+        if (apiKey.isBlank()) return null
+        val pcm = snapshotPcm()
+        if (pcm.size < 48_000) return null
+        val wav = wavBytes(pcm)
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", "utterance.wav", wav.toRequestBody("audio/wav".toMediaType()))
+            .addFormDataPart("model", "whisper-1")
+            .addFormDataPart("response_format", "verbose_json")
+            .build()
+        return try {
+            val request = Request.Builder()
+                .url("https://api.openai.com/v1/audio/transcriptions")
+                .addHeader("Authorization", "Bearer $apiKey")
+                .post(body)
+                .build()
+            val raw = withContext(Dispatchers.IO) {
+                arbiterClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        Log.w(TAG, "Whisper language HTTP ${response.code}")
+                        return@withContext null
+                    }
+                    response.body?.string()
+                }
+            } ?: return null
+            val language = JSONObject(raw).optString("language").lowercase()
+            when {
+                language.contains("thai") -> "th"
+                language.contains("english") -> "en"
+                language.length >= 2 -> language.take(2)
+                else -> null
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Whisper language failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun appendPcm(pcm: ByteArray) {
+        synchronized(pcmLock) {
+            pcmHistory.addLast(pcm.copyOf())
+            pcmHistoryBytes += pcm.size
+            while (pcmHistoryBytes > maxPcmHistoryBytes && pcmHistory.isNotEmpty()) {
+                pcmHistoryBytes -= pcmHistory.removeFirst().size
+            }
+        }
+    }
+
+    private fun snapshotPcm(): ByteArray = synchronized(pcmLock) {
+        val out = ByteArray(pcmHistoryBytes)
+        var offset = 0
+        for (chunk in pcmHistory) {
+            chunk.copyInto(out, offset)
+            offset += chunk.size
+        }
+        out
+    }
+
+    private fun clearPcmHistory() = synchronized(pcmLock) {
+        pcmHistory.clear()
+        pcmHistoryBytes = 0
+    }
+
+    private fun wavBytes(pcm: ByteArray): ByteArray {
+        val header = ByteArray(44)
+        fun putInt(offset: Int, value: Int) {
+            header[offset] = (value and 0xFF).toByte()
+            header[offset + 1] = ((value ushr 8) and 0xFF).toByte()
+            header[offset + 2] = ((value ushr 16) and 0xFF).toByte()
+            header[offset + 3] = ((value ushr 24) and 0xFF).toByte()
+        }
+        "RIFF".toByteArray().copyInto(header, 0)
+        putInt(4, 36 + pcm.size)
+        "WAVE".toByteArray().copyInto(header, 8)
+        "fmt ".toByteArray().copyInto(header, 12)
+        putInt(16, 16)
+        header[20] = 1 // PCM
+        header[22] = 1 // mono
+        putInt(24, 48_000)
+        putInt(28, 96_000)
+        header[32] = 2
+        header[34] = 16
+        "data".toByteArray().copyInto(header, 36)
+        putInt(40, pcm.size)
+        return header + pcm
     }
 
     private fun commitWinner(winner: FinalCandidate) {
