@@ -410,8 +410,10 @@ class NativeSpeechTranscriber(
                         // retrying forever and burning battery.
                         Log.e(TAG, "SpeechRecognizer failed $consecutiveErrorRestarts times; stopping")
                         _error.value = "Speech recognition failed repeatedly (error $error)."
-                        isListening = false
-                        _isConnected.value = false
+                        // Full teardown, not just the flags: the bail-out used to leave the audio
+                        // chime muted and the EXTRA_AUDIO_SOURCE pipe open for the rest of the
+                        // session, so every later start was silent.
+                        stopInternal()
                         return
                     }
                     val delayMs = (100L shl (consecutiveErrorRestarts - 1).coerceAtMost(4)).coerceAtMost(2_000L)
