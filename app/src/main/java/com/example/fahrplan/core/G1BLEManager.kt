@@ -1,4 +1,4 @@
-package com.example.fahrplan.core
+﻿package com.example.fahrplan.core
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -6,12 +6,11 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.content.Context
 import android.util.Log
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import no.nordicsemi.android.ble.BleManager
 import no.nordicsemi.android.ble.ConnectionPriorityRequest
@@ -30,11 +29,19 @@ private fun Data.toByteArray(): ByteArray {
 }
 
 @SuppressLint("MissingPermission")
-internal class G1BLEManager(context: Context, private val coroutineScope: CoroutineScope): BleManager(context) {
+internal class G1BLEManager(context: Context): BleManager(context) {
 
     private val writableConnectionState = MutableStateFlow<G1.ConnectionState>(G1.ConnectionState.CONNECTING)
     val connectionState = writableConnectionState.asStateFlow()
-    private val writableIncoming = MutableSharedFlow<IncomingPacket>()
+
+    /**
+     * Bounded: the previous unbounded flow spawned a Main-dispatched coroutine for every LC3
+     * packet (~100/s per stem) and could queue without limit if a collector fell behind.
+     */
+    private val writableIncoming = MutableSharedFlow<IncomingPacket>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     val incoming = writableIncoming.asSharedFlow()
 
     private var deviceGatt: BluetoothGatt? = null
@@ -42,7 +49,9 @@ internal class G1BLEManager(context: Context, private val coroutineScope: Corout
     private var readCharacteristic: BluetoothGattCharacteristic? = null
 
     override fun initialize() {
-        createBondInsecure()
+        // Both of these are requests that still have to be queued; calling them bare did nothing,
+        // so the bond prompt and the notification subscription were never actually issued.
+        createBondInsecure().enqueue()
         requestMtu(251)
             .with { device, mtu -> Log.i("G1BLEManager", "MTU changed to $mtu") }
             .enqueue()
@@ -93,12 +102,10 @@ internal class G1BLEManager(context: Context, private val coroutineScope: Corout
                         Log.d("G1BLEManager", "RCV MIC from ${device.address}")
                     }
                 }
-                coroutineScope.launch {
-                    writableIncoming.emit(packet)
-                }
+                writableIncoming.tryEmit(packet)
             }
         }
-        enableNotifications(readCharacteristic)
+        enableNotifications(readCharacteristic).enqueue()
     }
 
     //
@@ -128,7 +135,15 @@ internal class G1BLEManager(context: Context, private val coroutineScope: Corout
                     .split()
                     .suspend()
                 true
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // A cancelled send must stay cancelled; swallowing it looked like a write failure
+                // and made the caller retry a packet whose scope was already gone.
+                throw e
             } catch (e: Exception) {
+                Log.w(
+                    "G1BLEManager",
+                    "BLE write failed for ${packet.type} ($attemptsRemaining retries left): ${e.message}"
+                )
                 if (attemptsRemaining > 0) delay(50.milliseconds) // Recovery gap
                 false
             }
@@ -169,6 +184,9 @@ internal class G1BLEManager(context: Context, private val coroutineScope: Corout
     override fun onServicesInvalidated() {
         writeCharacteristic = null
         readCharacteristic = null
+        // The GATT object is dead too; keeping the reference let later code compare against (or
+        // use) a closed BluetoothGatt.
+        deviceGatt = null
         writableConnectionState.value = G1.ConnectionState.DISCONNECTED
     }
 }
