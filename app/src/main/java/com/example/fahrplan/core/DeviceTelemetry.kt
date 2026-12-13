@@ -22,7 +22,8 @@ data class DeviceTelemetry(
         is G1Event.GlassesSideBatteryLevel -> copy(glassesBatteryPercent = event.level.coerceIn(0, 100))
         is G1Event.InCaseLidOpen -> copy(lidOpen = true, worn = false)
         is G1Event.InCaseLidClosedCharging -> copy(lidOpen = false, worn = false)
-        is G1Event.Worn -> copy(worn = true)
+        // Worn means the glasses are out of the case, so a stale "lid open" must not survive.
+        is G1Event.Worn -> copy(worn = true, lidOpen = null)
         is G1Event.NotWorn -> copy(worn = false)
         else -> this
     }
@@ -31,14 +32,15 @@ data class DeviceTelemetry(
     fun wearLabel(): String = when {
         worn == true -> "Wearing"
         lidOpen == true -> "In case (lid open)"
-        lidOpen == false -> "In case (charging)"
+        lidOpen == false -> if (caseCharging == false) "In case (lid closed)" else "In case (charging)"
         else -> "Unknown"
     }
 
     fun chargingLabel(): String = when {
-        caseCharging == true -> "Charging"
-        glassesCharging == true -> "Charging"
-        caseCharging == false && glassesCharging == false -> "Not charging"
+        caseCharging == true || glassesCharging == true -> "Charging"
+        // A single reported flag is enough to say "not charging"; requiring both made a lone
+        // `caseCharging = false` render as "Unknown".
+        caseCharging == false || glassesCharging == false -> "Not charging"
         else -> "Unknown"
     }
 }

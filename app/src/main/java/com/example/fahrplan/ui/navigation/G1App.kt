@@ -128,6 +128,22 @@ fun G1App(
                     )
                 )
             }
+            // After a reconnect the lens wakes with an empty dashboard and sits on "Loading" until
+            // something nudges it. Re-send a content slot for the panel modes and then the nudge.
+            if (cfg.mode != com.example.fahrplan.dashboard.DashboardDisplayMode.MINIMAL) {
+                kotlinx.coroutines.delay(80)
+                runCatching {
+                    repository.sendDashboardContent(
+                        com.example.fahrplan.dashboard.DashboardContentFrame.build(seq = 0x31)
+                    )
+                }
+            }
+            kotlinx.coroutines.delay(80)
+            runCatching {
+                repository.sendDashboardNudge(
+                    com.example.fahrplan.dashboard.DashboardLayoutFrame.nudge(0x32)
+                )
+            }
         }
     }
     // Dev-only deep link into the new UI (`adb ... --es ui_route ui_translate`), used by the

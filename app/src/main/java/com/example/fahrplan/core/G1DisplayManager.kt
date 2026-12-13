@@ -1,4 +1,4 @@
-package com.example.fahrplan.core
+﻿package com.example.fahrplan.core
 
 import android.graphics.Paint
 import android.text.TextPaint
@@ -225,7 +225,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     fun setG1(g1: G1?) {
         connectedG1 = g1
 
-        if (g1 != null) {
+        // A native mode owns the lens. Replaying the legacy snapshot here used to paint a text page
+        // over the native translate/transcribe HUD whenever the device reconnected.
+        if (g1 != null && displayMode == DisplayMode.LEGACY) {
             val snapshot = synchronized(activeLines) { activeLines.toList() }
             if (snapshot.isNotEmpty()) {
                 scope.launch(Dispatchers.Default) {
@@ -234,6 +236,27 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
             }
         }
+    }
+
+    /**
+     * Cancels every per-mode job. Each `startNative*Mode()` used to cancel only the two or three
+     * jobs it knew about, so switching modes leaked the previous mode's readers and keep-alives.
+     */
+    private fun cancelAllModeJobs() {
+        nativeHeartbeatJob?.cancel()
+        nativeHeartbeatJob = null
+        nativeRenderJob?.cancel()
+        nativeRenderJob = null
+        translateHoldJob?.cancel()
+        translateHoldJob = null
+        walkieReadJob?.cancel()
+        walkieReadJob = null
+        quietKeepAliveJob?.cancel()
+        quietKeepAliveJob = null
+        navMapJob?.cancel()
+        navMapJob = null
+        aiTeleprompterJob?.cancel()
+        aiTeleprompterJob = null
     }
 
     /**
@@ -270,20 +293,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeTranslateMode(srcLang: String, dstLang: String) {
         walkieHold = false
-        nativeHeartbeatJob?.cancel()
-        nativeHeartbeatJob = null
-        nativeRenderJob?.cancel()
+        cancelAllModeJobs()
         displayMode = DisplayMode.NATIVE_TRANSLATE
         currentTranslateTargetLang = dstLang
         currentTranslateSourceLang = srcLang
         translateBlanked = false
         blankedWithBitmap = false
-        translateHoldJob?.cancel()
-        translateHoldJob = null
-        walkieReadJob?.cancel()
-        walkieReadJob = null
-        quietKeepAliveJob?.cancel()
-        quietKeepAliveJob = null
         lastTopText = ""
         lastBottomText = ""
         desiredTopText = ""
@@ -325,7 +340,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeRenderJob = scope.launch(Dispatchers.Default) {
             // FIFO reading-pace queue with smart catch-up so translations flow smoothly without falling behind
             for ((rawPhrase, isSpeakerChange) in pendingTranslations) {
-                queuedTranslateCount.decrementAndGet().coerceAtLeast(0)
+                queuedTranslateCount.updateAndGet { if (it > 0) it - 1 else 0 }
                 if (displayMode != DisplayMode.NATIVE_TRANSLATE) break
                 val normalized = normalizePunctuation(rawPhrase)
                 val phrase = if (isLatinTargetLang(currentTranslateTargetLang)) {
@@ -403,7 +418,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     /**
      * Walkie Talkie: show one utterance on the glasses, switching the native translate direction
-     * when the speaker changes so Thai→English and English→Thai both render (Thai uses the bitmap
+     * when the speaker changes so ThaiÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢English and EnglishÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢Thai both render (Thai uses the bitmap
      * path in native translate mode).
      */
     suspend fun showWalkieTranslation(srcLang: String, dstLang: String, text: String) {
@@ -560,8 +575,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     suspend fun startNativeTranscribeMode() {
-        nativeHeartbeatJob?.cancel()
-        nativeRenderJob?.cancel()
+        cancelAllModeJobs()
         displayMode = DisplayMode.NATIVE_TRANSCRIBE
         transcribeInitialized = false
         lastTranscribePair = null
@@ -622,10 +636,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     suspend fun startNativeAIMode() {
-        nativeHeartbeatJob?.cancel()
-        nativeRenderJob?.cancel()
-        aiTeleprompterJob?.cancel()
-        aiTeleprompterJob = null
+        cancelAllModeJobs()
         displayMode = DisplayMode.NATIVE_AI
         lastAIText = ""
         aiLatestFullText = ""
@@ -763,7 +774,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         delay(80L)
                     }
                 } else if (done) {
-                    // Final 4 lines are shown — leave them on screen so user can finish reading
+                    // Final 4 lines are shown ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â leave them on screen so user can finish reading
                     break
                 } else {
                     // Still streaming into the current 4-line window
@@ -785,11 +796,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     }
 
     suspend fun startNativeNavigateMode() {
-        nativeHeartbeatJob?.cancel()
-        nativeRenderJob?.cancel()
-        navMapJob?.cancel()
-        aiTeleprompterJob?.cancel()
-        aiTeleprompterJob = null
+        cancelAllModeJobs()
         displayMode = DisplayMode.NATIVE_NAVIGATE
         lastNavCue = null
         while (pendingNavCue.tryReceive().isSuccess) {}
@@ -876,21 +883,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     fun stopNativeMode() {
         val prevMode = displayMode
         displayMode = DisplayMode.LEGACY
-        nativeHeartbeatJob?.cancel()
-        nativeHeartbeatJob = null
-        nativeRenderJob?.cancel()
-        nativeRenderJob = null
-        translateHoldJob?.cancel()
-        translateHoldJob = null
-        walkieReadJob?.cancel()
-        walkieReadJob = null
-        quietKeepAliveJob?.cancel()
-        quietKeepAliveJob = null
+        cancelAllModeJobs()
         translateBlanked = false
-        navMapJob?.cancel()
-        navMapJob = null
-        aiTeleprompterJob?.cancel()
-        aiTeleprompterJob = null
         aiLatestFullText = ""
         aiResponseComplete = false
         lastNavCue = null
@@ -901,6 +895,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         lastTranscribePair = null
         scope.launch(Dispatchers.Default) {
             displayMutex.withLock {
+                // A startNative*Mode() may have re-armed a mode while this teardown was queued; the
+                // exit packet would then kill the lens the user just switched to.
+                if (displayMode != DisplayMode.LEGACY) return@withLock
                 val g1 = connectedG1 ?: return@withLock
                 when (prevMode) {
                     DisplayMode.NATIVE_TRANSLATE -> g1.stopNativeTranslate()
@@ -1101,44 +1098,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    private fun splitIntoLines(text: String, maxChars: Int = maxCharsPerLine): List<String> {
-        val words = text.replace(Regex("\\s+"), " ").trim().split(" ")
-        if (words.isEmpty() || words.first().isEmpty()) return emptyList()
-
-        val lines = mutableListOf<String>()
-        var currentLine = StringBuilder()
-
-        for (word in words) {
-            var remainingWord = word
-
-            while (remainingWord.length > maxChars) {
-                if (currentLine.isNotEmpty()) {
-                    lines.add(currentLine.toString())
-                    currentLine = StringBuilder()
-                }
-
-                lines.add(remainingWord.take(maxChars))
-                remainingWord = remainingWord.drop(maxChars)
-            }
-
-            if (remainingWord.isEmpty()) continue
-
-            if (currentLine.isEmpty()) {
-                currentLine.append(remainingWord)
-            } else if (currentLine.length + 1 + remainingWord.length <= maxChars) {
-                currentLine.append(" ").append(remainingWord)
-            } else {
-                lines.add(currentLine.toString())
-                currentLine = StringBuilder(remainingWord)
-            }
-        }
-
-        if (currentLine.isNotEmpty()) {
-            lines.add(currentLine.toString())
-        }
-
-        return lines
-    }
+    /** Delegates to the pure formatter so the lens and the HUD preview cannot drift apart. */
+    private fun splitIntoLines(text: String, maxChars: Int = maxCharsPerLine): List<String> =
+        TranslateHudBuffer.formatLines(text, maxChars)
 
     companion object {
         const val MIN_CHARS_PER_LINE = 18
