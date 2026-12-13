@@ -82,7 +82,7 @@ class TranslationEngine(
     private val contextLock = Any()
     private val contextBuffer = mutableListOf<ContextTurn>()
     private val inFlightRawTurns = mutableListOf<Pair<Long, Pair<String, String>>>() // phraseId -> (timingTag, raw)
-    private val maxContextSize = 8
+    var maxContextSize = 8
     /** Same fragment re-emitted inside this window is treated as one utterance, not two. */
     private val repeatSuppressWindowMs = 2_500L
     private var lastQueuedTimestampMs: Long = 0L

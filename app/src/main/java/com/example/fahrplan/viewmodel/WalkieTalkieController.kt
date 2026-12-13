@@ -281,6 +281,7 @@ class WalkieTalkieController(
             mlKitManager = settings.mlKitTranslationManager
         ).apply {
             model = side.translationModel
+            maxContextSize = 16
         }
         val transcriber = createTranscriber(side)
         transcriber.sourceLanguage = side.languageCode

@@ -41,6 +41,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     // translation wakes it again. Without this the last page stays lit forever.
     private var translateHoldJob: Job? = null
     private var quietKeepAliveJob: Job? = null
+    private var walkieReadJob: Job? = null
     /** Walkie Talkie keeps each translation on the lens much longer for reading while walking. */
     @Volatile private var walkieHold = false
     @Volatile private var translateBlanked: Boolean = false
@@ -279,6 +280,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         blankedWithBitmap = false
         translateHoldJob?.cancel()
         translateHoldJob = null
+        walkieReadJob?.cancel()
+        walkieReadJob = null
         quietKeepAliveJob?.cancel()
         quietKeepAliveJob = null
         lastTopText = ""
@@ -412,7 +415,39 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             startNativeTranslateMode(srcLang, dstLang)
             walkieHold = true
         }
-        updateTranslateResult(text, isSpeakerChange = true)
+        walkieReadJob?.cancel()
+        val chunks = splitForReading(text)
+        walkieReadJob = scope.launch(Dispatchers.Default) {
+            chunks.forEachIndexed { index, chunk ->
+                updateTranslateResult(chunk, isSpeakerChange = index == 0)
+                if (index != chunks.lastIndex) {
+                    delay(1_800L + chunk.length * 45L)
+                }
+            }
+        }
+    }
+
+    /** Long translations are paged like a teleprompter so each screen is readable while walking. */
+    private fun splitForReading(text: String, maxChars: Int = 72): List<String> {
+        val normalized = text.replace(Regex("\\s+"), " ").trim()
+        if (normalized.length <= maxChars) return listOf(normalized)
+        val out = mutableListOf<String>()
+        val current = StringBuilder()
+        var wordStart = 0
+        while (wordStart < normalized.length) {
+            var wordEnd = normalized.indexOf(' ', wordStart)
+            if (wordEnd < 0) wordEnd = normalized.length
+            val word = normalized.substring(wordStart, wordEnd)
+            if (current.isNotEmpty() && current.length + 1 + word.length > maxChars) {
+                out.add(current.toString())
+                current.clear()
+            }
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(word)
+            wordStart = wordEnd + 1
+        }
+        if (current.isNotEmpty()) out.add(current.toString())
+        return out.ifEmpty { listOf(normalized) }
     }
 
     fun setWalkieMode(enabled: Boolean) {
@@ -847,6 +882,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         nativeRenderJob = null
         translateHoldJob?.cancel()
         translateHoldJob = null
+        walkieReadJob?.cancel()
+        walkieReadJob = null
         quietKeepAliveJob?.cancel()
         quietKeepAliveJob = null
         translateBlanked = false
