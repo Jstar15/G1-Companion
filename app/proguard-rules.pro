@@ -122,3 +122,10 @@
 # ---------------------------------------------------------------------------------------------
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# WorkManager instantiates workers by class name from its database, so R8 must keep the class and its
+# (Context, WorkerParameters) constructor. ModelExtractionWorker finalises model downloads.
+-keep class com.jstar.g1companion.download.ModelExtractionWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(android.content.Context, androidx.work.WorkerParameters);
+}

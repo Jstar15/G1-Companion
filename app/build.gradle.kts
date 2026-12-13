@@ -151,6 +151,8 @@ dependencies {
     // AndroidX & Compose Base
     implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(libs.androidx.core.ktx)
+    // Model download extraction runs in a foreground CoroutineWorker (B-11: goAsync() ANR).
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation(libs.coroutines.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
