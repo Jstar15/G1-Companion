@@ -275,6 +275,12 @@ class LiveTranscriptionViewModel(
 
                     liveTranscriptionController.glassesMicFlow = g1.micData
 
+                    if (source == MicLoopbackController.AudioSource.MIXED) {
+                        liveTranscriptionController.startListening()
+                        repository.displayManager.setMicListening(true)
+                        return@launch
+                    }
+
                     val firstPacket = withTimeoutOrNull(1500) {
                         g1.micData.first()
                     }

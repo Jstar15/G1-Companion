@@ -435,6 +435,14 @@ class LiveTranslationViewModel(
 
                     liveTranscriptionController.glassesMicFlow = g1.micData
 
+                    if (source == MicLoopbackController.AudioSource.MIXED) {
+                        // Start the primary mic immediately. The G1 stream joins when packets arrive;
+                        // a far/absent glasses mic must not block the available phone/BT stream.
+                        liveTranscriptionController.startListening()
+                        repository.displayManager.setMicListening(true)
+                        return@launch
+                    }
+
                     val firstPacket = withTimeoutOrNull(1500) {
                         g1.micData.first()
                     }
