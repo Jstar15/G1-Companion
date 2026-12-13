@@ -3,6 +3,8 @@ package com.jstar.g1companion.ui2.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.jstar.g1companion.ui2.components.g1Pressable
 import com.jstar.g1companion.ui2.components.G1ClearAction
+import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1PrimaryAction
 import com.jstar.g1companion.ui2.components.G1Scaffold
 import com.jstar.g1companion.ui2.theme.G1Colors
@@ -52,6 +55,7 @@ fun G1AssistantChatScreen(
     onClear: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenSettings: () -> Unit = onOpenModels,
+    onOpenHistory: (() -> Unit)? = null,
     onNewChat: () -> Unit = onClear,
     onBack: () -> Unit
 ) {
@@ -65,11 +69,19 @@ fun G1AssistantChatScreen(
         G1Scaffold(
             title = "Companion AI",
             onBack = onBack,
-            // Matches the other feature screens: the top-right action opens this feature's settings
-            // (model + history) instead of an inline model text in the title bar.
-            actionIcon = "icon_settings",
-            actionDescription = "Companion AI settings",
-            onAction = onOpenSettings
+            // Two header actions, no extra pages: history to the left of settings.
+            actions = {
+                Row(
+                    modifier = Modifier.padding(end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (onOpenHistory != null) {
+                        HeaderAction(icon = "icon_history", onClick = onOpenHistory)
+                    }
+                    HeaderAction(icon = "icon_settings", onClick = onOpenSettings)
+                }
+            }
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
                 Column(
@@ -119,16 +131,10 @@ fun G1AssistantChatScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { if (isListening) onStop() else onStart() }
                     )
-                    G1ClearAction(onClick = onClear)
+                    // The trash button already starts the next conversation: the current one is
+                    // archived to History, so a separate "New chat" button was redundant clutter.
+                    G1ClearAction(enabled = lines.isNotEmpty() || streamingText.isNotEmpty(), onClick = onNewChat)
                 }
-                Spacer(Modifier.height(8.dp))
-                // Same bottom-action idiom as the other feature screens: one full-width primary
-                // action starts a fresh conversation (the previous one is kept in History).
-                G1PrimaryAction(
-                    label = "New chat",
-                    enabled = lines.isNotEmpty() || streamingText.isNotEmpty(),
-                    onClick = onNewChat
-                )
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -159,3 +165,19 @@ private fun ChatBubble(line: G1ChatLine) {
     }
 }
 
+/** 48 dp header tap target with a 24 dp glyph, used for the two actions on this screen. */
+@Composable
+private fun HeaderAction(icon: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .g1Pressable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        G1Icon(
+            name = icon,
+            modifier = Modifier.size(G1Dimens.HeaderIcon),
+            tint = G1Colors.TextSecondary
+        )
+    }
+}

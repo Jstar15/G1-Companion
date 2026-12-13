@@ -67,6 +67,7 @@ sealed class Screen(val route: String) {
     object UiAssistantChat : Screen("ui_assistant_chat")
     object UiAssistantSettings : Screen("ui_assistant_settings")
     object UiAssistantModel : Screen("ui_assistant_model")
+    object UiAssistantHistory : Screen("ui_assistant_history")
     object UiQuickNoteSettings : Screen("ui_quick_note_settings")
     object UiTelepromptSettings : Screen("ui_teleprompt_settings")
     object UiBrightness : Screen("ui_brightness")
@@ -1379,7 +1380,8 @@ fun G1App(
                 aiAssistant = aiAssistantViewModel,
                 onBack = { navController.popBackStack() },
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
-                onOpenSettings = { navController.navigate(Screen.UiAssistantSettings.route) }
+                onOpenSettings = { navController.navigate(Screen.UiAssistantSettings.route) },
+                onOpenHistory = { navController.navigate(Screen.UiAssistantHistory.route) }
             )
         }
         composable(Screen.UiAssistant.route) {
@@ -1404,7 +1406,19 @@ fun G1App(
                     store.clear()
                     historyCount = 0
                 },
-                onOpenChat = { navController.navigate(Screen.UiAssistant.route) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiAssistantHistory.route) {
+            val histories by aiAssistantViewModel.assistantHistory.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(Unit) { aiAssistantViewModel.refreshAssistantHistory() }
+            com.jstar.g1companion.ui2.screens.G1AssistantHistoryScreen(
+                conversations = histories,
+                onOpenConversation = { navController.popBackStack() },
+                onNewChat = {
+                    aiAssistantViewModel.startNewChat()
+                    navController.navigate(Screen.UiAssistantChat.route)
+                },
                 onBack = { navController.popBackStack() }
             )
         }

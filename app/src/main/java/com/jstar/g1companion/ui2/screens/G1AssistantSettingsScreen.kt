@@ -16,7 +16,6 @@ fun G1AssistantSettingsScreen(
     historyCount: Int,
     onModel: () -> Unit,
     onClearHistory: () -> Unit,
-    onOpenChat: () -> Unit,
     onBack: () -> Unit
 ) {
     var cleared by remember { mutableStateOf(false) }
@@ -36,9 +35,6 @@ fun G1AssistantSettingsScreen(
                         onClearHistory()
                     }
                 )
-            ),
-            "Open" to listOf(
-                G1SettingRow(label = "Companion AI chat", value = "Open", onClick = onOpenChat)
             )
         ),
         onBack = onBack
