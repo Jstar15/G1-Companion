@@ -28,6 +28,9 @@ change has fresh evidence. This is a living checklist; update it every loop.
 | Thai drama regression | 90 s mean CER **23.45% → 22.15%** (DF0.14); short drama **16.42 → 16.04**; cafe/short phrases unchanged | ✅ |
 | Audio Lab | UI2 lab lists all WAVs, runs ONNX benchmark, writes `result_*.json` | ✅ |
 | BLE cleanup crash | `InvalidRequestException` on disconnect wrapped; source-level fix, needs a real disconnect test | 🟡 verify on hardware |
+| Release APK | **v1.7** (`versionCode 8`), built, signed, uploaded, installed over the debug build and launched cleanly | ✅ |
+| Notification listener | Enabled and received a test post; `G1NotifMirror` skipped because glasses were disconnected | ✅ listener / 🟡 glasses delivery |
+| Maps accessibility | Enabled and bound; `dumpsys accessibility` shows the service | ✅ |
 
 ## Open P0 / P1
 
@@ -38,7 +41,7 @@ change has fresh evidence. This is a living checklist; update it every loop.
 | P0-3 | Translate end-to-end on Japanese Native | UI is proven; cloud translation output quality is not | Speak 3 Japanese sentences; verify translation and `>>` behavior |
 | P1-1 | Speaker-change `>>` | GPT-only; acoustic prototype false-flagged and was reverted | Do not ship until utterance-level embedding validated on male–male + male–female |
 | P1-2 | Thai drama scene 3 | Still 28.72% CER, hardest clip | Utterance-level / CAM++ route; keep DF0.14 baseline |
-| P1-3 | Release APK/version | Installed debug build is 1.6; customer APK must include this loop | Bump version, rebuild signed release, verify download |
+| P1-3 | Release APK/version | Installed debug build is 1.6; customer APK must include this loop | ✅ v1.7 built/uploaded/installed |
 | P1-4 | Notification listener + Maps accessibility | Permissions are declared but not re-verified this loop | Toggle each, post a notification, start a route |
 | P1-5 | Onboarding → connect guide on a fresh install | Only deep-linked, not a clean install | Clear app data, walk the first-run flow |
 

@@ -5,16 +5,16 @@ single Compose **UI2** design. It is a daily-driver translation and travel app: 
 recognition, live two-way translation, a phone-side conversation translator for the glasses, exact OSRM
 navigation, Quick Notes, transcription and teleprompter.
 
-> Current app version: **1.6** (`versionCode 7`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
+> Current app version: **1.7** (`versionCode 8`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
 > Other Android 9+ (API 28+) devices should work, YMMV.
 
 ---
 
 ## Download
 
-👉 **[G1-Companion-v1.6.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.6/G1-Companion-v1.6.apk)** (351 MB, Android 9+)
+👉 **[G1-Companion-v1.7.apk](https://github.com/Jstar15/G1-Companion/releases/download/v1.7/G1-Companion-v1.7.apk)** (351 MB, Android 9+)
 
-See the [v1.6 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v1.6).
+See the [v1.7 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v1.7).
 
 ---
 
@@ -111,6 +111,8 @@ A dedicated page for two people speaking different languages, with a left/right 
   device benchmark stay interchangeable.
 - Regression check (2026-12-13, `quiet_set1_m00.wav`, `onnx`): **3.095 ms/frame** vs stored baseline **3.370 ms**,
   same 3 phrases, 97% transcript similarity, 100% audio sent.
+- Thai-drama long-form check: 3 × 90 s YouTube drama scenes, Whisper-1 gold refs; music-scene DF 0.14 moved mean
+  CER **23.45% → 22.15%** while short reverb drama improved **16.42% → 16.04%** and cafe/short phrases stayed flat.
 
 ![Developer Audio Lab](./docs/screenshots/audio-lab.png)
 
