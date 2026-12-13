@@ -124,6 +124,15 @@ class WalkieTalkieController(
     private val seenKeysLock = Any()
     private val displayMutex = Mutex()
     private var captureJob: Job? = null
+    /**
+     * The session builder launched by [start].
+     *
+     * It waits for [teardownJob] first, so a fast stop()→start() cannot have the new channels,
+     * AudioRecord and LC3 decoder wiped by the previous session's teardown.
+     */
+    private var sessionStartJob: Job? = null
+    /** The in-flight [stop] teardown, joined by the next [start]. */
+    private var teardownJob: Job? = null
     private var capturePipeline: AudioCapturePipeline? = null
     private var record: AudioRecord? = null
     private var decoder: Long = 0L
@@ -222,10 +231,29 @@ class WalkieTalkieController(
         isListening = true
         status = "Listening on the shared microphone\u2026"
 
-        channels.clear()
-        channels.add(buildChannel(sideA))
-        channels.add(buildChannel(sideB))
-        channels.forEach { channel ->
+        // stop() hands its cleanup to teardownScope; that cleanup clears `channels` and releases the
+        // per-side engines. Building the new session before it finishes let a rapid stop()→start()
+        // lose its channels, record and decoder to the old teardown.
+        val pendingTeardown = teardownJob
+        teardownJob = null
+        sessionStartJob?.cancel()
+        sessionStartJob = scope.launch(Dispatchers.Default) {
+            runCatching { pendingTeardown?.join() }
+            if (!isListening) return@launch
+            buildSession()
+        }
+    }
+
+    /** Builds the per-side channels and starts the shared capture loop. */
+    private fun buildSession() {
+        synchronized(channelsLock) {
+            if (!isListening || channels.isNotEmpty()) return
+            channels.clear()
+            channels.add(buildChannel(sideA))
+            channels.add(buildChannel(sideB))
+        }
+        // Iterate a snapshot: finishTeardown() clears `channels` under the same lock.
+        snapshotChannels().forEach { channel ->
             channel.translationJob = scope.launch(Dispatchers.IO) {
                 channel.translation.translatedPhrases.collect { phrases ->
                     val fresh = phrases.filter {
@@ -403,6 +431,10 @@ class WalkieTalkieController(
         status = "Stopped"
         partialA = ""
         partialB = ""
+        // A start that is still waiting on the previous teardown must not build a session the user
+        // has already stopped.
+        sessionStartJob?.cancel()
+        sessionStartJob = null
         arbitrationJob?.cancel()
         arbitrationJob = null
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
@@ -411,7 +443,7 @@ class WalkieTalkieController(
         captureJob = null
         // Join the capture loop before clearing `channels`: cancelling alone left it iterating a
         // list that stop() had already emptied, and calling into a released LC3 decoder.
-        teardownScope.launch {
+        teardownJob = teardownScope.launch {
             runCatching { job?.cancelAndJoin() }
             finishTeardown()
         }
