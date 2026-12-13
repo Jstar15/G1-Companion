@@ -77,6 +77,8 @@ sealed class Screen(val route: String) {
     object UiReset : Screen("ui_reset")
     object UiModels : Screen("ui_models")
     object UiQuickNote : Screen("ui_quick_note")
+    object UiWalkieTalkie : Screen("ui_walkie_talkie")
+    object UiWalkieTalkieSettings : Screen("ui_walkie_talkie_settings")
     object UiNoteDetailLatest : Screen("ui_note_detail")
     object UiNoteDetail : Screen("ui_note_detail/{noteId}") {
         fun route(noteId: Long) = "ui_note_detail/$noteId"
@@ -166,6 +168,20 @@ fun G1App(
     val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
     // Hoisted so holding the right TouchBar records a Quick Note from any screen, like the original.
     val voiceNotesViewModel: VoiceNotesViewModel = viewModel(factory = factory)
+
+    val walkieScope = androidx.compose.runtime.rememberCoroutineScope()
+    val walkieContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val walkieController = androidx.compose.runtime.remember {
+        com.example.fahrplan.viewmodel.WalkieTalkieController(
+            context = walkieContext,
+            settings = settingsViewModel,
+            live = liveTranslationViewModel,
+            scope = walkieScope
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { walkieController.dispose() }
+    }
 
     // Centralized dynamic G1 hardware gesture shortcut dispatcher
     LaunchedEffect(Unit) {
@@ -623,7 +639,8 @@ fun G1App(
                 isSilentMode = silentMode,
                 onToggleSilentMode = { silentVm.setSilentMode(!silentMode) },
                 onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
-                onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) }
+                onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
+                onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) }
             )
         }
         composable(Screen.UiTranscribe.route) {
@@ -907,6 +924,26 @@ fun G1App(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+        composable(Screen.UiWalkieTalkie.route) {
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose { walkieController.stop() }
+            }
+            com.example.fahrplan.ui2.screens.G1WalkieTalkieScreen(
+                controller = walkieController,
+                settings = settingsViewModel,
+                onOpenSettings = {
+                    navController.navigate(Screen.UiWalkieTalkieSettings.route)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiWalkieTalkieSettings.route) {
+            com.example.fahrplan.ui2.screens.G1WalkieTalkieSettingsScreen(
+                controller = walkieController,
+                settings = settingsViewModel,
+                onBack = { navController.popBackStack() }
+            )
         }
         composable(Screen.UiQuickNote.route) {
             val voiceVm = voiceNotesViewModel

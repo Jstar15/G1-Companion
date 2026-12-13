@@ -84,7 +84,8 @@ fun G1HomeScreen(
     isSilentMode: Boolean,
     onToggleSilentMode: () -> Unit,
     onOpenQuickNote: () -> Unit,
-    onOpenTextTranslate: () -> Unit
+    onOpenTextTranslate: () -> Unit,
+    onOpenWalkieTalkie: () -> Unit
 ) {
     // 0..1 brightness fraction drives the sun tint and the tile's subtle surface lift.
     val brightnessFraction = if (isConnected && brightnessLevel != null) {
@@ -227,12 +228,17 @@ fun G1HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
+                        label = "Walkie Talkie",
+                        icon = "icon_mic",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenWalkieTalkie
+                    )
+                    G1GridCard(
                         label = "Text Translate",
                         icon = "icon_language",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenTextTranslate
                     )
-                    Spacer(Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(24.dp))
             }
