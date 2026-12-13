@@ -472,6 +472,12 @@ class AIAssistantViewModel(
         }
     }
 
+    /** Debug/automation entry point: ask a question as if it had been spoken. */
+    fun askText(text: String) {
+        if (!com.jstar.g1companion.BuildConfig.DEBUG) return
+        askDeepSeek(text)
+    }
+
     /** Sends one utterance to DeepSeek and appends the reply. */
     private fun askDeepSeek(text: String) {
         val trimmed = text.trim()

@@ -1376,6 +1376,17 @@ fun G1App(
             )
         }
         composable(Screen.UiAssistantChat.route) {
+            // Debug hook: db shell am start ... --es assistant_ask "<question>" asks the assistant
+            // as if the text had been spoken, so the tool path can be exercised without a microphone.
+            if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                val askCtx = androidx.compose.ui.platform.LocalContext.current
+                val askText = androidx.compose.runtime.remember {
+                    (askCtx as? android.app.Activity)?.intent?.getStringExtra("assistant_ask")
+                }
+                androidx.compose.runtime.LaunchedEffect(askText) {
+                    if (!askText.isNullOrBlank()) aiAssistantViewModel.askText(askText)
+                }
+            }
             com.jstar.g1companion.ui2.screens.G1AssistantChatRoute(
                 aiAssistant = aiAssistantViewModel,
                 onBack = { navController.popBackStack() },
