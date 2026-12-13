@@ -31,10 +31,14 @@ android {
             }
         }
 
-        // 3. Inject API key only for local dev builds; public builds leave it blank (configurable in Settings)
-        val isPublicBuild = project.hasProperty("PUBLIC_BUILD")
-        val apiKey = if (isPublicBuild) "" else (localProperties.getProperty("OPENAI_API_KEY") ?: "")
-        buildConfigField("String", "OPENAI_API_KEY", "\"$apiKey\"")
+        // 3. Embedded API keys are opt-in. A developer who wants one embedded in a local build
+        // passes -PDEV_EMBED_KEY=<key> (or DEV_EMBED_KEY=... in gradle.properties). Everything else
+        // - including release builds - ships with an empty default and reads the key from Settings,
+        // so a public build can never carry a key by accident.
+        val embeddedKey = (project.findProperty("DEV_EMBED_KEY") as String?)
+            ?.takeIf { !project.hasProperty("PUBLIC_BUILD") }
+            ?: ""
+        buildConfigField("String", "OPENAI_API_KEY", "\"$embeddedKey\"")
     }
 
     buildFeatures {

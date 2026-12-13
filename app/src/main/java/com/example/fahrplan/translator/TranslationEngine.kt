@@ -2,6 +2,7 @@ package com.example.fahrplan.translator
 
 import android.content.Context
 import android.util.Log
+import com.example.fahrplan.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -195,7 +196,7 @@ class TranslationEngine(
             normalizedText == lastQueuedText &&
             queueNowMs - lastQueuedTextAtMs <= repeatSuppressWindowMs
         ) {
-            Log.d("TranslationEngine", "Skipped repeated ASR fragment: '$trimmedText'")
+            if (BuildConfig.DEBUG) Log.d("TranslationEngine", "Skipped repeated ASR fragment: '$trimmedText'")
             return
         }
         lastQueuedText = normalizedText
@@ -271,7 +272,7 @@ class TranslationEngine(
                     contextBuffer.add(ContextTurn(request.timingTag, request.originalText, translatedText))
                     if (contextBuffer.size > maxContextSize) contextBuffer.removeAt(0)
                 }
-                Log.d("TranslationEngine", "ML Kit Offline OK [${request.sourceLang}->${request.targetLang}]: '${request.originalText}' => '$translatedText'")
+                if (BuildConfig.DEBUG) Log.d("TranslationEngine", "ML Kit Offline OK [${request.sourceLang}->${request.targetLang}]: '${request.originalText}' => '$translatedText'")
             }
             is MlKitTranslateResult.MissingLanguagePacks -> {
                 Log.w("TranslationEngine", result.message)
@@ -500,7 +501,7 @@ class TranslationEngine(
                 if (rawCorrection.endsWith("(corrected)")) rawCorrection else "$rawCorrection (corrected)"
             } else ""
 
-            Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence newSpk=$newSpeaker]: '${request.originalText}' => '$translatedText'")
+            if (BuildConfig.DEBUG) Log.d("TranslationEngine", "Cloud OK [$activeModel ${request.sourceLang}->${request.targetLang} ${request.timingTag} conf=$confidence newSpk=$newSpeaker]: '${request.originalText}' => '$translatedText'")
             return CloudTranslationOutcome(request, translatedText, confidence, correction, newSpeaker)
         }
     }
@@ -537,7 +538,7 @@ class TranslationEngine(
             .orEmpty()
         val dedupedTranslation = TranslationDeduper.dedupeForDisplay(previousTranslation, translatedText)
         if (dedupedTranslation == null) {
-            Log.d("TranslationEngine", "Dropped echo translation of previous line: '${request.originalText}'")
+            if (BuildConfig.DEBUG) Log.d("TranslationEngine", "Dropped echo translation of previous line: '${request.originalText}'")
             _translatedPhrases.value = currentList.filterIndexed { index, _ -> index != targetIdx }
             return
         }
