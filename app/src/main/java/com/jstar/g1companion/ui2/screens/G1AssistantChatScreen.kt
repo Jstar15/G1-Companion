@@ -55,7 +55,7 @@ fun G1AssistantChatScreen(
     onClear: () -> Unit,
     onOpenModels: () -> Unit,
     onOpenSettings: () -> Unit = onOpenModels,
-    onOpenHistory: (() -> Unit)? = null,
+
     onNewChat: () -> Unit = onClear,
     onBack: () -> Unit
 ) {
@@ -69,18 +69,9 @@ fun G1AssistantChatScreen(
         G1Scaffold(
             title = "Companion AI",
             onBack = onBack,
-            // Two header actions, no extra pages: history to the left of settings.
+            // Single header action, same as the other feature screens.
             actions = {
-                Row(
-                    modifier = Modifier.padding(end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (onOpenHistory != null) {
-                        HeaderAction(icon = "icon_history", onClick = onOpenHistory)
-                    }
-                    HeaderAction(icon = "icon_settings", onClick = onOpenSettings)
-                }
+                HeaderAction(icon = "icon_settings", onClick = onOpenSettings)
             }
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {

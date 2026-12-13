@@ -17,8 +17,7 @@ fun G1AssistantChatRoute(
     aiAssistant: AIAssistantViewModel,
     onBack: () -> Unit,
     onOpenApiKeys: (() -> Unit)? = null,
-    onOpenSettings: (() -> Unit)? = null,
-    onOpenHistory: (() -> Unit)? = null
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val messages by aiAssistant.messages.collectAsState()
     val streaming by aiAssistant.streamingResponse.collectAsState()
@@ -56,7 +55,6 @@ fun G1AssistantChatRoute(
         onClear = { aiAssistant.clearChat() },
         onOpenModels = { pickingModel = true },
         onOpenSettings = { onOpenSettings?.invoke() },
-        onOpenHistory = onOpenHistory,
         onNewChat = { aiAssistant.startNewChat() },
         onBack = onBack
     )
