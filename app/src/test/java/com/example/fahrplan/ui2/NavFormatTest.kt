@@ -15,9 +15,13 @@ class NavFormatTest {
     }
 
     @Test
-    fun `kilometres and miles scale the raw tenths value`() {
-        assertEquals("1.2 km", G1NavFormat.distance(12, G1DistanceUnit.KILOMETERS))
-        assertEquals("0.8 mi", G1NavFormat.distance(8, G1DistanceUnit.MILES))
+    fun `kilometres and miles are shown in whole units, not divided by ten`() {
+        // The parser already converts a fractional km into metres, so a value here is a whole
+        // kilometre. It used to be divided by 10 and rendered one tenth of its real size.
+        assertEquals("2 km", G1NavFormat.distance(2, G1DistanceUnit.KILOMETERS))
+        assertEquals("12 km", G1NavFormat.distance(12, G1DistanceUnit.KILOMETERS))
+        assertEquals("1 mi", G1NavFormat.distance(1, G1DistanceUnit.MILES))
+        assertEquals("12 mi", G1NavFormat.distance(12, G1DistanceUnit.MILES))
     }
 
     @Test

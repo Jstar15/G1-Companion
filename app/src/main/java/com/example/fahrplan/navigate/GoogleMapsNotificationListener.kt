@@ -96,13 +96,13 @@ class GoogleMapsNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null) return
         if (sbn.packageName != GOOGLE_MAPS_PACKAGE) return
-        val isNavChannel = sbn.notification?.channelId?.contains("foreground", ignoreCase = true) == true
-        if (!isNavChannel) return
+        // Channel names are not stable ("foreground", "Navigation", "maps_nav_ongoing", ...), so
+        // matching on "foreground" left the HUD stuck on the last cue when navigation ended on a
+        // build that names its channel differently. Any removal is a candidate; only a still-ongoing
+        // Maps notification keeps the cue alive.
         val stillNavigating = try {
             activeNotifications?.any {
-                it.packageName == GOOGLE_MAPS_PACKAGE &&
-                    it.isOngoing &&
-                    it.notification?.channelId?.contains("foreground", ignoreCase = true) == true
+                it.packageName == GOOGLE_MAPS_PACKAGE && it.isOngoing
             } == true
         } catch (_: Exception) {
             false

@@ -82,4 +82,54 @@ class GoogleMapsNotificationParserTest {
         )
         assertNull(cue)
     }
+
+    @Test
+    fun arriveTimeOnEveryCardDoesNotForceTheArriveIcon() {
+        // Google Maps shows "Arrive 14:32" on every instruction card. Matching the word alone made
+        // every turn render as ARRIVE.
+        val cue = GoogleMapsNotificationParser.parse(
+            title = "150 m · Turn right onto Perry Road",
+            text = "12 min · 1.4 km",
+            subText = "Arrive 14:32"
+        )
+        assertNotNull(cue)
+        assertEquals(G1TurnIcon.TURN_RIGHT, cue!!.turnIcon)
+    }
+
+    @Test
+    fun streetNamesContainingTurnWordsDoNotChangeTheIcon() {
+        // "Brighton Rd" / "Wright Street" used to match a bare `contains("right")`.
+        val brighton = GoogleMapsNotificationParser.parse(
+            title = "350 m · Head north on Brighton Rd",
+            text = "5 min · 2 km"
+        )
+        assertNotNull(brighton)
+        assertEquals(G1TurnIcon.STRAIGHT, brighton!!.turnIcon)
+
+        val wright = GoogleMapsNotificationParser.parse(
+            title = "200 m · Continue on Wright Street",
+            text = "4 min · 1 km"
+        )
+        assertNotNull(wright)
+        assertEquals(G1TurnIcon.STRAIGHT, wright!!.turnIcon)
+    }
+
+    @Test
+    fun commaDecimalAndThousandsSeparatorDistancesParse() {
+        val european = GoogleMapsNotificationParser.parse(
+            title = "1,2 km · Turn left onto Market St",
+            text = "6 min"
+        )
+        assertNotNull(european)
+        assertEquals(1200, european!!.distanceValue)
+        assertEquals(G1DistanceUnit.METERS, european.distanceUnit)
+
+        val usThousands = GoogleMapsNotificationParser.parse(
+            title = "1,200 ft · Turn right onto I-95",
+            text = "3 min"
+        )
+        assertNotNull(usThousands)
+        assertEquals(1200, usThousands!!.distanceValue)
+        assertEquals(G1DistanceUnit.FEET, usThousands.distanceUnit)
+    }
 }

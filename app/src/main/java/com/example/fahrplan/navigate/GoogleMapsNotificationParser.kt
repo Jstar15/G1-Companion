@@ -20,7 +20,15 @@ data class NavigationCue(
  */
 object GoogleMapsNotificationParser {
 
-    private val distanceRegex = Regex("""(\d+(?:\.\d+)?)\s*(km|m|mi|ft|yds?|yards?)\b""", RegexOption.IGNORE_CASE)
+    /**
+     * Distances with an optional thousands separator and either a comma or a dot decimal mark:
+     * `1.2 km`, `1,2 km` (European), `1,200 ft` (US thousands). The old pattern read "1,2 km" as
+     * 2 km and "1,200 ft" as 200 ft.
+     */
+    private val distanceRegex = Regex(
+        """(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(km|m|mi|ft|yds?|yards?)\b""",
+        RegexOption.IGNORE_CASE
+    )
     private val etaRegex = Regex(
         """(Arrive\s+\d{1,2}:\d{2}(?:\s*[AP]M)?|\d+\s*(?:hr|h)\s*\d+\s*min|\d+\s*(?:min|hr|h))\b""",
         RegexOption.IGNORE_CASE
@@ -33,6 +41,21 @@ object GoogleMapsNotificationParser {
         """\bat\s+([^·•\n]+)$""",
         RegexOption.IGNORE_CASE
     )
+
+    /**
+     * Maneuver keywords as whole words.
+     *
+     * The old `lower.contains("right")` matched any street or word containing it, so "Brighton Rd"
+     * produced TURN_RIGHT and "Wright Street" produced a right turn too.
+     */
+    private val turnRightRegex = Regex("""\bright\b""", RegexOption.IGNORE_CASE)
+    private val turnLeftRegex = Regex("""\bleft\b""", RegexOption.IGNORE_CASE)
+    private val sharpRightRegex = Regex("""\bsharp right\b""", RegexOption.IGNORE_CASE)
+    private val sharpLeftRegex = Regex("""\bsharp left\b""", RegexOption.IGNORE_CASE)
+    private val slightRightRegex = Regex("""\b(slight right|keep right|bear right)\b""", RegexOption.IGNORE_CASE)
+    private val slightLeftRegex = Regex("""\b(slight left|keep left|bear left)\b""", RegexOption.IGNORE_CASE)
+    private val uturnRegex = Regex("""\b(u-?turn)\b""", RegexOption.IGNORE_CASE)
+    private val roundaboutRegex = Regex("""\b(roundabout|traffic circle)\b""", RegexOption.IGNORE_CASE)
 
     fun parse(
         title: String?,
@@ -62,7 +85,10 @@ object GoogleMapsNotificationParser {
         val distSource = if (distanceRegex.containsMatchIn(cleanTitle)) cleanTitle else cleanText
         val (distVal, distUnit) = parseDistance(distSource)
 
-        val turnIcon = inferTurnIcon("$cleanTitle $cleanText $cleanBigText")
+        // Strip the ETA before inferring the icon: "Arrive 14:32" is present on every turn card, so
+        // matching it made every maneuver render as ARRIVE.
+        val iconSource = etaRegex.replace("$cleanTitle $cleanText $cleanBigText", " ")
+        val turnIcon = inferTurnIcon(iconSource)
         val streetName = extractStreetName(cleanTitle, cleanText, cleanBigText)
 
         // ETA & remaining distance usually live in subText or secondary text separated by '·' or '•'
@@ -94,7 +120,7 @@ object GoogleMapsNotificationParser {
 
     private fun parseDistance(source: String): Pair<Int, G1DistanceUnit> {
         val match = distanceRegex.find(source) ?: return Pair(0, G1DistanceUnit.METERS)
-        val rawNum = match.groupValues[1].toDoubleOrNull() ?: 0.0
+        val rawNum = match.groupValues[1].toDecimalOrNull() ?: 0.0
         val unitToken = match.groupValues[2].lowercase()
         return when (unitToken) {
             "km" -> if (rawNum < 10.0 && rawNum != rawNum.toInt().toDouble()) {
@@ -114,18 +140,36 @@ object GoogleMapsNotificationParser {
         }
     }
 
+    /**
+     * Parses `12`, `1.2`, `1,2` and `1,200`.
+     *
+     * A single comma with one or two trailing digits is a decimal mark (European formatting); a
+     * comma followed by exactly three digits is a thousands separator.
+     */
+    private fun String.toDecimalOrNull(): Double? {
+        val cleaned = when {
+            contains(',') && contains('.') -> replace(",", "")
+            Regex("""^\d{1,3}(,\d{3})+$""").matches(this) -> replace(",", "")
+            Regex("""^\d+,\d{1,2}$""").matches(this) -> replace(',', '.')
+            else -> replace(",", "")
+        }
+        return cleaned.toDoubleOrNull()
+    }
+
     private fun inferTurnIcon(instruction: String): G1TurnIcon {
-        val lower = instruction.lowercase()
         return when {
-            lower.contains("arrive") || lower.contains("destination") -> G1TurnIcon.ARRIVE
-            lower.contains("u-turn") || lower.contains("u turn") -> G1TurnIcon.U_TURN
-            lower.contains("roundabout") || lower.contains("traffic circle") -> G1TurnIcon.ROUNDABOUT
-            lower.contains("sharp right") -> G1TurnIcon.SHARP_RIGHT
-            lower.contains("slight right") || lower.contains("keep right") || lower.contains("bear right") -> G1TurnIcon.SLIGHT_RIGHT
-            lower.contains("right") -> G1TurnIcon.TURN_RIGHT
-            lower.contains("sharp left") -> G1TurnIcon.SHARP_LEFT
-            lower.contains("slight left") || lower.contains("keep left") || lower.contains("bear left") -> G1TurnIcon.SLIGHT_LEFT
-            lower.contains("left") -> G1TurnIcon.TURN_LEFT
+            // Match the maneuver keywords as words, on an instruction with the ETA stripped: an
+            // "Arrive 14:32" notification used to force ARRIVE for every turn.
+            Regex("""\b(arrive|destination)\b""", RegexOption.IGNORE_CASE).containsMatchIn(instruction) ->
+                G1TurnIcon.ARRIVE
+            uturnRegex.containsMatchIn(instruction) -> G1TurnIcon.U_TURN
+            roundaboutRegex.containsMatchIn(instruction) -> G1TurnIcon.ROUNDABOUT
+            sharpRightRegex.containsMatchIn(instruction) -> G1TurnIcon.SHARP_RIGHT
+            slightRightRegex.containsMatchIn(instruction) -> G1TurnIcon.SLIGHT_RIGHT
+            turnRightRegex.containsMatchIn(instruction) -> G1TurnIcon.TURN_RIGHT
+            sharpLeftRegex.containsMatchIn(instruction) -> G1TurnIcon.SHARP_LEFT
+            slightLeftRegex.containsMatchIn(instruction) -> G1TurnIcon.SLIGHT_LEFT
+            turnLeftRegex.containsMatchIn(instruction) -> G1TurnIcon.TURN_LEFT
             else -> G1TurnIcon.STRAIGHT
         }
     }

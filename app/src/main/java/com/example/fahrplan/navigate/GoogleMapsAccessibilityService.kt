@@ -21,6 +21,9 @@ class GoogleMapsAccessibilityService : AccessibilityService() {
         private const val TAG = "G1MapsAccessibility"
         private const val MAPS_PKG = "com.google.android.apps.maps"
 
+        /** Scans without a destination before the published one is forgotten (~1.4 s). */
+        private const val DEST_CLEAR_MISSES = 3
+
         private val IGNORE_LABELS = setOf(
             "your location", "choose destination", "choose start location", "search here",
             "start", "steps", "preview", "share", "save", "directions", "mute", "recenter",
@@ -33,8 +36,11 @@ class GoogleMapsAccessibilityService : AccessibilityService() {
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             ) ?: return false
-            val flat = ComponentName(context, GoogleMapsAccessibilityService::class.java).flattenToString()
-            return enabled.contains(flat, ignoreCase = true)
+            val component = ComponentName(context, GoogleMapsAccessibilityService::class.java)
+            // The settings string may store either form depending on the OEM; the short form was
+            // the one some devices actually write.
+            return enabled.contains(component.flattenToString(), ignoreCase = true) ||
+                enabled.contains(component.flattenToShortString(), ignoreCase = true)
         }
 
         fun openSettings(context: Context) {
@@ -48,6 +54,9 @@ class GoogleMapsAccessibilityService : AccessibilityService() {
     @Volatile private var lastPublishedDest: String? = null
     @Volatile private var lastScanMs: Long = 0L
 
+    /** Consecutive scans without a destination, used to tell "navigation ended" from a redraw. */
+    private var destMisses = 0
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (event.packageName?.toString() != MAPS_PKG) return
@@ -58,10 +67,23 @@ class GoogleMapsAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         try {
             val dest = extractDestination(root)
-            if (!dest.isNullOrBlank() && !dest.equals(lastPublishedDest, ignoreCase = true)) {
-                lastPublishedDest = dest
-                Log.i(TAG, "Detected Google Maps destination: '$dest'")
-                GoogleMapsNavBus.publishDestination(dest)
+            if (!dest.isNullOrBlank()) {
+                destMisses = 0
+                if (!dest.equals(lastPublishedDest, ignoreCase = true)) {
+                    lastPublishedDest = dest
+                    Log.i(TAG, "Detected Google Maps destination: '$dest'")
+                    GoogleMapsNavBus.publishDestination(dest)
+                }
+            } else if (lastPublishedDest != null) {
+                // Navigation ended (or the tree no longer shows a destination). Clear it after a few
+                // consecutive misses so a transient redraw does not re-publish, and the SAME
+                // destination can be published again on the next trip. It used to stay set forever,
+                // so a second trip to the same place never reached the HUD.
+                destMisses++
+                if (destMisses >= DEST_CLEAR_MISSES) {
+                    lastPublishedDest = null
+                    destMisses = 0
+                }
             }
         } catch (e: Exception) {
             Log.d(TAG, "Maps tree scan skipped: ${e.message}")
