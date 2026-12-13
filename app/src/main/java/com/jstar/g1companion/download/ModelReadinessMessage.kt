@@ -19,13 +19,16 @@ object ModelReadinessMessage {
     /** Where the user installs models; kept as one string so every message points at the same place. */
     const val SETTINGS_LOCATION = "Settings \u2192 Speech Models"
 
-    /** Files the local NLLB translation engine loads, relative to `filesDir`. */
+    /**
+     * Downloaded ONNX files the local NLLB translation engine requires in `filesDir`.
+     * `sentencepiece_bpe.model` is bundled in `assets/` and copied by `Translator` on first init,
+     * so it must not be required here before initialization runs.
+     */
     val NLLB_REQUIRED_FILES = listOf(
         "NLLB_encoder.onnx",
         "NLLB_decoder.onnx",
         "NLLB_embed_and_lm_head.onnx",
-        "NLLB_cache_initializer.onnx",
-        "sentencepiece_bpe.model"
+        "NLLB_cache_initializer.onnx"
     )
 
     /** Friendly name used when the *translation* model is the missing one. */

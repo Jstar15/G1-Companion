@@ -47,7 +47,8 @@ class ModelReadinessMessageTest {
         val dir = filesDir()
         assertFalse(ModelReadinessMessage.nllbReady(dir))
         assertEquals(ModelReadinessMessage.NLLB_REQUIRED_FILES, ModelReadinessMessage.nllbMissingFiles(dir))
-        assertEquals(ModelReadinessMessage.NLLB_REQUIRED_FILES.size, 5)
+        assertEquals(4, ModelReadinessMessage.NLLB_REQUIRED_FILES.size)
+        assertFalse(ModelReadinessMessage.NLLB_REQUIRED_FILES.contains("sentencepiece_bpe.model"))
     }
 
     @Test
