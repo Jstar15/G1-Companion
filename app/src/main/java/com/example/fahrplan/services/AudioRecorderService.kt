@@ -181,11 +181,15 @@ class AudioRecorderService : Service() {
         }
 
         val previousJob = recordingJob
-        isRecording.value = true
         recordingJob = serviceScope.launch {
             // Wait for the previous capture to finish. It still owns the AudioRecord, the temp PCM
             // file and the native helpers, so resetting them underneath it was a use-after-free.
             runCatching { previousJob?.cancelAndJoin() }
+            // Only now may this session claim the flag. The previous capture's `finally` sets
+            // isRecording = false, so setting it true before the join switched the new loop off
+            // before it read a single frame and produced a 0-byte recording.
+            if (!isActive) return@launch
+            isRecording.value = true
             prepareAndRecord(this)
         }
     }
@@ -384,14 +388,20 @@ class AudioRecorderService : Service() {
     }
 
     fun stopRecording() {
-        if (!isRecording.value) return
+        val job = recordingJob
+        // The flag alone is not enough: a start can be in flight (its coroutine is still joining the
+        // previous capture), and returning early there left a session that then started recording
+        // after the user had already pressed stop.
+        if (!isRecording.value && job?.isActive != true) return
         isRecording.value = false
 
         abandonAudioFocus()
 
         runCatching { audioRecord?.stop() }
-        recordingJob?.cancel()
-        recordingJob = null
+        // Keep the reference: this coroutine still owns the AudioRecord and the native helpers, so
+        // startRecording()/onDestroy() must be able to join it. Nulling it here let the next session
+        // tear those objects down underneath the old one.
+        job?.cancel()
     }
 
     override fun onDestroy() {
