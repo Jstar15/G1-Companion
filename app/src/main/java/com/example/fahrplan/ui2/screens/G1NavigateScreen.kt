@@ -84,6 +84,7 @@ fun G1NavigateScreen(
     onClearSuggestions: () -> Unit,
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
+    onClearDestination: () -> Unit,
     onOpenSettings: () -> Unit,
     freshStart: Boolean,
     onBack: () -> Unit
@@ -109,6 +110,13 @@ fun G1NavigateScreen(
     LaunchedEffect(resolvedDestinationAddress) {
         if (!resolvedDestinationAddress.isNullOrBlank()) destinationQuery = resolvedDestinationAddress
     }
+    val clearDestination = {
+        destinationQuery = ""
+        isSearchFocused = false
+        keyboard?.hide()
+        onClearSuggestions()
+        onClearDestination()
+    }
     G1Theme {
         G1Scaffold(
             title = "Navigate",
@@ -130,11 +138,31 @@ fun G1NavigateScreen(
                         .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
-                    Text(
-                        text = "Destination",
-                        style = G1Type.RowValue,
-                        color = G1Colors.TextSecondary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Destination",
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (destinationQuery.isNotEmpty() || isOwnNavigating) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .g1Pressable { clearDestination() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                G1Icon(
+                                    name = "icon_close",
+                                    modifier = Modifier.size(16.dp),
+                                    tint = G1Colors.TextSecondary
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
@@ -182,17 +210,18 @@ fun G1NavigateScreen(
                             }
                         )
                         if (destinationQuery.isNotEmpty()) {
-                            G1Icon(
-                                name = "icon_close",
+                            Box(
                                 modifier = Modifier
-                                    .size(18.dp)
-                                    .g1Pressable {
-                                        destinationQuery = ""
-                                        onQueryChange("")
-                                        onClearSuggestions()
-                                    },
-                                tint = G1Colors.TextDim
-                            )
+                                    .size(34.dp)
+                                    .g1Pressable { clearDestination() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                G1Icon(
+                                    name = "icon_close",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = G1Colors.TextDim
+                                )
+                            }
                         }
                     }
                 }

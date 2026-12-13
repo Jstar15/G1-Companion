@@ -1159,6 +1159,7 @@ fun G1App(
                 onClearSuggestions = { navigateViewModel.clearDestinationSuggestions() },
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
+                onClearDestination = { navigateViewModel.resetForFreshNavigation() },
                 onOpenSettings = {
                     navigateViewModel.markNavigationSettingsOpened()
                     navController.navigate(Screen.UiNavigationSettings.route)
