@@ -32,7 +32,6 @@ import com.example.fahrplan.navigate.MiniMapRenderer
 import com.example.fahrplan.navigate.NavigationCue
 import com.example.fahrplan.navigate.NavigationMotionFilter
 import com.example.fahrplan.navigate.TileMiniMapFetcher
-import com.example.fahrplan.navigate.TracePoint
 import com.example.fahrplan.repository.G1Repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,9 +104,7 @@ class NavigateViewModel(
     @Volatile private var lastRenderedFrameKey: String? = null
     @Volatile private var lastHandledCueKey: String? = null
     @Volatile private var instructionCardinalBearing: Float? = null
-    @Volatile private var routeIsMatched = false
-    private val gpsTrace = java.util.ArrayDeque<TracePoint>()
-    @Volatile private var lastTraceMatchMs = 0L
+    @Volatile private var lastAheadRouteMs = 0L
 
     private val _roadCount = MutableStateFlow(0)
     val roadCount: StateFlow<Int> = _roadCount.asStateFlow()
@@ -233,8 +230,6 @@ class NavigateViewModel(
             }
             lastHandledCueKey = null
             lastRenderedFrameKey = null
-            synchronized(gpsTrace) { gpsTrace.clear() }
-            routeIsMatched = false
             // Preserve explicitDestinationPoint during the 15s Google Maps launch handoff
             // (Google Maps briefly removes its old notification before posting the new route).
             val launchAgeMs = System.currentTimeMillis() - explicitDestinationSetMs
@@ -341,18 +336,7 @@ class NavigateViewModel(
 
         lastGeoPoint = state.position
         _headingDegrees.value = state.headingDegrees
-        val accuracy = if (location.hasAccuracy()) location.accuracy else 20f
-        synchronized(gpsTrace) {
-            gpsTrace.addLast(
-                TracePoint(
-                    point = state.position,
-                    timestampSec = System.currentTimeMillis() / 1000L,
-                    accuracyMeters = accuracy
-                )
-            )
-            while (gpsTrace.size > 30) gpsTrace.removeFirst()
-        }
-        maybeMatchTrace()
+        maybeRouteAhead()
         val pendingDest = pendingDestinationQuery
         if (pendingDest != null && explicitDestinationPoint == null) {
             pendingDestinationQuery = null
@@ -369,35 +353,39 @@ class NavigateViewModel(
      * destination: it colours the road actually being travelled instead of guessing a route ahead.
      * Throttled to one request every 5 s; public OSRM servers need no key or map download.
      */
-    private fun maybeMatchTrace() {
+    /**
+     * Without a known destination, project a point ~150 m ahead along the current heading and ask
+     * OSRM for the road-following route to it. This assumes the user is going the correct way (like
+     * Google Maps' own route line), stays zoomed in, and keeps a stable coloured path ahead instead
+     * of a jittery trace behind.
+     */
+    private fun maybeRouteAhead() {
         if (explicitDestinationPoint != null) return
         val now = System.currentTimeMillis()
-        if (now - lastTraceMatchMs < 5_000L) return
-        val snapshot: List<TracePoint>
-        synchronized(gpsTrace) {
-            if (gpsTrace.size < 4) return
-            snapshot = gpsTrace.toList().takeLast(20)
-        }
-        if (snapshot.size < 4) return
-        val moved = GeoMath.distanceMeters(snapshot.first().point, snapshot.last().point)
-        if (moved < 15.0) return
-        lastTraceMatchMs = now
+        if (now - lastAheadRouteMs < 5_000L) return
+        val origin = lastGeoPoint ?: return
+        // Prefer the road-ahead bearing from our previous leg; fall back to the smoothed compass.
+        val heading = computeCurrentTargetBearing(origin) ?: _headingDegrees.value
+        lastAheadRouteMs = now
+        val lookaheadMeters = if (_isDrivingZoom.value) 220.0 else 110.0
+        val target = GeoMath.offset(origin, heading, lookaheadMeters)
         viewModelScope.launch(Dispatchers.IO) {
-            val matched = streetRouteFetcher.matchTrace(
-                points = snapshot,
+            val route = streetRouteFetcher.fetchRoutePolyline(
+                origin = origin,
+                destination = target,
                 driving = _isDrivingZoom.value
             )
-            if (matched.size >= 2) {
-                activeRoutePoints = matched
-                routeIsMatched = true
+            if (route.size >= 2) {
+                activeRoutePoints = route
                 lastRenderedFrameKey = null
-                Log.i(TAG, "OSRM matched GPS trace (${matched.size} points)")
+                Log.i(TAG, "Route-ahead lookup: ${route.size} points (${lookaheadMeters.toInt()} m)")
                 rerenderMiniMap()
             }
         }
     }
 
-    private fun maybeRerouteIfOffPath(pos: GeoPoint, force: Boolean = false) {        val dest = explicitDestinationPoint ?: return
+    private fun maybeRerouteIfOffPath(pos: GeoPoint, force: Boolean = false) {
+        val dest = explicitDestinationPoint ?: return
         val now = System.currentTimeMillis()
         if (!force && now - lastRerouteMs < 8_000L) return
         val onRoute = activeRoutePoints.size >= 2 &&
@@ -413,7 +401,6 @@ class NavigateViewModel(
             )
             if (freshRoute.size >= 2) {
                 activeRoutePoints = freshRoute
-                routeIsMatched = false
                 rerenderMiniMap()
             }
         }
@@ -482,7 +469,6 @@ class NavigateViewModel(
         )
         if (freshRoute.size >= 2) {
             activeRoutePoints = freshRoute
-            routeIsMatched = false
             lastRenderedFrameKey = null
             Log.i(TAG, "Fetched full route polyline (${freshRoute.size} points) for '$destQuery'")
             rerenderMiniMap()
@@ -514,8 +500,8 @@ class NavigateViewModel(
             }
             return
         }
-        // No destination: the live GPS trace is map-matched by OSRM in maybeMatchTrace() so the
-        // road under the user is coloured without guessing a next-street route.
+        // No destination: maybeRouteAhead() lays a short OSRM route forward along the current
+        // heading, so the lens shows the road ahead instead of a guessed next-street route.
     }
 
     private fun cueDistanceToMeters(value: Int, unit: G1DistanceUnit): Double = when (unit) {
@@ -573,8 +559,9 @@ class NavigateViewModel(
                 size = MiniMapMath.DEFAULT_SIZE,
                 routePoints = route,
                 targetBearingDeg = targetBearing,
-                // Same geographic footprint as the phone preview, rasterised at 136 px.
-                viewScale = 0.75f * MiniMapMath.DEFAULT_SIZE / PREVIEW_SIZE
+                // Lens stays tightly zoomed (same 0.75 px/tile px as the phone) so the road fills
+                // the small display, matching the map that looked good earlier.
+                viewScale = 0.75f
             )
             if (lensBmp != null &&
                 _isMirroringActive.value &&
@@ -670,7 +657,6 @@ class NavigateViewModel(
                             destination = dest.point,
                             driving = _isDrivingZoom.value
                         )
-                        routeIsMatched = false
                         lastRenderedFrameKey = null
                         rerenderMiniMap()
                     }

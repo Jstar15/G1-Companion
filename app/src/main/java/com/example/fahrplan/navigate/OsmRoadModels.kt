@@ -1,5 +1,6 @@
 package com.example.fahrplan.navigate
 
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -53,6 +54,20 @@ object GeoMath {
         val x = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLon)
         val deg = Math.toDegrees(atan2(y, x))
         return (((deg % 360.0) + 360.0) % 360.0).toFloat()
+    }
+
+    /** Projects [point] [meters] along [bearingDeg] on the sphere (great-circle destination). */
+    fun offset(point: GeoPoint, bearingDeg: Float, meters: Double): GeoPoint {
+        val angular = meters / EARTH_RADIUS_M
+        val bearing = Math.toRadians(bearingDeg.toDouble())
+        val lat1 = Math.toRadians(point.lat)
+        val lon1 = Math.toRadians(point.lon)
+        val lat2 = asin(sin(lat1) * cos(angular) + cos(lat1) * sin(angular) * cos(bearing))
+        val lon2 = lon1 + atan2(
+            sin(bearing) * sin(angular) * cos(lat1),
+            cos(angular) - sin(lat1) * sin(lat2)
+        )
+        return GeoPoint(Math.toDegrees(lat2), Math.toDegrees(lon2))
     }
 
     /** Signed shortest turn angle in [-180..+180]: positive = turn right, negative = turn left. */
