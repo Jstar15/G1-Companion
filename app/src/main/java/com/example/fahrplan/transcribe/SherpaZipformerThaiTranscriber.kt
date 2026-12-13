@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.abs
 
 /**
@@ -121,6 +123,13 @@ class SherpaZipformerThaiTranscriber(
     private var decodeChannel: Channel<QueuedUtterance>? = null
     private var decodeJob: Job? = null
 
+    /**
+     * Held while a segment is being decoded and while the native recognizer is released.
+     * `release()` cannot join [decodeJob], so without this a release could free the recognizer
+     * while `rec.decode()` was still inside it.
+     */
+    private val decodeLock = ReentrantLock()
+
     // Pre-init PCM buffer so speech spoken during the ~2-4s ONNX model load is never lost
     private val initBufferLock = Any()
     private val pendingInitFrames = ArrayDeque<ByteArray>()
@@ -206,18 +215,14 @@ class SherpaZipformerThaiTranscriber(
                 }
 
                 _isLocalInitializing.value = false
-                _isConnected.value = true
 
-                // Replay any audio buffered while ONNX model was loading
-                val buffered = synchronized(initBufferLock) {
-                    val copy = pendingInitFrames.toList()
-                    pendingInitFrames.clear()
-                    copy
-                }
-                for (frame in buffered) {
-                    if (!isRunning) break
-                    sendAudio(frame)
-                }
+                // Drain the cold-start buffer BEFORE declaring the engine connected. Marking it
+                // connected first let a live frame slip in front of audio that had arrived while
+                // the model was loading, which scrambled the utterance order irrecoverably.
+                drainPendingInitFrames()
+                _isConnected.value = true
+                // Pick up anything that arrived in the window between the drain and the flag.
+                drainPendingInitFrames()
 
                 for (utterance in channel) {
                     decodeAndEmit(utterance)
@@ -243,7 +248,26 @@ class SherpaZipformerThaiTranscriber(
             }
             return
         }
+        processFrame(pcm)
+    }
 
+    /** Replays the cold-start buffer through the normal segmentation path. */
+    private fun drainPendingInitFrames(maxPasses: Int = 4) {
+        repeat(maxPasses) {
+            val buffered = synchronized(initBufferLock) {
+                val copy = pendingInitFrames.toList()
+                pendingInitFrames.clear()
+                copy
+            }
+            if (buffered.isEmpty()) return
+            for (frame in buffered) {
+                if (!isRunning) return
+                processFrame(frame)
+            }
+        }
+    }
+
+    private fun processFrame(pcm: ByteArray) {
         // Downsample 48 kHz mono 16-bit PCM -> 16 kHz float32 (3:1 averaging)
         val totalShorts = pcm.size / 2
         val outLen = totalShorts / 3
@@ -328,7 +352,14 @@ class SherpaZipformerThaiTranscriber(
     }
 
     private fun decodeAndEmit(utterance: QueuedUtterance) {
-        val rec = recognizer ?: return
+        // Serialised against release() so the native recognizer cannot be freed mid-decode.
+        decodeLock.withLock {
+            val rec = recognizer ?: return
+            decodeWith(rec, utterance)
+        }
+    }
+
+    private fun decodeWith(rec: OfflineRecognizer, utterance: QueuedUtterance) {
         val samples16k = utterance.samples16k
         if (samples16k.size < MIN_UTTERANCE_SAMPLES) return
         var sumSq = 0.0
@@ -425,11 +456,15 @@ class SherpaZipformerThaiTranscriber(
             sileroVad?.release()
             sileroVad = null
         }
-        try {
-            recognizer?.release()
-        } catch (_: Exception) {
+        // Wait for any in-flight decode before freeing the native recognizer. This is what
+        // decodeJob.cancelAndJoin() would do, but release() cannot suspend.
+        decodeLock.withLock {
+            try {
+                recognizer?.release()
+            } catch (_: Exception) {
+            }
+            recognizer = null
         }
-        recognizer = null
     }
 
     private fun resetSegmentationLocked() {
