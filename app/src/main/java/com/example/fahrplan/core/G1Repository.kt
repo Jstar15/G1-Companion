@@ -29,6 +29,10 @@ class G1Repository(private val application: Application) {
     /** Live case / charging / wear state folded from the device event stream. */
     val telemetry = _telemetry.asStateFlow()
 
+    private val _silentMode = MutableStateFlow<Boolean?>(null)
+    /** Last known glasses silent-mode flag; null until queried after a connection. */
+    val silentMode = _silentMode.asStateFlow()
+
     var connectedG1: G1? = null
         private set
 
@@ -53,15 +57,16 @@ class G1Repository(private val application: Application) {
                         }
                     }
 
-                    // Force silent mode OFF initially and on Triple Tap
+                    // Read the real silent-mode flag on connect, and keep it in sync on triple tap.
                     repositoryScope.launch {
-                        found.querySilentMode() // Initial check
+                        _silentMode.value = found.querySilentMode()
                         found.deviceEvents.collect { event ->
                             _telemetry.value = _telemetry.value.reduce(event)
                             if (event is G1Event.TouchpadTripleTap) {
                                 Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
                                 delay(120L)
                                 found.setSilentMode(false)
+                                _silentMode.value = false
                             }
                         }
                     }
@@ -138,12 +143,16 @@ class G1Repository(private val application: Application) {
 
     suspend fun getSilentMode(): Boolean? {
         val g1 = connectedG1 ?: return null
-        return g1.querySilentMode()
+        val state = g1.querySilentMode()
+        if (state != null) _silentMode.value = state
+        return state
     }
 
     suspend fun setSilentMode(enabled: Boolean): Boolean {
         val g1 = connectedG1 ?: return false
-        return g1.setSilentMode(enabled)
+        val ok = g1.setSilentMode(enabled)
+        if (ok) _silentMode.value = enabled
+        return ok
     }
 
     suspend fun getHeadUpAngle(): Int? {

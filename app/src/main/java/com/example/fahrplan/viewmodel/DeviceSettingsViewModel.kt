@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class DeviceSettingsViewModel(
@@ -58,6 +59,12 @@ class DeviceSettingsViewModel(
     private var setHeadUpAngleJob: Job? = null
 
     init {
+        // Keep the tile/toggle in sync with the hardware flag read on connect (and triple-tap).
+        viewModelScope.launch {
+            repository.silentMode.collect { state ->
+                if (state != null) _isSilentMode.value = state
+            }
+        }
         fetchBrightness()
         fetchHeadUpAngle()
         fetchDisplaySettings()

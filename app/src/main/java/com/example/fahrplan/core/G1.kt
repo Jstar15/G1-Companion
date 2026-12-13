@@ -210,13 +210,20 @@ class G1 {
         true
     }
 
-    suspend fun querySilentMode(): Boolean = coroutineScope {
+    /**
+     * Reads the glasses' silent-mode flag (0x2B). Returns null when the stems did not answer, so the
+     * UI can keep its previous state instead of falsely reporting "On".
+     */
+    suspend fun querySilentMode(): Boolean? = coroutineScope {
         val packet = SilentModeQueryPacket()
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
+        val responses = awaitAll(
+            async { left.sendRequestForResponse(packet, 700L) },
+            async { right.sendRequestForResponse(packet, 700L) }
         )
-        true
+        responses.asSequence()
+            .filterIsInstance<SilentModeResponsePacket>()
+            .map { it.isEnabled }
+            .firstOrNull()
     }
 
     // brightness protocol (0x29 / 0x01) -----------------------------------------------------------
