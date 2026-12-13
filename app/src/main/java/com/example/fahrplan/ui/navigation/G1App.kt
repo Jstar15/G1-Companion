@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.ui.navigation
+package com.example.fahrplan.ui.navigation
 
 import android.Manifest
 import android.os.Build
@@ -180,6 +180,9 @@ fun G1App(
     val deviceSettingsViewModel: DeviceSettingsViewModel = viewModel(factory = factory)
     val aiAssistantViewModel: AIAssistantViewModel = viewModel(factory = factory)
     val navigateViewModel: NavigateViewModel = viewModel(factory = factory)
+    // Hoisted so the Event Log keeps the whole session and "Export Diagnostics" can include it
+    // without having to visit the log screen first.
+    val eventMonitorViewModel: EventMonitorViewModel = viewModel(factory = factory)
     val liveTranslationViewModel: LiveTranslationViewModel = viewModel(factory = factory)
     val liveTranscriptionViewModel: LiveTranscriptionViewModel = viewModel(factory = factory)
     // Hoisted so holding the right TouchBar records a Quick Note from any screen, like the original.
@@ -830,7 +833,7 @@ fun G1App(
             )
         }
         composable(Screen.UiEventLog.route) {
-            val eventVm: EventMonitorViewModel = viewModel(factory = factory)
+            val eventVm: EventMonitorViewModel = eventMonitorViewModel
             val events by eventVm.events.collectAsState()
             val evConnected by connectionViewModel.isConnected.collectAsState()
             com.example.fahrplan.ui2.screens.G1EventLogScreen(
@@ -1487,7 +1490,30 @@ fun G1App(
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
                 onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
-                onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) }
+                onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) },
+                onOpenBatteryOptimization = {
+                    // Best-effort: some OEM ROMs do not ship the ignore-list screen, in which case
+                    // the app-info page is a still-useful fallback.
+                    val opened = com.example.fahrplan.utils.SystemSettingsLauncher
+                        .openBatteryOptimization(settingsCtx)
+                    if (!opened) {
+                        android.widget.Toast.makeText(
+                            settingsCtx,
+                            "Battery settings are not available on this device",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
+                onExportDiagnostics = {
+                    exportDiagnostics(
+                        settingsCtx,
+                        repository,
+                        connectionViewModel,
+                        eventMonitorViewModel,
+                        settingsViewModel
+                    )
+                },
+                appVersionLabel = com.example.fahrplan.BuildConfig.VERSION_NAME
             )
         }
         composable(Screen.UiTranslateSettings.route) {
@@ -1813,6 +1839,57 @@ fun G1App(
         }
 
         }
+    }
+}
+
+/**
+ * Builds the sanitized diagnostics report and hands it to the system share sheet.
+ *
+ * The report is assembled by [com.example.fahrplan.ui2.data.DiagnosticsReport], which only renders
+ * an allowlist of fields and scrubs every event line, so no API key or transcript can leak into a
+ * bug report. Failure to share is swallowed: the settings row must never crash the app.
+ */
+private fun exportDiagnostics(
+    context: android.content.Context,
+    repository: com.example.fahrplan.repository.G1Repository,
+    connectionViewModel: com.example.fahrplan.viewmodel.ConnectionViewModel,
+    eventMonitorViewModel: com.example.fahrplan.viewmodel.EventMonitorViewModel,
+    settingsViewModel: com.example.fahrplan.viewmodel.SettingsViewModel
+) {
+    val telemetry = repository.telemetry.value
+    val events = eventMonitorViewModel.events.value.map { logged ->
+        // The timestamp plus the event's own text is all the BLE log has; the sanitizer drops
+        // anything that looks like a credential or a transcript.
+        "${logged.timestamp} ${logged.event}"
+    }
+    val report = com.example.fahrplan.ui2.data.DiagnosticsReport.build(
+        com.example.fahrplan.ui2.data.DiagnosticsReport.Input(
+            appVersion = com.example.fahrplan.BuildConfig.VERSION_NAME,
+            versionCode = com.example.fahrplan.BuildConfig.VERSION_CODE.toLong(),
+            buildType = com.example.fahrplan.BuildConfig.BUILD_TYPE,
+            androidRelease = android.os.Build.VERSION.RELEASE ?: "?",
+            androidSdk = android.os.Build.VERSION.SDK_INT,
+            deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
+            g1Connected = connectionViewModel.isConnected.value,
+            g1Name = connectionViewModel.currentG1?.name,
+            g1Firmware = null,
+            batteryPercent = telemetry.glassesBatteryPercent ?: telemetry.caseBatteryPercent,
+            micSource = settingsViewModel.defaultMicSource.value.name,
+            eventLines = events
+        )
+    )
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "G1 Companion diagnostics")
+            putExtra(android.content.Intent.EXTRA_TEXT, report)
+        }
+        context.startActivity(
+            android.content.Intent.createChooser(intent, "Share diagnostics")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure {
+        android.util.Log.w("G1App", "Could not share diagnostics: ${it.message}")
     }
 }
 

@@ -33,7 +33,10 @@ fun G1SettingsRoute(
     onOpenDisplay: () -> Unit,
     onOpenReset: () -> Unit,
     onOpenQuickNoteSettings: () -> Unit,
-    onOpenTelepromptSettings: () -> Unit
+    onOpenTelepromptSettings: () -> Unit,
+    onOpenBatteryOptimization: () -> Unit = {},
+    onExportDiagnostics: () -> Unit = {},
+    appVersionLabel: String = ""
 ) {
     val developerMode by settings.developerMode.collectAsState()
     val hudReadPace by settings.hudReadPace.collectAsState()
@@ -75,14 +78,41 @@ fun G1SettingsRoute(
                     onClick = onOpenGallery
                 )
             ),
-            "Developer" to listOf(
+            "Battery" to listOf(
+                // Samsung/OnePlus/Xiaomi kill background BLE + mic services unless the user exempts
+                // the app. This row opens the system screen that does exactly that.
                 G1SettingRow(
-                    label = "Developer Mode",
-                    switchValue = developerMode,
-                    onToggle = { settings.setDeveloperMode(it) }
+                    label = "Battery Optimization",
+                    icon = "icon_settings",
+                    onClick = onOpenBatteryOptimization
                 )
-            )
+            ),
+            "Developer" to buildList {
+                add(
+                    G1SettingRow(
+                        label = "Developer Mode",
+                        switchValue = developerMode,
+                        onToggle = { settings.setDeveloperMode(it) }
+                    )
+                )
+                if (developerMode) {
+                    add(
+                        G1SettingRow(
+                            label = "Export Diagnostics",
+                            icon = "icon_list",
+                            value = "No keys or transcripts",
+                            onClick = onExportDiagnostics
+                        )
+                    )
+                }
+            }
         ),
-        onBack = onBack
+        onBack = onBack,
+        footnote = buildString {
+            append("Independent companion for Even Realities G1 (firmware 1.6.6). ")
+            append("Not affiliated with, endorsed by, or supported by Even Realities. ")
+            append("All audio processing stays on this device unless you pick a cloud engine.")
+            if (appVersionLabel.isNotBlank()) append("\nVersion $appVersionLabel")
+        }
     )
 }

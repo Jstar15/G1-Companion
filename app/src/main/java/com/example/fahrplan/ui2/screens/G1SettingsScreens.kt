@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui2.screens
+﻿package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Group
+import com.example.fahrplan.ui2.components.G1HelperText
 import com.example.fahrplan.ui2.components.G1GroupDivider
 import com.example.fahrplan.ui2.components.G1Icon
 import com.example.fahrplan.ui2.components.G1Scaffold
@@ -51,7 +52,12 @@ data class G1SettingRow(
 fun G1FeatureSettingsScreen(
     title: String,
     sections: List<Pair<String, List<G1SettingRow>>>,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /**
+     * Optional closing note rendered under the last group (About / independence disclaimer, or a
+     * "this opens a system screen" hint).
+     */
+    footnote: String? = null
 ) {
     G1Theme {
         G1Scaffold(title = title, onBack = onBack) { modifier ->
@@ -117,6 +123,10 @@ fun G1FeatureSettingsScreen(
                             }
                         }
                     }
+                }
+                if (footnote != null) {
+                    Spacer(Modifier.height(G1Dimens.GroupGap))
+                    G1HelperText(footnote)
                 }
                 Spacer(Modifier.height(24.dp))
             }
