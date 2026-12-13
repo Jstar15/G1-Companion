@@ -226,17 +226,21 @@ class WalkieTalkieController(
                                 )
                             }
                         }
-                        fresh.forEach { phrase ->
-                            val otherLang = sides.firstOrNull { it.id != channel.side.id }
-                                ?.languageCode ?: channel.side.languageCode
-                            scope.launch {
-                                displayMutex.withLock {
-                                    runCatching {
-                                        repository.displayManager.showWalkieTranslation(
-                                            srcLang = channel.side.languageCode,
-                                            dstLang = otherLang,
-                                            text = phrase.translatedText
-                                        )
+                        // Glasses carry only Person B -> Person A's language. Person A's
+                        // translation stays in the phone chat, so the lens never flips direction.
+                        if (channel.side.id == 1) {
+                            fresh.forEach { phrase ->
+                                val otherLang = sides.firstOrNull { it.id != channel.side.id }
+                                    ?.languageCode ?: channel.side.languageCode
+                                scope.launch {
+                                    displayMutex.withLock {
+                                        runCatching {
+                                            repository.displayManager.showWalkieTranslation(
+                                                srcLang = channel.side.languageCode,
+                                                dstLang = otherLang,
+                                                text = phrase.translatedText
+                                            )
+                                        }
                                     }
                                 }
                             }
