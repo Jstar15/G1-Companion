@@ -5,16 +5,20 @@ single Compose **UI2** design. It is a daily-driver translation and travel app: 
 recognition, live two-way translation, a phone-side conversation translator for the glasses, exact OSRM
 navigation, Quick Notes, transcription and teleprompter.
 
-> Current app version: **2.2** (`versionCode 13`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
-> Other Android 9+ (API 28+) devices should work, YMMV.
+> Current app version: **2.0** (`versionCode 14`, `com.jstar.g1companion`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
+> Other Android 9+ (`arm64-v8a`) devices should work, YMMV.
+>
+> **Experimental preview notice:** This is the first public `v2.0` release. Many features are still early and have not been exhaustively field-tested — expect bugs and rough edges! In particular, **Navigate / Maps** (both OSRM routing and Google Maps Mirror) has barely been tested in the field yet. Bug reports are very welcome (use **Settings → Developer Mode → Export Diagnostics**).
 
 ---
 
 ## Download
 
-👉 **[G1-Companion-v2.2.apk](https://github.com/Jstar15/G1-Companion/releases/download/v2.2/G1-Companion-v2.2.apk)** (351 MB, Android 9+)
+👉 **[G1-Companion-v2.0.apk](https://github.com/Jstar15/G1-Companion/releases/download/v2.0/G1-Companion-v2.0.apk)** (~101.5 MB, `arm64-v8a`, Android 9+)
 
-See the [v2.2 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v2.2).
+See the [v2.0 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v2.0).
+
+> **Upgrading from an older build (`com.example.fahrplan`)?** `v2.0` uses the new package ID `com.jstar.g1companion`, so it installs as a fresh app. Uninstall the old build, re-enter your OpenAI key (if using cloud features), and re-download any offline models in **Settings → Speech Models**.
 
 ---
 
@@ -76,7 +80,7 @@ A dedicated page for two people speaking different languages, with a left/right 
   **15 seconds** (or 3× the reading estimate) while walking.
 - **Clear chat** next to Start/Stop; the whole conversation history is kept only in the app.
 
-### 3. Navigate
+### 3. Navigate *(Experimental — largely untested in the field)*
 
 - **Own online OSRM navigation**: enter a destination, get the exact road geometry and OSRM turn cues, and
   drive the glasses from that same route — no Google route inference.
@@ -87,6 +91,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 - **Google Maps Mirror** is optional and lives in **Navigation settings**, together with Notification and
   Accessibility access, travel mode and Open Google Maps.
 - Uses online OSRM only — no map packs to download, works worldwide.
+- *Status:* UI and routing logic are in place, but real-world walking/driving tests on the glasses have not been thoroughly completed yet — expect quirks.
 
 ### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
@@ -110,12 +115,10 @@ A dedicated page for two people speaking different languages, with a left/right 
 - Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.
 - Writes the same `result_<mode>.json` consumed by `audio-lab/run_phone_benchmark.py`, so the PC training loop and
   device benchmark stay interchangeable.
-- Regression check (2026-12-13, `quiet_set1_m00.wav`, `onnx`): **3.095 ms/frame** vs stored baseline **3.370 ms**,
-  same 3 phrases, 97% transcript similarity, 100% audio sent.
+- Regression check (2026-12-13, `quiet_set1_m00.wav`, `onnx`): **2.65 ms/frame** vs stored baseline **3.37 ms**,
+  100% audio sent; `quiet_short_phrases_m18.wav` (`zipformer_onnx`): **4.38% CER**, 0 deletions, **2.38 ms/frame**.
 - Thai-drama long-form check: 3 × 90 s YouTube drama scenes, Whisper-1 gold refs; music-scene DF 0.14 moved mean
   CER **23.45% → 22.15%** while short reverb drama improved **16.42% → 16.04%** and cafe/short phrases stayed flat.
-
-![Developer Audio Lab](./docs/screenshots/audio-lab.png)
 
 ---
 
@@ -137,22 +140,22 @@ remain selectable per side. Translate applies the same model/language locking.
 
 ```powershell
 $env:ANDROID_HOME = "C:\Users\<you>\AppData\Local\Android\Sdk"
-gradle -p G1-Companion :app:installDebug --console=plain
+.\gradlew.bat :app:installDebug --console=plain
 ```
 
-For public/shareable builds (ensures no `OPENAI_API_KEY` from `local.properties` is embedded):
+For public/shareable builds (`arm64-v8a` minified APK with no `OPENAI_API_KEY` embedded):
 
 ```powershell
-gradle -p G1-Companion :app:assembleRelease -PPUBLIC_BUILD --console=plain
+.\gradlew.bat :app:assembleRelease -PPUBLIC_BUILD --console=plain
 ```
 
 Targeted tests:
 
 ```powershell
-gradle -p G1-Companion :app:testDebugUnitTest --tests "com.jstar.g1companion.ui2.*" --console=plain
+.\gradlew.bat :app:testDebugUnitTest --tests "com.jstar.g1companion.ui2.*" --console=plain
 ```
 
-An OpenAI key is only needed for cloud ASR/translation and the AI Assistant; offline Thai/English, ML Kit translation and OSRM navigation work without one.
+An OpenAI key is only needed for cloud ASR/translation and the AI Assistant (stored locally in Android Keystore-encrypted storage, never backed up); offline Thai/English, ML Kit translation and OSRM navigation work without one.
 
 ---
 
@@ -169,12 +172,12 @@ An OpenAI key is only needed for cloud ASR/translation and the AI Assistant; off
 
 ---
 
-## Known limitations
+## Known limitations & testing status
 
-- Walkie Talkie uses **one shared microphone**. It is not speaker diarization: when two people talk over each
-  other, acoustic language detection picks one side rather than separating both voices.
-- Experimental **Mixed** mic combines Phone/Bluetooth + G1 BLE mic into one mono stream (Phone + Bluetooth simultaneously is not supported by Android SCO).
-- The glasses only show Person B → Person A’s language by design.
-- Cloud translation needs an OpenAI key and network; offline models need their one-time download in **Models**.
-- Current release APKs are multi-ABI fat APKs (~351 MB) signed with the Android debug certificate until a dedicated release keystore and ABI splits are configured.
-- Firmware is reverse-engineered from FW `1.6.6`; other firmware may change packet behaviour.
+- **Early v2.0 preview:** Not all features have been thoroughly tested in real-world daily use — expect bugs. **Navigate / Maps** in particular has barely been tested on the road yet.
+- **Offline models:** Fresh installs do not include downloaded offline ASR/translation models. Selecting an uninstalled offline model shows a clear red banner directing you to **Settings → Speech Models**.
+- **Walkie Talkie** uses **one shared microphone** (not speaker diarization): when two people talk over each other, acoustic language detection picks one side rather than separating both voices.
+- **Experimental Mixed mic** combines Phone/Bluetooth + G1 BLE mic into one mono stream (Phone + Bluetooth simultaneously is not supported by Android SCO).
+- The glasses only show Person B → Person A’s language by design in Walkie Talkie.
+- **APK signing:** Until a dedicated release keystore is configured, preview APKs are signed with the Android debug certificate (and target `arm64-v8a` devices).
+- **Hardware scope:** Firmware is reverse-engineered from Even Realities G1 FW `1.6.6`; other firmware versions may change packet behaviour. Independent open-source project, not affiliated with Even Realities.
