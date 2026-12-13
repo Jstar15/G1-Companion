@@ -93,12 +93,19 @@ fun G1TelepromptRoute(
     }
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
+            // Only tear the lens session down when this screen actually started one. Browsing the
+            // library (or opening a script without pressing Start) used to call exitTeleprompter()
+            // and stopDisplaying() unconditionally, blanking an active navigation/dashboard HUD.
+            val wasRunning = running || scrollJob != null
             scrollJob?.cancel()
             scrollJob = null
             running = false
-            cleanupScope.launch {
-                runCatching { g1Provider()?.exitTeleprompter() }
-                runCatching { g1Provider()?.stopDisplaying() }
+            countdown = 0
+            if (wasRunning) {
+                cleanupScope.launch {
+                    runCatching { g1Provider()?.exitTeleprompter() }
+                    runCatching { g1Provider()?.stopDisplaying() }
+                }
             }
         }
     }
@@ -210,10 +217,12 @@ fun G1TelepromptRoute(
             onStop = {
                 scrollJob?.cancel()
                 scrollJob = null
+                // A stop during the countdown used to leave the remaining seconds ticking on screen.
+                countdown = 0
+                running = false
                 scope.launch {
-                    g1Provider()?.exitTeleprompter()
-                    g1Provider()?.stopDisplaying()
-                    running = false
+                    runCatching { g1Provider()?.exitTeleprompter() }
+                    runCatching { g1Provider()?.stopDisplaying() }
                 }
             },
             onBack = {
