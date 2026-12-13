@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui2.screens
+﻿package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -109,20 +114,41 @@ fun G1ResetScreen(
     }
 }
 
+/**
+ * A reset row.
+ *
+ * [destructive] rows require a second tap: the label switches to "Confirm" for four seconds. These
+ * actions delete every saved note, script or conversation, and a single mis-tap in a list of
+ * identical-looking "Clear" rows used to destroy them with no way back.
+ */
 @Composable
 private fun ResetRow(label: String, action: String, destructive: Boolean, onClick: () -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            kotlinx.coroutines.delay(4_000)
+            armed = false
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(G1Dimens.RowHeight)
-            .g1Pressable(onClick = onClick)
+            .g1Pressable {
+                if (destructive && !armed) {
+                    armed = true
+                } else {
+                    armed = false
+                    onClick()
+                }
+            }
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
         Text(
-            text = action,
+            text = if (armed) "Confirm" else action,
             style = G1Type.RowValue,
             color = if (destructive) G1Colors.Alert else G1Colors.TextSecondary
         )

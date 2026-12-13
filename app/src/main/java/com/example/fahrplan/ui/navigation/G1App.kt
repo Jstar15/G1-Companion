@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.ui.navigation
+package com.example.fahrplan.ui.navigation
 
 import android.Manifest
 import android.os.Build
@@ -696,18 +696,22 @@ fun G1App(
             val timeout by notifVm.notificationTimeoutSeconds.collectAsState()
             val loading by notifVm.isLoading.collectAsState()
             val status by notifVm.statusMessage.collectAsState()
-            val categoryState = androidx.compose.runtime.remember {
+            // Re-read the permission/prefs state whenever the screen resumes: the user leaves to
+            // grant notification access and comes straight back, and the remembered state used to
+            // keep claiming "no access".
+            val resumeTick = rememberResumeTick()
+            val categoryState = androidx.compose.runtime.remember(resumeTick) {
                 androidx.compose.runtime.mutableStateOf(
                     com.example.fahrplan.notification.NotificationCategoryBucket.allWireValues -
                         com.example.fahrplan.notification.NotificationCategoryPrefs.disabled(notifCtx)
                 )
             }
-            val mirrorState = androidx.compose.runtime.remember {
+            val mirrorState = androidx.compose.runtime.remember(resumeTick) {
                 androidx.compose.runtime.mutableStateOf(
                     com.example.fahrplan.notification.NotificationMirrorPrefs.isEnabled(notifCtx)
                 )
             }
-            val accessState = androidx.compose.runtime.remember {
+            val accessState = androidx.compose.runtime.remember(resumeTick) {
                 androidx.compose.runtime.mutableStateOf(
                     com.example.fahrplan.notification.NotificationMirrorPrefs.hasListenerAccess(notifCtx)
                 )
@@ -873,8 +877,13 @@ fun G1App(
             androidx.compose.runtime.LaunchedEffect(first) {
                 if (first != null) {
                     navController.navigate(
-                        Screen.UiNoteDetail.route(first.file.absolutePath.hashCode().toLong())
-                    )
+                        Screen.UiNoteDetail.route(com.example.fahrplan.viewmodel.noteStableId(first))
+                    ) {
+                        // Drop the redirect route: otherwise Back returns here and immediately
+                        // navigates forward again, trapping the user in the detail screen.
+                        popUpTo(Screen.UiNoteDetailLatest.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
         }
@@ -895,7 +904,7 @@ fun G1App(
             val noteCtx = androidx.compose.ui.platform.LocalContext.current
             val noteConnected by connectionViewModel.isConnected.collectAsState()
             val noteScope = androidx.compose.runtime.rememberCoroutineScope()
-            val note = allNotes.firstOrNull { it.file.absolutePath.hashCode().toLong() == noteId }
+            val note = allNotes.firstOrNull { com.example.fahrplan.viewmodel.noteStableId(it) == noteId }
             if (note == null) {
                 androidx.compose.runtime.LaunchedEffect(Unit) { navController.popBackStack() }
             } else {
@@ -1243,6 +1252,12 @@ fun G1App(
             val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
+            // The user taps "open notification access"/"accessibility", grants it and comes back;
+            // without this the screen kept showing "not granted".
+            val resumeTick = rememberResumeTick()
+            androidx.compose.runtime.LaunchedEffect(resumeTick) {
+                navigateViewModel.refreshNotificationAccess()
+            }
             com.example.fahrplan.ui2.screens.G1NavigationSettingsScreen(
                 isMirrorEnabled = mirror,
                 hasNotificationAccess = notifAccess,
@@ -1424,8 +1439,14 @@ fun G1App(
             )
         }
         composable(Screen.UiTouchBar.route) {
+            // Collect the map: actionFor() only reads the flow's current value without subscribing,
+            // so after picking an action the row kept showing the old label until the screen was
+            // recreated.
+            val shortcutActions by settingsViewModel.shortcutActions.collectAsState()
             com.example.fahrplan.ui2.screens.G1TouchBarScreen(
-                actionFor = { trigger -> settingsViewModel.actionFor(trigger) },
+                actionFor = { trigger ->
+                    shortcutActions[trigger] ?: trigger.defaultAction
+                },
                 onSetAction = { trigger, action -> settingsViewModel.setShortcutAction(trigger, action) },
                 onResetDefaults = { settingsViewModel.resetShortcutsToDefaults() },
                 onBack = { navController.popBackStack() }
@@ -1786,9 +1807,28 @@ fun G1App(
     }
 }
 
+/**
+ * Increments every time the hosting lifecycle resumes.
+ *
+ * Screens use it as a `remember` key or a `LaunchedEffect` key so permission/preference state is
+ * re-read after the user leaves for a system Settings page and comes back.
+ */
+@Composable
+private fun rememberResumeTick(): Int {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var tick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return tick
+}
+
 /** Builds the allow-list rows from apps we have seen post notifications. */
-private fun reloadNotifApps(
-    context: android.content.Context
+private fun reloadNotifApps(    context: android.content.Context
 ): List<com.example.fahrplan.ui2.screens.G1AppRow> {
     val blocked = com.example.fahrplan.notification.NotificationAppFilter.blockedPackages(context)
     return com.example.fahrplan.notification.NotificationAppFilter.seenPackages(context).map { pkg ->

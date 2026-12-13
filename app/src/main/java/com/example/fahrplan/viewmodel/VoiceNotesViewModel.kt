@@ -38,6 +38,15 @@ data class VoiceNote(
     val timestamp: Long
 )
 
+/**
+ * Stable id for a quick note, used by the list rows and the `ui_note_detail/{noteId}` route.
+ *
+ * The path hash used before changed as soon as the note was renamed, so the detail screen could no
+ * longer find its note and popped the user back to the list mid-rename. A rename preserves the file's
+ * modification time, so the timestamp survives it.
+ */
+fun noteStableId(note: VoiceNote): Long = note.timestamp
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceNotesViewModel(
     application: Application,

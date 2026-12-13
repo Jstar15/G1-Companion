@@ -60,6 +60,21 @@ class AIAssistantViewModel(
     private val _toolActions = MutableSharedFlow<AIToolCall>(extraBufferCapacity = 4)
     val toolActions: SharedFlow<AIToolCall> = _toolActions.asSharedFlow()
 
+    // ---- assistant history -------------------------------------------------------------------
+    //
+    // Persistence moved here from G1AssistantRoute. The history screen is disposed as soon as the
+    // user opens the chat route, so a session started (and listened to) from the chat route was
+    // never written: chats vanished from the list. The ViewModel owns the transcript, so it owns
+    // the history too.
+    private val historyStore = com.example.fahrplan.ui2.data.AssistantHistoryStore(application)
+
+    private val _assistantHistory = MutableStateFlow(historyStore.all())
+    val assistantHistory: StateFlow<List<com.example.fahrplan.ui2.data.AssistantConversation>> =
+        _assistantHistory.asStateFlow()
+
+    /** Wall-clock start of the session being persisted, or 0 when no session is active. */
+    private var historySessionStartMs = 0L
+
     private var g1AudioJob: Job? = null
     private val messageLock = Any()
     private var pendingUserMessageId: Long? = null
@@ -100,6 +115,15 @@ class AIAssistantViewModel(
 
         aiClient.isConnected.onEach { connected ->
             if (connected) _errorMessage.value = null
+        }.launchIn(viewModelScope)
+
+        // Save the conversation whenever a live session ends, wherever it was started from.
+        liveTranscriptionController.isListening.onEach { listening ->
+            if (listening) {
+                if (historySessionStartMs == 0L) historySessionStartMs = System.currentTimeMillis()
+            } else if (historySessionStartMs > 0L) {
+                persistHistorySession()
+            }
         }.launchIn(viewModelScope)
 
         aiClient.onUserSpeechStarted = {
@@ -182,11 +206,18 @@ class AIAssistantViewModel(
                         repository.displayManager.setAIThinking()
                     }
                     viewModelScope.launch {
-                        val outputJson = webFactSearchService.search(
-                            query = toolCall.query,
-                            location = cachedLocationDetails,
-                            apiKey = settings.apiKey.value
-                        )
+                        // A tool that throws used to kill this coroutine without ever answering the
+                        // model, which then waited forever for a result.
+                        val outputJson = runCatching {
+                            webFactSearchService.search(
+                                query = toolCall.query,
+                                location = cachedLocationDetails,
+                                apiKey = settings.apiKey.value
+                            )
+                        }.getOrElse { error ->
+                            Log.e("AIAssistantVM", "search_web failed: ${error.message}", error)
+                            """{"error":"web search failed"}"""
+                        }
                         Log.i("AIAssistantVM", "search_web('${toolCall.query}') completed")
                         aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
                     }
@@ -194,11 +225,16 @@ class AIAssistantViewModel(
                 is AIToolCall.FindPlace -> {
                     _statusText.value = "Searching web for ${toolCall.query} nearby..."
                     viewModelScope.launch {
-                        val outputJson = locationToolService.searchPlacesWithWeb(
-                            query = toolCall.query,
-                            travelMode = toolCall.mode,
-                            apiKey = settings.apiKey.value
-                        )
+                        val outputJson = runCatching {
+                            locationToolService.searchPlacesWithWeb(
+                                query = toolCall.query,
+                                travelMode = toolCall.mode,
+                                apiKey = settings.apiKey.value
+                            )
+                        }.getOrElse { error ->
+                            Log.e("AIAssistantVM", "find_place failed: ${error.message}", error)
+                            """{"error":"place search failed"}"""
+                        }
                         Log.i("AIAssistantVM", "find_place('${toolCall.query}') completed")
                         aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
                     }
@@ -250,7 +286,12 @@ class AIAssistantViewModel(
     private fun friendlyError(raw: String): String = when {
         raw.contains("credits", ignoreCase = true) ->
             "OpenAI credits are exhausted. Add credits or use another API key in Settings \u2192 API Keys."
-        raw.contains("invalid", ignoreCase = true) || raw.contains("401") ->
+        // Narrow match: a bare `contains("invalid")` turned unrelated server messages (e.g.
+        // "Invalid value for 'audio.format'") into a bogus "your API key is invalid" prompt.
+        raw.contains("invalid_api_key", ignoreCase = true) ||
+            raw.contains("invalid api key", ignoreCase = true) ||
+            raw.contains("incorrect api key", ignoreCase = true) ||
+            raw.contains("401") ->
             "OpenAI API key is invalid. Update it in Settings \u2192 API Keys."
         raw.contains("missing", ignoreCase = true) ->
             "OpenAI API key missing. Add it in Settings \u2192 API Keys."
@@ -351,7 +392,40 @@ class AIAssistantViewModel(
         }
     }
 
+    /**
+     * Writes the current conversation to [AssistantHistoryStore] and refreshes [assistantHistory].
+     *
+     * A session with no user line is not worth a row, so it is skipped.
+     */
+    private fun persistHistorySession() {
+        val startMs = historySessionStartMs
+        historySessionStartMs = 0L
+        if (startMs <= 0L) return
+        val snapshot = synchronized(messageLock) { _messages.value }
+        val userLines = snapshot.filter { it.isUser }.map { it.text }.filter { it.isNotBlank() }
+        if (userLines.isEmpty()) return
+        runCatching {
+            historyStore.save(
+                com.example.fahrplan.ui2.data.AssistantConversation(
+                    id = System.currentTimeMillis(),
+                    startedAtMillis = startMs,
+                    title = com.example.fahrplan.ui2.data.ConversationTitles
+                        .fromFirstUserLine(userLines.first()),
+                    turns = snapshot.size
+                )
+            )
+        }.onFailure { Log.w("AIAssistantVM", "Could not save assistant history: ${it.message}") }
+        _assistantHistory.value = historyStore.all()
+    }
+
+    /** Re-reads the history rows (call when the history screen resumes). */
+    fun refreshAssistantHistory() {
+        _assistantHistory.value = historyStore.all()
+    }
+
     override fun onCleared() {
+        // A session still running when the ViewModel dies must not lose its transcript.
+        persistHistorySession()
         stopSession()
         liveTranscriptionController.release()
         super.onCleared()

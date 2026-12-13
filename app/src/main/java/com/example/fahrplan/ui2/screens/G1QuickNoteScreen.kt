@@ -237,16 +237,37 @@ fun G1QuickNoteScreen(
                                         }
                                     )
                                 }
+                                // Deleting a note is irreversible and this icon sits next to the play
+                                // button, so the first tap arms it (the icon turns into a red "!")
+                                // and the second one deletes.
+                                var armed by androidx.compose.runtime.remember(note.id) {
+                                    androidx.compose.runtime.mutableStateOf(false)
+                                }
+                                androidx.compose.runtime.LaunchedEffect(armed) {
+                                    if (armed) {
+                                        kotlinx.coroutines.delay(4_000)
+                                        armed = false
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .g1Pressable { onDelete(note) },
+                                        .g1Pressable {
+                                            if (armed) {
+                                                armed = false
+                                                onDelete(note)
+                                            } else {
+                                                armed = true
+                                            }
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     G1Icon(
-                                        name = "icon_delete",
+                                        // Armed state reuses the reference app's red delete glyph:
+                                        // there is no dedicated alert asset in the recovered set.
+                                        name = if (armed) "icon_delete_red" else "icon_delete",
                                         modifier = Modifier.size(18.dp),
-                                        tint = G1Colors.TextDim
+                                        tint = if (armed) G1Colors.Alert else G1Colors.TextDim
                                     )
                                 }
                             }

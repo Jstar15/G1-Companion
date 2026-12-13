@@ -108,4 +108,17 @@ object G1Colors {
  */
 object G1Appearance {
     var mode by mutableStateOf("system")
+
+    /**
+     * True when the light palette is in use.
+     *
+     * `mode` alone is not enough: it defaults to `"system"`, so a `mode == "light"` check is false on
+     * a light phone. This resolves `"system"` the same way [G1Theme] does.
+     */
+    @androidx.compose.runtime.Composable
+    fun isLight(): Boolean = when (mode) {
+        "light" -> true
+        "dark" -> false
+        else -> !androidx.compose.foundation.isSystemInDarkTheme()
+    }
 }

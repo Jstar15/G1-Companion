@@ -28,7 +28,9 @@ fun G1QuickNoteRoute(
         isRecording = isRecording,
         notes = notes.map { note ->
             G1NoteRow(
-                id = note.file.absolutePath.hashCode().toLong(),
+                // Stable across renames: the path hash changed with the file name, which made the
+                // detail route lose its note and pop the user back mid-rename.
+                id = com.example.fahrplan.viewmodel.noteStableId(note),
                 name = com.example.fahrplan.ui2.data.NoteTitles
                     .fromTranscript(transcripts[note.file.name].orEmpty())
                     ?: if (note.name.startsWith("Recording_")) "Quick note" else note.name,
@@ -36,17 +38,17 @@ fun G1QuickNoteRoute(
                 timestampMillis = note.timestamp
             )
         },
-        playingId = if (isPlaying) playing?.file?.absolutePath?.hashCode()?.toLong() else null,
+        playingId = if (isPlaying) playing?.let { com.example.fahrplan.viewmodel.noteStableId(it) } else null,
         onRecord = { voiceNotes.startMicRecording() },
         onStopRecording = { voiceNotes.stopMicRecording() },
         onOpen = { row -> onOpenNote(row.id) },
         onPlay = { row ->
-            notes.firstOrNull { it.file.absolutePath.hashCode().toLong() == row.id }
+            notes.firstOrNull { com.example.fahrplan.viewmodel.noteStableId(it) == row.id }
                 ?.let { voiceNotes.playNote(it) }
         },
         onStopPlayback = { voiceNotes.stopPlayback() },
         onDelete = { row ->
-            notes.firstOrNull { it.file.absolutePath.hashCode().toLong() == row.id }
+            notes.firstOrNull { com.example.fahrplan.viewmodel.noteStableId(it) == row.id }
                 ?.let { voiceNotes.deleteNote(it) }
         },
         onOpenSettings = onOpenSettings,

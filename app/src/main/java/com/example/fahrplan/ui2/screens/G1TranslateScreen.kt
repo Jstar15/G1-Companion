@@ -1,10 +1,12 @@
-package com.example.fahrplan.ui2.screens
+﻿package com.example.fahrplan.ui2.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,10 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -257,14 +257,15 @@ private fun TranscriptPanel(
     onSpeak: (TranslatedPhrase) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scrollState = rememberScrollState()
+    val listState = rememberLazyListState()
     val lastId = phrases.lastOrNull()?.id
     val lastText = phrases.lastOrNull()?.translatedText
     LaunchedEffect(lastId, lastText, partialTranscript, isListening) {
         if (phrases.isNotEmpty() || partialTranscript.isNotBlank()) {
-            // Keep the newest translation — including the bottom of a long chip — in view.
-            snapshotFlow { scrollState.maxValue }.collectLatest { max ->
-                if (max > 0) scrollState.animateScrollTo(max)
+            // Keep the newest translation in view. With a LazyColumn the bottom is "last item",
+            // and the count change re-runs this once the new row has been measured.
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.collectLatest { count ->
+                if (count > 0) listState.animateScrollToItem(count - 1)
             }
         }
     }
@@ -315,13 +316,19 @@ private fun TranscriptPanel(
                 )
             }
         } else {
-            Column(
+            // LazyColumn instead of Column + verticalScroll: a long live session used to compose a
+            // text row (and its speak button) for every phrase ever spoken, which made later
+            // sessions janky and eventually OOM.
+            androidx.compose.foundation.lazy.LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp),
+                state = listState
             ) {
-                phrases.forEach { phrase ->
+                items(
+                    items = phrases,
+                    key = { phrase -> phrase.id }
+                ) { phrase ->
                     PhraseRow(phrase, isSpeaking, onSpeak)
                     Box(
                         modifier = Modifier
@@ -331,16 +338,18 @@ private fun TranscriptPanel(
                     )
                 }
                 if (partialTranscript.isNotBlank()) {
-                    Text(
-                        text = partialTranscript,
-                        style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
-                        color = G1Colors.TextDim,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp)
-                    )
+                    item("partial") {
+                        Text(
+                            text = partialTranscript,
+                            style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
+                            color = G1Colors.TextDim,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp)
+                        )
+                    }
                 }
             }
         }

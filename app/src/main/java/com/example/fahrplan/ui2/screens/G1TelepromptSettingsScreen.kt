@@ -96,12 +96,18 @@ fun G1TelepromptSettingsScreen(
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = "Aa", style = G1Type.Helper, color = G1Colors.TextDim)
+                            // The slider position is inverted: dragging RIGHT must make the type
+                            // LARGER, which means FEWER characters per line. Binding the position
+                            // straight to charsPerLine made "right" produce smaller text, the
+                            // opposite of the big "Aa" hint on that side.
                             Slider(
-                                value = settings.charsPerLine.toFloat(),
-                                onValueChange = {
-                                    onChange(settings.copy(charsPerLine = it.toInt()))
+                                value = (CHARS_MAX + CHARS_MIN - settings.charsPerLine).toFloat(),
+                                onValueChange = { position ->
+                                    val chars = (CHARS_MAX + CHARS_MIN - position.toInt())
+                                        .coerceIn(CHARS_MIN, CHARS_MAX)
+                                    onChange(settings.copy(charsPerLine = chars))
                                 },
-                                valueRange = 20f..60f,
+                                valueRange = CHARS_MIN.toFloat()..CHARS_MAX.toFloat(),
                                 colors = SliderDefaults.colors(
                                     thumbColor = G1Colors.TextBright,
                                     activeTrackColor = G1Colors.TextPrimary,
@@ -118,14 +124,14 @@ fun G1TelepromptSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Larger type",
-                                style = G1Type.Helper,
-                                color = G1Colors.TextDim
-                            )
-                            Text(
                                 text = "${settings.charsPerLine} chars/line",
                                 style = G1Type.Helper,
                                 color = G1Colors.TextSecondary
+                            )
+                            Text(
+                                text = "Larger type",
+                                style = G1Type.Helper,
+                                color = G1Colors.TextDim
                             )
                         }
                     }
@@ -259,3 +265,7 @@ private fun TelepromptMode.label(): String = when (this) {
     TelepromptMode.Manual -> "Manual"
     TelepromptMode.Auto -> "Auto"
 }
+
+/** Text-size slider bounds; a smaller characters-per-line value renders larger type. */
+private const val CHARS_MIN = 20
+private const val CHARS_MAX = 60

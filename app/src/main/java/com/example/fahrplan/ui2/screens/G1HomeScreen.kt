@@ -316,7 +316,9 @@ private fun HudPreviewCard(
     ) {
         Image(
             painter = painterResource(
-                if (G1Appearance.mode == "light") R.drawable.bg_home_live_light
+                // Resolved through G1Appearance: comparing `mode == "light"` directly was false for
+                // the default "system" mode, so a light phone still got the dark HUD artwork.
+                if (G1Appearance.isLight()) R.drawable.bg_home_live_light
                 else R.drawable.bg_home_live_dark
             ),
             contentDescription = null,
