@@ -1,9 +1,9 @@
 # G1 Companion (Experimental)
 
 An open-source Android companion for the **Even Realities G1** smart glasses (FW `1.6.6`), rebuilt around a
-single Compose **UI2** design. It is a daily-driver translation and travel app: local or cloud speech
-recognition, live two-way translation, a phone-side conversation translator for the glasses, exact OSRM
-navigation, Quick Notes, transcription and teleprompter.
+single Compose **UI2** design. I built this project for a bit of fun and to add proper **Thai language support**
+to the glasses — which actually works quite well! In practice, the best setup I've found is the **local Offline
+Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for translation.
 
 > Current app version: **2.0** (`versionCode 14`, `com.jstar.g1companion`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
 > Other Android 9+ (`arm64-v8a`) devices should work, YMMV.
@@ -17,8 +17,6 @@ navigation, Quick Notes, transcription and teleprompter.
 👉 **[G1-Companion-v2.0.apk](https://github.com/Jstar15/G1-Companion/releases/download/v2.0/G1-Companion-v2.0.apk)** (~101.5 MB, `arm64-v8a`, Android 9+)
 
 See the [v2.0 release notes](https://github.com/Jstar15/G1-Companion/releases/tag/v2.0).
-
-> **Upgrading from an older build (`com.example.fahrplan`)?** `v2.0` uses the new package ID `com.jstar.g1companion`, so it installs as a fresh app. Uninstall the old build, re-enter your OpenAI key (if using cloud features), and re-download any offline models in **Settings → Speech Models**.
 
 ---
 
