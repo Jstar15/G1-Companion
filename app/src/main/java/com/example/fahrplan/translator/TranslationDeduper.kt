@@ -25,7 +25,10 @@ object TranslationDeduper {
         text.lowercase()
             .replace('\u2019', '\'')
             .replace('\u2018', '\'')
-            .replace(Regex("[^\\p{L}\\p{N}']+"), " ")
+            // Hyphens stay attached so "well-known" is one token here and one word in the original
+            // text; splitting it into "well known" made the word counts disagree and silently
+            // disabled echo stripping for any sentence containing a hyphenated word.
+            .replace(Regex("[^\\p{L}\\p{N}'-]+"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
 

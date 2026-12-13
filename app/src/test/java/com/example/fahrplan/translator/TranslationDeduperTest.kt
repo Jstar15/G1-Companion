@@ -93,4 +93,17 @@ class TranslationDeduperTest {
         assertFalse(TranslationDeduper.isDuplicate("Hello there", "Hello there friend"))
         assertFalse(TranslationDeduper.isDuplicate("", "Hello"))
     }
+
+    @Test
+    fun `hyphenated words still allow echo stripping`() {
+        // normalize() used to split "well-known" into two tokens while the original text kept one
+        // word, so the word counts disagreed and the echo was never stripped.
+        assertEquals(
+            "continues here",
+            TranslationDeduper.stripLeadingRepeat(
+                "The well-known tradition",
+                "The well-known tradition continues here"
+            )
+        )
+    }
 }

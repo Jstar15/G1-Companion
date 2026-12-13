@@ -22,10 +22,15 @@ class TranscriptStabilizer(
         return activeStrategy!!
     }
 
+    @Synchronized
     fun processTranscript(text: String, languageCode: String, scope: CoroutineScope) {
         val trimmedText = text.trim()
 
         if (trimmedText.isEmpty()) {
+            // Cancel the pending debounce: otherwise the delayed commit fired after the transcript
+            // had already been cleared and pushed the stale line back onto the glasses.
+            debounceJob?.cancel()
+            debounceJob = null
             lastCommittedText = ""
             activeStrategy?.reset()
             return
@@ -70,9 +75,11 @@ class TranscriptStabilizer(
         onCommit(trimmedChunk, remainder)
     }
 
+    @Synchronized
     fun clear() {
         lastCommittedText = ""
         activeStrategy?.reset()
         debounceJob?.cancel()
+        debounceJob = null
     }
 }
