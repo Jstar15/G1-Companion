@@ -173,9 +173,9 @@ fun G1App(
     val walkieContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val walkieController = androidx.compose.runtime.remember {
         com.example.fahrplan.viewmodel.WalkieTalkieController(
-            context = walkieContext,
+            appContext = walkieContext,
             settings = settingsViewModel,
-            live = liveTranslationViewModel,
+            repository = repository,
             scope = walkieScope
         )
     }
@@ -931,7 +931,6 @@ fun G1App(
             }
             com.example.fahrplan.ui2.screens.G1WalkieTalkieScreen(
                 controller = walkieController,
-                settings = settingsViewModel,
                 onOpenSettings = {
                     navController.navigate(Screen.UiWalkieTalkieSettings.route)
                 },

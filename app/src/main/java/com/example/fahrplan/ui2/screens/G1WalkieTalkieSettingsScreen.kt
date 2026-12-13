@@ -35,7 +35,7 @@ import com.example.fahrplan.ui2.theme.G1Type
 import com.example.fahrplan.viewmodel.SettingsViewModel
 import com.example.fahrplan.viewmodel.WalkieTalkieController
 
-private enum class WalkiePicker { ALang, AMic, BLang, BMic, Model }
+private enum class WalkiePicker { ALang, AMic, AAsr, ATranslate, BLang, BMic, BAsr, BTranslate }
 
 /** Per-side microphone and language assignment for Walkie Talkie. */
 @Composable
@@ -85,6 +85,20 @@ fun G1WalkieTalkieSettingsScreen(
             },
             onBack = { picker = null }
         )
+        WalkiePicker.AAsr -> G1SingleSelectScreen(
+            title = "Person A speech model",
+            options = settings.whisperModelOptions,
+            selected = controller.sideA.asrModel,
+            onSelect = { controller.setAsrModel(0, it); picker = null },
+            onBack = { picker = null }
+        )
+        WalkiePicker.ATranslate -> G1SingleSelectScreen(
+            title = "Person A translation model",
+            options = settings.translateModelOptions,
+            selected = controller.sideA.translationModel,
+            onSelect = { controller.setTranslationModel(0, it); picker = null },
+            onBack = { picker = null }
+        )
         WalkiePicker.BMic -> G1SingleSelectScreen(
             title = "Person B microphone",
             options = micNames,
@@ -100,11 +114,18 @@ fun G1WalkieTalkieSettingsScreen(
             },
             onBack = { picker = null }
         )
-        WalkiePicker.Model -> G1SingleSelectScreen(
-            title = "Speech model",
+        WalkiePicker.BAsr -> G1SingleSelectScreen(
+            title = "Person B speech model",
             options = settings.whisperModelOptions,
-            selected = settings.whisperModel.value,
-            onSelect = { settings.setWhisperModel(it); picker = null },
+            selected = controller.sideB.asrModel,
+            onSelect = { controller.setAsrModel(1, it); picker = null },
+            onBack = { picker = null }
+        )
+        WalkiePicker.BTranslate -> G1SingleSelectScreen(
+            title = "Person B translation model",
+            options = settings.translateModelOptions,
+            selected = controller.sideB.translationModel,
+            onSelect = { controller.setTranslationModel(1, it); picker = null },
             onBack = { picker = null }
         )
         null -> G1Theme {
@@ -129,6 +150,18 @@ fun G1WalkieTalkieSettingsScreen(
                                 ?.second ?: "Phone",
                             onClick = { picker = WalkiePicker.AMic }
                         )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Speech model",
+                            value = controller.sideA.asrModel,
+                            onClick = { picker = WalkiePicker.AAsr }
+                        )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Translation model",
+                            value = controller.sideA.translationModel,
+                            onClick = { picker = WalkiePicker.ATranslate }
+                        )
                     }
 
                     G1SectionHeader("Person B")
@@ -145,6 +178,18 @@ fun G1WalkieTalkieSettingsScreen(
                                 ?.second ?: "Phone",
                             onClick = { picker = WalkiePicker.BMic }
                         )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Speech model",
+                            value = controller.sideB.asrModel,
+                            onClick = { picker = WalkiePicker.BAsr }
+                        )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Translation model",
+                            value = controller.sideB.translationModel,
+                            onClick = { picker = WalkiePicker.BTranslate }
+                        )
                     }
 
                     G1SectionHeader("Conversation")
@@ -155,16 +200,10 @@ fun G1WalkieTalkieSettingsScreen(
                                 labelFor(controller.sideA.languageCode),
                             onClick = { controller.swapLanguages() }
                         )
-                        G1GroupDivider(indent = false)
-                        SettingRow(
-                            label = "Speech model",
-                            value = settings.whisperModelLabel(),
-                            onClick = { picker = WalkiePicker.Model }
-                        )
                     }
                     G1HelperText(
-                        "Pick a model that supports both languages (Native or the cloud model " +
-                            "for mixed pairs; Local Offline is Thai-only)."
+                        "Use one Glasses mic and one Phone mic for simultaneous capture. Models are " +
+                            "independent per person; Local Offline is Thai/English only."
                     )
                     Spacer(Modifier.height(24.dp))
                 }
