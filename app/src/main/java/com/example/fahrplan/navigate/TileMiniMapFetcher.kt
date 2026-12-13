@@ -133,14 +133,21 @@ class TileMiniMapFetcher {
         size: Int = MiniMapMath.DEFAULT_SIZE,
         routePoints: List<GeoPoint> = emptyList(),
         targetBearingDeg: Float? = null,
+        /** Screen pixels per tile pixel. Keep the same value at different [size]s to keep framing. */
+        viewScale: Float = 0.75f,
         foregroundColor: Int = Color.parseColor("#2EFF7A"),
         roadColor: Int = 0,
         markerColor: Int = 0,
+        routeColor: Int = 0,
         backgroundColor: Int = Color.BLACK,
         drawFrame: Boolean = true
     ): Bitmap? = withContext(Dispatchers.IO) {
         val effectiveRoad = if (roadColor == 0) foregroundColor else roadColor
         val effectiveMarker = if (markerColor == 0) foregroundColor else markerColor
+        val effectiveRoute = if (routeColor == 0) foregroundColor else routeColor
+        // Stroke/arrow weight, relative to the 136 px lens target. Capped on the preview so lines
+        // stay navigation-bold without turning into blobs.
+        val px = (size / MiniMapMath.DEFAULT_SIZE.toFloat()).coerceIn(1f, 1.75f)
         val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
         val cxTile = floor(pos.tileX).toInt()
         val cyTile = floor(pos.tileY).toInt()
@@ -159,7 +166,7 @@ class TileMiniMapFetcher {
         val matrix = Matrix().apply {
             postTranslate(-userGridX, -userGridY)
             postRotate(-headingDegrees)
-            postScale(0.75f, 0.75f)
+            postScale(viewScale, viewScale)
             postTranslate(size / 2f, size * MiniMapMath.ANCHOR_Y_RATIO)
         }
         rotCanvas.drawBitmap(stitched, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
@@ -215,7 +222,7 @@ class TileMiniMapFetcher {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
                     style = Paint.Style.STROKE
-                    strokeWidth = 9f
+                    strokeWidth = 9f * px
                     strokeCap = Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
                 }
@@ -223,9 +230,9 @@ class TileMiniMapFetcher {
             overlay.drawPath(
                 routePath,
                 Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = foregroundColor
+                    color = effectiveRoute
                     style = Paint.Style.STROKE
-                    strokeWidth = 4.5f
+                    strokeWidth = 4.5f * px
                     strokeCap = Paint.Cap.ROUND
                     strokeJoin = Paint.Join.ROUND
                 }
@@ -234,10 +241,10 @@ class TileMiniMapFetcher {
 
         // Draw crisp upward user chevron + subtle frame
         val arrowPath = Path().apply {
-            moveTo(cx, cy - 11f)
-            lineTo(cx + 8f, cy + 7f)
-            lineTo(cx, cy + 3f)
-            lineTo(cx - 8f, cy + 7f)
+            moveTo(cx, cy - 11f * px)
+            lineTo(cx + 8f * px, cy + 7f * px)
+            lineTo(cx, cy + 3f * px)
+            lineTo(cx - 8f * px, cy + 7f * px)
             close()
         }
         overlay.drawPath(
@@ -245,7 +252,7 @@ class TileMiniMapFetcher {
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.BLACK
                 style = Paint.Style.STROKE
-                strokeWidth = 4.5f
+                strokeWidth = 4.5f * px
                 strokeJoin = Paint.Join.ROUND
             }
         )
@@ -263,7 +270,7 @@ class TileMiniMapFetcher {
                     color = foregroundColor
                     alpha = 90
                     style = Paint.Style.STROKE
-                    strokeWidth = 1.5f
+                    strokeWidth = 1.5f * px
                 }
             )
         }

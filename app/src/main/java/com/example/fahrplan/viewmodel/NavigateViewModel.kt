@@ -104,6 +104,8 @@ class NavigateViewModel(
     @Volatile private var lastRenderedFrameKey: String? = null
     @Volatile private var lastHandledCueKey: String? = null
     @Volatile private var instructionCardinalBearing: Float? = null
+    @Volatile private var lastFallbackStreet: String? = null
+    @Volatile private var lastFallbackAtMs = 0L
 
     private val _roadCount = MutableStateFlow(0)
     val roadCount: StateFlow<Int> = _roadCount.asStateFlow()
@@ -229,6 +231,8 @@ class NavigateViewModel(
             }
             lastHandledCueKey = null
             lastRenderedFrameKey = null
+            lastFallbackStreet = null
+            lastFallbackAtMs = 0L
             // Preserve explicitDestinationPoint during the 15s Google Maps launch handoff
             // (Google Maps briefly removes its old notification before posting the new route).
             val launchAgeMs = System.currentTimeMillis() - explicitDestinationSetMs
@@ -452,14 +456,49 @@ class NavigateViewModel(
         }
 
         // Only draw a highlighted route when we know the actual final destination (via Accessibility or AI Assistant).
-        // Never guess a random single street centroid from a notification — that colors the wrong road!
+        // Without it, fall back to routing to the next turn street from the live Google Maps cue so the
+        // lens still shows a coloured, road-following leg instead of a bare map.
         val explicitDest = explicitDestinationPoint
         if (explicitDest != null) {
+            lastFallbackStreet = null
             val isRerouting = cue.rawInstruction.contains("rerouting", ignoreCase = true)
             if (activeRoutePoints.size < 2 || isRerouting) {
                 maybeRerouteIfOffPath(origin, force = true)
             }
             return
+        }
+
+        val street = cue.streetName.trim()
+            .replace(Regex("^(towards|toward|onto|on|to)\\s+", RegexOption.IGNORE_CASE), "")
+            .trim()
+        if (street.length < 3) return
+
+        val now = System.currentTimeMillis()
+        val offRoute = activeRoutePoints.size >= 2 &&
+            NavigationMotionFilter.snapToRoute(origin, activeRoutePoints, maxSnapMeters = 45.0) == null
+        val needsRoute = activeRoutePoints.size < 2 || offRoute ||
+            street != lastFallbackStreet || now - lastFallbackAtMs > 45_000L
+        if (!needsRoute) return
+
+        lastFallbackStreet = street
+        lastFallbackAtMs = now
+        val point = geocodeWithAndroidLocal(street, origin)
+            ?: streetRouteFetcher.searchDestination(street, biasNear = origin, boxHalfDeg = 0.03)?.point
+        if (point == null) {
+            Log.w(TAG, "No geocode for next turn street '$street'")
+            return
+        }
+        targetStreetPoint = point
+        val route = streetRouteFetcher.fetchRoutePolyline(
+            origin = origin,
+            destination = point,
+            driving = _isDrivingZoom.value
+        )
+        if (route.size >= 2) {
+            activeRoutePoints = route
+            lastRenderedFrameKey = null
+            Log.i(TAG, "Fetched next-leg route to '$street' (${route.size} points)")
+            rerenderMiniMap()
         }
     }
 
@@ -509,7 +548,27 @@ class NavigateViewModel(
         _mapStatus.value = "Redrawing mini-map..."
         try {
             val targetBearing = computeCurrentTargetBearing(pt)
-            // Phone preview: large, crisp, grey palette (looks good in the app UI).
+            // Lens first: the 136 px render is cheap and must feel immediate. Rendering the large
+            // preview first used to delay every lens update by a full tile stitch + rotation.
+            val lensBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = zoom,
+                size = MiniMapMath.DEFAULT_SIZE,
+                routePoints = route,
+                targetBearingDeg = targetBearing,
+                // Same geographic footprint as the phone preview, rasterised at 136 px.
+                viewScale = 0.75f * MiniMapMath.DEFAULT_SIZE / PREVIEW_SIZE
+            )
+            if (lensBmp != null &&
+                _isMirroringActive.value &&
+                repository.displayManager.isNavigateModeActive()
+            ) {
+                val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
+                repository.displayManager.updateNavigateMiniMap(rle)
+            }
+
+            // Phone preview: large, crisp, grey palette with a blue highlighted route.
             val previewBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
                 location = pt,
                 headingDegrees = heading,
@@ -517,23 +576,12 @@ class NavigateViewModel(
                 size = PREVIEW_SIZE,
                 routePoints = route,
                 targetBearingDeg = targetBearing,
-                // Phone preview uses the reference's grey map palette; the lens still gets green.
                 foregroundColor = android.graphics.Color.WHITE,
                 roadColor = android.graphics.Color.parseColor("#5A5A5A"),
                 markerColor = android.graphics.Color.parseColor("#5C8EDC"),
+                routeColor = android.graphics.Color.parseColor("#5C8EDC"),
                 backgroundColor = android.graphics.Color.parseColor("#232323"),
                 drawFrame = false
-            )
-            // Lens bitmap: render small (136 px) natively instead of downscaling the 408 px preview.
-            // Downscaling kept too many fine roads and thinned the route/arrow into noise; the native
-            // 136 px render is bold, green and matches the good map from earlier.
-            val lensBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
-                location = pt,
-                headingDegrees = heading,
-                zoom = zoom,
-                size = MiniMapMath.DEFAULT_SIZE,
-                routePoints = route,
-                targetBearingDeg = targetBearing
             )
             if (previewBmp != null) {
                 lastRenderedFrameKey = frameKey
@@ -542,14 +590,7 @@ class NavigateViewModel(
                 _mapRedrawCount.value = count
                 val routeTag = if (route.size >= 2) " · route locked" else ""
                 _mapStatus.value = "Steady (z$zoom · $count redraw${if (count == 1) "" else "s"}$routeTag)"
-                if (lensBmp != null &&
-                    _isMirroringActive.value &&
-                    repository.displayManager.isNavigateModeActive()
-                ) {
-                    val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
-                    repository.displayManager.updateNavigateMiniMap(rle)
-                }
-            } else {
+            } else if (lensBmp == null) {
                 _mapStatus.value = "Waiting for road tiles..."
             }
         } finally {
