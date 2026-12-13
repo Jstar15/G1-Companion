@@ -170,6 +170,8 @@ dependencies {
     implementation("com.google.mlkit:language-id:17.0.4")
     implementation("com.google.mlkit:translate:17.0.2")
     // ONNX Runtime
+    // Neural adaptive speech DSP (DeepFilterNet3 + Silero VAD + gated AGC) as a standalone library.
+    implementation("com.github.Jstar15:adaptive-speech-dsp:1.0.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-extensions-android:0.12.4")
     // Sherpa-ONNX offline ASR (static-linked ORT avoids libonnxruntime.so conflict)

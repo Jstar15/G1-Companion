@@ -29,6 +29,19 @@ class MicLoopbackController(
 ) {
     enum class AudioSource { PHONE, GLASSES, BLUETOOTH, MIXED }
 
+/**
+ * Maps the app's audio-source enum onto the DSP library's public MicProfile.
+ *
+ * The library deliberately knows nothing about the glasses, so the wearable case becomes
+ * WEARABLE_QUIET, which carries the quiet-mic gain calibration (64x ceiling, -72 dBFS gate).
+ */
+fun AudioSource.toMicProfile(): com.jstar.speechdsp.MicProfile = when (this) {
+    AudioSource.PHONE -> com.jstar.speechdsp.MicProfile.PHONE
+    AudioSource.GLASSES -> com.jstar.speechdsp.MicProfile.WEARABLE_QUIET
+    AudioSource.BLUETOOTH -> com.jstar.speechdsp.MicProfile.BLUETOOTH
+    AudioSource.MIXED -> com.jstar.speechdsp.MicProfile.MIXED
+}
+
     private var audioService: AudioRecorderService? = null
     private var isBound = false
 
@@ -224,4 +237,17 @@ class MicLoopbackController(
         }
         context.stopService(Intent(context, AudioRecorderService::class.java))
     }
+}
+
+/**
+ * Maps the app's audio-source enum onto the DSP library's public `MicProfile`.
+ *
+ * The library deliberately knows nothing about the glasses, so the wearable case becomes
+ * `WEARABLE_QUIET`, which carries the quiet-mic gain calibration (64x ceiling, -72 dBFS gate).
+ */
+fun MicLoopbackController.AudioSource.toMicProfile(): com.jstar.speechdsp.MicProfile = when (this) {
+    MicLoopbackController.AudioSource.PHONE -> com.jstar.speechdsp.MicProfile.PHONE
+    MicLoopbackController.AudioSource.GLASSES -> com.jstar.speechdsp.MicProfile.WEARABLE_QUIET
+    MicLoopbackController.AudioSource.BLUETOOTH -> com.jstar.speechdsp.MicProfile.BLUETOOTH
+    MicLoopbackController.AudioSource.MIXED -> com.jstar.speechdsp.MicProfile.MIXED
 }

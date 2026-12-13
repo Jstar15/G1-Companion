@@ -31,14 +31,6 @@ add_library(lc3 SHARED
         liblc3/spec.c
         liblc3/tables.c
         liblc3/tns.c
-
-        rnnoise/celt_lpc.c
-        rnnoise/denoise.c
-        rnnoise/kiss_fft.c
-        rnnoise/pitch.c
-        rnnoise/rnn.c
-        rnnoise/rnn_data.c
-        rnnoise/rnn_reader.c
         sentencepiece/src/SentencePieceProcessorInterface.cpp
 )
 

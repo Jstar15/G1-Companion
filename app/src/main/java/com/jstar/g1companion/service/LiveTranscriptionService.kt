@@ -16,24 +16,24 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.jstar.g1companion.cpp.Cpp
 import com.jstar.g1companion.transcribe.TranscriberEngine
-import com.jstar.g1companion.audio.AudioEnvironmentMode
-import com.jstar.g1companion.audio.AudioTelemetrySnapshot
-import com.jstar.g1companion.audio.AutoAudioEnvironmentEngine
-import com.jstar.g1companion.audio.CausalDereverbFilter
-import com.jstar.g1companion.audio.DspTargetProfile
-import com.jstar.g1companion.audio.NeuralAdaptiveAudioEngine
-import com.jstar.g1companion.audio.RawAudioSideTap
+import com.jstar.speechdsp.AudioEnvironmentMode
+import com.jstar.speechdsp.AudioTelemetrySnapshot
+import com.jstar.speechdsp.AutoAudioEnvironmentEngine
+import com.jstar.speechdsp.CausalDereverbFilter
+import com.jstar.speechdsp.DspTargetProfile
+import com.jstar.speechdsp.NeuralAdaptiveAudioEngine
+import com.jstar.speechdsp.RawAudioSideTap
 import com.jstar.g1companion.audio.RawWavRecorder
-import com.jstar.g1companion.audio.SpeechGatedGainController
-import com.jstar.g1companion.audio.VocalPresenceEqFilter
-import com.jstar.g1companion.audio.YamnetScores
+import com.jstar.speechdsp.SpeechGatedGainController
+import com.jstar.speechdsp.VocalPresenceEqFilter
+import com.jstar.speechdsp.YamnetScores
 import com.jstar.g1companion.service.MicLoopbackController
-import com.jstar.g1companion.utils.AdaptiveGainController
+import com.jstar.speechdsp.AdaptiveGainController
 import com.jstar.g1companion.utils.AudioCapturePipeline
-import com.jstar.g1companion.utils.AudioUtils
-import com.jstar.g1companion.utils.DeepFilterNetHelper
-import com.jstar.g1companion.utils.HighPassFilter
-import com.jstar.g1companion.utils.RNNoiseHelper
+import com.jstar.speechdsp.AudioUtils
+import com.jstar.speechdsp.DeepFilterNetHelper
+import com.jstar.speechdsp.HighPassFilter
+import com.jstar.speechdsp.RNNoiseHelper
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -219,7 +219,7 @@ class LiveTranscriptionService : Service() {
         coroutineScope: CoroutineScope,
         jobId: Int,
         useBluetoothHeadset: Boolean = false,
-        mixBus: com.jstar.g1companion.audio.PcmMixBus? = null
+        mixBus: com.jstar.speechdsp.PcmMixBus? = null
     ) {
         val btDevice = if (useBluetoothHeadset) {
             audioPipeline.startBluetoothMic(preferredBluetoothDeviceId)
@@ -365,7 +365,7 @@ class LiveTranscriptionService : Service() {
             return
         }
 
-        val mixBus = com.jstar.g1companion.audio.PcmMixBus(secondaryGain = 8.0f)
+        val mixBus = com.jstar.speechdsp.PcmMixBus(secondaryGain = 8.0f)
         var decoderState = 0L
         val secondaryJob = coroutineScope.launch {
             try {
@@ -483,9 +483,9 @@ class LiveTranscriptionService : Service() {
         dereverbFilter.reset()
         vocalEqFilter.reset()
         if (autoAdaptiveAudioEnabled && neuralAdaptiveAudioEnabled) {
-            getOrCreateNeuralEngine().reset(source)
+            getOrCreateNeuralEngine().reset(source.toMicProfile())
         }
-        speechGatedAgc.reset(source)
+        speechGatedAgc.reset(source.toMicProfile())
         latestYamnet = YamnetScores()
         latestNoiseFloorDb = -55f
         lastTelemetryEmitMs = 0L
@@ -602,7 +602,7 @@ class LiveTranscriptionService : Service() {
             val outRmsDb = SpeechGatedGainController.computeRmsDb(processedPcm)
             audioTelemetry.value = AudioTelemetrySnapshot(
                 isAutoEnabled = autoOn,
-                micSource = source,
+                micSource = source.toMicProfile(),
                 mode = profile.mode,
                 rawRmsDb = rawRmsDb,
                 outRmsDb = outRmsDb,

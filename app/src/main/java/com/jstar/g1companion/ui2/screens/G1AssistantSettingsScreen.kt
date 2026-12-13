@@ -7,14 +7,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /**
- * Companion AI settings: which model it talks to, history management, and an explicit entry point
- * into the chat. Settings rows should configure a feature, not jump straight into it.
+ * Companion AI settings: which model it talks to, which language it listens for, and history.
+ *
+ * The spoken language matters because the DeepSeek chat mode runs the regular recogniser in front of
+ * the chat request; the realtime model detects the language itself.
  */
 @Composable
 fun G1AssistantSettingsScreen(
     model: String,
+    language: String,
     historyCount: Int,
     onModel: () -> Unit,
+    onLanguage: () -> Unit,
     onClearHistory: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -24,7 +28,8 @@ fun G1AssistantSettingsScreen(
         title = "Companion AI",
         sections = listOf(
             "Model" to listOf(
-                G1SettingRow(label = "AI Model", value = model, onClick = onModel)
+                G1SettingRow(label = "AI Model", value = model, onClick = onModel),
+                G1SettingRow(label = "Spoken language", value = language, onClick = onLanguage)
             ),
             "History" to listOf(
                 G1SettingRow(

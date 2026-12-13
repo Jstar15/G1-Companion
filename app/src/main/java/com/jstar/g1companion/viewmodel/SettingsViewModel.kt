@@ -162,6 +162,36 @@ class SettingsViewModel(
     )
     val deepSeekApiKey = _deepSeekApiKey.asStateFlow()
 
+    /**
+     * Language the assistant's recogniser listens for. Deliberately separate from the translate
+     * source language: talking to the assistant and translating a conversation are different tasks,
+     * and English is the sane default for the assistant.
+     */
+    private val _assistantLanguage = MutableStateFlow(
+        com.jstar.g1companion.transcribe.AssistantLanguage.normalize(
+            prefs.getString("assistant_language", null)
+        )
+    )
+    val assistantLanguage = _assistantLanguage.asStateFlow()
+
+    /** Code -> display name, derived from the same catalogue the rest of settings uses. */
+    private fun assistantLanguageNames(): Map<String, String> = supportedLanguages.entries
+        .associate { (name, code) -> code.lowercase() to name }
+
+    fun assistantLanguageLabel(code: String? = _assistantLanguage.value): String =
+        com.jstar.g1companion.transcribe.AssistantLanguage.label(code, assistantLanguageNames())
+
+    /** Names offered by the picker, alphabetically. */
+    fun assistantLanguageNamesInOrder(): List<String> = supportedLanguages.keys.sorted()
+
+    fun assistantLanguageCodeFor(name: String): String? = supportedLanguages[name]
+
+    fun setAssistantLanguage(code: String) {
+        val normalized = com.jstar.g1companion.transcribe.AssistantLanguage.normalize(code)
+        _assistantLanguage.value = normalized
+        prefs.edit().putString("assistant_language", normalized).apply()
+    }
+
     private val _shortcutActions = MutableStateFlow(loadShortcutActions())
     val shortcutActions = _shortcutActions.asStateFlow()
 
