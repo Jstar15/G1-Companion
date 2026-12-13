@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +33,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
@@ -246,11 +245,16 @@ private fun TranscriptPanel(
     onSpeak: (TranslatedPhrase) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
+    val scrollState = rememberScrollState()
     val lastId = phrases.lastOrNull()?.id
-    LaunchedEffect(lastId, partialTranscript, isListening) {
-        val total = phrases.size + if (partialTranscript.isNotBlank()) 1 else 0
-        if (total > 0) listState.animateScrollToItem(total - 1)
+    val lastText = phrases.lastOrNull()?.translatedText
+    LaunchedEffect(lastId, lastText, partialTranscript, isListening) {
+        if (phrases.isNotEmpty() || partialTranscript.isNotBlank()) {
+            // Keep the newest translation — including the bottom of a long chip — in view.
+            snapshotFlow { scrollState.maxValue }.collectLatest { max ->
+                if (max > 0) scrollState.animateScrollTo(max)
+            }
+        }
     }
 
     Column(
@@ -299,13 +303,13 @@ private fun TranscriptPanel(
                 )
             }
         } else {
-            LazyColumn(
-                state = listState,
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp)
             ) {
-                items(items = phrases, key = { it.id }) { phrase ->
+                phrases.forEach { phrase ->
                     PhraseRow(phrase, isSpeaking, onSpeak)
                     Box(
                         modifier = Modifier
@@ -315,18 +319,16 @@ private fun TranscriptPanel(
                     )
                 }
                 if (partialTranscript.isNotBlank()) {
-                    item("partial") {
-                        Text(
-                            text = partialTranscript,
-                            style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
-                            color = G1Colors.TextDim,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp)
-                        )
-                    }
+                    Text(
+                        text = partialTranscript,
+                        style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
+                        color = G1Colors.TextDim,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp)
+                    )
                 }
             }
         }
