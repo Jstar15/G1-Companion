@@ -164,8 +164,53 @@ object AudioConverter {
     }
 }
 
-object OnnxKeys {
-    fun get(layer: Int, type: String, key: String): String {
+/**
+ * NLLB-200's decoder prompt sequence.
+ *
+ * The decoder is conditioned on `[decoder_start_token_id, tgt_lang_id, ...]`. Feeding the language id
+ * as the very first token (what this app used to do) skips the start token, shifts the prompt by one
+ * position and corrupts the first generated token, because the KV-cache slot 0 is filled with the
+ * wrong embedding.
+ *
+ * Step 1 therefore only seeds the cache with [DECODER_START_TOKEN] and its prediction is discarded;
+ * step 2 feeds the target language id and its prediction is the first real output token.
+ *
+ * Pure Kotlin so the contract is unit-testable without ONNX.
+ */
+internal object NllbDecoderPrompt {
+    /** `</s>` in the NLLB sentencepiece model, i.e. `decoder_start_token_id`. */
+    const val DECODER_START_TOKEN = 2
+
+    /** Only NLLB uses the `[BOS, tgt_lang_id]` prompt; MADLAD/SEAMLESS embed the language in the text. */
+    fun usesLanguagePrompt(mode: Int, languageId: Int): Boolean =
+        mode == NllbMode.NLLB_CACHE && languageId >= 0
+
+    /** True when [step] only seeds the KV cache and its prediction must be thrown away. */
+    fun isBootstrapStep(step: Int, mode: Int, languageId: Int): Boolean =
+        step == 1 && usesLanguagePrompt(mode, languageId)
+
+    /** True when the token predicted at [step] belongs in the output. */
+    fun recordsOutput(step: Int, mode: Int, languageId: Int): Boolean =
+        !isBootstrapStep(step, mode, languageId)
+
+    /**
+     * The input token for [step]: the decoder start token at step 1, the language id at step 2 (NLLB
+     * only), and the previously generated token afterwards.
+     */
+    fun inputToken(step: Int, mode: Int, languageId: Int, previousToken: Int): Int = when {
+        step == 1 -> DECODER_START_TOKEN
+        isBootstrapStep(step - 1, mode, languageId) -> languageId
+        else -> previousToken
+    }
+}
+
+/** Mode ids shared with `Translator` (kept here so [NllbDecoderPrompt] stays dependency-free). */
+internal object NllbMode {
+    const val NLLB_CACHE = 6
+    const val MADLAD_CACHE = 5
+}
+
+object OnnxKeys {    fun get(layer: Int, type: String, key: String): String {
         return "$type.$layer.$key" // Fallback, but should ideally be pre-cached
     }
     

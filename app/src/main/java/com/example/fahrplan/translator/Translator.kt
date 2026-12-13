@@ -308,14 +308,19 @@ class Translator(
         val nLayers = 12
         val hiddenSize = 64
 
-        // NLLB conditions the decoder on the target language token, not on a bare BOS. Seeding
-        // inputIds with BOS and only switching to the language id after the first step produced one
-        // corrupted leading token and shifted every later token by one position.
+        // NLLB conditions the decoder on the prompt [decoder_start_token_id = </s> = 2, tgt_lang_id,
+        // ...]. The old code seeded the language id as the very first token, which skipped the start
+        // token, shifted the prompt by one position and corrupted the first generated token.
         val languageId = tokenizer.getLanguageID(outputLanguage.code)
-        val seedToken = if (mode == NLLB_CACHE && languageId >= 0) languageId else 2
         if (mode == NLLB_CACHE && languageId < 0) {
             Log.w("Translator", "Unknown output language ${outputLanguage.code}; falling back to BOS")
         }
+        val seedToken = NllbDecoderPrompt.inputToken(
+            step = 1,
+            mode = mode,
+            languageId = languageId,
+            previousToken = NllbDecoderPrompt.DECODER_START_TOKEN
+        )
 
         var inputIds = intArrayOf(seedToken)
         var inputIDsTensor: OnnxTensor? = TensorUtils.convertIntArrayToTensor(env, inputIds)
@@ -398,7 +403,11 @@ class Translator(
 
                     val logitsBuffer = logits.floatBuffer
                     max = Utils.findMaxIndex(logitsBuffer)
-                    completeOutput.add(max)
+                    // Step 1 only seeds KV-cache position 0 with the decoder start token; its
+                    // prediction is the (overridden) language token and must not enter the output.
+                    if (NllbDecoderPrompt.recordsOutput(j, mode, languageId)) {
+                        completeOutput.add(max)
+                    }
                 } finally {
                     runCatching { lmHeadResult?.close() }
                     runCatching { embedResult?.close() }
@@ -406,15 +415,25 @@ class Translator(
                     runCatching { useLmHeadFalse?.close() }
                 }
 
-                inputIds = intArrayOf(max)
+                // Step 2 feeds the target language id; every later step feeds the last token.
+                inputIds = intArrayOf(
+                    NllbDecoderPrompt.inputToken(
+                        step = j + 1,
+                        mode = mode,
+                        languageId = languageId,
+                        previousToken = max
+                    )
+                )
                 // Every step gets a fresh tensor; the previous one is released here instead of
                 // leaking one OnnxTensor per generated token.
                 val previousTensor = inputIDsTensor
                 inputIDsTensor = TensorUtils.convertIntArrayToTensor(env, inputIds)
                 runCatching { previousTensor?.close() }
 
-                val partialResult = tokenizer.decode(completeOutput.toIntArray())
-                mainHandler.post { listener.onTranslatedText(textToTranslate, joinedResult + partialResult, false) }
+                if (completeOutput.isNotEmpty()) {
+                    val partialResult = tokenizer.decode(completeOutput.toIntArray())
+                    mainHandler.post { listener.onTranslatedText(textToTranslate, joinedResult + partialResult, false) }
+                }
                 j++
             }
         } finally {
