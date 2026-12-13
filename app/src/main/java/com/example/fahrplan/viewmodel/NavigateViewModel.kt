@@ -22,6 +22,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.core.G1DistanceUnit
 import com.example.fahrplan.core.G1TurnIcon
+import com.example.fahrplan.navigate.DestinationInfo
 import com.example.fahrplan.navigate.DestinationRouteFetcher
 import com.example.fahrplan.navigate.GeoMath
 import com.example.fahrplan.navigate.GeoPoint
@@ -70,6 +71,10 @@ class NavigateViewModel(
     val currentCue: StateFlow<NavigationCue?> = GoogleMapsNavBus.currentCue
     /** Destination read from Google Maps' Directions UI by the Accessibility service. */
     val googleDestination: StateFlow<String?> = GoogleMapsNavBus.destinationName
+
+    private val _googleDestinationAddress = MutableStateFlow<String?>(null)
+    /** Full geocoded address for [googleDestination], filled automatically after Google selects it. */
+    val googleDestinationAddress: StateFlow<String?> = _googleDestinationAddress.asStateFlow()
     val isListenerConnected: StateFlow<Boolean> = GoogleMapsNavBus.isListenerConnected
 
     private val _isMapsMirrorEnabled = MutableStateFlow(prefs.getBoolean("maps_mirror_enabled", false))
@@ -313,15 +318,7 @@ class NavigateViewModel(
                 _ownNavStatus.value = "Waiting for a GPS fix..."
                 return@launch
             }
-            val destination = streetRouteFetcher.searchDestination(
-                query = q,
-                biasNear = origin,
-                boxHalfDeg = 1.0
-            ) ?: streetRouteFetcher.searchDestination(
-                query = q,
-                biasNear = null,
-                boxHalfDeg = 0.0
-            )
+            val destination = resolveDestinationInfo(q, origin)
             if (destination == null) {
                 _ownNavStatus.value = "Destination not found"
                 return@launch
@@ -634,7 +631,36 @@ class NavigateViewModel(
     }
 
     @Suppress("DEPRECATION")
-    private fun geocodeWithAndroidLocal(query: String, near: GeoPoint?): GeoPoint? {
+    /** Country of the current position, used to disambiguate landmark names like "Big Ben". */
+    private fun countryNameFor(origin: GeoPoint): String? = try {
+        if (!android.location.Geocoder.isPresent()) null
+        else android.location.Geocoder(getApplication(), java.util.Locale.getDefault())
+            .getFromLocation(origin.lat, origin.lon, 1)
+            ?.firstOrNull()
+            ?.countryName
+    } catch (_: Exception) {
+        null
+    }
+
+    private suspend fun resolveDestinationInfo(query: String, origin: GeoPoint): DestinationInfo? {
+        val country = countryNameFor(origin)
+        val queries = buildList {
+            if (!country.isNullOrBlank()) add("$query, $country")
+            add(query)
+        }
+        for (q in queries) {
+            val info = streetRouteFetcher.searchDestination(
+                query = q,
+                biasNear = origin,
+                boxHalfDeg = 0.5
+            )
+            if (info != null) return info
+        }
+        return geocodeWithAndroidLocal(query, origin)
+            ?: streetRouteFetcher.searchDestination(query, biasNear = null, boxHalfDeg = 0.0)
+    }
+
+    private fun geocodeWithAndroidLocal(query: String, near: GeoPoint?): DestinationInfo? {
         return try {
             if (!android.location.Geocoder.isPresent()) return null
             val geocoder = android.location.Geocoder(getApplication(), java.util.Locale.getDefault())
@@ -644,9 +670,22 @@ class NavigateViewModel(
             } else {
                 geocoder.getFromLocationName(query, 5)
             } ?: return null
-            val pts = results.map { GeoPoint(it.latitude, it.longitude) }
-            if (pts.isEmpty()) return null
-            if (near == null) pts.first() else pts.minByOrNull { GeoMath.distanceMeters(near, it) }
+            if (results.isEmpty()) return null
+            val chosen = if (near == null) {
+                results.first()
+            } else {
+                results.minByOrNull {
+                    GeoMath.distanceMeters(near, GeoPoint(it.latitude, it.longitude))
+                } ?: return null
+            }
+            val point = GeoPoint(chosen.latitude, chosen.longitude)
+            val shortName = chosen.featureName ?: chosen.locality ?: query
+            val address = runCatching { chosen.getAddressLine(0) }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: listOfNotNull(chosen.featureName, chosen.locality, chosen.adminArea, chosen.countryName)
+                    .joinToString(", ")
+                    .ifBlank { query }
+            DestinationInfo(shortName, point, address)
         } catch (e: Exception) {
             Log.w(TAG, "Android Geocoder failed for '$query': ${e.message}")
             null
@@ -661,18 +700,19 @@ class NavigateViewModel(
             return
         }
         _mapStatus.value = "Finding route to $destQuery..."
-        // Try Android's built-in Play Services Geocoder FIRST (free, zero API keys, knows local Google Maps businesses!)
-        // then fall back to OpenStreetMap Nominatim.
-        val point = geocodeWithAndroidLocal(destQuery, origin)
-            ?: streetRouteFetcher.searchDestination(destQuery, biasNear = origin, boxHalfDeg = 0.25)?.point
-        if (point == null) {
+        // Prefer OpenStreetMap, appending the current country so landmark names like "Big Ben"
+        // resolve to the local London clock rather than other places with the same name.
+        val info = resolveDestinationInfo(destQuery, origin)
+        if (info == null) {
             Log.w(TAG, "Could not geocode destination '$destQuery'")
             _mapStatus.value = "Route not found for '$destQuery' (street map only)"
             return
         }
+        _googleDestinationAddress.value = info.address
+        val point = info.point
         explicitDestinationPoint = point
         explicitDestinationSetMs = System.currentTimeMillis()
-        Log.i(TAG, "Resolved full destination '$destQuery' (${point.lat}, ${point.lon})")
+        Log.i(TAG, "Resolved full destination '$destQuery' -> ${info.address} (${point.lat}, ${point.lon})")
         val freshRoute = streetRouteFetcher.fetchRoutePolyline(
             origin = origin,
             destination = point,

@@ -89,7 +89,7 @@ fun G1NavigateScreen(
     var destinationQuery by rememberSaveable { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(detectedDestination) {
-        if (!isOwnNavigating && destinationQuery.isBlank() && !detectedDestination.isNullOrBlank()) {
+        if (!isOwnNavigating && !detectedDestination.isNullOrBlank()) {
             destinationQuery = detectedDestination
         }
     }
