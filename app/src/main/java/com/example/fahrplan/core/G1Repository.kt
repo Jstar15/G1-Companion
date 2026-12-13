@@ -37,6 +37,16 @@ class G1Repository(private val application: Application) {
     var connectedG1: G1? = null
         private set
 
+    /**
+     * The G1 instance that owns the GATT client, even after its state flow reported DISCONNECTED.
+     *
+     * [connectedG1] is cleared as soon as the device reports a lost connection, so a manual
+     * `disconnect()` (or a second `connectToGlasses()`) had nothing left to tear down and the old
+     * `G1` kept its GATT connection. This reference is cleared only when it is actually disconnected.
+     */
+    @Volatile
+    private var activeG1: G1? = null
+
     val displayManager = G1DisplayManager(repositoryScope)
 
     /** Per-connection collectors; cancelled on disconnect so reconnects never stack duplicates. */
@@ -52,6 +62,15 @@ class G1Repository(private val application: Application) {
             if (_isConnected.value || _isConnecting.value) return@launch
             _isConnecting.value = true
             try {
+                // A previous attempt (or a device-initiated drop) can leave a G1 object holding the
+                // GATT client while connectedG1 is already null. Connect a fresh instance only after
+                // that one is gone, otherwise its connection is orphaned.
+                activeG1?.let { stale ->
+                    if (stale !== connectedG1) {
+                        runCatching { stale.disconnect() }
+                        activeG1 = null
+                    }
+                }
                 G1.find(15.seconds).firstOrNull()?.let { found ->
                     if (found.connect(application, repositoryScope)) {
                         attachConnectedDevice(found)
@@ -71,6 +90,7 @@ class G1Repository(private val application: Application) {
 
     /** Wires a freshly connected device into the repository. */
     private fun attachConnectedDevice(found: G1) {
+        activeG1 = found
         connectedG1 = found
         displayManager.setG1(found)
         _isConnected.value = true
@@ -133,8 +153,11 @@ class G1Repository(private val application: Application) {
         deviceEventsJob?.cancel()
         deviceEventsJob = null
         displayManager.setG1(null)
-        val g1 = connectedG1
+        // Fall back to activeG1: a device-initiated drop already cleared connectedG1, and returning
+        // early there left the GATT client connected with nothing pointing at it.
+        val g1 = connectedG1 ?: activeG1
         connectedG1 = null
+        activeG1 = null
         repositoryScope.launch { g1?.disconnect() }
         _isConnected.value = false
         _isConnecting.value = false
