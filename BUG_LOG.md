@@ -6,7 +6,7 @@ Statuses: **FIXED** (code + verification), **VERIFIED** (device check), **OPEN**
 | ID | Area | Symptom | Status | Evidence / commit |
 |---|---|---|---|---|
 | BUG-001 | BLE lifecycle | `G1Device.disconnect` threw `InvalidRequestException` during connect cleanup when a stem had already dropped | **FIXED** | `ce8a1ed`; disconnect is now best-effort |
-| BUG-002 | Home status | After Bluetooth off/on, Home kept the cached “Connected · 87%” state | **FIXED** | `G1Repository` now clears `isConnected`, `connectedG1`, telemetry and silent mode on `DISCONNECTED/ERROR`; Home hides stale battery |
+| BUG-002 | Home status | After Bluetooth off/on, Home kept the cached “Connected · 87%” state | **FIXED** | `8c22068`; `G1Repository` now clears `isConnected`, `connectedG1`, telemetry and silent mode on `DISCONNECTED/ERROR`; Home hides stale battery |
 | BUG-003 | Home status | Manual disconnect left `connectedG1` and glasses state stale | **FIXED** | `G1Repository.disconnect()` clears state and telemetry immediately |
 | BUG-004 | Audio Lab | Cold-start benchmark intent was replaced by Home | **FIXED** | `55e383f`; benchmark extras add `ui_route=audio_benchmark` |
 | BUG-005 | Translate | Long translated chips did not always scroll to the bottom | **FIXED** | `ff6b436`; transcript follows `scrollState.maxValue` |
