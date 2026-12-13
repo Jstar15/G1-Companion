@@ -412,10 +412,17 @@ class LiveTranscriptionService : Service() {
         val secondaryJob = coroutineScope.launch {
             try {
                 decoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
+                var packets = 0
                 flow.takeWhile { isListening.value && coroutineScope.isActive }
                     .collect { encoded ->
                         val pcm = Cpp.decodeLC3(decoderState, encoded, SAMPLE_RATE)
-                        if (pcm != null && pcm.isNotEmpty()) mixBus.addSecondary(pcm)
+                        if (pcm != null && pcm.isNotEmpty()) {
+                            packets++
+                            mixBus.addSecondary(pcm)
+                            if (packets == 1 || packets % 25 == 0) {
+                                Log.i(TAG, "MIXED secondary packets=$packets")
+                            }
+                        }
                     }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
