@@ -435,10 +435,8 @@ class LiveTranscriptionService : Service() {
             )
         } finally {
             secondaryJob.cancel()
-            if (decoderState != 0L) {
-                Cpp.destroyLC3Decoder(decoderState)
-                decoderState = 0L
-            }
+            // The secondary job owns the LC3 decoder and destroys it in its own finally. Do not
+            // destroy it again here: that double-free aborts liblc3 (SIGABRT).
         }
     }
 
