@@ -88,6 +88,12 @@ class TranslationEngine(
     // Guards against a fast recognizer emitting the same fragment twice within one breath.
     private var lastQueuedText: String = ""
     private var lastQueuedTextAtMs: Long = 0L
+    // Previous utterance text/time for the local turn detector (see SpeakerTurnDetector).
+    // Kept separate from lastQueuedTimestampMs, which only advances for phrases that reached the
+    // model: a cache hit must not widen the measured gap into a false turn change.
+    private var lastUtteranceText: String = ""
+    private var lastUtteranceAtMs: Long = 0L
+    private val speakerTurnDetector = SpeakerTurnDetector()
     private val clearGeneration = AtomicLong(0L)
 
     // Parallel cloud HTTP calls (up to 3 in-flight) with strict FIFO commit ordering
@@ -207,27 +213,40 @@ class TranslationEngine(
         }
         if (alreadyPending) return
 
+        // The cloud model reports turn changes itself (`new_speaker` in its JSON), but the offline
+        // NLLB engine cannot, so "Local ONNX" never produced a speaker marker. Fall back to the
+        // local turn detector, and remember this utterance for the next comparison.
+        val gapMs = if (lastUtteranceAtMs > 0L) queueNowMs - lastUtteranceAtMs else 0L
+        val localTurnChange = isSpeakerChangeEnabled &&
+            speakerTurnDetector.isNewTurn(lastUtteranceText.ifEmpty { null }, gapMs)
+        val isTurnChange = speakerChanged || localTurnChange
+        lastUtteranceText = trimmedText
+        lastUtteranceAtMs = queueNowMs
+        if (localTurnChange && BuildConfig.DEBUG) {
+            Log.d("TranslationEngine", "Local turn change after ${gapMs}ms: '$trimmedText'")
+        }
+
         val isOffline = isOfflineModel(model)
         if (isOffline) {
             val cacheKey = "${model.lowercase()}|${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmedText"
             val cachedResult = localTranslationCache[cacheKey]
             if (cachedResult != null) {
                 _translatedPhrases.value = _translatedPhrases.value + TranslatedPhrase(
-                    trimmedText, cachedResult, "high", isSpeakerChange = speakerChanged
+                    trimmedText, cachedResult, "high", isSpeakerChange = isTurnChange
                 )
                 return
             }
         }
 
         val nowMs = System.currentTimeMillis()
-        val timingTag = if (speakerChanged) {
+        val timingTag = if (isTurnChange) {
             "[new speaker]"
         } else {
             TranslationPromptBuilder.computeTimingTag(lastQueuedTimestampMs, nowMs)
         }
         lastQueuedTimestampMs = nowMs
 
-        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = speakerChanged)
+        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = isTurnChange)
         _translatedPhrases.value = _translatedPhrases.value + phrase
 
         val gen = clearGeneration.get()
@@ -584,6 +603,7 @@ class TranslationEngine(
         }
         localTranslationCache.clear()
         lastQueuedTimestampMs = 0L
+        lastUtteranceText = ""
     }
 
     /**
