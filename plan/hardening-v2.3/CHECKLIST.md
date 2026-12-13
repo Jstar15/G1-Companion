@@ -3,7 +3,6 @@
 **Branch:** `hardening/v2.3`
 **Base commit:** `fd8ce5f` (main, clean tree)
 **Baseline unit tests:** **240 tests, 0 failures, 0 errors** (`:app:testDebugUnitTest`, exit 0, 51 result files)
-**Baseline `assembleDebug`:** verified at end of Phase 0 gate
 **Rule:** one atomic commit per task; `[x] DONE (<sha>, <test result>)` or `[?] BACKLOG` (documented in `BACKLOG.md`).
 No `[ ] TODO` may remain at the exit condition.
 
@@ -13,7 +12,7 @@ No `[ ] TODO` may remain at the exit condition.
 
 - [x] DONE T0.1 Create `utils/G1HttpClient.kt` singleton with `SafeProxySelector()` and migrate all 9 active `OkHttpClient` callers (keep `readTimeout(0)` for WebSockets). — `49ca1b6`, `:app:compileDebugKotlin` BUILD SUCCESSFUL
 - [x] DONE T0.2 Delete confirmed dead files (`LogMelFbankExtractor.kt`, `HomeViewModel.kt` + `MainActivity` wiring, `OsmRoadFetcher.kt` + `OsmRoadFetcherTest.kt`) and remove dead fields/unreachable `MIXED` branches/leftover `STOP_CALLER` stacktrace log. *(Keep `GeoPoint`/`GeoMath`, `MiniMapRenderer.toG1RleBytes()`, and `StandardChunkingStrategy.kt`!)* — `aa6b501`, `compileDebugKotlin` + `compileDebugUnitTestKotlin` BUILD SUCCESSFUL
-- [x] DONE T0.3 Fix `NotificationMirrorFilter.SKIPPED_CATEGORIES` (`"transport"`, `"progress"`, `"service"`, `"sys"`) + test; fix `NoteTitles.fromTranscript` dead mid-word guard + test; fix `UsageMath.accumulate` negative-delta guard + test. — `4a2e5dd` pending, targeted `notification.*` + `ui2.*` = 95 tests, 0 failures
+- [x] DONE T0.3 Fix `NotificationMirrorFilter.SKIPPED_CATEGORIES` (`"transport"`, `"progress"`, `"service"`, `"sys"`) + test; fix `NoteTitles.fromTranscript` dead mid-word guard + test; fix `UsageMath.accumulate` negative-delta guard + test. — `987c247`, targeted `notification.*` + `ui2.*` BUILD SUCCESSFUL
 
 ## Phase 1 — C++ JNI & Audio DSP Native Safety
 
@@ -72,3 +71,4 @@ No `[ ] TODO` may remain at the exit condition.
 
 | Phase | Gate | Result |
 |---|---|---|
+| 0 | Full `:app:testDebugUnitTest` + `:app:assembleDebug` | ✅ **243 tests, 0 failures**; `assembleDebug` BUILD SUCCESSFUL |
