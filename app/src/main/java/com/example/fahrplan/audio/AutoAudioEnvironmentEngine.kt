@@ -27,6 +27,12 @@ data class MicCalibration(
         // Thai CER from 4.26% -> 13.48% once speech p90 fell to ~-60 dBFS, because -58 froze the
         // AGC. The gate now sits ~6 dB below the quietest usable speech instead of on top of it.
         fun forSource(source: MicLoopbackController.AudioSource): MicCalibration = when (source) {
+            MicLoopbackController.AudioSource.MIXED -> MicCalibration(
+                minGain = 1.0f,
+                maxGain = 48.0f,
+                baseGain = 6.0f,
+                silenceGateDb = -68f
+            )
             // G1 LC3 mic outputs around -55..-62 dBFS raw; 64x (+36 dB) lifts -55 dBFS speech to
             // -19 dBFS while staying clear of audible LC3 noise-floor hiss.
             MicLoopbackController.AudioSource.GLASSES -> MicCalibration(

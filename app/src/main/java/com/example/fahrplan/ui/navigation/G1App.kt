@@ -650,12 +650,15 @@ fun G1App(
             )
         }
         composable(Screen.UiTranscribe.route) {
+            val micSource by settingsViewModel.audioSource.collectAsState()
             com.example.fahrplan.ui2.screens.G1TranscribeRoute(
                 transcription = liveTranscriptionViewModel,
                 onBack = { navController.popBackStack() },
                 onOpenSettings = {
                     navController.navigate(Screen.UiTranscribeSettings.route)
-                }
+                },
+                micLabel = com.example.fahrplan.ui2.screens.micSourceLabel(micSource),
+                onOpenMic = { navController.navigate(Screen.UiTranscribeMic.route) }
             )
         }
         composable(Screen.UiTheme.route) {
@@ -1655,6 +1658,7 @@ fun G1App(
             )
         }
         composable(Screen.UiTranslate.route) {
+            val micSource by settingsViewModel.liveTranslationSource.collectAsState()
             com.example.fahrplan.ui2.screens.G1TranslateRoute(
                 settings = settingsViewModel,
                 translation = liveTranslationViewModel,
@@ -1664,7 +1668,9 @@ fun G1App(
                 },
                 onOpenLanguagePacks = {
                     navController.navigate(Screen.UiTranslationPacks.route)
-                }
+                },
+                micLabel = com.example.fahrplan.ui2.screens.micSourceLabel(micSource),
+                onOpenMic = { navController.navigate(Screen.UiTranslateMic.route) }
             )
         }
         composable(Screen.UiMyG1.route) {

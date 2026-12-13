@@ -65,6 +65,7 @@ class LiveTranscriptionService : Service() {
     // Passed in via binding
     var transcriber: TranscriberEngine? = null
     var activeSource: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
+    var mixedPrimary: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
     var preferredBluetoothDeviceId: Int? = null
     var glassesMicFlow: Flow<ByteArray>? = null
     var highPassEnabled = true
@@ -251,12 +252,18 @@ class LiveTranscriptionService : Service() {
                 MicLoopbackController.AudioSource.GLASSES -> listenFromGlasses(this, jobId)
                 MicLoopbackController.AudioSource.BLUETOOTH -> listenFromPhone(this, jobId, useBluetoothHeadset = true)
                 MicLoopbackController.AudioSource.PHONE -> listenFromPhone(this, jobId, useBluetoothHeadset = false)
+                MicLoopbackController.AudioSource.MIXED -> listenFromMixed(this, jobId)
             }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun listenFromPhone(coroutineScope: CoroutineScope, jobId: Int, useBluetoothHeadset: Boolean = false) {
+    private fun listenFromPhone(
+        coroutineScope: CoroutineScope,
+        jobId: Int,
+        useBluetoothHeadset: Boolean = false,
+        mixBus: com.example.fahrplan.audio.PcmMixBus? = null
+    ) {
         val btDevice = if (useBluetoothHeadset) {
             audioPipeline.startBluetoothMic(preferredBluetoothDeviceId)
         } else {
@@ -360,7 +367,7 @@ class LiveTranscriptionService : Service() {
                         allowBypassRnNoise = transcriber?.shouldBypassNoiseReduction ?: false
                     )
 
-                    dispatchProcessedAudio(processedPcm)
+                    dispatchProcessedAudio(mixBus?.mix(processedPcm) ?: processedPcm)
                     calculateAmplitude(processedPcm)
                 }
             } finally {
@@ -379,6 +386,58 @@ class LiveTranscriptionService : Service() {
             if (currentJobId == jobId) {
                 transcriber?.commitAudio()
                 isListening.value = false
+            }
+        }
+    }
+
+    /**
+     * Experimental mixed capture: the phone/BT mic is the primary clock and the G1 BLE mic is summed
+     * into the same mono stream. If the glasses are unavailable we fall back to the primary mic.
+     */
+    private suspend fun listenFromMixed(coroutineScope: CoroutineScope, jobId: Int) {
+        val flow = glassesMicFlow
+        Log.i(TAG, "START MIXED primary=$mixedPrimary glasses=${flow != null}")
+        if (flow == null) {
+            Log.i(TAG, "MIXED requested without glasses stream; falling back to primary mic")
+            listenFromPhone(
+                coroutineScope,
+                jobId,
+                useBluetoothHeadset = mixedPrimary == MicLoopbackController.AudioSource.BLUETOOTH
+            )
+            return
+        }
+
+        val mixBus = com.example.fahrplan.audio.PcmMixBus(secondaryGain = 8.0f)
+        var decoderState = 0L
+        val secondaryJob = coroutineScope.launch {
+            try {
+                decoderState = Cpp.createLC3Decoder(SAMPLE_RATE)
+                flow.takeWhile { isListening.value && coroutineScope.isActive }
+                    .collect { encoded ->
+                        val pcm = Cpp.decodeLC3(decoderState, encoded, SAMPLE_RATE)
+                        if (pcm != null && pcm.isNotEmpty()) mixBus.addSecondary(pcm)
+                    }
+            } catch (e: Exception) {
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    Log.e(TAG, "Mixed glasses stream failed", e)
+                }
+            } finally {
+                if (decoderState != 0L) Cpp.destroyLC3Decoder(decoderState)
+            }
+        }
+
+        try {
+            listenFromPhone(
+                coroutineScope,
+                jobId,
+                useBluetoothHeadset = mixedPrimary == MicLoopbackController.AudioSource.BLUETOOTH,
+                mixBus = mixBus
+            )
+        } finally {
+            secondaryJob.cancel()
+            if (decoderState != 0L) {
+                Cpp.destroyLC3Decoder(decoderState)
+                decoderState = 0L
             }
         }
     }

@@ -404,9 +404,18 @@ class LiveTranslationViewModel(
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
         liveTranscriptionController.activeSource = source
+        liveTranscriptionController.mixedPrimary = MicLoopbackController.AudioSource.PHONE
         liveTranscriptionController.preferredBluetoothDeviceId = settings.selectedBluetoothMicId.value
 
-        if (source == MicLoopbackController.AudioSource.GLASSES) {
+        if (source == MicLoopbackController.AudioSource.MIXED && g1 == null) {
+            liveTranscriptionController.glassesMicFlow = null
+            liveTranscriptionController.startListening()
+            return
+        }
+
+        if (source == MicLoopbackController.AudioSource.GLASSES ||
+            source == MicLoopbackController.AudioSource.MIXED
+        ) {
             if (g1 == null) {
                 _errorMessage.value = "Failed to start: Glasses not connected."
                 return
@@ -432,6 +441,12 @@ class LiveTranslationViewModel(
 
                     if (firstPacket == null) {
                         Log.e("LiveTranslationVM", "Glasses microphone failed to emit initial packets.")
+                        if (source == MicLoopbackController.AudioSource.MIXED) {
+                            // Mixed degrades to the available primary mic instead of failing.
+                            liveTranscriptionController.glassesMicFlow = null
+                            liveTranscriptionController.startListening()
+                            return@launch
+                        }
                         _errorMessage.value = "Translation failed: No audio received from glasses."
                         g1.setMicEnabled(false)
                         repository.displayManager.stopNativeMode()
@@ -482,7 +497,9 @@ class LiveTranslationViewModel(
         repository.displayManager.stopNativeMode()
         liveTranscriptionDisplayJob?.cancel()
         liveTranscriptionDisplayJob = null
-        if (source == MicLoopbackController.AudioSource.GLASSES) {
+        if (source == MicLoopbackController.AudioSource.GLASSES ||
+            source == MicLoopbackController.AudioSource.MIXED
+        ) {
             g1AudioJob?.cancel()
             g1AudioJob = viewModelScope.launch { repository.connectedG1?.setMicEnabled(false) }
             this.clearLiveTranscription()

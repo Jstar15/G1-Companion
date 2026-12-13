@@ -281,4 +281,5 @@ private fun micLabel(source: MicLoopbackController.AudioSource): String = when (
     MicLoopbackController.AudioSource.PHONE -> "Phone mic"
     MicLoopbackController.AudioSource.GLASSES -> "Glasses mic"
     MicLoopbackController.AudioSource.BLUETOOTH -> "Bluetooth mic"
+    MicLoopbackController.AudioSource.MIXED -> "Mixed mics"
 }

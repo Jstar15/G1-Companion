@@ -45,6 +45,12 @@ class LiveTranscriptionController(
             if (audioService?.transcriber === transcriber) audioService?.activeSource = value
         }
 
+    var mixedPrimary: MicLoopbackController.AudioSource = MicLoopbackController.AudioSource.PHONE
+        set(value) {
+            field = value
+            if (audioService?.transcriber === transcriber) audioService?.mixedPrimary = value
+        }
+
     var preferredBluetoothDeviceId: Int? = null
         set(value) {
             field = value
@@ -147,6 +153,7 @@ class LiveTranscriptionController(
         val service = audioService ?: return
         service.transcriber = transcriber
         service.activeSource = activeSource
+        service.mixedPrimary = mixedPrimary
         service.preferredBluetoothDeviceId = preferredBluetoothDeviceId
         service.glassesMicFlow = glassesMicFlow
         service.highPassEnabled = highPassEnabled

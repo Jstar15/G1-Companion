@@ -25,7 +25,7 @@ class MicLoopbackController(
     private val context: Context,
     private val scope: CoroutineScope
 ) {
-    enum class AudioSource { PHONE, GLASSES, BLUETOOTH }
+    enum class AudioSource { PHONE, GLASSES, BLUETOOTH, MIXED }
 
     private var audioService: AudioRecorderService? = null
     private var isBound = false

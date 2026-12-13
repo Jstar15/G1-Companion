@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.collectLatest
 import com.example.fahrplan.translator.TranslatedPhrase
 import com.example.fahrplan.ui2.components.g1Pressable
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1MicPill
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1ClearAction
@@ -71,6 +72,8 @@ fun G1TranslateScreen(
     isSpeaking: Boolean = false,
     onSpeak: (com.example.fahrplan.translator.TranslatedPhrase) -> Unit = {},
     errorMessage: String? = null,
+    micLabel: String = "",
+    onOpenMic: (() -> Unit)? = null,
     onOpenLanguagePacks: (() -> Unit)? = null,
     onSelectSource: (String) -> Unit,
     onSelectTarget: (String) -> Unit,
@@ -95,6 +98,15 @@ fun G1TranslateScreen(
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
             Column(modifier = Modifier.weight(1f)) {
+                if (micLabel.isNotBlank()) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        G1MicPill(
+                            label = "Mic \u00b7 $micLabel",
+                            onClick = onOpenMic
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
  // Usage card
                 Row(
                     modifier = Modifier

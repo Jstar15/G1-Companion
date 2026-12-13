@@ -332,6 +332,8 @@ class SettingsViewModel(
                 val pref = _defaultMicSource.value
                 if (pref == MicLoopbackController.AudioSource.GLASSES) {
                     _liveTranslationSource.value = MicLoopbackController.AudioSource.GLASSES
+                } else if (pref == MicLoopbackController.AudioSource.MIXED) {
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.MIXED
                 } else if (pref == MicLoopbackController.AudioSource.BLUETOOTH && _availableBluetoothMics.value.isNotEmpty()) {
                     _liveTranslationSource.value = MicLoopbackController.AudioSource.BLUETOOTH
                 } else {
@@ -343,6 +345,10 @@ class SettingsViewModel(
                 }
                 if (_liveTranslationSource.value == MicLoopbackController.AudioSource.GLASSES) {
                     _liveTranslationSource.value = MicLoopbackController.AudioSource.PHONE
+                } else if (_defaultMicSource.value == MicLoopbackController.AudioSource.MIXED) {
+                    // Mixed stays selected while the glasses are away; the capture layer degrades to
+                    // the available primary mic instead of silently reverting the preference.
+                    _liveTranslationSource.value = MicLoopbackController.AudioSource.MIXED
                 }
             }
         }.launchIn(viewModelScope)

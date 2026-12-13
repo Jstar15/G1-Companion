@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.ui2.components.G1ClearAction
 import com.example.fahrplan.ui2.components.G1Icon
+import com.example.fahrplan.ui2.components.G1MicPill
 import com.example.fahrplan.ui2.components.G1Motion
 import com.example.fahrplan.ui2.components.G1MotionView
 import com.example.fahrplan.ui2.components.G1PrimaryAction
@@ -53,6 +54,8 @@ fun G1TranscribeScreen(
     onClear: () -> Unit,
     onBack: () -> Unit,
     onOpenNote: (TranscriptionNote) -> Unit = {},
+    micLabel: String = "",
+    onOpenMic: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null
 ) {
     val groups = NoteFormat.groupByMonth(notes)
@@ -70,6 +73,12 @@ fun G1TranscribeScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                 ) {
+                    if (micLabel.isNotBlank()) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            G1MicPill(label = "Mic \u00b7 $micLabel", onClick = onOpenMic)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
                     if (isListening) {
                         G1SectionHeader("Live")
                         Column(

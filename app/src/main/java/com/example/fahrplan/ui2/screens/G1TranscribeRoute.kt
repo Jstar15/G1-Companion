@@ -28,7 +28,9 @@ import kotlinx.coroutines.delay
 fun G1TranscribeRoute(
     transcription: LiveTranscriptionViewModel,
     onBack: () -> Unit,
-    onOpenSettings: (() -> Unit)? = null
+    onOpenSettings: (() -> Unit)? = null,
+    micLabel: String = "",
+    onOpenMic: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val store = remember { TranscriptionNoteStore(context) }
@@ -139,6 +141,8 @@ fun G1TranscribeRoute(
             onBack()
         },
         onOpenNote = { note -> selectedNoteId = note.id },
+        micLabel = micLabel,
+        onOpenMic = onOpenMic,
         onOpenSettings = onOpenSettings
     )
 }

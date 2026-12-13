@@ -147,6 +147,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
             MicLoopbackController.AudioSource.GLASSES -> 12.0f
             MicLoopbackController.AudioSource.BLUETOOTH -> 1.5f
             MicLoopbackController.AudioSource.PHONE -> 1.0f
+            MicLoopbackController.AudioSource.MIXED -> 4.0f
         }
         val preGain = maxOf(adaptivePreGain, minMicPreGain)
 

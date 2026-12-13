@@ -24,7 +24,9 @@ fun G1TranslateRoute(
     translation: LiveTranslationViewModel,
     onBack: () -> Unit,
     onOpenFeatureSettings: (() -> Unit)? = null,
-    onOpenLanguagePacks: (() -> Unit)? = null
+    onOpenLanguagePacks: (() -> Unit)? = null,
+    onOpenMic: (() -> Unit)? = null,
+    micLabel: String = ""
 ) {
     val sourceCode by settings.sourceLanguage.collectAsState()
     val targetCode by settings.targetLanguage.collectAsState()
@@ -83,6 +85,8 @@ fun G1TranslateRoute(
         isSpeaking = isSpeaking,
         onSpeak = { phrase -> translation.speakPhrase(phrase, targetCode) },
         errorMessage = errorMessage,
+        micLabel = micLabel,
+        onOpenMic = onOpenMic,
         onOpenLanguagePacks = onOpenLanguagePacks,
         onSelectSource = { name -> codeByName[name]?.let { settings.setSourceLanguage(it) } },
         onSelectTarget = { name -> targetCodeByName[name]?.let { settings.setTargetLanguage(it) } },

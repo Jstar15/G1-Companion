@@ -43,6 +43,7 @@ class RawWavRecorder(
                 MicLoopbackController.AudioSource.GLASSES -> "G1"
                 MicLoopbackController.AudioSource.PHONE -> "PHONE"
                 MicLoopbackController.AudioSource.BLUETOOTH -> "BT"
+                MicLoopbackController.AudioSource.MIXED -> "MIXED"
             }
             val file = File(dir, "raw_${tag}_$ts.wav")
             val out = RandomAccessFile(file, "rw")

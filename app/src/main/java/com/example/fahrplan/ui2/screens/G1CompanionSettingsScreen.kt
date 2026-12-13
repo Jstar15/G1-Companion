@@ -11,8 +11,12 @@ import java.util.Locale
 val G1MicSources: List<Pair<String, String>> = listOf(
     "PHONE" to "Phone",
     "BLUETOOTH" to "Bluetooth",
-    "GLASSES" to "G1 Glasses"
+    "GLASSES" to "G1 Glasses",
+    "MIXED" to "Mixed (G1 + Phone/BT)"
 )
+
+fun micSourceLabel(source: com.example.fahrplan.controller.MicLoopbackController.AudioSource): String =
+    G1MicSources.firstOrNull { it.first == source.name }?.second ?: "Phone"
 
 /** Read-pace presets (multiplier of the reference's dwell time). */
 val G1ReadPaces: List<Float> = listOf(0.8f, 1.0f, 1.2f, 1.5f, 2.0f)
