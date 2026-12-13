@@ -86,6 +86,13 @@ class MicLoopbackController(
             audioService?.audioGain = value
         }
 
+    /** Quick Note playback uses natural gain + soft limiting instead of the ASR gain ladder. */
+    var notePlaybackMode = false
+        set(value) {
+            field = value
+            audioService?.notePlaybackMode = value
+        }
+
     var adaptiveMicGainEnabled = false
         set(value) {
             field = value
@@ -123,6 +130,7 @@ class MicLoopbackController(
             audioService?.yamnetThreshold = yamnetThreshold
             audioService?.audioGain = audioGain
             audioService?.adaptiveMicGainEnabled = adaptiveMicGainEnabled
+            audioService?.notePlaybackMode = notePlaybackMode
 
             // Observe service states
             scope.launch {

@@ -1,5 +1,8 @@
 package com.example.fahrplan.utils
 
+import kotlin.math.abs
+import kotlin.math.tanh
+
 object AudioUtils {
 
     /**
@@ -25,6 +28,32 @@ object AudioUtils {
                 else -> boosted.toInt().toShort()
             }
 
+            output[i] = (clamped.toInt() and 0xFF).toByte()
+            output[i + 1] = ((clamped.toInt() ushr 8) and 0xFF).toByte()
+        }
+        return output
+    }
+
+    /**
+     * Playback-oriented gain with a transparent soft knee above 0.7 FS. Unlike [applyGain], loud
+     * speech never hard-clips; normal speech stays linear, which keeps Quick Note audio natural.
+     */
+    fun applyGainSoftLimit(pcm: ByteArray, gain: Float): ByteArray {
+        if (pcm.isEmpty()) return pcm
+        val output = ByteArray(pcm.size)
+        for (i in 0 until pcm.size - 1 step 2) {
+            val low = pcm[i].toInt() and 0xFF
+            val high = (pcm[i + 1].toInt() and 0xFF) shl 8
+            val sample = (high or low).toShort().toFloat()
+            val x = (sample * gain / 32768f)
+            val magnitude = abs(x)
+            val y = if (magnitude <= 0.7f) {
+                x
+            } else {
+                val sign = if (x < 0f) -1f else 1f
+                sign * (0.7f + 0.25f * tanh((magnitude - 0.7f) / 0.3f))
+            }
+            val clamped = (y * 32768f).coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
             output[i] = (clamped.toInt() and 0xFF).toByte()
             output[i + 1] = ((clamped.toInt() ushr 8) and 0xFF).toByte()
         }

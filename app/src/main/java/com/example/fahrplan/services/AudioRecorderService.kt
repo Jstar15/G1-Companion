@@ -69,6 +69,7 @@ class AudioRecorderService : Service() {
     var yamnetThreshold = 0.1f
     var audioGain = 3.0f
     var adaptiveMicGainEnabled = false
+    var notePlaybackMode = false
 
     val isRecording = MutableStateFlow(false)
     val amplitude = MutableStateFlow(0f)
@@ -315,7 +316,11 @@ class AudioRecorderService : Service() {
                     } else {
                         audioGain
                     }
-                    val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
+                    val processedPcm = if (notePlaybackMode) {
+                        AudioUtils.applyGainSoftLimit(noiseFreePcm, gain)
+                    } else {
+                        AudioUtils.applyGain(noiseFreePcm, gain)
+                    }
 
                     fos.write(processedPcm)
                     totalPcmBytes += processedPcm.size.toLong()
@@ -393,7 +398,11 @@ class AudioRecorderService : Service() {
                         } else {
                             audioGain
                         }
-                        val processedPcm = AudioUtils.applyGain(noiseFreePcm, gain)
+                        val processedPcm = if (notePlaybackMode) {
+                            AudioUtils.applyGainSoftLimit(noiseFreePcm, gain)
+                        } else {
+                            AudioUtils.applyGain(noiseFreePcm, gain)
+                        }
 
                         fos.write(processedPcm)
                         totalPcmBytes += processedPcm.size.toLong()

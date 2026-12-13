@@ -181,6 +181,16 @@ class VoiceNotesViewModel(
         val g1 = repository.connectedG1
         val source = settings.audioSource.value
 
+        // Quick Note is listened back by a human, not fed to the ASR gain ladder. The shared
+        // settings gain defaults to 100x for ASR and hard-clips normal speech, which made notes
+        // sound distorted. Use natural gain and keep only the gentle hardware/HPF stages.
+        micLoopbackController.notePlaybackMode = true
+        micLoopbackController.audioGain = 3.0f
+        micLoopbackController.highPassEnabled = true
+        micLoopbackController.rnNoiseEnabled = false
+        micLoopbackController.deepFilterEnabled = false
+        micLoopbackController.hardwareNSEnabled = true
+        micLoopbackController.hardwareAGCEnabled = true
 
         if (source == MicLoopbackController.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
