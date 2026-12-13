@@ -188,6 +188,30 @@ object AIToolRegistry {
         )
     }
 
+/**
+     * The same tool set in the shape `/chat/completions` expects.
+     *
+     * The realtime socket uses a flat `{type,name,description,parameters}` object; chat-completions
+     * wraps each one in `function`. Converting here keeps a single source of truth for the tools.
+     */
+    fun buildChatCompletionsToolsJson(): JSONArray = JSONArray().apply {
+        val realtimeTools = buildToolsJson()
+        for (i in 0 until realtimeTools.length()) {
+            val tool = realtimeTools.getJSONObject(i)
+            put(
+                JSONObject()
+                    .put("type", "function")
+                    .put(
+                        "function",
+                        JSONObject()
+                            .put("name", tool.optString("name"))
+                            .put("description", tool.optString("description"))
+                            .put("parameters", tool.optJSONObject("parameters") ?: JSONObject())
+                    )
+            )
+        }
+    }
+
     fun parseToolCall(name: String, argumentsJson: String): AIToolCall? {
         val args = runCatching {
             if (argumentsJson.isBlank()) JSONObject() else JSONObject(argumentsJson)

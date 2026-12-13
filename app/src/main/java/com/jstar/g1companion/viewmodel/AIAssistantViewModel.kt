@@ -227,82 +227,85 @@ class AIAssistantViewModel(
         }
 
         aiClient.onToolCall = { callId, toolCall ->
-            when (toolCall) {
-                is AIToolCall.SearchWeb -> {
-                    _statusText.value = "Searching web: ${toolCall.query}..."
-                    if (settings.streamToGlasses.value) {
-                        repository.displayManager.setAIThinking()
-                    }
-                    viewModelScope.launch {
-                        // A tool that throws used to kill this coroutine without ever answering the
-                        // model, which then waited forever for a result.
-                        val outputJson = runCatching {
-                            webFactSearchService.search(
-                                query = toolCall.query,
-                                location = cachedLocationDetails,
-                                apiKey = settings.apiKey.value
-                            )
-                        }.getOrElse { error ->
-                            Log.e("AIAssistantVM", "search_web failed: ${error.message}", error)
-                            """{"error":"web search failed"}"""
-                        }
-                        Log.i("AIAssistantVM", "search_web('${toolCall.query}') completed")
-                        aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
-                    }
-                }
-                is AIToolCall.FindPlace -> {
-                    _statusText.value = "Searching web for ${toolCall.query} nearby..."
-                    viewModelScope.launch {
-                        val outputJson = runCatching {
-                            locationToolService.searchPlacesWithWeb(
-                                query = toolCall.query,
-                                travelMode = toolCall.mode,
-                                apiKey = settings.apiKey.value
-                            )
-                        }.getOrElse { error ->
-                            Log.e("AIAssistantVM", "find_place failed: ${error.message}", error)
-                            """{"error":"place search failed"}"""
-                        }
-                        Log.i("AIAssistantVM", "find_place('${toolCall.query}') completed")
-                        aiClient.sendToolResult(callId, outputJson, triggerResponse = true)
-                    }
-                }
-                is AIToolCall.StartNavigation -> {
-                    val summary = "Starting ${toolCall.mode} navigation to ${toolCall.destination}..."
-                    _streamingResponse.value = ""
-                    synchronized(messageLock) {
-                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
-                    }
-                    _statusText.value = summary
-                    val ackJson = org.json.JSONObject()
-                        .put("status", "navigation_started")
-                        .put("destination", toolCall.destination)
-                        .put("mode", toolCall.mode)
-                        .toString()
-                    aiClient.sendToolResult(callId, ackJson, triggerResponse = false)
-                    _toolActions.tryEmit(toolCall)
-                }
-                is AIToolCall.OpenLiveTranslation -> {
-                    val summary = "Opening Live Translation..."
-                    _streamingResponse.value = ""
-                    synchronized(messageLock) {
-                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
-                    }
-                    _statusText.value = summary
-                    aiClient.sendToolResult(callId, """{"status":"ok"}""", triggerResponse = false)
-                    _toolActions.tryEmit(toolCall)
-                }
-                is AIToolCall.OpenTranscribe -> {
-                    val summary = "Opening Live Transcribe..."
-                    _streamingResponse.value = ""
-                    synchronized(messageLock) {
-                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = summary)
-                    }
-                    _statusText.value = summary
-                    aiClient.sendToolResult(callId, """{"status":"ok"}""", triggerResponse = false)
-                    _toolActions.tryEmit(toolCall)
-                }
+            viewModelScope.launch {
+                val outputJson = executeToolCall(toolCall)
+                // Navigation / screen-opening tools already answered the model with an ack inside
+                // executeToolCall (triggerResponse=false); the data tools still need a turn.
+                val needsTurn = toolCall is AIToolCall.SearchWeb || toolCall is AIToolCall.FindPlace
+                aiClient.sendToolResult(callId, outputJson, triggerResponse = needsTurn)
             }
+        }
+    }
+
+    /**
+     * Runs one tool the model asked for and returns the JSON result handed back to it.
+     *
+     * Shared by the realtime socket and the DeepSeek chat pipeline so both can navigate, search and
+     * launch screens with identical behaviour.
+     */
+    private suspend fun executeToolCall(toolCall: AIToolCall): String = when (toolCall) {
+        is AIToolCall.SearchWeb -> {
+            _statusText.value = "Searching web: ${toolCall.query}..."
+            if (settings.streamToGlasses.value) {
+                runCatching { repository.displayManager.setAIThinking() }
+            }
+            val output = runCatching {
+                webFactSearchService.search(
+                    query = toolCall.query,
+                    location = cachedLocationDetails,
+                    apiKey = settings.apiKey.value
+                )
+            }.getOrElse { error ->
+                Log.e("AIAssistantVM", "search_web failed: ${error.message}", error)
+                """{"error":"web search failed"}"""
+            }
+            Log.i("AIAssistantVM", "search_web('${toolCall.query}') completed")
+            output
+        }
+        is AIToolCall.FindPlace -> {
+            _statusText.value = "Searching web for ${toolCall.query} nearby..."
+            runCatching {
+                locationToolService.searchPlacesWithWeb(
+                    query = toolCall.query,
+                    travelMode = toolCall.mode,
+                    apiKey = settings.apiKey.value
+                )
+            }.getOrElse { error ->
+                Log.e("AIAssistantVM", "find_place failed: ${error.message}", error)
+                """{"error":"place search failed"}"""
+            }
+        }
+        is AIToolCall.StartNavigation -> {
+            val summary = "Starting ${toolCall.mode} navigation to ${toolCall.destination}..."
+            appendAssistantLine(summary)
+            _statusText.value = summary
+            _toolActions.tryEmit(toolCall)
+            org.json.JSONObject()
+                .put("status", "navigation_started")
+                .put("destination", toolCall.destination)
+                .put("mode", toolCall.mode)
+                .toString()
+        }
+        is AIToolCall.OpenLiveTranslation -> {
+            appendAssistantLine("Opening Live Translation...")
+            _toolActions.tryEmit(toolCall)
+            """{"status":"ok"}"""
+        }
+        is AIToolCall.OpenTranscribe -> {
+            appendAssistantLine("Opening Live Transcribe...")
+            _toolActions.tryEmit(toolCall)
+            """{"status":"ok"}"""
+        }
+    }
+
+    /** Adds a system-style line to the transcript and mirrors it to the glasses HUD. */
+    private fun appendAssistantLine(text: String) {
+        _streamingResponse.value = ""
+        synchronized(messageLock) {
+            _messages.value = _messages.value + AIChatMessage(isUser = false, text = text)
+        }
+        if (settings.streamToGlasses.value) {
+            runCatching { repository.displayManager.streamAIResponse(text, isFinal = true) }
         }
     }
 
@@ -504,47 +507,67 @@ class AIAssistantViewModel(
                 userText = trimmed,
                 history = history
             )
-            val request = okhttp3.Request.Builder()
-                .url(provider.endpoint)
-                .addHeader("Authorization", "Bearer $key")
-                .post(body.toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            runCatching {
-                com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 60)
+            // Tool loop: DeepSeek gets the same tool set as the realtime session and may ask for
+            // navigation / web search / place lookup before answering. Capped at 3 rounds.
+            val messages = body.getJSONArray("messages")
+            var finalReply: String? = null
+            var rounds = 0
+            while (rounds < 3 && finalReply == null) {
+                rounds++
+                val request = okhttp3.Request.Builder()
+                    .url(provider.endpoint)
+                    .addHeader("Authorization", "Bearer $key")
+                    .post(body.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                val (code, raw) = com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 60)
                     .newCall(request).execute().use { response ->
-                        val raw = response.body?.string().orEmpty()
-                        if (!response.isSuccessful) {
-                            Log.e("AIAssistantVM", "DeepSeek HTTP ${response.code}: $raw")
-                            _errorMessage.value =
-                                com.jstar.g1companion.translator.OpenAiErrorMessages.forStatus(
-                                    response.code, raw, provider
-                                )
-                            return@use
-                        }
-                        val reply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(raw)
-                        if (reply == null) {
-                            _errorMessage.value = "DeepSeek returned an empty answer."
-                            return@use
-                        }
-                        synchronized(messageLock) {
-                            _messages.value = _messages.value + AIChatMessage(isUser = false, text = reply)
-                        }
-                        // Mirror the answer onto the glasses, exactly like the realtime session does.
-                        if (settings.streamToGlasses.value) {
-                            runCatching { repository.displayManager.streamAIResponse(reply, isFinal = true) }
-                        }
+                        response.code to response.body?.string().orEmpty()
                     }
-            }.onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                Log.e("AIAssistantVM", "DeepSeek request failed", error)
-                _errorMessage.value = error.localizedMessage ?: "DeepSeek request failed."
-            }.also {
-                _streamingResponse.value = ""
-                _statusText.value = if (liveTranscriptionController.isListening.value) {
-                    "Listening \u2014 ask anything..."
-                } else {
-                    "Double-tap Left TouchBar or tap Start"
+                if (code !in 200..299) {
+                    Log.e("AIAssistantVM", "DeepSeek HTTP $code: $raw")
+                    _errorMessage.value =
+                        com.jstar.g1companion.translator.OpenAiErrorMessages.forStatus(code, raw, provider)
+                    break
                 }
+                val toolCalls = com.jstar.g1companion.translator.DeepSeekChat.parseToolCalls(raw)
+                if (toolCalls.isNullOrEmpty()) {
+                    finalReply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(raw)
+                    if (finalReply == null) _errorMessage.value = "DeepSeek returned an empty answer."
+                    break
+                }
+                // Record the assistant's tool request, then answer every call with its result.
+                com.jstar.g1companion.translator.DeepSeekChat.assistantToolCallMessage(raw)?.let(messages::put)
+                for (call in toolCalls) {
+                    val parsed = com.jstar.g1companion.transcribe.AIToolRegistry
+                        .parseToolCall(call.name, call.arguments)
+                    val result = if (parsed != null) {
+                        runCatching { executeToolCall(parsed) }.getOrElse { error ->
+                            Log.e("AIAssistantVM", "tool ${call.name} failed", error)
+                            """{"error":"tool failed"}"""
+                        }
+                    } else {
+                        """{"error":"unsupported tool"}"""
+                    }
+                    messages.put(
+                        com.jstar.g1companion.translator.DeepSeekChat.toolResultMessage(call.id, result)
+                    )
+                }
+            }
+            if (finalReply != null) {
+                synchronized(messageLock) {
+                    _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
+                }
+                // Mirror the answer onto the glasses, exactly like the realtime session does.
+                if (settings.streamToGlasses.value) {
+                    runCatching { repository.displayManager.streamAIResponse(finalReply, isFinal = true) }
+                }
+            }
+        }.also {
+            _streamingResponse.value = ""
+            _statusText.value = if (liveTranscriptionController.isListening.value) {
+                "Listening \u2014 ask anything..."
+            } else {
+                "Double-tap Left TouchBar or tap Start"
             }
         }
     }

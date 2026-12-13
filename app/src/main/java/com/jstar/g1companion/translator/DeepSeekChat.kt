@@ -51,6 +51,7 @@ object DeepSeekChat {
             .put("temperature", 0.3)
             .put("max_tokens", maxTokens)
             .put("stream", false)
+            .put("tools", com.jstar.g1companion.transcribe.AIToolRegistry.buildChatCompletionsToolsJson())
     }
 
     /** Extracts `choices[0].message.content` from a chat-completions response. */
@@ -63,6 +64,41 @@ object DeepSeekChat {
             .trim()
             .takeIf { it.isNotEmpty() }
     }.getOrNull()
+
+    /** A tool call the model asked for. */
+    data class ToolCall(val id: String, val name: String, val arguments: String)
+
+    /** The assistant message that carried a tool request, ready to be echoed back to the model. */
+    fun assistantToolCallMessage(body: String): JSONObject? = runCatching {
+        val message = JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        val calls = message.optJSONArray("tool_calls") ?: return null
+        JSONObject()
+            .put("role", "assistant")
+            .put("content", JSONObject.NULL)
+            .put("tool_calls", calls)
+    }.getOrNull()
+
+    /** Extracts `choices[0].message.tool_calls`, or null when the model answered directly. */
+    fun parseToolCalls(body: String): List<ToolCall>? = runCatching {
+        val message = JSONObject(body).getJSONArray("choices").getJSONObject(0).getJSONObject("message")
+        val calls = message.optJSONArray("tool_calls") ?: return null
+        if (calls.length() == 0) return null
+        (0 until calls.length()).map { i ->
+            val call = calls.getJSONObject(i)
+            val fn = call.getJSONObject("function")
+            ToolCall(
+                id = call.optString("id"),
+                name = fn.optString("name"),
+                arguments = fn.optString("arguments", "{}")
+            )
+        }
+    }.getOrNull()
+
+    /** `{"role":"tool",...}` message carrying one tool result back to the model. */
+    fun toolResultMessage(callId: String, content: String): JSONObject = JSONObject()
+        .put("role", "tool")
+        .put("tool_call_id", callId)
+        .put("content", content)
 
     const val MAX_HISTORY_TURNS = 8
 }
