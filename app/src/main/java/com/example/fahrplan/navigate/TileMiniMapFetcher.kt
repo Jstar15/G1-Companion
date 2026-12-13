@@ -38,6 +38,26 @@ data class OverviewRenderResult(
 object SlippyTileMath {
     const val TILE_SIZE = 256
 
+    /** ArcGIS World_Dark_Gray_Base serves tiles up to z16; above that the parent tile is reused. */
+    const val MAX_TILE_ZOOM = 16
+    const val MIN_TILE_ZOOM = 1
+
+    /**
+     * The zoom everything on the mini-map must be projected in.
+     *
+     * [TileMiniMapFetcher] rendered z17 tiles by shifting them to their z16 parent, but projected the
+     * user marker and the route in z17 space: neighbouring tiles collapsed onto the same parent and
+     * the route no longer lined up with the roads. Clamping *before* any projection keeps tiles,
+     * marker and route in one coordinate space.
+     */
+    fun tileZoom(zoom: Int): Int = zoom.coerceIn(MIN_TILE_ZOOM, MAX_TILE_ZOOM)
+
+    /** Parent zoom used for the tile request of a z[zoom] coordinate (never above [MAX_TILE_ZOOM]). */
+    fun fetchZoom(zoom: Int): Int = tileZoom(zoom)
+
+    /** How many times [fetchZoom] tiles have to be subdivided to reach [zoom]. */
+    fun zoomShift(zoom: Int): Int = (zoom - fetchZoom(zoom)).coerceAtLeast(0)
+
     fun latLonToTile(lat: Double, lon: Double, zoom: Int): SlippyPosition {
         val n = (1 shl zoom).toDouble()
         val x = (lon + 180.0) / 360.0 * n
@@ -160,11 +180,14 @@ class TileMiniMapFetcher {
         // Stroke/arrow weight, relative to the 136 px lens target. Capped on the preview so lines
         // stay navigation-bold without turning into blobs.
         val px = (size / MiniMapMath.DEFAULT_SIZE.toFloat()).coerceIn(1f, 1.75f)
-        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
+        // Clamp BEFORE projecting anything: the tile server stops at z16, and projecting the marker
+        // and route in z17 while stitching z16 parents put them in different coordinate spaces.
+        val z = SlippyTileMath.tileZoom(zoom)
+        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, z)
         val cxTile = floor(pos.tileX).toInt()
         val cyTile = floor(pos.tileY).toInt()
 
-        val stitched = getOrStitch3x3(cxTile, cyTile, zoom) ?: return@withContext null
+        val stitched = getOrStitch3x3(cxTile, cyTile, z) ?: return@withContext null
 
         // User's exact pixel coordinate inside the 768x768 stitched tile grid
         val userGridX = ((pos.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
@@ -222,7 +245,8 @@ class TileMiniMapFetcher {
             val routePath = Path()
             val ptArr = FloatArray(2)
             routePoints.forEachIndexed { idx, gp ->
-                val gpTile = SlippyTileMath.latLonToTile(gp.lat, gp.lon, zoom)
+                // Same clamped zoom as the tiles and the marker, so the route lines up with the roads.
+                val gpTile = SlippyTileMath.latLonToTile(gp.lat, gp.lon, z)
                 ptArr[0] = ((gpTile.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
                 ptArr[1] = ((gpTile.tileY - (cyTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
                 matrix.mapPoints(ptArr)
@@ -362,11 +386,13 @@ class TileMiniMapFetcher {
             )
         }
 
-        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, zoom)
+        // Same rule as the heading-up renderer: never project above the tile server's max zoom.
+        val z = SlippyTileMath.tileZoom(zoom)
+        val pos = SlippyTileMath.latLonToTile(location.lat, location.lon, z)
         val cxTile = floor(pos.tileX).toInt()
         val cyTile = floor(pos.tileY).toInt()
 
-        val stitched = getOrStitch3x3(cxTile, cyTile, zoom) ?: return@withContext null
+        val stitched = getOrStitch3x3(cxTile, cyTile, z) ?: return@withContext null
 
         val userGridX = ((pos.tileX - (cxTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
         val userGridY = ((pos.tileY - (cyTile - 1)) * SlippyTileMath.TILE_SIZE).toFloat()
@@ -454,9 +480,13 @@ class TileMiniMapFetcher {
         }
 
         val coords = ArrayList<TileCoord>()
+        // OverviewBoundsMath may fit at a zoom above the tile server's maximum; the coordinate list
+        // must use the same clamped zoom the tiles are actually fetched at, otherwise the prefetch
+        // asked for z17 tiles that fetchTile silently shifted to z16.
+        val tileZ = SlippyTileMath.tileZoom(vp.zoom)
         for (ty in vp.minTileY..vp.maxTileY) {
             for (tx in vp.minTileX..vp.maxTileX) {
-                coords.add(TileCoord(vp.zoom, tx, ty))
+                coords.add(TileCoord(tileZ, tx, ty))
             }
         }
         val tiles = coroutineScope {
