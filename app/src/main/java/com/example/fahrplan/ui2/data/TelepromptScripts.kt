@@ -31,45 +31,39 @@ object TelepromptText {
 class TelepromptStore(context: Context) {
     private val prefs = context.getSharedPreferences("ui2_teleprompt", Context.MODE_PRIVATE)
 
-    fun all(): List<TelepromptScript> {
-        val raw = prefs.getString(KEY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                TelepromptScript(
-                    id = o.getLong("id"),
-                    title = o.getString("title"),
-                    body = o.getString("body"),
-                    updatedAtMillis = o.getLong("updatedAt")
-                )
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun upsert(script: TelepromptScript) {
-        val existing = all().filterNot { it.id == script.id } + script
-        write(TelepromptText.sorted(existing))
-    }
-
-    fun delete(id: Long) = write(all().filterNot { it.id == id })
-
-    /** Removes every saved script (used by Reset Options). */
-    fun clear() = write(emptyList())
-
-    private fun write(scripts: List<TelepromptScript>) {
-        val array = JSONArray()
-        scripts.forEach { s ->
-            array.put(
-                JSONObject()
-                    .put("id", s.id)
-                    .put("title", s.title)
-                    .put("body", s.body)
-                    .put("updatedAt", s.updatedAtMillis)
+    private val store = PrefsJsonListStore(
+        key = KEY,
+        readRaw = { prefs.getString(KEY, null) },
+        writeRaw = { json -> prefs.edit().putString(KEY, json).apply() },
+        encode = { s ->
+            JSONObject()
+                .put("id", s.id)
+                .put("title", s.title)
+                .put("body", s.body)
+                .put("updatedAt", s.updatedAtMillis)
+        },
+        decode = { o ->
+            TelepromptScript(
+                id = o.getLong("id"),
+                title = o.getString("title"),
+                body = o.getString("body"),
+                updatedAtMillis = o.getLong("updatedAt")
             )
         }
-        prefs.edit().putString(KEY, array.toString()).apply()
+    )
+
+    fun all(): List<TelepromptScript> = store.all()
+
+    fun upsert(script: TelepromptScript) {
+        store.update { existing ->
+            TelepromptText.sorted(existing.filterNot { it.id == script.id } + script)
+        }
     }
+
+    fun delete(id: Long) = store.update { existing -> existing.filterNot { it.id == id } }
+
+    /** Removes every saved script (used by Reset Options). */
+    fun clear() = store.save(emptyList())
 
     private companion object {
         const val KEY = "scripts"

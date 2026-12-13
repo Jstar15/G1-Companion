@@ -61,46 +61,37 @@ object NoteFormat {
 class TranscriptionNoteStore(context: Context) {
     private val prefs = context.getSharedPreferences("ui2_notes", Context.MODE_PRIVATE)
 
-    fun all(): List<TranscriptionNote> {
-        val raw = prefs.getString(KEY_NOTES, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                TranscriptionNote(
-                    id = o.getLong("id"),
-                    startedAtMillis = o.getLong("startedAt"),
-                    durationSeconds = o.getLong("duration"),
-                    text = o.getString("text")
-                )
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun save(note: TranscriptionNote) {
-        val existing = all().toMutableList()
-        existing.add(0, note)
-        write(existing)
-    }
-
-    fun delete(id: Long) = write(all().filterNot { it.id == id })
-
-    /** Removes every saved note (used by Reset Options). */
-    fun clear() = write(emptyList())
-
-    private fun write(notes: List<TranscriptionNote>) {
-        val array = JSONArray()
-        notes.forEach { note ->
-            array.put(
-                JSONObject()
-                    .put("id", note.id)
-                    .put("startedAt", note.startedAtMillis)
-                    .put("duration", note.durationSeconds)
-                    .put("text", note.text)
+    private val store = PrefsJsonListStore(
+        key = KEY_NOTES,
+        readRaw = { prefs.getString(KEY_NOTES, null) },
+        writeRaw = { json -> prefs.edit().putString(KEY_NOTES, json).apply() },
+        encode = { note ->
+            JSONObject()
+                .put("id", note.id)
+                .put("startedAt", note.startedAtMillis)
+                .put("duration", note.durationSeconds)
+                .put("text", note.text)
+        },
+        decode = { o ->
+            TranscriptionNote(
+                id = o.getLong("id"),
+                startedAtMillis = o.getLong("startedAt"),
+                durationSeconds = o.getLong("duration"),
+                text = o.getString("text")
             )
         }
-        prefs.edit().putString(KEY_NOTES, array.toString()).apply()
+    )
+
+    fun all(): List<TranscriptionNote> = store.all()
+
+    fun save(note: TranscriptionNote) {
+        store.update { existing -> listOf(note) + existing }
     }
+
+    fun delete(id: Long) = store.update { existing -> existing.filterNot { it.id == id } }
+
+    /** Removes every saved note (used by Reset Options). */
+    fun clear() = store.save(emptyList())
 
     private companion object {
         const val KEY_NOTES = "notes"

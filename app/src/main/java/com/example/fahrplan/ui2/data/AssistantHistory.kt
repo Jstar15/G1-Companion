@@ -27,44 +27,35 @@ object ConversationTitles {
 class AssistantHistoryStore(context: Context) {
     private val prefs = context.getSharedPreferences("ui2_assistant", Context.MODE_PRIVATE)
 
-    fun all(): List<AssistantConversation> {
-        val raw = prefs.getString(KEY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                AssistantConversation(
-                    id = o.getLong("id"),
-                    startedAtMillis = o.getLong("startedAt"),
-                    title = o.getString("title"),
-                    turns = o.optInt("turns", 0)
-                )
-            }
-        }.getOrDefault(emptyList())
-    }
+    private val store = PrefsJsonListStore(
+        key = KEY,
+        readRaw = { prefs.getString(KEY, null) },
+        writeRaw = { json -> prefs.edit().putString(KEY, json).apply() },
+        encode = { c ->
+            JSONObject()
+                .put("id", c.id)
+                .put("startedAt", c.startedAtMillis)
+                .put("title", c.title)
+                .put("turns", c.turns)
+        },
+        decode = { o ->
+            AssistantConversation(
+                id = o.getLong("id"),
+                startedAtMillis = o.getLong("startedAt"),
+                title = o.getString("title"),
+                turns = o.optInt("turns", 0)
+            )
+        }
+    )
+
+    fun all(): List<AssistantConversation> = store.all()
 
     fun save(conversation: AssistantConversation) {
-        val existing = all().toMutableList()
-        existing.add(0, conversation)
-        write(existing)
+        store.update { existing -> listOf(conversation) + existing }
     }
 
     /** Removes every stored conversation (used by Reset Options). */
-    fun clear() = write(emptyList())
-
-    private fun write(conversations: List<AssistantConversation>) {
-        val array = JSONArray()
-        conversations.forEach { c ->
-            array.put(
-                JSONObject()
-                    .put("id", c.id)
-                    .put("startedAt", c.startedAtMillis)
-                    .put("title", c.title)
-                    .put("turns", c.turns)
-            )
-        }
-        prefs.edit().putString(KEY, array.toString()).apply()
-    }
+    fun clear() = store.save(emptyList())
 
     private companion object {
         const val KEY = "conversations"

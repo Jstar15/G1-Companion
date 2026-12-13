@@ -38,6 +38,7 @@ object NoteTitles {
 class NoteTranscripts(context: Context) {
     private val file = File(context.filesDir, "note_transcripts.json")
 
+    @Synchronized
     fun all(): Map<String, String> = runCatching {
         if (!file.exists()) return emptyMap()
         val json = JSONObject(file.readText())
@@ -46,30 +47,49 @@ class NoteTranscripts(context: Context) {
 
     fun get(noteKey: String): String? = all()[noteKey]
 
+    @Synchronized
     fun put(noteKey: String, transcript: String) {
         val current = all().toMutableMap()
         if (transcript.isBlank()) current.remove(noteKey) else current[noteKey] = transcript
-        runCatching {
-            val json = JSONObject()
-            current.forEach { (key, value) -> json.put(key, value) }
-            file.writeText(json.toString())
-        }
+        writeAtomic(current)
     }
 
     fun remove(noteKey: String) = put(noteKey, "")
 
+    @Synchronized
     fun clear() {
         runCatching { if (file.exists()) file.delete() }
     }
 
+    @Synchronized
     fun rename(oldKey: String, newKey: String) {
         val current = all().toMutableMap()
         val value = current.remove(oldKey) ?: return
         current[newKey] = value
+        writeAtomic(current)
+    }
+
+    /**
+     * Writes through a temp file and renames it into place.
+     *
+     * `File.writeText` truncates the real file first, so a kill mid-write (the process can be
+     * stopped while a note is being transcribed) left a truncated/invalid JSON and every previous
+     * transcript was lost.
+     */
+    private fun writeAtomic(entries: Map<String, String>) {
         runCatching {
             val json = JSONObject()
-            current.forEach { (key, value) -> json.put(key, value) }
-            file.writeText(json.toString())
+            entries.forEach { (key, value) -> json.put(key, value) }
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            temp.writeText(json.toString())
+            if (!temp.renameTo(file)) {
+                // renameTo fails on some filesystems when the target exists.
+                file.delete()
+                if (!temp.renameTo(file)) {
+                    temp.copyTo(file, overwrite = true)
+                    temp.delete()
+                }
+            }
         }
     }
 }
