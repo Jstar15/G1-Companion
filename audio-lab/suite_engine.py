@@ -115,7 +115,7 @@ def kotlin_quantize(knobs: dict, raw_db: float, prior: tuple[float, float, float
     if clean_room:
         df = 0.0
     elif music_scene:
-        df = 0.36
+        df = 0.14
     elif df_ema < 0.19 and has_yamnet and sp >= 0.35 and ns >= 0.20:
         df = 0.14
     elif df_ema < 0.30:

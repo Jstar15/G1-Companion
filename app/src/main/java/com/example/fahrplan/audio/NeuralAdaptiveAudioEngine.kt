@@ -209,7 +209,7 @@ class NeuralAdaptiveAudioEngine(context: Context) {
                     if (canSwitch) {
                         lockedDf = when {
                             isCleanPredicted -> 0.0f
-                            isMusicScene -> 0.36f.coerceAtMost(maxDf)
+                            isMusicScene -> 0.14f.coerceAtMost(maxDf)
                             envDfEma < 0.19f && hasYamnet && yamnet.speechProb >= 0.35f && yamnet.noiseProb >= 0.20f -> 0.14f.coerceAtMost(maxDf)
                             envDfEma < 0.30f -> 0.24f.coerceAtMost(maxDf) // Safe floor prevents band-limited BT/hissy dropout
                             else -> 0.36f.coerceAtMost(maxDf)
