@@ -395,6 +395,21 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Walkie Talkie: show one utterance on the glasses, switching the native translate direction
+     * when the speaker changes so Thai→English and English→Thai both render (Thai uses the bitmap
+     * path in native translate mode).
+     */
+    suspend fun showWalkieTranslation(srcLang: String, dstLang: String, text: String) {
+        if (displayMode != DisplayMode.NATIVE_TRANSLATE ||
+            currentTranslateSourceLang != srcLang ||
+            currentTranslateTargetLang != dstLang
+        ) {
+            startNativeTranslateMode(srcLang, dstLang)
+        }
+        updateTranslateResult(text, isSpeakerChange = true)
+    }
+
     fun updateTranslateOriginal(text: String) {
         if (!showOriginalText) return
         val cleaned = normalizePunctuation(text)

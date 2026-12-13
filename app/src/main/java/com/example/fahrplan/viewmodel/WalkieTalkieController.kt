@@ -206,12 +206,16 @@ class WalkieTalkieController(
                                 )
                             }
                         }
-                        fresh.forEach {
+                        fresh.forEach { phrase ->
+                            val otherLang = sides.firstOrNull { it.id != channel.side.id }
+                                ?.languageCode ?: channel.side.languageCode
                             scope.launch {
                                 displayMutex.withLock {
                                     runCatching {
-                                        repository.displayManager.enqueue(
-                                            "${channel.side.name.takeLast(1)}: ${it.translatedText}"
+                                        repository.displayManager.showWalkieTranslation(
+                                            srcLang = channel.side.languageCode,
+                                            dstLang = otherLang,
+                                            text = phrase.translatedText
                                         )
                                     }
                                 }
@@ -344,6 +348,7 @@ class WalkieTalkieController(
             it.transcriber.stop()
         }
         channels.clear()
+        runCatching { repository.displayManager.stopNativeMode() }
         repository.connectedG1?.let { g1 ->
             scope.launch { runCatching { g1.setMicEnabled(false) } }
         }
