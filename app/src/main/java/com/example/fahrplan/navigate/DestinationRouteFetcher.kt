@@ -17,7 +17,9 @@ import kotlin.math.min
 
 data class DestinationInfo(
     val name: String,
-    val point: GeoPoint
+    val point: GeoPoint,
+    /** Full Nominatim display name/address, e.g. "Big Ben, Westminster, London". */
+    val address: String = name
 )
 
 data class OverviewViewport(
@@ -178,7 +180,7 @@ object DestinationJsonParser {
             val shortName = obj.optString("name", "").ifBlank {
                 display.split(",").take(2).joinToString(",").trim()
             }.ifBlank { "Destination" }
-            candidates.add(DestinationInfo(shortName, GeoPoint(lat, lon)))
+            candidates.add(DestinationInfo(shortName, GeoPoint(lat, lon), display.ifBlank { shortName }))
         }
         if (candidates.isEmpty()) return null
         if (near == null) return candidates.first()

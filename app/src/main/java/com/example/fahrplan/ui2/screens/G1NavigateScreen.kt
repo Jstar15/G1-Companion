@@ -76,6 +76,7 @@ fun G1NavigateScreen(
     isOwnNavigating: Boolean,
     ownNavStatus: String?,
     detectedDestination: String?,
+    resolvedDestinationAddress: String?,
     onStartOwnNavigation: (String) -> Unit,
     onStopOwnNavigation: () -> Unit,
     onToggleMirror: (Boolean) -> Unit,
@@ -91,6 +92,9 @@ fun G1NavigateScreen(
         if (!isOwnNavigating && destinationQuery.isBlank() && !detectedDestination.isNullOrBlank()) {
             destinationQuery = detectedDestination
         }
+    }
+    LaunchedEffect(resolvedDestinationAddress) {
+        if (!resolvedDestinationAddress.isNullOrBlank()) destinationQuery = resolvedDestinationAddress
     }
     G1Theme {
         G1Scaffold(title = "Navigate", onBack = onBack) { modifier ->

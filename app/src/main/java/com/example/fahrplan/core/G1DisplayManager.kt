@@ -751,14 +751,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         streetName = cleanStreet
                     )
                     if (ok) {
-                        val isFirstTurn = (lastNavCue == null)
                         lastNavCue = cue
-                        if (isFirstTurn) {
-                            // Official FW 1.6.6 requires a 16,592-byte Overview plane once on route start
-                            // to dismiss "Your route is being generated..."; send blank so top view stays clean.
-                            // Do NOT send a fake vertical mini-map line — wait for the real rendered street map.
-                            g1.sendNavigateOverview(ByteArray(16592))
-                        }
                     }
                 }
             }

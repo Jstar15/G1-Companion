@@ -105,6 +105,9 @@ class NavigateViewModel(
     private val _ownNavStatus = MutableStateFlow<String?>(null)
     val ownNavStatus: StateFlow<String?> = _ownNavStatus.asStateFlow()
 
+    private val _ownDestinationAddress = MutableStateFlow<String?>(null)
+    val ownDestinationAddress: StateFlow<String?> = _ownDestinationAddress.asStateFlow()
+
     private val _ownCue = MutableStateFlow<NavigationCue?>(null)
     val ownCue: StateFlow<NavigationCue?> = _ownCue.asStateFlow()
 
@@ -335,7 +338,11 @@ class NavigateViewModel(
             }
             ownNav = OwnNavigation(
                 route = route.points,
-                steps = route.steps,
+                // Some OSRM responses omit steps; keep a synthetic depart step so the HUD always
+                // receives a turn/status payload instead of staying on the overview screen.
+                steps = route.steps.ifEmpty {
+                    listOf(OsrmStep(route.distanceMeters, "depart", "", destination.name))
+                },
                 distanceMeters = route.distanceMeters,
                 durationSeconds = route.durationSeconds,
                 destinationName = destination.name
@@ -346,15 +353,29 @@ class NavigateViewModel(
             lastRenderedFrameKey = null
             lastOwnCueKey = null
             _isOwnNavigating.value = true
-            _ownNavStatus.value = "To ${destination.name} · " +
+            _ownDestinationAddress.value = destination.address
+            _ownNavStatus.value = "To ${destination.address} · " +
                 String.format(java.util.Locale.US, "%.1f km", route.distanceMeters / 1000.0)
             _statusText.value = "Navigating to ${destination.name}"
             if (repository.isConnected.value && !repository.displayManager.isNavigateModeActive()) {
                 repository.displayManager.startNativeNavigateMode()
             }
             _isMirroringActive.value = repository.isConnected.value
+            // Cue + map first: they are small and replace the glasses' "route is being generated"
+            // screen immediately. The 16 KB overview is uploaded afterwards.
             updateOwnCue(origin)
             rerenderMiniMap()
+            val overview = tileMiniMapFetcher.renderOverview(
+                location = origin,
+                headingDegrees = _headingDegrees.value,
+                destination = destination.point,
+                routePoints = route.points,
+                zoom = 15
+            )
+            if (overview != null) {
+                repository.displayManager.updateNavigateOverview(overview.g1Bytes)
+                overview.previewBitmap.recycle()
+            }
         }
     }
 
@@ -363,6 +384,7 @@ class NavigateViewModel(
         _isOwnNavigating.value = false
         _ownCue.value = null
         _ownNavStatus.value = "Navigation stopped"
+        _ownDestinationAddress.value = null
         explicitDestinationPoint = null
         activeRoutePoints = emptyList()
         lastRenderedFrameKey = null
@@ -376,8 +398,10 @@ class NavigateViewModel(
 
     private fun updateOwnCue(pos: GeoPoint) {
         val nav = ownNav ?: return
-        val snap = NavigationMotionFilter.snapToRoute(pos, nav.route, maxSnapMeters = 80.0) ?: return
-        val progress = snap.progressMeters
+        val snap = NavigationMotionFilter.snapToRoute(pos, nav.route, maxSnapMeters = 80.0)
+        // At the start of a route (or briefly after a GPS jump) snapping can fail; still show the
+        // first step so the glasses never remain on "Your route is being generated".
+        val progress = snap?.progressMeters ?: 0.0
         val step = nav.steps.firstOrNull { it.endDistanceMeters > progress + 2.0 }
             ?: nav.steps.lastOrNull()
             ?: return
@@ -411,6 +435,7 @@ class NavigateViewModel(
         if (key == lastOwnCueKey) return
         lastOwnCueKey = key
         _ownCue.value = cue
+        Log.i(TAG, "Own cue: ${cue.distanceValue}${cue.distanceUnit} ${cue.streetName} ${cue.turnIcon}")
         if (repository.isConnected.value) {
             repository.displayManager.updateNavigateTurn(cue)
         }

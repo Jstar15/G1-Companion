@@ -1081,6 +1081,7 @@ fun G1App(
             val ownNavStatus by navigateViewModel.ownNavStatus.collectAsState()
             val ownCue by navigateViewModel.ownCue.collectAsState()
             val detectedDestination by navigateViewModel.googleDestination.collectAsState()
+            val resolvedDestinationAddress by navigateViewModel.ownDestinationAddress.collectAsState()
             val drivingZoom by navigateViewModel.isDrivingZoom.collectAsState()
             val heading by navigateViewModel.headingDegrees.collectAsState()
             val status by navigateViewModel.statusText.collectAsState()
@@ -1142,6 +1143,7 @@ fun G1App(
                 isOwnNavigating = ownNavigating,
                 ownNavStatus = ownNavStatus,
                 detectedDestination = detectedDestination,
+                resolvedDestinationAddress = resolvedDestinationAddress,
                 onStartOwnNavigation = { navigateViewModel.startOwnNavigation(it) },
                 onStopOwnNavigation = { navigateViewModel.stopOwnNavigation() },
                 onToggleMirror = { navigateViewModel.setMapsMirrorEnabled(it) },
