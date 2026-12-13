@@ -1,4 +1,4 @@
-package com.example.fahrplan
+﻿package com.example.fahrplan
 
 import android.app.Application
 import android.content.Intent
@@ -83,11 +83,12 @@ class G1ViewModelFactory(
 
 class MainActivity : ComponentActivity() {
 
-    // Shared instances scoped to the Activity lifecycle so they survive navigation
-    private val repository by lazy { G1Repository(application) }
+    // Application-scoped: a configuration change builds a new Activity, and a per-Activity\r
+    // repository gave the glasses a second BLE connection/display manager alongside the surviving\r
+    // ViewModels' instance. See G1Application.\r
+    private val repository by lazy { (application as G1Application).repository }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        com.example.fahrplan.core.G1Runtime.repository = repository
         installSplashScreen()
         super.onCreate(savedInstanceState)
         SafeProxySelector.install()

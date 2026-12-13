@@ -1,4 +1,4 @@
-package com.example.fahrplan.ui.navigation
+﻿package com.example.fahrplan.ui.navigation
 
 import android.Manifest
 import android.os.Build
@@ -689,7 +689,7 @@ fun G1App(
             )
         }
         composable(Screen.UiNotification.route) {
-            val notifVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val notifVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val notifCtx = androidx.compose.ui.platform.LocalContext.current
             val connected by connectionViewModel.isConnected.collectAsState()
             val autoDisplay by notifVm.isNotificationAutoDisplay.collectAsState()
@@ -1116,7 +1116,7 @@ fun G1App(
             )
         }
         composable(Screen.UiDisplay.route) {
-            val displayVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val displayVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val height by displayVm.displayHeight.collectAsState()
             val depth by displayVm.displayDepth.collectAsState()
             val connected by connectionViewModel.isConnected.collectAsState()
@@ -1399,7 +1399,7 @@ fun G1App(
             )
         }
         composable(Screen.UiHeadUp.route) {
-            val headUpVm: DeviceSettingsViewModel = viewModel(factory = factory)
+            val headUpVm: DeviceSettingsViewModel = deviceSettingsViewModel
             val angle by headUpVm.headUpAngle.collectAsState()
             val connected by connectionViewModel.isConnected.collectAsState()
             androidx.compose.runtime.LaunchedEffect(Unit) { headUpVm.fetchHeadUpAngle() }
