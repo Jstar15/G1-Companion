@@ -1,284 +1,387 @@
-# Even Realities G1 — Complete Verified BLE Protocol Map (FW 1.6.6)
+# Even Realities G1 — Verified BLE Protocol Map (FW 1.6.6)
 
-> **Capture Source:** Official Even Realities Android App (`com.even.g1`) on Pixel 7 (Android 16)  
-> **Glasses Firmware:** `ver 1.6.6, JBD DeviceID 4010` (`net build time: 2025-10-22 14:21:16`)  
-> **BLE Service:** Nordic UART Service (`6E400001-B5A3-F393-E0A9-E50E24DCCA9E`), Write `6E400002`, Notify `6E400003`  
-> **Golden Flow-Control Rule (Why Official Never Glitches):**  
-> Never fire blind timed delays or blast L & R simultaneously on text/control streams. Official app strictly sends **Left → waits for matching `0xC9` / status ACK (~22–45ms) → Right → waits for matching ACK (~35–90ms)**. This enables **6–10 updates/sec** with zero glitches.
+This map documents **what G1 Companion actually sends and accepts** on FW `1.6.6`. It was audited against
+the implementation and the pinned protocol tests, not just captures.
 
----
+- **Source of truth:** `app/src/main/java/com/example/fahrplan/core/protocol.kt` (packet encoders),
+  `core/G1.kt` (transport/session/mode lifecycles), `dashboard/DashboardLayoutFrame.kt`,
+  `dashboard/DashboardContentFrame.kt`
+- **Pinned by tests:** `core/NavigateProtocolTest.kt`, `core/TeleprompterPacketTest.kt`,
+  `ui2/DashboardLayoutFrameTest.kt`
+- **Last audited:** 2026-12-13
+- **Glasses:** FW `ver 1.6.6, JBD DeviceID 4010` (`net build time: 2025-10-22 14:21:16`)
+- **Test device:** Google Pixel 7, Android 16
 
-## 1. Translate (`0x39`, `0x50`, `0x1C`, `0x0F`, `0x0D`, `0x0E`, `0x18`)
-
-Uses a **dedicated native split-pane Translate UI** with **independent top (`0x0F`) and bottom (`0x0D`) text updates** — NOT `0x4E` or `0x15`.
-
-### 1.1 Lifecycle
-| Step | Dir | Side | Cmd | Hex Payload | ACK / Response | Notes |
-|---|---|---|---|---|---|---|
-| 1. Wake / Sync | TX | L, R | `0x39` | `39 05 00 <seq> 01` | `39 05 00 <seq> 01 00` | Shared wake/sync before every active feature |
-| 2. Session Init | TX | **R only** | `0x50` | `50 06 00 00 01 01` | `50 06 00 00 01 01` | Shared by Translate, Transcribe, Teleprompt, Navigate |
-| 3. Set Languages | TX | L, R | `0x1C` | `1c 00 <srcLang> <dstLang>` | `1c c9 00 ...` | **Verified IDs:** `0x02`=EN, `0x03`=JP, `0x06`=DE |
-| 4. Mic ON | TX | **R only** | `0x0E` | `0e 01` | `0e c9 01 ...` | Starts right-stem mic (`0xF1` audio packets) |
-| 5. Clear Top Pane | TX | L, R | `0x0F` | `0f <seq> 01 00 00 00 00 0d` | `0f c9 <seq> 01 ...` | Clears Original pane (`\r`) |
-| 6. Clear Bottom Pane | TX | L, R | `0x0D` | `0d <seq> 01 00 00 00 00 0d` | `0d c9 <seq> 01 ...` | Clears Translated pane (`\r`) |
-| 7. Stream Updates | TX | L → R | `0x0F` / `0x0D` | See §1.2 | `<cmd> c9 <seq> <tot>` | Independent partial pane updates (17–29B, ~110ms RTT) |
-| 8. Mic OFF | TX | **R only** | `0x0E` | `0e 00` | `0e c9 00 ...` | Stops mic |
-| 9. Exit Mode | TX | **R only** | `0x18` | `18` | `18 c9 00 ...` | Exits back to idle |
-
-### 1.2 Split-Pane Text Packet Format (`0x0F` Top / `0x0D` Bottom)
-```
-Byte 0:   0x0F (Top/Original) or 0x0D (Bottom/Translated)
-Byte 1:   seq         — Independent incrementing uint8 per pane
-Byte 2:   totalPkts   — Total packets (0x01 for single packet)
-Byte 3:   pktIdx      — 0-based packet index (0x00)
-Byte 4:   paneFlag    — 0x00 on 0x0F (and clear packets); 0x02 on 0x0D text updates
-Byte 5-6: 0x00 0x00   — Reserved
-Byte 7..: UTF-8 text  — Line breaks use 0x0D ('\r'); pad with trailing "\r " ghost lines (top-aligned) so Row 1 stays fixed when Row 2–3 append (leading " \r \r" bottom-aligns and causes Row 1 to jump)
-```
+**Legend:** ✅ implemented and/or covered by a packet test · 📷 observed in captures but not implemented ·
+⚠️ capture-only or still uncertain
 
 ---
 
-## 2. Transcribe (`0x39`, `0x50`, `0x52`, `0x53`, `0x0E`)
+## 0. Transport, framing and flow control
 
-### 2.1 Lifecycle
-| Step | Dir | Side | Cmd | Hex Payload | ACK / Response | Notes |
-|---|---|---|---|---|---|---|
-| 1. Wake / Sync | TX | L, R | `0x39` | `39 05 00 <seq> 01` | `39 05 00 <seq> 01 00` | — |
-| 2. Session Init | TX | **R only** | `0x50` | `50 06 00 00 01 01` | `50 06 00 00 01 01` | — |
-| 3. Start | TX | L, R | `0x52` | `52 06 00 <seq> 01 01` | `52 07 00 <seq> 01 c9 01` | `sub=0x01, state=0x01` (Active) |
-| 4. Mic ON | TX | **R only** | `0x0E` | `0e 01` | `0e c9 01 ...` | — |
-| 5. Stream Text | TX | L → R | `0x52` | See §2.2 (`sub=0x02`) | `52 0a 00 <seq> 02 <tot> <cur> c9` | ~100–130ms/pkt (~8–10 updates/sec!) |
-| 6. Heartbeat (5s) | TX | L, R | `0x53` | `53 06 00 <seq> 03 00` | `53 07 00 <seq> 03 c9 00` | Shares `<seq>` with `0x52` |
-| 7. Pause | TX | L, R | `0x52` | `52 06 00 <seq> 01 03` | `52 07 00 <seq> 01 c9 03` | `state=0x03` + `0x0E 00` |
-| 8. End / Exit | TX | L, R | `0x52` | `52 06 00 <seq> 01 00` | `52 07 00 <seq> 01 c9 00` | `state=0x00` + `0x0E 00` |
+- **Service:** Nordic UART `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
+- **Write:** `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
+- **Notify:** `6E400003-B5A3-F393-E0A9-E50E24DCCA9E`
+- Two independent stems (Left/Right). Commands that must update both eyes are sent
+  **Left → wait ACK → Right → wait ACK** (`sendBothSequential`), never blasted together.
+- Right-only commands use `sendRightAck`.
+- Most multi-byte lengths are **uint16 little-endian**; sequence numbers are uint8 and wrap per mode.
+- The app treats **any response with the matching command byte as an ACK**. Exact ACK body bytes are
+  informational, not parsed field-by-field.
 
-### 2.2 Transcribe Streaming Text Format (`0x52`, `sub=0x02`)
-```
-Byte 0:    0x52       — Command ID
-Byte 1-2:  uint16 LE  — Total packet length
-Byte 3:    uint8      — Sequence number (shared with 0x52 ctrl & 0x53 heartbeat)
-Byte 4:    0x02       — Sub-command: Stream Text
-Byte 5-6:  uint16 LE  — Total parts (0x0002 = upper history + lower live tail)
-Byte 7-8:  uint16 LE  — Current part, 1-based (0x0001 or 0x0002)
-Byte 9-10: uint16 LE  — Init/Reset flag: 0x0001 on first frame, 0x0000 on live updates (in-place, no flicker!)
-Byte 11:   0x00       — Reserved
-Byte 12..: UTF-8 text — Uses 0x0A ('\n') for line breaks
-```
+### Session handshake
 
----
-
-## 3. Even AI (`0x56`, `0x54`, `0x55`) — Replaces Legacy `0x4E`
-
-### 3.1 Lifecycle
-| Step | Dir | Side | Cmd | Hex Payload | ACK / Response | Notes |
-|---|---|---|---|---|---|---|
-| 0. Hardware Wake | RX | L, R | `0xF5` | `f5 1e ...` / `f5 1f ...` | — | `0x1E`=TouchBar hold, `0x1F`=release |
-| 1. AI Prep | TX | L, R | `0x56` | `56 06 00 00 08 00` | `56 07 00 00 08 00 00` | Sent once on wake |
-| 2. Listening | TX | L, R | `0x54` | `54 06 00 <seq> 01 03` | `54 07 00 <seq> 01 c9 03` | `sub=0x01, state=0x03` |
-| 3. Thinking | TX | L, R | `0x54` | `54 08 00 <seq> 01 01 00 00` | `54 07 00 <seq> 01 c9 01` | `sub=0x01, state=0x01` |
-| 4. Display Init | TX | L, R | `0x54` | `54 0c 00 <seq> 02 01 00 01 00 01 00 00` | `54 0a 00 <seq> 02 01 00 01 00 c9` | `sub=0x02` |
-| 5. Stream Text | TX | L → R | `0x54` | See §3.2 (`sub=0x03`) | `54 0a 00 <seq> 03 01 00 01 00 c9` | ~140–190ms/pkt (~6–7 updates/sec) |
-| 6. Heartbeat (5s) | TX | L, R | `0x55` | `55 06 00 <hbSeq> 05 <hbSeq>` | `55 07 00 <hbSeq> 05 c9 <hbSeq>` | Every 5.0s |
-| 7. Exit | TX | L, R | `0x54` | `54 06 00 <seq> 01 00` | `54 07 00 <seq> 01 c9 00` | `sub=0x01, state=0x00` |
-
-### 3.2 Even AI Streaming Text Format (`0x54`, `sub=0x03`)
-```
-Byte 0:    0x54       — Command ID
-Byte 1-2:  uint16 LE  — Total packet length
-Byte 3:    uint8      — Sequence number
-Byte 4:    0x03       — Sub-command: Stream Text
-Byte 5-6:  uint16 LE  — Total chunks (0x0001)
-Byte 7-8:  uint16 LE  — Current chunk, 1-based (0x0001)
-Byte 9-10: uint16 LE  — Offset/scroll (0x0000)
-Byte 11:   0xFF       — Display flags
-Byte 12..: UTF-8 text — Uses 0x0A ('\n') for line breaks
-```
-
----
-
-## 4. Teleprompt (`0x39`, `0x50`, `0x09`, `0x24`, `0x25`)
-
-| Action | Side | Cmd | Hex Payload | ACK | Notes |
-|---|---|---|---|---|---|
-| Init + Text | L, R | `0x09` | `09 <len_u16> <seq> 01 <tot_u16> <cur_u16> 01 80 00 <utf8>` | `09 <len_u16> <seq> 01 <tot_u16> <cur_u16> 00` | `sub=0x01`, `0x80` = init flag |
-| Scroll Update | L, R | `0x09` | `09 <len_u16> <seq> 07 <tot_u16> <cur_u16> 07 00 00 <utf8>` | `09 <len_u16> <seq> 07 <tot_u16> <cur_u16> 00` | `sub=0x07` |
-| Pause / Pos | L, R | `0x24` | `24 12 00 <seq> 06 01 00 00 00 00 00 00 00 00 11 00 00 00` | `24 12 00 <seq> 06 01` | Pauses auto-scroll |
-| Heartbeat (2s) | **R only** | `0x25` | `25 06 00 <seq> 04 <seq>` | `25 06 00 <seq> 04 <seq>` | Every 2.0s |
-| End / Exit | L, R | `0x09` | `09 06 00 <seq> 05 01` | `09 06 00 <seq> 05 01` | `sub=0x05` |
-
----
-
-## 5. Navigate (`0x39`, `0x50`, `0x0A`)
-
-| Sub-Cmd | Side | Hex Format | Notes |
-|---|---|---|---|
-| `0x00` Start | L, R | `0a 06 00 <seq> 00 01` | Enters Navigate UI |
-| `0x01` Turn Info | L, R | `0a <len_u16> <seq> 01 <turnIcon> <dist_u16> <unit_u16> <eta>\0<mileage>\0<street>` | e.g. `03` = Turn Right, `"1 hr 3 min\03.4mi\0Perry Road"` |
-| `0x02` Mini-Map | L & R | `0a <len_u16> <seq> 02 0b 00 <idx_u16> <RLE 1-bit bitmap>` | **11 packets (~2KB, ~400ms)** — partial mini-map region! |
-| `0x03` Overview Map | L & R | `0a c3 00 <seq> 03 5a 00 <idx_u16> 00 <1-bit bitmap>` | 90 packets (Head-Up full overview map) |
-| `0x04` Heartbeat (1s) | **R only** | `0a 06 00 <seq> 04 <hbSeq>` | Every 1.0s |
-| `0x05` Exit | L, R | `0a 06 00 <seq> 05 01` | Clean exit from Navigate |
-
----
-
-## 6. Dashboard (`0x06`, `0x22`, `0x04`) & QuickNote (`0x1E`)
-
-### 6.1 Dashboard (`0x06` + `0x22`)
-| Sub-Cmd | Side | Hex Format | Notes |
-|---|---|---|---|
-| `0x06 sub=0x06` | L, R | `06 07 00 <seq> 06 <mode> <pane>` | **Display Mode:** `0x00`=Full, `0x01`=Dual, `0x02`=Minimal |
-| `0x06 sub=0x01` | L, R | `06 16 00 <seq> 01 <unixSec_u32_LE> <unixMs_u64_LE?> <icon> <tempC> <isF> <is12h>` | Time + Weather sync (22 bytes) |
-| `0x06 sub=0x03` | L, R | `06 0c 00 <seq> 03 01 00 01 00 00 04 01` | Calendar / Left pane update |
-| `0x06 sub=0x07` | L, R | `06 <len_u16> <seq> 07 <tot_u16> <idx_u16> <data>` | Widget / Map bitmap (28 packets = ~5KB for Map widget) |
-| `0x22` Show/Refresh | **R only** | `22 05 00 <seq> 01` | Commits/displays updated Dashboard |
-| `0x04` App Config | L | `04 01 00 <utf8_json>` | Syncs `{"calendar_enable":false,...}` |
-
-### 6.2 QuickNote (`0x1E`)
-```
-1e <len_u16> <seq> 03 01 00 01 00 <slot_1..4> <action_01=set> <titleLen_u8> <titleUtf8> <bodyLen_u16> <bodyUtf8>
-```
-Example: `1e 1c 00 7c 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
-
----
-
-## 7. Device Settings, Queries & Hardware Controls
-
-| Cmd | Side | TX Hex | RX / ACK | Function |
+| Step | Dir | Side | Bytes | Meaning |
 |---|---|---|---|---|
-| `0x03` | L, R | `03 0c 00` (ON) / `03 0a 00` (OFF) | `03 c9 ...` | **Silent Mode** (Note: **3 bytes** in official app vs 2 bytes in v1) |
-| `0x08` | L, R | `08 06 00 00 03 <mode>` | Echo | **HeadUp Control:** `0x00`=Dashboard, `0x02`=None |
-| `0x23` | L, R | `23 74` | ASCII string (200B) | **Firmware Version** (`net build time: ..., ver 1.6.6, JBD DeviceID 4010`) |
-| `0x26` | L, R | `26 06 00 <seq> 05 <feat>` | `26 06 00 <seq> 05 c9` | **Double-Tap Custom Feature:** `0x00`=None, `0x02`=Translate |
-| `0x26` | L | `26 08 00 01 02 00 <h> <d>` | `26 ... c9` | **Display Height & Depth** (already in v1) |
-| `0x29` | R | `29` | `29 65 <val> <auto>` | **Get Brightness** (already in v1) |
-| `0x2B` | L, R | `2b` | `2b 69 <state> ...` | **Get Silent Mode** (already in v1) |
-| `0x2C` | L, R | `2c 01` | `2c 66 <batt%> ...` | **Battery & Stem Status** (polled every 10s; 2 bytes `2c 01`) |
-| `0x32` | R | `32` | `32 c9 ...` | **Get Head-Up Angle** (already in v1) |
-| `0x37` | L, R | `37` | `37 37 ...` | **Case / Charging / Hardware Status** |
-| `0x3B` | R | `3b` | `3b ...` | **Get Display Settings** (already in v1) |
-| `0x4F` | L | `4f 01 0f` | `4f c9 ...` | **Notification Auto-Display** (already in v1) |
-| `0xF5` | *(RX)* | — | `f5 <event> ...` | **Glasses Events:** `0x02`/`0x03` wear/head-up, `0x04` Left triple-tap (Silent Mode toggle), `0x0A` status, `0x17` Left press & hold (Left only), `0x18` Left press & hold released (Left only), `0x1E` TouchBar hold, `0x1F` TouchBar release |
+| Wake / mode sync | TX | L, R | `39 05 00 <seq> 01` | ACK bytes[5] = state: `00` ready, `07` silent mode, `06`/`0B` busy |
+| Session init | TX | **R only** | `50 06 00 00 01 01` | ACK bytes[5] must be `01` |
+| Exit | TX | L, R | `18` | Leaves a native mode |
+
+`wakeAndInitSession()` retries: it polls `0x39` until both stems report `00`, clears Silent Mode
+(`03 0A 00`) or sends Exit (`18`) when busy, then requires `0x50` status `01` before starting
+Translate, Transcribe, Teleprompt or Navigate.
 
 ---
 
-## 8. Live Hardware Verification Results (2026-12-05 — ALL 3 PASSED!)
-1. **Translate (`0x39` + `0x50` + `0x1C` + `0x0F` / `0x0D`) — VERIFIED ON GLASSES:**
-   - With `1c 00 <src> <dst>`, `0x0F` alone renders reliably on both eyes in **1 single packet (~110ms RTT)** (`L=true R=true`).
-   - `0x0D` alone is ignored by FW `1.6.6` unless paired immediately after a matching `0x0F` with the same `seq` (and `0x0D` then overwrites `0x0F`).
-   - For translated-only HUD display, sending translated phrases over **`0x0F`** with a FIFO minimum reading-time queue (`1200ms + 35ms/char`, clamped `1.5s–4.5s`) gives smooth, readable flow at half the BLE bandwidth!
-2. **Transcribe (`0x39` + `0x50` + `0x52` + `0x53`) — VERIFIED ON GLASSES:**
-   - Sending **Part 1 (`02 00 01 00`) followed by Part 2 (`02 00 02 00`)** on every redraw (matching the official app) commits cleanly at **~180–220ms RTT** (`L=true R=true`).
-   - *Important Finding:* Sending Part 2 alone without Part 1 gets dropped/misaligned by FW `1.6.6` during live speech — always send the complete 2-part pair using a `CONFLATED` channel so stale intermediate words are skipped!
-3. **Even AI (`0x56` + `0x54` + `0x55`) — VERIFIED ON GLASSES:**
-   - Full state machine (`Listening` → `Thinking` → `Display Init` → `sub=0x03` streaming) works on both eyes at **104–150ms RTT** (`L=true R=true`), ~5x faster than legacy `0x4E` + 600ms throttle.
-4. **Transport Fix (`G1Device.kt`):**
-   - Fixed a queue-wedging bug where a timed-out `sendRequestForResponse()` left `currentRequest` stuck for 5 seconds; timeouts now cleanly clear and advance the queue.
-5. **Glasses Mic Activation Order (`0x0E 01`):**
-   - `0x0E 01` (Mic ON, R stem only) **must** be sent **after** `0x39 → 0x50 → 0x1C` (Translate) or `0x39 → 0x50 → 0x52 01` (Transcribe) completes. Sending `0x0E 01` before mode init races with firmware startup and drops mic audio.
-   - Following this exact order allows activating the G1 microphone **directly from a UI button** as well as via Head-Up (`0xF5 1E` / `OpenDashboard`).
-6. **Dual-Eye Bitmap Speedup (`0x15` for Unsupported Scripts like Thai):**
-   - Unlike text/control packets (which require strict **L → ACK → R → ACK** sequential flow), bulk 1-bit `0x15` BMPs (576×136 = ~9.8KB, 51 packets/eye) stream **2× faster (~1.0s vs ~2.2s)** and stay visually synchronized when Left and Right stems are transmitted **in parallel** (`awaitAll`), matching how the official app streams Navigate/Dashboard bitmaps.
-7. **Closed-Loop `WAKE_SYNC` (`0x39`) & `SESSION_INIT` (`0x50`) Recovery (2026-12-06):**
-   - `0x39` returns device state in `bytes[5]`: `0x00` = idle/ready, `0x07` = Silent Mode active, `0x06`/`0x0B` = busy native transition.
-   - If `0x39` does not return `0x00` (e.g. after Left triple-tap `0xF5 0x04` toggles Silent Mode), `0x50` fails (`R=false` / `bytes[5]=0x02`) and subsequent mode starts (including Navigate `0x0A`) fail on the Right lens. Always clear Silent Mode (`03 0A 00`) / Exit (`0x18`) and poll until `0x39 -> 0x00` and `0x50 -> 0x01` before starting Translate, Transcribe, Teleprompt, or Navigate.
-8. **Left Stem Hardware Shortcuts (FW `1.6.6`):**
-   - Left stem double-tap emits no `0xF5` event while idle; Left triple-tap (`0xF5 0x04`) toggles hardware Silent Mode; Left press & hold emits `0xF5 0x17` (held) and `0xF5 0x18` (released) on the Left lens only. Triggering custom shortcuts on `0xF5 0x18` prevents native Even AI from overwriting the HUD on release.
-9. **Navigate (`0x0A`) Packet Priority:**
-   - Send the 11-packet mini-map (`sub=0x02`, ~350–400ms) **before** the 90-packet Head-Up Overview Card (`sub=0x03`) on route start so the live street mini-map appears immediately instead of queueing behind the overview bitmap.
+## 1. Translate — `0x1C / 0x0F / 0x0D / 0x0E / 0x18` ✅
+
+Native split-pane Translate UI: independent **top/original** and **bottom/translated** panes.
+
+### Lifecycle
+
+| Step | Side | Bytes | Notes |
+|---|---|---|---|
+| Wake + init | L, R then R | `39 05 00 <seq> 01`, `50 06 00 00 01 01` | `wakeAndInitSession()` |
+| Set languages | L, R | `1C 00 <src> <dst>` | **4-byte frame, no length field** |
+| Clear top | L, R | `0F <seq> 01 00 00 00 00 0D` | `\r` because text begins at byte 7 |
+| Clear bottom | L, R | `0D <seq> 01 00 00 00 00 0D` | clear flag `00` |
+| Mic ON | **R only** | `0E 01` | 2-byte frame |
+| Text updates | L, R sequential | see below | Top and bottom can share a seq |
+| Mic OFF | **R only** | `0E 00` | |
+| Exit | **R only** | `18` | `stopNativeTranslate()` |
+
+**Language IDs implemented:** `0x02` = English, `0x03` = Japanese, `0x06` = German. Anything else
+falls back to `0x02`. For Thai, the app sends **already-translated text** and does not rely on the
+glasses' own translation engine.
+
+### Text packet format
+
+```
+0x0F  <seq> <totalPkts> <pktIdx> 00 00 00 <UTF-8, \n -> \r>
+0x0D  <seq> <totalPkts> <pktIdx> <flag> 00 00 <UTF-8, \n -> \r>
+```
+
+- No length field; 7-byte header then text.
+- `flag` = `0x02` for bottom text, `0x00` for a bottom-pane clear.
+- `totalPkts`/`pktIdx` are 1/0 for a single packet.
+- The app pads to three lines with trailing `"\r "` ghost lines so Row 1 stays anchored.
+- `updateTranslatePair()` sends top and bottom with the **same seq**; `updateTranslateTop()` and
+  `updateTranslateBottom()` increment independently.
+- Historical observation (FW 1.6.6): a bottom-only `0x0D` can be ignored unless paired with a top
+  frame using the same seq. The current app always pairs them when both panes are needed.
 
 ---
 
-## Dashboard & Widget Frames (decoded 2026-12-12)
+## 2. Transcribe — `0x52 / 0x53 / 0x0E` ✅
 
-All frames below were captured by **driving the shipped Even app one tap at a time** and diffing its
-BLE writes, then reproduced byte-for-byte in our app (pinned by unit tests).
+### Lifecycle
 
-### Display mode + widget slot
+| Step | Side | Bytes | Notes |
+|---|---|---|---|
+| Wake + init | L, R then R | `39 …`, `50 …` | |
+| Start | L, R | `52 06 00 <seq> 01 01` | `sub=01`, state `01` |
+| Text | L, R sequential | see below | `sub=02` |
+| Heartbeat (5 s) | L, R | `53 06 00 <seq> 03 00` | shares the `0x52` seq counter |
+| Pause | L, R | `52 06 00 <seq> 01 03` | packet encoder supports it; no caller today |
+| End | L, R | `52 06 00 <seq> 01 00` | `stopNativeTranscribe()` |
+
+### Streaming text format (`sub=02`)
 
 ```
-06 07 00 <seq> 06 <mode> <slot>
+0x52 <len_u16_LE> <seq> 02 <totalParts_u16_LE> <currentPart_u16_LE>
+     <firstFrame: 01|00> 00 00 <UTF-8>
 ```
 
-| Field | Values |
+- Header is **12 bytes**; `len` counts the whole frame.
+- `firstFrame` is **one byte at offset 9**; offsets 10–11 are reserved `00 00`.
+- `totalParts` is normally `2`: part 1 = upper history, part 2 = lower live tail.
+- `currentPart` is 1-based.
+- The app sends both parts on every redraw (`updateTranscribeBoth`).
+- `updateTranscribePart2Only()` exists but sending part 2 alone is known to misalign the firmware
+  during live speech; use the complete pair.
+
+---
+
+## 3. Even AI — `0x56 / 0x54 / 0x55` ✅
+
+| Step | Side | Bytes | Notes |
+|---|---|---|---|
+| AI prep | L, R | `56 06 00 00 08 00` | sent once at start |
+| Listening | L, R | `54 06 00 <seq> 01 03` | |
+| Thinking | L, R | `54 08 00 <seq> 01 01 00 00` | 8-byte state frame |
+| Display init | L, R | `54 0C 00 <seq> 02 01 00 01 00 01 00 00` | `sub=02` |
+| Stream text | L, R sequential | see below | `sub=03` |
+| Heartbeat (5 s) | L, R | `55 06 00 <hbSeq> 05 <hbSeq>` | separate hb counter |
+| Exit | L, R | `54 06 00 <seq> 01 00` | |
+
+### Streaming text format (`sub=03`)
+
+```
+0x54 <len_u16_LE> <seq> 03 <totalChunks_u16_LE> <currentChunk_u16_LE>
+     00 00 FF <UTF-8>
+```
+
+- Header 12 bytes; the app appends `\n` to each streamed text call.
+- `totalChunks`/`currentChunk` are `1/1` for the normal single-chunk stream.
+- `FF` at offset 11 is the display flag.
+
+`startNativeEvenAI()` clears a stuck Silent Mode/busy state first, sends `0x56`, then Listening.
+Heartbeats are scheduled separately.
+
+---
+
+## 4. Teleprompt — `0x09 / 0x25` ✅
+
+`startNativeTeleprompt()` sends WAKE_SYNC to both stems, clears Silent Mode or a leftover mode when
+needed, and sends SESSION_INIT to the right stem. `0x09` is ignored without that session.
+
+### Legacy init/update frames (no length, no seq)
+
+```
+09 00 01 00 01 00 00 <page> <maxPages> <UTF-8>   init text
+09 00 01 00 03 00 00 <page> <maxPages> <UTF-8>   update text
+09 00 01 00 02 00 00 <posHi> <posLo>             set position
+09 00 01 00 04 00 00 01 01                       "none"
+09 00 01 00 05 00 00 01 01                       exit
+```
+
+These are the frames used by `initTeleprompter`, `updateTeleprompterText`,
+`setTeleprompterPosition`, `sendTeleprompterNone` and `exitTeleprompter`.
+
+### Paged frames (captured from the reference app, pinned by tests)
+
+```
+09 <len_u16_LE> 00 <seq> 01 02 00 <page> 00 <lines> 80 00 <UTF-8>   load page
+09 <len_u16_LE> 00 <seq> 07 02 00 <page> 00 <lines> 00 00 <UTF-8>   seven-line window
+```
+
+- `len` counts the entire frame (12-byte header + text).
+- Page command `01 02`, flags `80 00`; scroll-window command `07 02`, flags `00 00`.
+- Text may contain `\n`.
+
+### Scroll tick
+
+```
+25 06 00 <seq> 04 <seq>      right stem only; reference app sends ~every 2 s
+```
+
+There is **no `0x24` pause implementation** in this app. The old protocol-map entry for `0x24` was
+from a different capture generation and is not used here.
+
+---
+
+## 5. Navigate — `0x0A` ✅
+
+| Sub | Side | Bytes | Notes |
+|---|---|---|---|
+| `00` Start | L, R | `0A 06 00 <seq> 00 01` | `startNativeNavigate()` retries once |
+| `01` Turn info | L, R | see below | |
+| `02` Mini-map | L & R in parallel | `0A <len_u16_LE> <seq> 02 <total_u16_LE> <idx_u16_LE> <data>` | 185-byte chunks, 1-based idx |
+| `03` Overview | L & R in parallel | `0A <len_u16_LE> <seq> 03 <total_u16_LE> <idx_u16_LE> 00 <data>` | 185-byte chunks, 1-based idx |
+| `04` Heartbeat (1 s) | **R only** | `0A 06 00 <seq> 04 <hbSeq>` | |
+| `05` Exit | L, R | `0A 06 00 <seq> 05 01` | |
+
+### Turn-info payload
+
+```
+0A <len_u16_LE> <seq> 01 <turnIcon> <distance_u16_LE> 0A 00
+   <duration>\0<remaining>\0<street>\0<nextTurnDistance>\0<arrivalTime>\0
+```
+
+- Header is 10 bytes; `len` counts the whole frame.
+- Offset 8–9 is the **constant `0A 00`** seen in FW 1.6.6 captures. It is **not** the
+  `G1DistanceUnit` enum; that enum only changes the text suffix in `<nextTurnDistance>`.
+- String order is duration, remaining distance, street, next-turn distance, arrival time.
+- If `etaText` looks like a clock time, it is written to `<arrivalTime>` and `<duration>` is left
+  empty; otherwise it is written to `<duration>`.
+- Turn icons: `01` straight, `02` slight right, `03` right, `04` sharp right, `05` U-turn,
+  `06` sharp left, `07` left, `08` slight left, `09` roundabout, `0A` arrive.
+
+On route start the app sends the mini-map first, then the overview, so the street map appears before
+the 90-packet overview frame is queued.
+
+---
+
+## 6. Dashboard and Quick Note — `0x04 / 0x06 / 0x22 / 0x1E` ✅ (subset)
+
+### Settings blob (`04 01 00`)
+
+```
+04 01 00 {"calendar_enable":false,"call_enable":true,"msg_enable":true,
+          "ios_mail_enable":true,"dashboard_combine_mode":"full|dual|minimal"}
+```
+
+Sent to both stems. The app writes exactly these five keys; it does **not** send a
+`dashboard_main_widget_mode` key.
+
+### Layout (`06 07 00 <seq> 06 <mode> 02`)
+
+```
+Full    : 06 07 00 <seq> 06 00 02
+Dual    : 06 07 00 <seq> 06 01 02
+Minimal : 06 07 00 <seq> 06 02 02
+```
+
+The final byte is the fixed value `02` in the current frame (a pane/card selector), **not** the
+widget slot. The app sends layout on connect and whenever the dashboard mode changes.
+
+### Content (`06 0C 00 <seq> 03 01 00 01 00 00 <slot> 01`)
+
+Sent after layout for Full/Dual so the lens leaves its "Loading" state. The app uses
+`slot = 00` (`SLOT_CALENDAR`) only; this produces a stable empty panel rather than a real widget.
+
+### Nudge (`22 05 00 <seq> 01`)
+
+Sent to both stems after layout/content changes.
+
+### Quick Note
+
+- **Incoming trigger:** dedicated `21 <b1> <state>` packets (`state=01` pressed, `00` released),
+  parsed by `QuickNotePacket`. This is not an `F5` device event.
+- **Outbound Quick Note `0x1E` writing is not implemented** in this app. The old map's
+  `1E <len> 00 <seq> 03 …` example is capture-only and should not be treated as supported.
+
+### Not implemented / not decoded
+
+- `06 bd` widget raster / panel content: proprietary; not recovered.
+- `06 16` time/weather dashboard sync: observed in captures, **not sent by this app**.
+- `06 0b`/other dashboard sub-frames: not implemented.
+- Head-up `0x08` control (`08 06 00 00 03 <mode>`): **not implemented**.
+- `0x26` "double-tap custom feature": **not implemented**. In this app `0x26` is display
+  height/depth (and a separate mic-head-lift frame, below).
+- `0x37` case/charging status request: **not implemented**; case telemetry arrives as `F5` events.
+- `0x24` teleprompter pause: **not implemented**.
+
+---
+
+## 7. Notifications — `0x4B / 0x4C / 0x4F` ✅
+
+### Send notification (`0x4B`, left stem)
+
+```
+4B 00 <chunkCount> <chunkIndex> <JSON chunk, max 180 bytes>
+```
+
+Each chunk is ACKed before the next with a 20 ms gap. JSON root:
+
+```json
+{"ncs_notification":{"msg_id":123,"action":0,"app_identifier":"…","title":"…",
+"subtitle":"","message":"…","time_s":1700000000,"date":"2026-12-13 02:00:00",
+"display_name":"G1 App"}}
+```
+
+### Clear notification (`0x4C`, left stem)
+
+```
+4C <msgId as big-endian uint32>
+```
+
+### Auto-display (`0x4F`)
+
+```
+4F <enabled 00|01> <timeoutSeconds 00..FF>
+```
+
+Sent to **both** stems by `setNotificationAutoDisplay`.
+
+---
+
+## 8. Device settings, queries and hardware controls
+
+| Cmd | Side | Exact bytes | Response / notes |
+|---|---|---|---|
+| `0x03` Silent Mode | L, R | `03 0C 00` ON / `03 0A 00` OFF | 3-byte frame |
+| `0x2B` Query Silent Mode | L, R | `2B` | `2B 69 <state>`; app returns null if no stem answers |
+| `0x29` Get brightness | **R** | `29` | `29 65 <brightness 0..42> <auto 0|1>` |
+| `0x01` Set brightness | **R** | `01 <brightness 0..42> <auto>` | |
+| `0x32` Get head-up angle | **R** | `32` | `32 C9 <angle>` |
+| `0x0B` Set head-up angle | **R** | `0B <angle 0..60> 01` | |
+| `0x10` Calibrate head-up | **R** | `10 01` clear / `10 02` set | |
+| `0x3B` Get display settings | **R** | `3B` | height/depth |
+| `0x26` Set display height/depth | **R** | `26 08 00 <seq> 02 <preview> <height 0..8> <depth 1..9>` | |
+| `0x26` Mic head-lift | **R** | `26 06 00 00 08 <01|00>` | 6-byte frame; enable/disable head-lift mic |
+| `0x2C` Battery request | L, R | `2C` | **1 byte**; response `2C 66 <pct> …` |
+| `0x4F` Notification auto-display | L, R | `4F <enabled> <timeout>` | |
+
+### `0xF5` device events
+
+| Sub | Meaning |
 |---|---|
-| `mode` | `00` Full · `01` Dual · `02` Minimal |
-| `slot` | `00` calendar · `01` quick note · `03` map · `04` news |
+| `00` | Touchpad double-tap |
+| `01` | Touchpad single-tap |
+| `02` / `03` | Head-up / head-down |
+| `04` / `05` | Touchpad triple-tap |
+| `06` / `07` | Worn / not worn |
+| `08` | Case lid open |
+| `09` | Glasses-side charging (`payload 00/01`) |
+| `0A` | Glasses battery percent |
+| `0B` | Case lid closed-charging |
+| `0E` | Case charging (`payload 00/01`) |
+| `0F` | Case battery percent |
+| `11` | BLE paired success |
+| `12` | Right touchpad gesture |
+| `17` / `18` | Left touchpad press-and-hold / released |
+| `1E` / `1F` | Open / close dashboard |
+| `20` | Translate/Transcribe double-tap |
 
-Sent on connect, on any mode/widget change, and (in the shipped app) on head-up tilt.
-The earlier assumption that the mode lived in the trailing byte of a `06 0c` frame was wrong - that
-frame is the combine-card update, and it is why only "Full" ever appeared to work.
+---
 
-### Dashboard content frame
+## 9. Bitmap HUD — `0x15 / 0x16 / 0x20` ✅
 
-```
-06 0c 00 <seq> 03 01 00 01 00 00 <slot> 01
-```
-
-Sent when the lens should draw the selected widget. Firing it **without** content leaves the panel on
-"No data selected", so it must be gated on real data.
-
-### Settings blob (panel flags + dashboard mode)
-
-```
-04 01 00 {"calendar_enable":false,"call_enable":true,"msg_enable":true,"ios_mail_enable":true,
-          "dashboard_combine_mode":"full|dual|minimal",
-          "dashboard_main_widget_mode":"quick_note|news|map"}
-```
-
-JSON key names recovered from the APK strings; values are the app's Dart enum names.
-
-### Widget text (placeholder mechanism - does NOT paint the panel)
+Used for Thai/CJK/Arabic and other non-Latin text, and for the Navigate mini-map/overview.
 
 ```
-1e <len> 00 <seq> 03 01 00 01 00 <slot> 01 <keyLen> <key> <valLenLo> <valLenHi> <value>
+First 0x15 : 15 <seq=00> 00 1C 00 00 <up to 194 bytes>
+Next  0x15 : 15 <seq> <up to 194 bytes>
+End        : 20 0D 0E
+CRC        : 16 <CRC32 big-endian>
 ```
 
-Captured example: `1e 1c 00 32 03 01 00 01 00 01 01 08 "Greeting" 06 00 "Hello."`
-Useful for text-only HUD messages, not for the dashboard widget surface.
+- First packet includes the 4-byte storage address `00 1C 00 00`; later packets do not.
+- `0x15` sequence starts at 0 and increments.
+- CRC is calculated over `00 1C 00 00` + the complete bitmap, **not** over the `0x15` headers.
+- The app uploads both eyes in parallel, then sends the same CRC to both.
+- After a bitmap, the firmware may drop the right-eye mic, so `displayBitmap()` re-asserts `0E 01`.
 
-### Display nudges
+---
 
-```
-22 05 00 <seq> 01      display nudge, sent around dashboard updates
-39 05 00 <seq> 01      wake / mode sync
-06 16 00 <seq> 01 <epoch seconds BE32> <field2 BE32> a2 01 00 00 05 0a 00 00 02
-```
+## 10. Verified behaviour notes (FW 1.6.6)
 
-The `06 16` frame accompanies dashboard updates and carries an epoch-seconds timestamp.
+1. **Translate:** `0x0F` alone renders reliably; `0x0D` can require the matching top frame/seq.
+   The app uses top text for Latin targets and bitmap mode for unsupported scripts.
+2. **Transcribe:** always send the complete part 1 + part 2 pair per redraw; part 2 alone can
+   misalign during live speech.
+3. **Even AI:** the full Listening → Thinking → Display Init → `sub=03` stream sequence works on
+   both eyes; the app drives it from the assistant pipeline.
+4. **Glasses mic order:** `0E 01` must come **after** wake/init and the mode's start frame
+   (`1C` for Translate, `52 01` for Transcribe), otherwise mic audio is dropped.
+5. **Wake/session recovery:** after a Silent Mode toggle (`F5 04`), `0x39` can return `07` and
+   `0x50` can return `02`; clear Silent Mode / Exit and retry until `39 → 00` and `50 → 01`.
+6. **Left stem:** triple-tap emits `F5 04`; press-and-hold `F5 17` / release `F5 18`; double-tap
+   is not emitted while idle.
+7. **Live map priority:** send the ~11-packet mini-map before the ~90-packet overview so the street
+   map appears immediately.
 
-### Bitmap widget panel (`06 bd`) - NOT decoded
+---
 
-189-byte frames, e.g.:
+## 11. Capture methodology and limits
 
-```
-06 bd 00 <seq> 07 1c 00 06 00 7f 00 80 01 00 00 00 00 80 3f ...
-```
-
-Contain 32-bit floats and a raster. This is the only content that actually fills the firmware's
-widget panel. **We could not recover the full payloads**: the shipped app's own log truncates every
-write to 28 bytes, and the phone's HCI snoop log (`btsnooz_hci.log`) contained **zero outgoing ATT
-writes** across three capture attempts, so the raster never reached us.
-
-## Capture methodology - what works and what does not
-
-1. **Best method:** drive the shipped app from `adb` one tap at a time, clear `logcat` before each
-   tap, and diff the writes. This is how the mode/widget frames and the teleprompter protocol were
-   decoded.
-2. **The shipped app's log truncates payloads at 28 bytes** (`ble_L`/`ble_R` tags), so large frames
-   (>= 100 bytes) can never be read from logcat - only their headers.
-3. **`adb bugreport` + btsnoop** did not help on this device: the log rotates fast (~64 KB) and the
-   captured windows contained no host->controller writes at all.
-4. **Only one app can hold the glasses at a time.** If our app is connected, the shipped app sends
-   nothing (and vice versa). Always `adb shell am force-stop <other app>` before capturing.
-
-## Telemetry events (already implemented)
-
-Case/charging/battery arrive as `F5` device events a few seconds after connecting:
-
-| Frame | Meaning |
-|---|---|
-| `F5 0A <pct>` | glasses battery |
-| `F5 0F <pct>` | case battery |
-| `F5 0E 00/01` | case charging |
-| `F5 09 00/01` | glasses-side charging |
-| `F5 08` / `F5 0B` | lid open / lid closed-charging |
+1. **Best method:** drive the shipped app from `adb`, clear `logcat` before each tap, and diff its
+   writes. This is how the dashboard layout and teleprompter page/window frames were recovered.
+2. **Payload truncation:** the shipped app logs only ~28 bytes of each write (`ble_L`/`ble_R`), so
+   large frames can only be inferred from their headers plus renderer/raster knowledge.
+3. **`adb bugreport` + btsnoop:** did not yield useful host→controller writes on this device.
+4. **One owner at a time:** if the official app holds the glasses, this app's writes are dropped (and
+   vice versa). Force-stop the other app before capturing.
+5. **Unknown dashboard raster:** the `06 bd` widget payload contains floats + a bitmap and remains
+   unrecovered; this is why the app configures layout/content but not live dashboard widgets.
