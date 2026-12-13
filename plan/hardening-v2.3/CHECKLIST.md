@@ -17,7 +17,7 @@ No `[ ] TODO` may remain at the exit condition.
 ## Phase 1 - C++ JNI & Audio DSP Native Safety
 
 - [x] DONE T1.1 Harden `cpp/liblc3.cpp` (`rnNoise` `>= 480` check, `lc3_frame_samples > 0` before `uint16_t`, rate/overflow validation, null `NewByteArray`, no redundant `outBuf`) + `rnnoise/denoise.c` (`pthread_once`). - `5e9ea52`, arm64 native build OK
-- [x] DONE T1.2 Harden `SentencePieceProcessorInterface.cpp` & `SentencePieceProcessorJava.java` (`DestroyNative` + `close()`, UTF-8 `ByteArray` bridge, null/empty checks). - `834c695`, native build OK. Encode-prefix bug logged as B-1
+- [x] DONE T1.2 Harden `SentencePieceProcessorInterface.cpp` & `SentencePieceProcessorJava.java` (`DestroyNative` + `close()`, UTF-8 `ByteArray` bridge, null/empty checks). - `834c695`, native build OK. Encode-prefix suspicion logged as B-1; follow-up `53e24b8` measured that `Encode` assigns rather than appends, so the prefix was always discarded - B-1 closed as a false premise and the dead prefix removed
 - [x] DONE T1.3 Harden `CacheContainerNative.cpp` (JNI global refs, early return on size mismatch, bounds checks, `size_t`). - `4937485`, native build OK. Dead-code status logged as B-2
 - [x] DONE T1.4 Synchronize `RNNoiseHelper` & `DeepFilterNetHelper` (`@Synchronized` reset/release, chunk >19,200B, `try/finally` tensors, `isFinite()` state guard). - `3bab916`, `audio.*` + `utils.*` GREEN
 - [x] DONE T1.5 `PcmMixBus` odd-byte underflow + `PcmMixBusTest`; `WavUtils` 64 KB streaming; `AudioCapturePipeline` AudioEffect leak; `CloudSilenceSuppressor` `isClosed`. - `187afbc`, `PcmMixBusTest` (9) + `WavUtilsStreamingTest` (2) GREEN

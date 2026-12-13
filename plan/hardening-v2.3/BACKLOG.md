@@ -17,13 +17,19 @@ Format per entry:
 
 ---
 
-## [B-1] SentencePiece encode appends to a pre-filled 1024-element vector
-- **Discovered during:** T1.2
-- **Severity:** high (local NLLB translation input)
-- **Files:** `app/src/main/cpp/sentencepiece/src/SentencePieceProcessorInterface.cpp` (`encodeNative`), `app/src/main/java/com/example/fahrplan/translator/Tokenizer.kt`
-- **Detail:** `SentencePieceProcessor::Encode(input, std::vector<int>*)` **appends**; it does not clear. `encodeNative` passes `std::vector<int> ids(1024, 0)`, so every encode returns 1024 zeros followed by the real token ids, and `Tokenizer.tokenize()` then adds 1 and remaps `1 -> 3`. The local NLLB encoder is therefore fed ~1024 bogus BOS-like tokens before the sentence.
-- **Why deferred:** Removing the prefix changes the token stream that the local NLLB path feeds to the model. It needs a device A/B (translate a fixed sentence with both builds and compare output) before shipping; T1.2 was a pure safety change.
-- **Readiness (updated):** the Pixel 7 **does** have the local bundle installed (`files/NLLB_encoder.onnx` 266 MB, `NLLB_decoder.onnx`, `NLLB_embed_and_lm_head.onnx`, `sentencepiece_bpe.model`), so the A/B is executable: build A (today), build B (empty vector), then drive Text Translate with a fixed Thai sentence on each and diff. There is no headless hook for local NLLB (`AudioBenchmarkRunner.runTranslateBatch` uses the cloud `TranslationEngine` and `--modes` only covers ASR), so this needs either UI automation or a new benchmark action.
+## [B-1] RESOLVED (`53e24b8`) - the 1024-element encode prefix was a false premise
+- **Discovered during:** T1.2, resolved after T7 close-out
+- **Severity:** none (was recorded as high)
+- **Files:** `app/src/main/cpp/sentencepiece/src/SentencePieceProcessorInterface.cpp` (`encodeNative`)
+- **Original claim:** `SentencePieceProcessor::Encode` appends, so `std::vector<int> ids(1024, 0)` put 1024 zero tokens in front of every sentence fed to the local NLLB encoder.
+- **Measured:** `Encode` **assigns** the vector. A probe that encodes the same string twice (into a 1024-zero vector and into an empty one) reports the same id count every time (7/4/4/8/5 for a five-phrase Thai batch), and two full APKs built with and without the prefix produce byte-identical NLLB translations on the Pixel 7:
+  - `ฉันต้องการไปสถานีรถไฟ` → "I want to go to the train station."
+  - `ราคาเท่าไหร่` → "How much is it?"
+  - `ช่วยเปิดไฟหน่อย` → "Please open the file." *(model limitation, identical in both builds)*
+  - `พรุ่งนี้ฝนจะตกไหม` → "Will it rain tomorrow?"
+  - `ขอบคุณมากสำหรับความช่วยเหลือ` → "Thank you very much for your help."
+- **Action taken:** the vector is empty (cheaper than 1024 zeros) with a comment recording the measurement, plus a DEBUG log of the id count.
+- **New tooling:** `AudioBenchmarkRunner.runLocalTranslateBatch()` + `--es benchmark_local_translate_json <file>` give the Audio Lab a headless local-NLLB path, so future tokenizer/decoder/cache-mode questions are measurable instead of requiring manual UI tapping.
 - **Options:** (a) `std::vector<int> ids; ids.reserve(...)` — one-line fix, needs the A/B above. (b) Leave it and disable local NLLB if the output is confirmed unusable.
 
 ## [B-2] `CacheContainerNative.cpp` has no Java counterpart (dead native code)
