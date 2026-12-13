@@ -632,7 +632,6 @@ fun G1App(
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
-                onOpenModels = { navController.navigate(Screen.UiModels.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
                 brightnessLevel = brightnessLevel,
                 isAutoBrightness = isAutoBrightness,

@@ -77,7 +77,6 @@ fun G1HomeScreen(
     onOpenTeleprompt: (() -> Unit)?,
     onOpenSettings: () -> Unit,
     onOpenShortcuts: () -> Unit,
-    onOpenModels: () -> Unit,
     onOpenBrightness: () -> Unit,
     brightnessLevel: Int? = null,
     isAutoBrightness: Boolean = false,
@@ -212,20 +211,12 @@ fun G1HomeScreen(
                         onClick = onOpenTranscribe
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
-                    G1GridCard(
-                        label = "Models",
-                        icon = "icon_list",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenModels
-                    )
-                    G1GridCard(
-                        label = "Settings",
-                        icon = "icon_settings",
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenSettings
-                    )
-                }
+                G1GridCard(
+                    label = "Settings",
+                    icon = "icon_settings",
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onOpenSettings
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Walkie Talkie",
