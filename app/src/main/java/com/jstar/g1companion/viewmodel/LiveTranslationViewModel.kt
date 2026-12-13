@@ -324,6 +324,19 @@ class LiveTranslationViewModel(
             return
         }
 
+        // Offline models have to exist before the microphone opens: without this the screen showed
+        // "Listening" while the ASR/translation engine could never produce anything.
+        com.jstar.g1companion.download.ModelReadinessMessage
+            .asrMessage(getApplication(), whisperModel)?.let { message ->
+                _errorMessage.value = message
+                return
+            }
+        com.jstar.g1companion.download.ModelReadinessMessage
+            .translationMessage(getApplication(), currentTranslateModel)?.let { message ->
+                _errorMessage.value = message
+                return
+            }
+
         if (TranslationEngine.isGoogleOfflineModel(currentTranslateModel)) {
             val src = settings.sourceLanguage.value
             val tgt = settings.targetLanguage.value

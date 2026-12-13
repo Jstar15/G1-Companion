@@ -109,6 +109,13 @@ class WalkieTalkieController(
     var status by mutableStateOf("Start when both people are ready")
         private set
 
+    /**
+     * Blocking problem that prevented a session from starting (e.g. a missing offline model).
+     * Rendered in red above the Start button; cleared on a successful start.
+     */
+    var blockingError by mutableStateOf<String?>(null)
+        private set
+
     var partialA by mutableStateOf("")
         private set
     var partialB by mutableStateOf("")
@@ -218,8 +225,25 @@ class WalkieTalkieController(
         if (isListening) return
         if (sharedMic == MicLoopbackController.AudioSource.GLASSES && repository.connectedG1 == null) {
             status = "Connect the glasses first, or use the Phone mic"
+            blockingError = "Connect the glasses first, or use the Phone mic"
             return
         }
+        // Both sides' offline engines have to exist before the microphone opens; otherwise the
+        // screen says "Listening" while nothing can ever be transcribed or translated.
+        val modelProblem = com.jstar.g1companion.download.ModelReadinessMessage
+            .asrMessage(appContext, sideA.asrModel)
+            ?: com.jstar.g1companion.download.ModelReadinessMessage
+                .asrMessage(appContext, sideB.asrModel)
+            ?: com.jstar.g1companion.download.ModelReadinessMessage
+                .translationMessage(appContext, sideA.translationModel)
+            ?: com.jstar.g1companion.download.ModelReadinessMessage
+                .translationMessage(appContext, sideB.translationModel)
+        if (modelProblem != null) {
+            status = "Not started"
+            blockingError = modelProblem
+            return
+        }
+        blockingError = null
         messages = emptyList()
         synchronized(seenKeysLock) { seenKeys.clear() }
         synchronized(pendingFinalsLock) { pendingFinals.clear() }

@@ -2,6 +2,7 @@ package com.jstar.g1companion.ui2.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import com.jstar.g1companion.ui2.components.g1Pressable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,7 +57,8 @@ fun G1TranscribeScreen(
     onOpenNote: (TranscriptionNote) -> Unit = {},
     micLabel: String = "",
     onOpenMic: (() -> Unit)? = null,
-    onOpenSettings: (() -> Unit)? = null
+    onOpenSettings: (() -> Unit)? = null,
+    errorMessage: String? = null
 ) {
     val groups = NoteFormat.groupByMonth(notes)
 
@@ -77,6 +79,21 @@ fun G1TranscribeScreen(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             G1MicPill(label = "Mic \u00b7 $micLabel", onClick = onOpenMic)
                         }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    // Same red banner style as Translate / Companion AI. Without this the failing
+                    // start (e.g. an offline model that is not installed) was completely silent.
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage,
+                            style = G1Type.RowValue,
+                            color = G1Colors.Alert,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .g1Pressable { onOpenSettings?.invoke() }
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
                         Spacer(Modifier.height(10.dp))
                     }
                     if (isListening) {

@@ -38,6 +38,7 @@ fun G1TranscribeRoute(
     var selectedNoteId by remember { mutableStateOf<Long?>(null) }
 
     val isListening by transcription.liveTranscriptionController.isListening.collectAsState()
+    val errorMessage by transcription.errorMessage.collectAsState()
     val phrases by transcription.transcribedPhrases.collectAsState()
 
     var sessionStart by remember { mutableLongStateOf(0L) }
@@ -116,6 +117,7 @@ fun G1TranscribeRoute(
         liveLines = phrases.map { it.originalText },
         isListening = isListening,
         isStarting = false,
+        errorMessage = errorMessage,
         onEngage = {
             sessionStart = System.currentTimeMillis()
             elapsedSeconds = 0L

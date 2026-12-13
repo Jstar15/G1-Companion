@@ -199,6 +199,15 @@ class LiveTranscriptionViewModel(
         lastSentToGlassesId = 0
         activeTranscriber.sourceLanguage = settings.sourceLanguage.value
 
+        // Never open the microphone for an offline model that is not installed: the session looked
+        // live while the recogniser had nothing to load.
+        com.jstar.g1companion.download.ModelReadinessMessage
+            .asrMessage(getApplication(), settings.whisperModel.value)?.let { message ->
+                _errorMessage.value = message
+                return
+            }
+        _errorMessage.value = null
+
         val g1 = repository.connectedG1
         val source = settings.liveTranslationSource.value
         liveTranscriptionController.activeSource = source

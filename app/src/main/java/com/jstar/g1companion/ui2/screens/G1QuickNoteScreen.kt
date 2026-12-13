@@ -82,6 +82,7 @@ fun G1QuickNoteScreen(
     onStopPlayback: () -> Unit,
     onDelete: (G1NoteRow) -> Unit,
     onOpenSettings: () -> Unit,
+    errorMessage: String? = null,
     onBack: () -> Unit
 ) {
     var elapsed by remember { mutableLongStateOf(0L) }
@@ -110,6 +111,22 @@ fun G1QuickNoteScreen(
                         .verticalScroll(rememberScrollState())
                 ) {
                     Spacer(Modifier.height(G1Dimens.GroupGap))
+
+                    // Blocking problems (e.g. the selected offline ASR model is not installed) use
+                    // the same red banner as Translate / Companion AI instead of failing silently.
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage,
+                            style = G1Type.RowValue,
+                            color = G1Colors.Alert,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
 
                 Box(
                     modifier = Modifier

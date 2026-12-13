@@ -22,6 +22,7 @@ fun G1QuickNoteRoute(
     val playing by voiceNotes.currentPlayingNote.collectAsState()
     val isPlaying by voiceNotes.isPlaying.collectAsState()
     val transcripts by voiceNotes.transcripts.collectAsState()
+    val errorMessage by voiceNotes.errorMessage.collectAsState()
 
     G1QuickNoteScreen(
         isConnected = isConnected,
@@ -51,6 +52,7 @@ fun G1QuickNoteRoute(
             notes.firstOrNull { com.jstar.g1companion.viewmodel.noteStableId(it) == row.id }
                 ?.let { voiceNotes.deleteNote(it) }
         },
+        errorMessage = errorMessage,
         onOpenSettings = onOpenSettings,
         onBack = onBack
     )

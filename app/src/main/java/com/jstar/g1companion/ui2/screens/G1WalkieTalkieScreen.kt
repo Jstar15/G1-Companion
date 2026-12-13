@@ -142,6 +142,21 @@ fun G1WalkieTalkieScreen(
                     )
                 }
 
+                // Blocking problems (missing offline model, glasses not connected) are shown in the
+                // same red banner style as Translate instead of only rewording the status line.
+                controller.blockingError?.let { message ->
+                    Text(
+                        text = message,
+                        style = G1Type.RowValue,
+                        color = G1Colors.Alert,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+
                 Spacer(Modifier.height(10.dp))
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -310,6 +310,17 @@ class VoiceNotesViewModel(
     }
 
     fun startMicRecording() {
+        // Refuse to start when the selected offline ASR model is not installed: the note would be
+        // recorded into a live transcript that can never appear. The red banner tells the user where
+        // to download it (they can still switch to Native/Cloud and record immediately).
+        val quickNotePrefs = com.jstar.g1companion.ui2.data.UiPrefs(getApplication())
+        com.jstar.g1companion.download.ModelReadinessMessage
+            .asrMessage(getApplication(), quickNotePrefs.quickNoteAsrModel)?.let { message ->
+                _errorMessage.value = message
+                return
+            }
+        _errorMessage.value = null
+
         val g1 = repository.connectedG1
         val source = settings.audioSource.value
 
