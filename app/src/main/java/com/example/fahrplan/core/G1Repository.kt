@@ -33,10 +33,15 @@ class G1Repository(private val application: Application) {
     /** Last known glasses silent-mode flag; null until queried after a connection. */
     val silentMode = _silentMode.asStateFlow()
 
+    @Volatile
     var connectedG1: G1? = null
         private set
 
     val displayManager = G1DisplayManager(repositoryScope)
+
+    /** Per-connection collectors; cancelled on disconnect so reconnects never stack duplicates. */
+    private var stateJob: Job? = null
+    private var deviceEventsJob: Job? = null
 
     /** Discovered stems for the scan sheet (display only; pairing still uses [connectToGlasses]). */
     fun discoverStems(duration: kotlin.time.Duration) =
@@ -46,57 +51,93 @@ class G1Repository(private val application: Application) {
         repositoryScope.launch {
             if (_isConnected.value || _isConnecting.value) return@launch
             _isConnecting.value = true
-            G1.find(15.seconds).firstOrNull()?.let { found ->
-                if (found.connect(application, repositoryScope)) {
-                    connectedG1 = found
-                    displayManager.setG1(found)
-                    _isConnected.value = true
-                    repositoryScope.launch {
-                        found.state.collect { state ->
-                            _glassesState.value = state
-                            when (state.connectionState) {
-                                G1.ConnectionState.DISCONNECTED,
-                                G1.ConnectionState.ERROR -> {
-                                    if (_isConnected.value) {
-                                        Log.i("G1Repository", "Glasses state lost -> Disconnected")
-                                    }
-                                    _isConnected.value = false
-                                    connectedG1 = null
-                                    displayManager.setG1(null)
-                                    _telemetry.value = DeviceTelemetry()
-                                    _silentMode.value = null
-                                }
-                                G1.ConnectionState.CONNECTED -> _isConnected.value = true
-                                else -> Unit
-                            }
-                        }
-                    }
-
-                    // Read the real silent-mode flag on connect, and keep it in sync on triple tap.
-                    repositoryScope.launch {
-                        _silentMode.value = found.querySilentMode()
-                        found.deviceEvents.collect { event ->
-                            _telemetry.value = _telemetry.value.reduce(event)
-                            if (event is G1Event.TouchpadTripleTap) {
-                                Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
-                                delay(120L)
-                                found.setSilentMode(false)
-                                _silentMode.value = false
-                            }
-                        }
+            try {
+                G1.find(15.seconds).firstOrNull()?.let { found ->
+                    if (found.connect(application, repositoryScope)) {
+                        attachConnectedDevice(found)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("G1Repository", "Connect failed: ${e.message}")
+            } finally {
+                // A failed/cancelled attempt used to leave _isConnecting stuck true, which wedged
+                // every later connect() call behind the "already connecting" guard.
+                _isConnecting.value = false
             }
-            _isConnecting.value = false
+        }
+    }
+
+    /** Wires a freshly connected device into the repository. */
+    private fun attachConnectedDevice(found: G1) {
+        connectedG1 = found
+        displayManager.setG1(found)
+        _isConnected.value = true
+
+        stateJob?.cancel()
+        stateJob = repositoryScope.launch {
+            found.state.collect { state ->
+                _glassesState.value = state
+                when (state.connectionState) {
+                    G1.ConnectionState.DISCONNECTED,
+                    G1.ConnectionState.ERROR -> {
+                        if (_isConnected.value) {
+                            Log.i("G1Repository", "Glasses state lost -> Disconnected")
+                        }
+                        _isConnected.value = false
+                        connectedG1 = null
+                        displayManager.setG1(null)
+                        _telemetry.value = DeviceTelemetry()
+                        _silentMode.value = null
+                    }
+                    G1.ConnectionState.CONNECTED -> {
+                        // P0-1: an auto-reconnect (Bluetooth off/on, walk out of range and back)
+                        // brings the stems back to CONNECTED without going through connectToGlasses().
+                        // Everything still pointed at null, so the UI said "Connected" while every
+                        // send failed. Restore the binding here.
+                        if (connectedG1 !== found) {
+                            Log.i("G1Repository", "Auto-reconnect restored ${found.name}")
+                            connectedG1 = found
+                            displayManager.setG1(found)
+                            repositoryScope.launch {
+                                _silentMode.value = found.querySilentMode()
+                            }
+                        }
+                        _isConnected.value = true
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        // Read the real silent-mode flag on connect, and keep it in sync on triple tap.
+        deviceEventsJob?.cancel()
+        deviceEventsJob = repositoryScope.launch {
+            _silentMode.value = found.querySilentMode()
+            found.deviceEvents.collect { event ->
+                _telemetry.value = _telemetry.value.reduce(event)
+                if (event is G1Event.TouchpadTripleTap) {
+                    Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
+                    delay(120L)
+                    found.setSilentMode(false)
+                    _silentMode.value = false
+                }
+            }
         }
     }
 
     fun disconnect() {
+        stateJob?.cancel()
+        stateJob = null
+        deviceEventsJob?.cancel()
+        deviceEventsJob = null
         displayManager.setG1(null)
         val g1 = connectedG1
         connectedG1 = null
         repositoryScope.launch { g1?.disconnect() }
         _isConnected.value = false
+        _isConnecting.value = false
         _glassesState.value = G1.State(G1.ConnectionState.DISCONNECTED, null)
         _silentMode.value = null
         // Telemetry is per-session; stale case/charging values would be misleading after unpairing.

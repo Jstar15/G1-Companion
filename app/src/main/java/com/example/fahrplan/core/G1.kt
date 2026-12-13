@@ -7,7 +7,9 @@ import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.awaitClose
@@ -38,7 +40,7 @@ import kotlin.time.Duration
 @OptIn(DelicateCoroutinesApi::class)
 internal fun <T1, T2, R> StateFlow<T1>.combineState(
     flow2: StateFlow<T2>,
-    scope: CoroutineScope = GlobalScope,
+    scope: CoroutineScope,
     sharingStarted: SharingStarted = SharingStarted.Eagerly,
     transform: (T1, T2) -> R
 ): StateFlow<R> = this.combine(flow2) {
@@ -51,6 +53,12 @@ class G1 {
 
     private val right: G1Device
     private val left: G1Device
+
+    /**
+     * Owns this instance's state flows. The old code defaulted `combineState` to GlobalScope, so
+     * every G1 ever created kept collecting for the life of the process.
+     */
+    private val instanceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // externally visible --------------------------------------------------------------------------
 
@@ -91,7 +99,7 @@ class G1 {
         this.rightDeviceEvents = right.deviceEvents
         this.deviceEvents = merge(left.deviceEvents, right.deviceEvents)
 
-        this.state = right.state.combineState(left.state) { l, r ->
+        this.state = right.state.combineState(left.state, instanceScope) { l, r ->
             val lConnectionState = l.connectionState
             val rConnectionState = r.connectionState
             val connectionState = when {
@@ -149,6 +157,7 @@ class G1 {
     }
 
     suspend fun disconnect() {
+        instanceScope.cancel()
         left.disconnect()
         right.disconnect()
     }
@@ -168,10 +177,7 @@ class G1 {
 
     suspend fun stopDisplaying(): Boolean = coroutineScope {
         val packet = ExitRequestPacket()
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -194,19 +200,13 @@ class G1 {
 
     suspend fun stopEvenAIMode(): Boolean = coroutineScope {
         val packet = ExitRequestPacket()
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun setSilentMode(enabled: Boolean): Boolean = coroutineScope {
         val packet = SilentModeRequestPacket(enabled)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -293,37 +293,25 @@ class G1 {
 
     suspend fun sendDashboardNudge(bytes: ByteArray): Boolean = coroutineScope {
         val packet = DashboardNudgePacket(bytes)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun sendDashboardContent(bytes: ByteArray): Boolean = coroutineScope {
         val packet = DashboardContentPacket(bytes)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
         val packet = DashboardLayoutPacket(bytes)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun sendDashboardSettings(json: String): Boolean = coroutineScope {
         val packet = DashboardSettingsPacket(json)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -386,10 +374,7 @@ class G1 {
 
     suspend fun setNotificationAutoDisplay(enabled: Boolean, timeoutSeconds: Int): Boolean = coroutineScope {
         val packet = SetNotificationAutoDisplayPacket(enabled, timeoutSeconds)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -428,46 +413,31 @@ class G1 {
 
     suspend fun initTeleprompter(text: String): Boolean = coroutineScope {
         val packet = TeleprompterInitPacket(text)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun setTeleprompterPosition(position: Int): Boolean = coroutineScope {
         val packet = TeleprompterSetPositionPacket(position)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun updateTeleprompterText(text: String): Boolean = coroutineScope {
         val packet = TeleprompterUpdateTextPacket(text)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun sendTeleprompterNone(): Boolean = coroutineScope {
         val packet = TeleprompterNonePacket()
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     suspend fun exitTeleprompter(): Boolean = coroutineScope {
         val packet = TeleprompterExitPacket()
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -482,20 +452,14 @@ class G1 {
         flags: Int = 0x8000
     ): Boolean = coroutineScope {
         val packet = TeleprompterPagePacket(seq, page, lines, flags, text)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
     /** Pushes a seven-line scroll window. Command `07 02`, flags `00 00`. */
     suspend fun teleprompterWindow(seq: Int, page: Int, lines: Int, text: String): Boolean = coroutineScope {
         val packet = TeleprompterWindowPacket(seq, page, lines, text)
-        awaitAll(
-            async { left.sendRequest(packet) },
-            async { right.sendRequest(packet) }
-        )
+        sendBothParallel(packet)
         true
     }
 
@@ -571,6 +535,18 @@ class G1 {
     private var evenAIHbSeq = 0
     private var navSeq = 0
     private var navHbSeq = 1
+
+    /**
+     * Sends the same fire-and-forget packet to both stems at once.
+     *
+     * Fifteen methods used to spell this out with an inline `awaitAll(async …)` block.
+     */
+    private suspend fun sendBothParallel(packet: OutgoingPacket): Boolean = coroutineScope {
+        awaitAll(
+            async { left.sendRequest(packet) },
+            async { right.sendRequest(packet) }
+        ).all { it }
+    }
 
     /**
      * Golden Flow-Control Rule: Send to Left -> wait for ACK -> send to Right -> wait for ACK.
@@ -962,13 +938,25 @@ class G1 {
                     processResults(results)
                 }
             }
-            scanner.startScan(listOf(), settings, callback)
-            Handler(Looper.getMainLooper()).postDelayed({
-                scanner.stopScan(callback)
+            // Without BLUETOOTH_SCAN permission startScan throws; a bare call also left the
+            // timeout runnable alive after the flow was closed.
+            try {
+                scanner.startScan(listOf(), settings, callback)
+            } catch (e: Exception) {
+                Log.e("G1", "BLE scan failed to start: ${e.message}")
+                close(e)
+                return@callbackFlow
+            }
+            val handler = Handler(Looper.getMainLooper())
+            val stopRunnable = Runnable {
+                runCatching { scanner.stopScan(callback) }
                 trySendBlocking(null)
-            }, duration.inWholeMilliseconds)
+                close()
+            }
+            handler.postDelayed(stopRunnable, duration.inWholeMilliseconds)
             awaitClose {
-                scanner.stopScan(callback)
+                handler.removeCallbacks(stopRunnable)
+                runCatching { scanner.stopScan(callback) }
             }
         }
 
@@ -1006,14 +994,23 @@ class G1 {
                     results.forEach { onScanResult(0, it) }
                 }
             }
-            scanner.startScan(listOf(), settings, callback)
-            val stop = Handler(Looper.getMainLooper()).postDelayed({
-                scanner.stopScan(callback)
+            try {
+                scanner.startScan(listOf(), settings, callback)
+            } catch (e: Exception) {
+                Log.e("G1", "BLE stem scan failed to start: ${e.message}")
+                close(e)
+                return@callbackFlow
+            }
+            val handler = Handler(Looper.getMainLooper())
+            val stopRunnable = Runnable {
+                runCatching { scanner.stopScan(callback) }
                 close()
-            }, duration.inWholeMilliseconds)
+            }
+            handler.postDelayed(stopRunnable, duration.inWholeMilliseconds)
             awaitClose {
-                stop.let { }
-                scanner.stopScan(callback)
+                // `stop` used to be captured and ignored, so the timeout kept firing after close.
+                handler.removeCallbacks(stopRunnable)
+                runCatching { scanner.stopScan(callback) }
             }
         }
     }
