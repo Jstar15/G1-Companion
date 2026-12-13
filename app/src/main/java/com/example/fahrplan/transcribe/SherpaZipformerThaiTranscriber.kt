@@ -201,7 +201,21 @@ class SherpaZipformerThaiTranscriber(
                         maxActivePaths = 4,
                         blankPenalty = 0.5f
                     )
-                    recognizer = OfflineRecognizer(assetManager = null, config = config)
+                    val created = OfflineRecognizer(assetManager = null, config = config)
+                    // The model load takes seconds; release() can run while it is in flight (the
+                    // user leaves the screen). Assigning under decodeLock after re-checking isRunning
+                    // is what makes that safe: either the recognizer is published for use, or it is
+                    // freed here instead of leaking the native model and decoding into a dead engine.
+                    decodeLock.withLock {
+                        if (!isRunning) {
+                            Log.i(TAG, "Released while ${spec.modelName} was loading; discarding it")
+                            runCatching { created.release() }
+                            _isLocalInitializing.value = false
+                            _isConnected.value = false
+                            return@launch
+                        }
+                        recognizer = created
+                    }
                     Log.i(TAG, "Initialized ${spec.modelName} (${spec.modelType}) from ${bundle.dir.absolutePath}")
                 }
 

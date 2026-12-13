@@ -42,7 +42,10 @@ object ForegroundServiceHelper {
             .build()
 
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // The three-argument startForeground() overload (with a foregroundServiceType) is API 29
+            // for CONNECTED_DEVICE but the MICROPHONE type only exists from API 30 (R). Passing the
+            // microphone bit on Q/29 throws IllegalArgumentException, so branch on R, not Q.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 service.startForeground(
                     notificationId,
                     notification,

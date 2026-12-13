@@ -1,4 +1,4 @@
-﻿package com.example.fahrplan.core
+package com.example.fahrplan.core
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -254,6 +254,9 @@ internal class G1Device(
             requestMutex.withLock {
                 if (currentRequest?.callback === request.callback) currentRequest = null
             }
+            // Another caller may have queued a request while this send was failing. Returning here
+            // without draining left those requests to sit until they expired.
+            advanceQueue()
             return null
         }
 
