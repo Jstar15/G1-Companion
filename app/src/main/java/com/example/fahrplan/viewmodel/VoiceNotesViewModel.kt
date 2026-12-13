@@ -9,12 +9,19 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.core.G1Event
+import com.example.fahrplan.download.ZipformerModelSpec
 import com.example.fahrplan.repository.G1Repository
+import com.example.fahrplan.transcribe.CloudWhisperTranscriber
+import com.example.fahrplan.transcribe.NativeSpeechTranscriber
+import com.example.fahrplan.transcribe.SherpaZipformerThaiTranscriber
+import com.example.fahrplan.transcribe.TranscriberEngine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
@@ -40,6 +47,11 @@ class VoiceNotesViewModel(
 
     val micLoopbackController = MicLoopbackController(application, viewModelScope)
     private var testDisplayJob: Job? = null
+    private var liveNoteEngine: TranscriberEngine? = null
+    private var liveNoteCollectJob: Job? = null
+    private val liveNoteText = StringBuilder()
+    private var liveNotePartial = ""
+    private val liveNoteLock = Any()
 
     val detectedEvents = micLoopbackController.detectedEvents
     
@@ -177,6 +189,120 @@ class VoiceNotesViewModel(
         return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds)
     }
 
+    /**
+     * Start a live recognizer on the recorder's processed PCM. The WAV remains the original
+     * recording, while final phrases accumulate so stop() does not need a second batch pass.
+     */
+    private fun startLiveNoteTranscription() {
+        val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
+        if (!prefs.autoTranscribeNotes) return
+        if (liveNoteEngine != null) return
+        val model = prefs.quickNoteAsrModel
+        val language = prefs.quickNoteLanguage
+        val spec = ZipformerModelSpec.findByModelName(model)
+        val apiKey = getApplication<android.app.Application>()
+            .getSharedPreferences("g1_settings", android.content.Context.MODE_PRIVATE)
+            .getString("api_key", com.example.fahrplan.BuildConfig.OPENAI_API_KEY)
+            .orEmpty()
+        // Respect the user's selected engine for the live pass. Native is the offline default; only
+        // an explicit Cloud Whisper selection streams to the cloud.
+        val useCloudLive = model == com.example.fahrplan.note.NoteTranscriber.MODEL_CLOUD_WHISPER
+        val engine: TranscriberEngine = when {
+            useCloudLive -> CloudWhisperTranscriber(viewModelScope, apiKey)
+            spec != null -> SherpaZipformerThaiTranscriber(viewModelScope, getApplication(), spec)
+            model.startsWith("Native", ignoreCase = true) ->
+                NativeSpeechTranscriber(viewModelScope, getApplication())
+            else -> CloudWhisperTranscriber(viewModelScope, apiKey)
+        }
+        engine.sourceLanguage = spec?.languageCode ?: language
+        engine.onFinalPhrase = { phrase ->
+            val clean = phrase.trim()
+            if (clean.isNotEmpty()) {
+                Log.i("VoiceNotesViewModel", "live note phrase=$clean")
+                synchronized(liveNoteLock) {
+                    if (liveNoteText.isNotEmpty()) liveNoteText.append(' ')
+                    liveNoteText.append(clean)
+                }
+            }
+        }
+        synchronized(liveNoteLock) {
+            liveNoteText.clear()
+            liveNotePartial = ""
+        }
+        liveNoteEngine = engine
+        Log.i("VoiceNotesViewModel", "Live note engine=${engine.model} lang=${engine.sourceLanguage}")
+        liveNoteCollectJob = viewModelScope.launch {
+            val frames = micLoopbackController.pcmFrames
+            val queued = ArrayDeque<ByteArray>()
+            var ready = false
+            launch {
+                frames.collect { frame ->
+                    if (ready) {
+                        engine.sendAudio(frame)
+                    } else {
+                        synchronized(queued) { queued.add(frame) }
+                    }
+                }
+            }
+            launch {
+                engine.partialTranscript.collect { partial ->
+                    if (partial.isNotBlank()) {
+                        synchronized(liveNoteLock) { liveNotePartial = partial.trim() }
+                    }
+                }
+            }
+            withContext(Dispatchers.Main) {
+                runCatching { engine.start() }
+            }
+            // CloudWhisper/Native attach asynchronously; hold the first ~2.5 s so no words are lost.
+            val deadline = System.currentTimeMillis() + 2_500L
+            while (!engine.isConnected.value && System.currentTimeMillis() < deadline) {
+                delay(50)
+            }
+            val pending = synchronized(queued) {
+                ready = true
+                queued.toList().also { queued.clear() }
+            }
+            Log.i(
+                "VoiceNotesViewModel",
+                "Live note flushed ${pending.size} frames connected=${engine.isConnected.value} err=${engine.error.value}"
+            )
+            for (frame in pending) engine.sendAudio(frame)
+        }
+    }
+
+    private suspend fun finishLiveNoteTranscription(): String {
+        val engine = liveNoteEngine ?: return ""
+        val immediate = synchronized(liveNoteLock) {
+            liveNoteText.toString().trim().ifBlank { liveNotePartial.trim() }
+        }
+        withContext(Dispatchers.Main) {
+            runCatching { engine.commitAudio() }
+        }
+        // Cloud realtime emits final deltas after commit; local engines already have the phrase.
+        val commitWaitMs = if (engine is CloudWhisperTranscriber) 1_200L else 250L
+        delay(commitWaitMs)
+        withContext(Dispatchers.Main) {
+            runCatching { engine.stop() }
+        }
+        delay(150)
+        val text = synchronized(liveNoteLock) {
+            liveNoteText.toString().trim().ifBlank {
+                liveNotePartial.trim().ifBlank { immediate }
+            }
+        }
+        Log.i("VoiceNotesViewModel", "live note finish text='$text'")
+        liveNoteCollectJob?.cancel()
+        liveNoteCollectJob = null
+        runCatching { engine.release() }
+        liveNoteEngine = null
+        synchronized(liveNoteLock) {
+            liveNoteText.clear()
+            liveNotePartial = ""
+        }
+        return text
+    }
+
     fun startMicRecording() {
         val g1 = repository.connectedG1
         val source = settings.audioSource.value
@@ -191,6 +317,8 @@ class VoiceNotesViewModel(
         micLoopbackController.deepFilterEnabled = false
         micLoopbackController.hardwareNSEnabled = true
         micLoopbackController.hardwareAGCEnabled = true
+
+        startLiveNoteTranscription()
 
         if (source == MicLoopbackController.AudioSource.GLASSES && g1 != null) {
             viewModelScope.launch {
@@ -239,21 +367,28 @@ class VoiceNotesViewModel(
         viewModelScope.launch {
             val source = micLoopbackController.activeSource
             val existing = _voiceNotes.value.map { it.name }.toSet()
+            // Stop the recorder FIRST so the green listening indicator ends with the audio. The
+            // live transcriber already holds the phrases; it is finalized below, never restarted.
             micLoopbackController.stopRecording()
             testDisplayJob?.cancel()
             testDisplayJob = null
             if (source == MicLoopbackController.AudioSource.GLASSES) {
                 repository.connectedG1?.stopEvenAIMode()
             }
+            val liveText = finishLiveNoteTranscription()
             delay(500)
             refreshVoiceNotes()
-            // Transcribe only the note that was just created, with the Quick Note language/model.
+            // One pipeline: live text is saved with the audio. No post-stop batch recognizer and no
+            // second "transcribing" pass; a missing live transcript can be retried from the note.
             val prefs = com.example.fahrplan.ui2.data.UiPrefs(getApplication())
             if (prefs.autoTranscribeNotes) {
-                _voiceNotes.value
+                val newNote = _voiceNotes.value
                     .filter { it.name !in existing && it.name !in _transcripts.value.keys }
                     .maxByOrNull { it.timestamp }
-                    ?.let { note -> transcribeNote(note) }
+                if (newNote != null && liveText.isNotBlank()) {
+                    transcriptsStore.put(newNote.file.name, liveText)
+                    _transcripts.value = transcriptsStore.all()
+                }
             }
         }
     }

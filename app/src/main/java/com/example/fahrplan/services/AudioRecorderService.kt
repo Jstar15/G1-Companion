@@ -34,8 +34,11 @@ import com.example.fahrplan.utils.WavUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.channels.BufferOverflow
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
@@ -76,6 +79,13 @@ class AudioRecorderService : Service() {
 
     private val _detectedEvents = MutableStateFlow<List<Pair<String, Float>>>(emptyList())
     val detectedEvents = _detectedEvents.asStateFlow()
+
+    /** Processed PCM, emitted while a note is recording so it can be transcribed live. */
+    private val _pcmFrames = MutableSharedFlow<ByteArray>(
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val pcmFrames = _pcmFrames.asSharedFlow()
 
     private var recordingJob: Job? = null
     private var lc3DecoderState: Long = 0L
@@ -323,6 +333,7 @@ class AudioRecorderService : Service() {
                     }
 
                     fos.write(processedPcm)
+                    _pcmFrames.tryEmit(processedPcm)
                     totalPcmBytes += processedPcm.size.toLong()
                     calculateAmplitude(processedPcm)
 
@@ -405,6 +416,7 @@ class AudioRecorderService : Service() {
                         }
 
                         fos.write(processedPcm)
+                        _pcmFrames.tryEmit(processedPcm)
                         totalPcmBytes += processedPcm.size.toLong()
                         calculateAmplitude(processedPcm)
 

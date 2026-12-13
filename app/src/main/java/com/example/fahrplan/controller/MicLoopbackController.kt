@@ -12,8 +12,12 @@ import androidx.core.content.ContextCompat
 import com.example.fahrplan.service.AudioRecorderService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -108,6 +112,13 @@ class MicLoopbackController(
     private val _detectedEvents = MutableStateFlow<List<Pair<String, Float>>>(emptyList())
     val detectedEvents = _detectedEvents.asStateFlow()
 
+    // Controller-owned relay so a live note engine can subscribe even before the service binds.
+    private val _pcmFrames = MutableSharedFlow<ByteArray>(
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val pcmFrames = _pcmFrames.asSharedFlow()
+
     private val voiceNotesDir by lazy {
         File(context.filesDir, "voice_notes").apply { if (!exists()) mkdirs() }
     }
@@ -142,6 +153,9 @@ class MicLoopbackController(
             scope.launch {
                 audioService?.detectedEvents?.collect { _detectedEvents.value = it }
             }
+            scope.launch {
+                audioService?.pcmFrames?.collect { _pcmFrames.emit(it) }
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -167,6 +181,9 @@ class MicLoopbackController(
     fun stopRecording() {
         audioService?.stopRecording()
     }
+
+    /** Live processed PCM from the bound recorder, used by Quick Note live transcription. */
+    // pcmFrames is the controller-owned relay above; it is safe to collect before service binding.
 
     fun getVoiceNotes(): List<File> {
         return voiceNotesDir.listFiles { file -> file.extension == "wav" }
