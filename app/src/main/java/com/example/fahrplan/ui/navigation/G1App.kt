@@ -526,7 +526,11 @@ fun G1App(
         permissionLauncher.launch(permissions.toTypedArray())
     }
 
-    NavHost(navController = navController, startDestination = Screen.UiSplash.route) {
+    // One palette application for the whole app. Each screen still wraps itself in G1Theme (that is
+    // now a cheap no-op), but this guarantees the Material scheme is established even for routes
+    // that forget it and keeps the palette stable while two screens are composed during a transition.
+    com.example.fahrplan.ui2.theme.G1Theme {
+        NavHost(navController = navController, startDestination = Screen.UiSplash.route) {
         composable(Screen.UiSplash.route) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             com.example.fahrplan.ui2.screens.G1SplashScreen(
@@ -1804,6 +1808,7 @@ fun G1App(
             )
         }
 
+        }
     }
 }
 
@@ -1828,7 +1833,8 @@ private fun rememberResumeTick(): Int {
 }
 
 /** Builds the allow-list rows from apps we have seen post notifications. */
-private fun reloadNotifApps(    context: android.content.Context
+private fun reloadNotifApps(
+    context: android.content.Context
 ): List<com.example.fahrplan.ui2.screens.G1AppRow> {
     val blocked = com.example.fahrplan.notification.NotificationAppFilter.blockedPackages(context)
     return com.example.fahrplan.notification.NotificationAppFilter.seenPackages(context).map { pkg ->

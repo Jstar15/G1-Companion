@@ -81,9 +81,26 @@ object G1Colors {
     var Divider by mutableStateOf(DarkPalette.divider); private set
     var Scrim by mutableStateOf(DarkPalette.scrim); private set
 
-    fun applyDark() = apply(DarkPalette)
+    /**
+     * Which palette is currently applied, or null before the first application.
+     *
+     * [applyDark]/[applyLight] use it to skip redundant writes: `G1Theme` is called by 36 screens, so
+     * every navigation used to rewrite all 14 colour snapshots (during composition, from two screens
+     * at once during a transition).
+     */
+    private var appliedDark: Boolean? = null
 
-    fun applyLight() = apply(LightPalette)
+    fun applyDark() {
+        if (appliedDark == true) return
+        appliedDark = true
+        apply(DarkPalette)
+    }
+
+    fun applyLight() {
+        if (appliedDark == false) return
+        appliedDark = false
+        apply(LightPalette)
+    }
 
     private fun apply(p: Palette) {
         Background = p.background
