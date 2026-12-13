@@ -165,7 +165,10 @@ class WalkieTalkieController(
 
     fun setAsrModel(id: Int, model: String) {
         if (id == 0) sideA = sideA.copy(asrModel = model) else sideB = sideB.copy(asrModel = model)
-                prefs.edit().putString("v4_side_${id}_asr", model).apply()
+        prefs.edit().putString("v4_side_${id}_asr", model).apply()
+        // A 1:1 ONNX bundle only decodes its own language; lock the side rather than allowing an
+        // incompatible pair like "Offline Thai" + English.
+        SettingsViewModel.lockedSourceLanguageForModel(model)?.let { setLanguage(id, it) }
     }
 
     fun setTranslationModel(id: Int, model: String) {

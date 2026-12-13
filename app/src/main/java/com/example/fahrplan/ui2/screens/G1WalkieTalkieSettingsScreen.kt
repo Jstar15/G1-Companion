@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.fahrplan.controller.MicLoopbackController
 import com.example.fahrplan.ui2.components.G1Group
@@ -45,27 +48,42 @@ fun G1WalkieTalkieSettingsScreen(
     onBack: () -> Unit
 ) {
     var picker by remember { mutableStateOf<WalkiePicker?>(null) }
-    val languageNames = settings.supportedLanguages.keys.toList()
+    val languageCodes = settings.supportedLanguages
+    val asrOptions = remember(settings) {
+        buildList {
+            add("Native (Android)")
+            com.example.fahrplan.download.ZipformerModelSpec.ALL.forEach { add(it.modelName) }
+            add("gpt-realtime-2.1-mini")
+        }
+    }
     val micNames = G1MicSources.map { it.second }
 
-    val languageCodes = settings.supportedLanguages
     fun codeFor(label: String): String =
         languageCodes[label] ?: languageCodes.entries.firstOrNull { it.value == label }?.value ?: label
 
     fun labelFor(code: String): String =
         languageCodes.entries.firstOrNull { it.value == code }?.key ?: code.uppercase()
 
+    fun languagesFor(asrModel: String): List<String> {
+        // A 1:1 ONNX bundle (e.g. Offline Thai) can only decode its own language, so show just it.
+        SettingsViewModel.lockedSourceLanguageForModel(asrModel)?.let { return listOf(labelFor(it)) }
+        return settings.sourceLanguagesForModel(asrModel).keys.sorted()
+    }
+
+    val aLanguageNames = languagesFor(controller.sideA.asrModel)
+    val bLanguageNames = languagesFor(controller.sideB.asrModel)
+
     when (picker) {
         WalkiePicker.ALang -> G1SingleSelectScreen(
             title = "Person A language",
-            options = languageNames,
+            options = aLanguageNames,
             selected = labelFor(controller.sideA.languageCode),
             onSelect = { controller.setLanguage(0, codeFor(it)); picker = null },
             onBack = { picker = null }
         )
         WalkiePicker.BLang -> G1SingleSelectScreen(
             title = "Person B language",
-            options = languageNames,
+            options = bLanguageNames,
             selected = labelFor(controller.sideB.languageCode),
             onSelect = { controller.setLanguage(1, codeFor(it)); picker = null },
             onBack = { picker = null }
@@ -87,7 +105,7 @@ fun G1WalkieTalkieSettingsScreen(
         )
         WalkiePicker.AAsr -> G1SingleSelectScreen(
             title = "Person A speech model",
-            options = settings.whisperModelOptions,
+            options = asrOptions,
             selected = controller.sideA.asrModel,
             onSelect = { controller.setAsrModel(0, it); picker = null },
             onBack = { picker = null }
@@ -101,7 +119,7 @@ fun G1WalkieTalkieSettingsScreen(
         )
         WalkiePicker.BAsr -> G1SingleSelectScreen(
             title = "Person B speech model",
-            options = settings.whisperModelOptions,
+            options = asrOptions,
             selected = controller.sideB.asrModel,
             onSelect = { controller.setAsrModel(1, it); picker = null },
             onBack = { picker = null }
@@ -195,13 +213,26 @@ private fun SettingRow(label: String, value: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(G1Dimens.RowHeight)
+            .heightIn(min = G1Dimens.RowHeight)
             .g1Pressable(onClick = onClick)
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(text = label, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-        Text(text = value, style = G1Type.RowValue, color = G1Colors.TextSecondary)
+        Text(
+            text = label,
+            style = G1Type.RowLabel,
+            color = G1Colors.TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = G1Type.RowValue,
+            color = G1Colors.TextSecondary,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1.3f)
+        )
     }
 }
