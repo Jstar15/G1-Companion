@@ -499,7 +499,7 @@ class TranslationEngine(
             val body = response.body?.string() ?: return null
             if (!response.isSuccessful) {
                 Log.e("TranslationEngine", "OpenAI HTTP ${response.code}: $body")
-                _apiError.value = formatHttpError(response.code)
+                _apiError.value = formatHttpError(response.code, body)
                 removePendingPhrase(request.phraseId)
                 return null
             }
@@ -531,11 +531,8 @@ class TranslationEngine(
         }
     }
 
-    private fun formatHttpError(code: Int): String = when (code) {
-        401, 403 -> "Invalid OpenAI API key (HTTP $code). Open Settings to update your API key."
-        429 -> "OpenAI rate limit or quota exceeded (HTTP 429). Check your OpenAI billing/credits."
-        else -> "OpenAI translation failed (HTTP $code). Please check your connection or API settings."
-    }
+    private fun formatHttpError(code: Int, body: String? = null): String =
+        OpenAiErrorMessages.forStatus(code, body)
 
     private fun commitCloudOutcome(outcome: CloudTranslationOutcome) {
         if (outcome.request.generation != clearGeneration.get()) return

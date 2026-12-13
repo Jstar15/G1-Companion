@@ -37,6 +37,10 @@ fun G1TranslateRoute(
     val partialTranscript by translation.partialTranscript.collectAsState()
     val isSpeaking by translation.isSpeaking.collectAsState()
     val errorMessage by translation.errorMessage.collectAsState()
+    // Engine failures (invalid key, exhausted credits, HTTP errors) happen *during* a session, while
+    // only the view model's start-up error was rendered. A failing cloud call therefore looked like
+    // "it transcribes but never translates".
+    val translationError by translation.translationError.collectAsState()
 
     val context = LocalContext.current
     val usageStore = remember { TranslationUsageStore(context) }
@@ -84,7 +88,7 @@ fun G1TranslateRoute(
         partialTranscript = partialTranscript,
         isSpeaking = isSpeaking,
         onSpeak = { phrase -> translation.speakPhrase(phrase, targetCode) },
-        errorMessage = errorMessage,
+        errorMessage = errorMessage ?: translationError,
         micLabel = micLabel,
         onOpenMic = onOpenMic,
         onOpenLanguagePacks = onOpenLanguagePacks,
