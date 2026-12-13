@@ -468,10 +468,28 @@ class AIAssistantViewModel(
             apiKey = settings.apiKey.value
             sourceLanguage = language
             onFinalPhrase = { text ->
-                if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
+                // Never abort an in-flight local LLM / web-search turn from stray background mic
+                // finals while the assistant is actively thinking or searching.
+                if (chatJob?.isActive != true) {
+                    if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
+                }
             }
         }
         chatTranscriber = transcriber
+        // Pre-warm the local LFM3 GGUF model in the background while the user speaks so the
+        // ~3.5 s model load does not add latency after the first utterance finishes.
+        if (localLfm) {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val modelFile = java.io.File(
+                    getApplication<Application>().filesDir,
+                    com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME
+                )
+                lfmInitialized = true
+                if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
+                    lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
+                }
+            }
+        }
         // Swap the realtime socket for the recogniser; the controller owns the mic session.
         liveTranscriptionController.transcriber = transcriber
         resetChatHistory()
@@ -619,7 +637,10 @@ class AIAssistantViewModel(
                         }
                         val typed = com.jstar.g1companion.transcribe.AIToolRegistry.parseToolCall(call.name, call.argumentsJson)
                         val result = if (typed != null) {
-                            runCatching { executeToolCall(typed) }.getOrElse { error ->
+                            try {
+                                executeToolCall(typed)
+                            } catch (error: Exception) {
+                                if (error is kotlinx.coroutines.CancellationException) throw error
                                 Log.e("AIAssistantVM", "LFM3 tool ${call.name} failed", error)
                                 """{"error":"tool failed"}"""
                             }
