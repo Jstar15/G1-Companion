@@ -14,6 +14,8 @@ class TextTranslationViewModel(application: Application) : AndroidViewModel(appl
     var outputText by mutableStateOf("")
     var isTranslating by mutableStateOf(false)
     var isInitialized by mutableStateOf(false)
+    /** True until the local model either loads or reports why it could not. */
+    var isLoadingModel by mutableStateOf(true)
     var errorMessage by mutableStateOf<String?>(null)
 
     var sourceLanguage by mutableStateOf(CustomLocale("eng_Latn"))
@@ -27,10 +29,22 @@ class TextTranslationViewModel(application: Application) : AndroidViewModel(appl
         translator = Translator(application, Translator.NLLB_CACHE, object : Translator.InitListener {
             override fun onInitializationFinished() {
                 isInitialized = true
+                isLoadingModel = false
             }
 
             override fun onError(reasons: IntArray, value: Long) {
-                errorMessage = "Initialization error: ${reasons.joinToString()}"
+                isLoadingModel = false
+                // `value` is the number of model files the translator could not find. Showing the raw
+                // code ("Initialization error: 100") left the user staring at "Loading the offline
+                // model…" forever with no idea that a ~1 GB download was missing.
+                errorMessage = if (value > 0L) {
+                    "Local translation model not installed ($value file(s) missing). " +
+                        "Download it in Settings \u2192 Speech Models, or switch the engine in " +
+                        "Settings \u2192 Translate."
+                } else {
+                    "Local translation model failed to load. Open Settings \u2192 Speech Models to " +
+                        "re-download it, or switch the engine in Settings \u2192 Translate."
+                }
             }
         })
     }

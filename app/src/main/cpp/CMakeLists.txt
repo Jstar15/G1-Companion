@@ -1,8 +1,13 @@
-﻿cmake_minimum_required(VERSION 3.22.1)
+cmake_minimum_required(VERSION 3.22.1)
 
 # 1. Trick SentencePiece by naming the root project after it.
 # This prevents their internal scripts from crashing.
 project("sentencepiece")
+
+# Android 15+ devices can run with 16 KB memory pages; every shared object needs 16 KB-aligned LOAD
+# segments or the system flags the app as incompatible. Third-party .so files come from their AARs,
+# but our own libraries must be linked with the larger page size.
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")
 
 include_directories(include)
 include_directories(sentencepiece/src)

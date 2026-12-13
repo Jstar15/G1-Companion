@@ -51,6 +51,7 @@ fun G1TextTranslateScreen(
     onPickTarget: (String) -> Unit,
     isTranslating: Boolean,
     isInitialized: Boolean,
+    isLoadingModel: Boolean = true,
     isSpeaking: Boolean,
     errorMessage: String?,
     onInputChange: (String) -> Unit,
@@ -175,7 +176,8 @@ fun G1TextTranslateScreen(
                     ) {
                         Text(
                             text = when {
-                                !isInitialized -> "Loading the offline model\u2026"
+                                !isInitialized && isLoadingModel -> "Loading the offline model\u2026"
+                                !isInitialized -> "Translation model unavailable"
                                 isTranslating -> "Translating\u2026"
                                 else -> "Nothing translated yet."
                             },

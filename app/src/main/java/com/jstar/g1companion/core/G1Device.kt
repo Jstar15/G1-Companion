@@ -130,20 +130,42 @@ internal class G1Device(
                             // Answer the pending 0x2B query instead of driving the state. The old
                             // branch noticed Silent Mode ON and immediately sent SilentModeRequest(false),
                             // so every 15 s battery poll silently reverted the user's own setting.
-                            val request = requestMutex.withLock { currentRequest }
-                            if (request != null &&
-                                (request.outgoing.type == packet.responseTo || packet is GenericSuccessResponsePacket)
-                            ) {
-                                request.callback.invoke(packet)
+                            // The head must be cleared when its answer arrives: advanceQueue() only
+                            // sends while nothing is in flight, so leaving it set wedged the queue.
+                            val matched = requestMutex.withLock {
+                                val request = currentRequest
+                                if (request != null &&
+                                    (request.outgoing.type == packet.responseTo ||
+                                        packet is GenericSuccessResponsePacket)
+                                ) {
+                                    currentRequest = null
+                                    request
+                                } else {
+                                    null
+                                }
+                            }
+                            if (matched != null) {
+                                runCatching { matched.callback.invoke(packet) }
                                 advanceQueue()
                             }
                         }
                         else -> {
                             // is this the response we're expecting?
-                            val request = requestMutex.withLock { currentRequest }
-                            if(request != null && (packet.responseTo == request.outgoing.type || packet is GenericSuccessResponsePacket)) {
+                            val matched = requestMutex.withLock {
+                                val request = currentRequest
+                                if (request != null &&
+                                    (packet.responseTo == request.outgoing.type ||
+                                        packet is GenericSuccessResponsePacket)
+                                ) {
+                                    currentRequest = null
+                                    request
+                                } else {
+                                    null
+                                }
+                            }
+                            if (matched != null) {
                                 // service the request, and advance the queue until a command is successfully sent
-                                request.callback.invoke(packet)
+                                runCatching { matched.callback.invoke(packet) }
                                 advanceQueue()
                             } else {
                                 // TODO: emit it as an unrequested packet
@@ -195,13 +217,24 @@ internal class G1Device(
             .onFailure { Log.w("G1BLEManager", "manager close failed: ${it.message}") }
     }
 
-    /** Sends the next queued request. Serialised so two callers cannot both claim the queue head. */
+    /**
+     * Sends the next queued request. Serialised so two callers cannot both claim the queue head.
+     *
+     * An **expired** head is not in flight any more: it is cleared here (and its caller completed
+     * outside the lock) so a request whose answer never arrived cannot wedge the wire. Without this
+     * the in-flight guard below turned one unanswered packet into a permanent deadlock - every later
+     * WAKE_SYNC / SESSION_INIT / MIC_CONTROL timed out, which broke transcription, translation and
+     * every HUD update at once.
+     */
     private suspend fun advanceQueue() {
+        val completions = mutableListOf<Request>()
         requestMutex.withLock {
-            // A request that is still in flight owns the wire; sending the next one now would
-            // interleave two responses with no way to tell them apart. Its own completion (or
-            // timeout) calls advanceQueue() again.
-            if (currentRequest != null) return
+            val current = currentRequest
+            if (current != null) {
+                if (current.expires >= Date().time) return@withLock
+                currentRequest = null
+                completions += current
+            }
             var nextRequest = queuedRequests.removeFirstOrNull()
             var successfullySent = false
             while (nextRequest != null && !successfullySent) {
@@ -210,7 +243,7 @@ internal class G1Device(
                 )
                 successfullySent = manager.send(nextRequest.outgoing)
                 if (!successfullySent) {
-                    nextRequest.callback(null)
+                    completions += nextRequest
                     nextRequest = queuedRequests.removeFirstOrNull()
                 }
             }
@@ -218,6 +251,9 @@ internal class G1Device(
                 currentRequest = null
             }
         }
+        // Completed outside the monitor: the awaiting coroutine resumes immediately and may call
+        // sendRequestForResponse() again, which needs requestMutex.
+        completions.forEach { runCatching { it.callback(null) } }
     }
 
     // request and response mechanism --------------------------------------------------------------
@@ -244,7 +280,14 @@ internal class G1Device(
             callback = { if (!deferred.isCompleted) deferred.complete(it) }
         )
 
+        var staleHead: Request? = null
         val sentImmediately = requestMutex.withLock {
+            // Drop a head whose answer never came before deciding where this request goes.
+            val head = currentRequest
+            if (head != null && head.expires < Date().time) {
+                currentRequest = null
+                staleHead = head
+            }
             if (queuedRequests.isEmpty() && currentRequest == null) {
                 currentRequest = request.copy(expires = Date().time + timeoutMs)
                 true
@@ -253,6 +296,7 @@ internal class G1Device(
                 false
             }
         }
+        staleHead?.let { runCatching { it.callback(null) } }
 
         if (sentImmediately && !manager.send(outgoing)) {
             val clearedCurrent = requestMutex.withLock {
@@ -308,12 +352,10 @@ internal class G1Device(
         // Also check silent mode to ensure it's OFF
         manager.send(SilentModeQueryPacket())
 
-        // if current request has expired, return failure and advance queue
-        val request = requestMutex.withLock { currentRequest }
-        if(request != null && request.expires < Date().time) {
-            request.callback(null)
-            advanceQueue()
-        }
+        // Clear an expired head and drain the queue. This used to call request.callback(null) itself
+        // without clearing currentRequest, so the in-flight guard in advanceQueue() saw a live head
+        // forever and no request/response packet was ever sent again.
+        advanceQueue()
     }
 
     private fun stopHeartbeat() {

@@ -867,6 +867,7 @@ fun G1App(
                 },
                 isTranslating = textVm.isTranslating,
                 isInitialized = textVm.isInitialized,
+                isLoadingModel = textVm.isLoadingModel,
                 isSpeaking = textVm.isSpeaking.collectAsState().value,
                 errorMessage = textVm.errorMessage,
                 onInputChange = { textVm.inputText = it },
