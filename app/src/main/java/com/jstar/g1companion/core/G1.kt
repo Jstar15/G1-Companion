@@ -315,6 +315,9 @@ class G1 {
         true
     }
 
+    suspend fun sendDashboardQuickNote(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardQuickNotePacket(bytes))
+
     suspend fun sendNotification(
         msgId: Int,
         title: String,

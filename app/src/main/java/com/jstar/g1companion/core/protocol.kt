@@ -64,6 +64,7 @@ enum class OutgoingPacketType(val label: String) {
     DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
     DASHBOARD_CONTENT("DASHBOARD_CONTENT"),          // 06 0c: dashboard content slot
     DASHBOARD_NUDGE("DASHBOARD_NUDGE"),              // 22: display nudge after layout change
+    DASHBOARD_QUICK_NOTE("DASHBOARD_QUICK_NOTE"),    // 1e: dashboard Quick Note slot text
 
     // Verified FW 1.6.6 Native Protocols (Translate, Transcribe, Even AI)
     WAKE_SYNC("WAKE_SYNC"),                                                                   // x39
@@ -153,6 +154,7 @@ enum class IncomingPacketType(
         }
         ProtocolAckPacket(it, IncomingPacketType.NAV_RESPONSE, target)
     }),
+    DASHBOARD_QUICK_NOTE_RESPONSE("DASHBOARD_QUICK_NOTE_RESPONSE", hasFirst(0x1E), { ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_QUICK_NOTE_RESPONSE, OutgoingPacketType.DASHBOARD_QUICK_NOTE) }),
     ;
     override fun toString() = label
 }
@@ -1212,5 +1214,11 @@ class DashboardNudgePacket(bytes: ByteArray) : OutgoingPacket(
 /** `06 0c … <slot> 01` dashboard content frame; see [DashboardContentFrame]. */
 class DashboardContentPacket(bytes: ByteArray) : OutgoingPacket(
     OutgoingPacketType.DASHBOARD_CONTENT,
+    bytes
+)
+
+/** `1e …` dashboard Quick Note text frame; see [DashboardQuickNoteFrame]. */
+class DashboardQuickNotePacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_QUICK_NOTE,
     bytes
 )

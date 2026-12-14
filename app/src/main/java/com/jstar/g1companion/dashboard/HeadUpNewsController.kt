@@ -12,13 +12,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Feeds rotating news headlines into the G1's native right-hand Dashboard notification panel
- * via `0x4B` ([com.jstar.g1companion.core.G1.sendNotification]) and `0x4C`
- * ([com.jstar.g1companion.core.G1.clearNotification]).
+ * Writes rotating news headlines directly into the G1's native right-hand Dashboard Quick Note
+ * panel (`0x1E` slot 1 — the panel that defaults to "Greeting / No quick note yet"), followed by
+ * a `22 05` display nudge.
  *
- * Keeps only one active news notification on the glasses at a time (clearing the previous `msg_id`
- * before sending the next) so headlines never pile up. Each look-up (`OpenDashboard`, `0xF5 1E`)
- * rotates to a fresh story inside the real firmware Dashboard without drawing any overlay.
+ * Each look-up (`OpenDashboard`, `0xF5 1E`) rotates to a fresh story inside the real firmware
+ * Dashboard without drawing any overlay, and stays out of the way during active native modes.
  */
 class HeadUpNewsController(
     context: Context,
@@ -28,16 +27,13 @@ class HeadUpNewsController(
 ) {
     companion object {
         private const val TAG = "HeadUpNews"
-        private const val NEWS_APP_ID = "com.jstar.g1companion.news"
-        private const val BASE_MSG_ID = 910_000
-        private const val MAX_TITLE_CHARS = 34
-        private const val MAX_BODY_CHARS = 140
+        private const val QUICK_NOTE_SLOT = DashboardQuickNoteFrame.DEFAULT_SLOT
     }
 
     private val prefs = DashboardPrefs(context.applicationContext)
     private val sendMutex = Mutex()
-    @Volatile private var lastMsgId: Int? = null
-    private var nextMsgSeq: Int = 0
+    private var seq: Int = 0x40
+    @Volatile private var hasSeeded: Boolean = false
     private var activeJob: Job? = null
 
     fun prewarmIfEnabled() {
@@ -47,10 +43,10 @@ class HeadUpNewsController(
             if (newsService.isCacheStale(cfg.newsSource)) {
                 newsService.refresh(cfg.newsSource)
             }
-            // Seed the first headline into the Dashboard notification panel so it is already
-            // waiting on the right-hand side the first time the user looks up.
-            if (lastMsgId == null && !repository.displayManager.isInNativeMode()) {
-                newsService.nextCached(cfg.newsSource)?.let { sendHeadlineToGlasses(it) }
+            if (!hasSeeded && !repository.displayManager.isInNativeMode()) {
+                newsService.nextCached(cfg.newsSource)?.let {
+                    if (sendHeadlineToGlasses(it)) hasSeeded = true
+                }
             }
         }
     }
@@ -83,8 +79,6 @@ class HeadUpNewsController(
     }
 
     fun onHeadDown() {
-        // Nothing to clear on look-down: the notification stays natively inside the firmware
-        // Dashboard's right-hand panel until the next look-up replaces it.
         activeJob?.cancel()
         activeJob = null
     }
@@ -92,13 +86,15 @@ class HeadUpNewsController(
     fun clearFromGlasses() {
         activeJob?.cancel()
         activeJob = null
-        val prevId = lastMsgId ?: return
-        lastMsgId = null
+        hasSeeded = false
         val g1 = repository.connectedG1 ?: return
         scope.launch(Dispatchers.IO) {
             sendMutex.withLock {
-                runCatching { g1.clearNotification(prevId) }
-                Log.d(TAG, "Cleared news notification msgId=$prevId")
+                val frame = DashboardQuickNoteFrame.buildClear(seq = seq++ and 0xFF, slot = QUICK_NOTE_SLOT)
+                runCatching { g1.sendDashboardQuickNote(frame) }
+                delay(40L)
+                runCatching { g1.sendDashboardNudge(DashboardLayoutFrame.nudge(seq++ and 0xFF)) }
+                Log.d(TAG, "Cleared Dashboard Quick Note slot $QUICK_NOTE_SLOT")
             }
         }
     }
@@ -113,40 +109,29 @@ class HeadUpNewsController(
     fun peekCurrent(): DashboardNewsService.RotatedHeadline? = newsService.peekCurrent()
 
     /**
-     * Replaces the single news notification in the G1's native right-hand Dashboard panel (`0x4B`).
+     * Writes the headline into the G1's native right-hand Quick Note panel (`0x1E` slot 1)
+     * and nudges the dashboard (`22 05`) to repaint.
      */
     suspend fun sendHeadlineToGlasses(headline: DashboardNewsService.RotatedHeadline): Boolean {
         val g1 = repository.connectedG1 ?: return false
         val title = "${headline.item.source} [${headline.index + 1}/${headline.total}]"
-            .take(MAX_TITLE_CHARS)
-        val body = buildString {
-            append(headline.item.title.trim())
-            val summary = headline.item.summary.trim()
-            if (summary.isNotEmpty() && !summary.equals(headline.item.title.trim(), ignoreCase = true) && length < 90) {
-                append(" — ")
-                append(summary)
-            }
-        }.take(MAX_BODY_CHARS)
+        val body = headline.item.title.trim()
 
         return sendMutex.withLock {
-            val prevId = lastMsgId
-            if (prevId != null) {
-                runCatching { g1.clearNotification(prevId) }
-                delay(40L)
-            }
-            val msgId = BASE_MSG_ID + (nextMsgSeq++ % 1000)
-            val ok = runCatching {
-                g1.sendNotification(
-                    msgId = msgId,
-                    title = title,
-                    message = body,
-                    appIdentifier = NEWS_APP_ID,
-                    displayName = headline.item.source
-                )
-            }.getOrDefault(false)
+            val frame = DashboardQuickNoteFrame.buildSet(
+                seq = seq++ and 0xFF,
+                slot = QUICK_NOTE_SLOT,
+                title = title,
+                body = body
+            )
+            val ok = runCatching { g1.sendDashboardQuickNote(frame) }.getOrDefault(false)
+            delay(40L)
+            runCatching { g1.sendDashboardNudge(DashboardLayoutFrame.nudge(seq++ and 0xFF)) }
             if (ok) {
-                lastMsgId = msgId
-                Log.i(TAG, "Sent Dashboard news notification msgId=$msgId: $title — ${headline.item.title}")
+                hasSeeded = true
+                Log.i(TAG, "Sent 0x1E Quick Note slot=$QUICK_NOTE_SLOT (${frame.size}B): $title — $body")
+            } else {
+                Log.w(TAG, "0x1E Quick Note ACK failed for: $title")
             }
             ok
         }

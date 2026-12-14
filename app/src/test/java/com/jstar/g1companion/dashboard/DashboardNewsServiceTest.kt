@@ -62,4 +62,27 @@ class DashboardNewsServiceTest {
         assertEquals(2, lines.size)
         lines.forEach { assertTrue(it.length <= 20) }
     }
+
+    @Test
+    fun quickNoteFrameMatchesCapturedReferenceGreetingBytes() {
+        val frame = DashboardQuickNoteFrame.buildSet(
+            seq = 0x32,
+            slot = 1,
+            title = "Greeting",
+            body = "Hello."
+        )
+        val expectedHex = "1e1c00320301000100010108" +
+            "Greeting".toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) } +
+            "0600" +
+            "Hello.".toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }
+        val actualHex = frame.joinToString("") { "%02x".format(it) }
+        assertEquals(expectedHex, actualHex)
+    }
+
+    @Test
+    fun quickNoteClearFrameMatchesCapturedDeleteBytes() {
+        val frame = DashboardQuickNoteFrame.buildClear(seq = 0x29, slot = 3)
+        val actualHex = frame.joinToString("") { "%02x".format(it) }
+        assertEquals("1e100029030100010003000100010000", actualHex)
+    }
 }
