@@ -147,6 +147,8 @@ class WalkieTalkieController(
     private val pendingFinals = mutableListOf<FinalCandidate>()
     private val pendingFinalsLock = Any()
     private var arbitrationJob: Job? = null
+    @Volatile private var lastWinnerSideId: Int = -1
+    @Volatile private var lastWinnerAtMs: Long = 0L
     private val arbiterClient by lazy {
         G1HttpClient.client(connectSec = 6, readSec = 18)
     }
@@ -249,6 +251,8 @@ class WalkieTalkieController(
         messages = emptyList()
         synchronized(seenKeysLock) { seenKeys.clear() }
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
+        lastWinnerSideId = -1
+        lastWinnerAtMs = 0L
         clearPcmHistory()
         partialA = ""
         partialB = ""
@@ -284,7 +288,9 @@ class WalkieTalkieController(
                 channel.translation.translatedPhrases.collect { phrases ->
                     val fresh = phrases.filter {
                         val key = "${channel.side.id}-${it.id}"
-                        it.translatedText != "Translating..." && !hasSeenKey(key)
+                        // Wait for isFinal so streaming Local ONNX (NLLB) hypotheses don't mark
+                        // the phrase as seen on the very first decoded word and drop the rest.
+                        it.isFinal && it.translatedText != "Translating..." && !hasSeenKey(key)
                     }
                     if (fresh.isNotEmpty()) {
                         markSeenKeys(fresh.map { "${channel.side.id}-${it.id}" })
@@ -525,13 +531,20 @@ class WalkieTalkieController(
             }
             arbiterMutex.withLock {
                 val now = System.currentTimeMillis()
+                // If the opposite side just won an utterance less than 1.8 s ago, a late final
+                // from the other recognizer on the same shared mic is almost always a cross-language
+                // hallucination of that same speech — drop it instead of emitting a bogus second turn.
+                if (lastWinnerSideId != -1 && lastWinnerSideId != side.id && (now - lastWinnerAtMs) < 1_800L) {
+                    Log.i(TAG, "Dropped late cross-side echo from ${side.name} (${now - lastWinnerAtMs}ms after winner): $text")
+                    return@withLock
+                }
                 synchronized(pendingFinalsLock) {
-                    pendingFinals.removeAll { now - it.atMs > 1_500L }
+                    pendingFinals.removeAll { now - it.atMs > 2_000L }
                     pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
                 }
                 arbitrationJob?.cancel()
                 arbitrationJob = scope.launch {
-                    delay(700L)
+                    delay(1_000L)
                     arbiterMutex.withLock {
                         val candidates = synchronized(pendingFinalsLock) {
                             val snapshot = pendingFinals.toList()
@@ -549,7 +562,11 @@ class WalkieTalkieController(
                         } else {
                             candidates.firstOrNull()
                         }
-                        if (winner != null) commitWinner(winner)
+                        if (winner != null) {
+                            lastWinnerSideId = winner.sideId
+                            lastWinnerAtMs = winner.atMs
+                            commitWinner(winner)
+                        }
                     }
                 }
             }
@@ -557,10 +574,7 @@ class WalkieTalkieController(
     }
 
     private fun fallbackWinner(candidates: List<FinalCandidate>): FinalCandidate? =
-        candidates.firstOrNull {
-            sides.firstOrNull { side -> side.id == it.sideId }
-                ?.languageCode?.startsWith("en") == true
-        } ?: candidates.maxByOrNull { it.confidence }
+        candidates.maxWithOrNull(compareBy<FinalCandidate> { it.confidence }.thenBy { it.text.length })
 
     /**
      * Acoustic language check: send the last few seconds of the shared mic to Whisper and use the
