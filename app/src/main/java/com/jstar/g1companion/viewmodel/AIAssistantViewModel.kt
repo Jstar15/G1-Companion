@@ -38,8 +38,8 @@ class AIAssistantViewModel(
 ) : AndroidViewModel(application) {
 
     val aiModelOptions = listOf(
-        FREE_CLOUD_MODEL,
         LOCAL_LFM3_MODEL,
+        FREE_CLOUD_MODEL,
         REALTIME_MODEL,
         com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT
     )
@@ -53,21 +53,21 @@ class AIAssistantViewModel(
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
     }
 
-    // Persisted: defaults to Free Cloud AI (No Key) so the assistant works smart, fast, and
-    // plug-and-play out of the box with zero API keys and zero phone CPU load.
+    // Persisted: defaults to Local LFM2-1.2B Tool (Offline) so the assistant works out of the box
+    // with zero rate limits, zero API keys, and fast pre-grounded live search.
     private val prefs = getApplication<Application>().getSharedPreferences("ui2_prefs", android.content.Context.MODE_PRIVATE)
     private val _selectedModel = MutableStateFlow(
-        prefs.getString("assistant_model", FREE_CLOUD_MODEL)
+        prefs.getString("assistant_model", LOCAL_LFM3_MODEL)
             ?.takeIf { it.isNotBlank() }
             ?.let { saved ->
                 if (saved == com.jstar.g1companion.assistant.Lfm3ChatProtocol.LEGACY_LFM3_MODEL_NAME) {
-                    prefs.edit().putString("assistant_model", FREE_CLOUD_MODEL).apply()
-                    FREE_CLOUD_MODEL
+                    prefs.edit().putString("assistant_model", LOCAL_LFM3_MODEL).apply()
+                    LOCAL_LFM3_MODEL
                 } else {
                     saved
                 }
             }
-            ?: FREE_CLOUD_MODEL
+            ?: LOCAL_LFM3_MODEL
     )
     val selectedModel = _selectedModel.asStateFlow()
     val teleprompterSpeed = settings.aiTeleprompterSpeed
@@ -507,18 +507,18 @@ class AIAssistantViewModel(
             .onEach { partial -> onChatSpeechPartial(partial) }
             .launchIn(viewModelScope)
 
-        // Pre-warm the local LFM2 GGUF model at background CPU priority so the ~1.5 s model load
-        // never competes with microphone capture or speech recognition.
+        // Pre-warm the local LFM2 GGUF model on big/mid cores (nice +1 keeps foreground cpuset
+        // while yielding to THREAD_PRIORITY_AUDIO -16).
         if (localLfm) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                withBackgroundPriority {
+                withLlmPriority {
                     val modelFile = java.io.File(
                         getApplication<Application>().filesDir,
                         com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME
                     )
                     lfmInitialized = true
                     if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
-                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 3)
+                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
                     }
                 }
             }
@@ -624,8 +624,8 @@ class AIAssistantViewModel(
                 lfmInitialized = true
                 if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
                     _statusText.value = "Loading LFM2-1.2B..."
-                    val loaded = withBackgroundPriority {
-                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 3)
+                    val loaded = withLlmPriority {
+                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
                     }
                     if (!loaded) {
                         _errorMessage.value = "Failed to load LFM2-1.2B model. Try re-downloading in Settings \u2192 Speech Models."
@@ -633,25 +633,48 @@ class AIAssistantViewModel(
                     }
                 }
 
+                // Fast 1-pass pre-grounding for live queries (standings, weather, scores, news):
+                // fetches live data first and skips the ~350-token tool schema, cutting latency ~3-4x.
+                var preGrounded = false
+                val effectiveUserTurn = if (com.jstar.g1companion.transcribe.WebFactSearchProtocol.looksLikeLiveQuery(trimmed)) {
+                    _statusText.value = "Checking live web..."
+                    val toolJson = executeToolCall(com.jstar.g1companion.transcribe.AIToolCall.SearchWeb(trimmed))
+                    val liveAnswer = runCatching {
+                        org.json.JSONObject(toolJson).optString("answer", "").trim().ifBlank { null }
+                    }.getOrNull()
+                    if (liveAnswer != null) {
+                        preGrounded = true
+                        "$trimmed\n\nLive data: $liveAnswer"
+                    } else {
+                        trimmed
+                    }
+                } else {
+                    trimmed
+                }
+
                 val turns = history.toMutableList()
-                turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("user", trimmed))
+                turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("user", effectiveUserTurn))
 
                 var finalReply: String? = null
                 var rounds = 0
                 var pendingToolResults: List<String> = emptyList()
-                while (rounds < 3 && finalReply == null) {
+                val maxRounds = if (preGrounded) 1 else 3
+                while (rounds < maxRounds && finalReply == null) {
                     rounds++
                     _statusText.value = if (rounds == 1) "Thinking locally..." else "Reading search results..."
                     val isFirstRound = (rounds == 1)
                     val prompt = if (isFirstRound) {
-                        com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(turns = turns)
+                        com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(
+                            turns = turns,
+                            includeTools = !preGrounded
+                        )
                     } else {
                         com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildToolContinuationSuffix(pendingToolResults)
                     }
                     val roundBuffer = StringBuilder()
                     var lastStreamedVisible = ""
 
-                    val raw = withBackgroundPriority {
+                    val raw = withLlmPriority {
                         lfmLlama.generate(
                             prompt = prompt,
                             clearMemory = isFirstRound
@@ -732,11 +755,15 @@ class AIAssistantViewModel(
         }
     }
 
-    /** Runs [block] at Android background CPU priority so real-time mic capture & ASR never starve. */
-    private inline fun <T> withBackgroundPriority(block: () -> T): T {
+    /**
+     * Runs [block] at `nice +1` (stays in Android's fast foreground big/mid-core cpuset instead
+     * of being pinned to slow A55 little cores by `THREAD_PRIORITY_BACKGROUND`, while still
+     * yielding to `THREAD_PRIORITY_AUDIO` at `-16`).
+     */
+    private inline fun <T> withLlmPriority(block: () -> T): T {
         val tid = android.os.Process.myTid()
         val prev = runCatching { android.os.Process.getThreadPriority(tid) }.getOrNull()
-        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LESS_FAVORABLE) }
         return try {
             block()
         } finally {

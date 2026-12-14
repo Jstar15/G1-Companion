@@ -69,9 +69,8 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeLoadModel(
     cparams.n_batch = 512;
     cparams.n_ubatch = 512;
     cparams.n_threads = safeThreads;
-    // Cap batch threads at 4 so real-time audio capture, DSP, and speech recognition
-    // always have headroom on 8-core phones while the local LLM is prefilling.
-    cparams.n_threads_batch = std::min(std::max(safeThreads, 4), 4);
+    // Use 6 batch threads for fast prompt prefill while keeping decode on safeThreads (4 big/mid cores).
+    cparams.n_threads_batch = std::max(safeThreads, 6);
 
     llama_context * ctx = llama_init_from_model(model, cparams);
     if (ctx == nullptr) {

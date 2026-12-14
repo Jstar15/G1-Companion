@@ -23,11 +23,11 @@ object Lfm3ChatProtocol {
     const val MODEL_DOWNLOAD_URL =
         "https://huggingface.co/LiquidAI/LFM2-1.2B-Tool-GGUF/resolve/main/LFM2-1.2B-Tool-Q4_K_M.gguf"
 
-    const val MAX_HISTORY_TURNS = 6
+    const val MAX_HISTORY_TURNS = 4
     const val DEFAULT_TEMPERATURE = 0.1f
     const val DEFAULT_TOP_K = 50
     const val DEFAULT_REPEAT_PENALTY = 1.1f
-    const val DEFAULT_MAX_TOKENS = 256
+    const val DEFAULT_MAX_TOKENS = 144
 
     data class Turn(
         val role: String, // "user", "assistant", "tool"
@@ -91,19 +91,30 @@ object Lfm3ChatProtocol {
 
     /**
      * Builds the full LFM2-1.2B-Tool ChatML prompt ready for `llama.cpp` completion.
+     *
+     * When [includeTools] is false (used when live web data is already pre-fetched), the ~350-token
+     * tool schema is omitted, cutting prompt prefill time by ~3x on phone CPU.
      */
     fun buildPrompt(
         turns: List<Turn>,
-        disableThinking: Boolean = false
+        disableThinking: Boolean = false,
+        includeTools: Boolean = true
     ): String = buildString {
         append("<|startoftext|><|im_start|>system\n")
-        append(
-            "You are a helpful voice assistant for smart glasses with access to tools. " +
-                "Answer in 1-2 short plain-text sentences. When you need a tool, invoke it directly with no preamble.\n"
-        )
-        append("List of tools: <|tool_list_start|>")
-        append(buildToolsSchemaJson())
-        append("<|tool_list_end|><|im_end|>\n")
+        if (includeTools) {
+            append(
+                "You are a helpful voice assistant for smart glasses with access to tools. " +
+                    "Answer in 1-2 short plain-text sentences. When you need a tool, invoke it directly with no preamble.\n"
+            )
+            append("List of tools: <|tool_list_start|>")
+            append(buildToolsSchemaJson())
+            append("<|tool_list_end|><|im_end|>\n")
+        } else {
+            append(
+                "You are a concise voice assistant for smart glasses. " +
+                    "Answer directly in 1-2 short plain-text sentences using the provided live data. No links or markdown.<|im_end|>\n"
+            )
+        }
 
         for (turn in turns.takeLast(MAX_HISTORY_TURNS * 2 + 4)) {
             append("<|im_start|>")
