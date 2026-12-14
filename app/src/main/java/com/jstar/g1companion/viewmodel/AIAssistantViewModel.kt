@@ -736,7 +736,9 @@ class AIAssistantViewModel(
                         _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
                     }
                     if (settings.streamToGlasses.value) {
-                        runCatching { repository.displayManager.showAIAnswer(finalReply) }
+                        // Finish cleanly on the already-running teleprompter roller instead of
+                        // cancelling and re-initing initEvenAIDisplay() mid-packet (which desynced L/R eyes).
+                        runCatching { repository.displayManager.streamAIResponse(finalReply, isFinal = true) }
                     }
                 }
             } catch (e: Exception) {
@@ -794,7 +796,8 @@ class AIAssistantViewModel(
         if (chatJob?.isActive != true) {
             _statusText.value = "Listening..."
         }
-        scheduleUtteranceCommit(1100L)
+        // 2.2 s natural pause lets the user breathe between clauses without splitting sentences.
+        scheduleUtteranceCommit(2200L)
     }
 
     /** Finalized speech fragment: stitch across brief natural pauses before dispatching to the AI. */
@@ -808,7 +811,18 @@ class AIAssistantViewModel(
             pendingUtteranceBuffer.toString().trim()
         }
         upsertPendingUserBubble(combined)
-        scheduleUtteranceCommit(1100L)
+        scheduleUtteranceCommit(2200L)
+    }
+
+    private fun isLikelyStrayFragment(text: String): Boolean {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size >= 2) return false
+        val w = words.firstOrNull()?.lowercase(java.util.Locale.US)?.trim('.', ',', '?', '!') ?: return true
+        val allowedSingleWords = setOf(
+            "yes", "no", "yeah", "nope", "thanks", "thank", "stop", "repeat",
+            "why", "more", "hello", "hi", "hey", "ok", "okay", "sure", "continue"
+        )
+        return w !in allowedSingleWords && w.length < 10
     }
 
     private fun scheduleUtteranceCommit(delayMs: Long) {
@@ -835,6 +849,19 @@ class AIAssistantViewModel(
                 text
             }
             if (toSend.isEmpty()) return@launch
+            if (isLikelyStrayFragment(toSend)) {
+                if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                    Log.i("AIAssistantVM", "Ignored stray 1-word fragment: '$toSend'")
+                }
+                synchronized(messageLock) {
+                    val staleId = pendingUserMessageId
+                    if (staleId != null) {
+                        _messages.value = _messages.value.filterNot { it.id == staleId }
+                        pendingUserMessageId = null
+                    }
+                }
+                return@launch
+            }
             if (com.jstar.g1companion.BuildConfig.DEBUG) {
                 Log.i("AIAssistantVM", "Committed voice utterance: '$toSend'")
             }
@@ -1050,7 +1077,9 @@ class AIAssistantViewModel(
                         _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
                     }
                     if (settings.streamToGlasses.value) {
-                        runCatching { repository.displayManager.showAIAnswer(finalReply) }
+                        // Finish cleanly on the already-running teleprompter roller instead of
+                        // cancelling and re-initing initEvenAIDisplay() mid-packet (which desynced L/R eyes).
+                        runCatching { repository.displayManager.streamAIResponse(finalReply, isFinal = true) }
                     }
                 }
             } catch (e: Exception) {
