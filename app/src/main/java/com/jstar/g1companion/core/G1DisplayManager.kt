@@ -777,6 +777,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             var startLine = 0
             var windowFirstShownMs = 0L
             var lastShownWindow = ""
+            var lastBleWriteMs = 0L
+            val minStreamIntervalMs = 350L
 
             while (isActive && displayMode == DisplayMode.NATIVE_AI) {
                 val full = aiLatestFullText
@@ -794,7 +796,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 val windowText = lines.subList(startLine, endLine).joinToString("\n")
                 val hasMoreLines = lines.size > startLine + pageSize
 
-                if (windowText.isNotEmpty() && windowText != lastShownWindow) {
+                val nowMs = System.currentTimeMillis()
+                val readyForBle = done || (nowMs - lastBleWriteMs >= minStreamIntervalMs)
+                if (windowText.isNotEmpty() && windowText != lastShownWindow && readyForBle) {
                     val sent = displayMutex.withLock {
                         if (displayMode != DisplayMode.NATIVE_AI) return@withLock false
                         val g1 = connectedG1 ?: return@withLock false
@@ -806,8 +810,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         }
                     }
                     if (sent) {
+                        lastBleWriteMs = System.currentTimeMillis()
                         if (windowFirstShownMs == 0L) {
-                            windowFirstShownMs = System.currentTimeMillis()
+                            windowFirstShownMs = lastBleWriteMs
                         }
                         lastShownWindow = windowText
                         lastAIText = windowText
@@ -829,19 +834,20 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         readPaceMultiplier = readPaceMultiplier
                     )
                     val elapsed = System.currentTimeMillis() - windowFirstShownMs
-                    if (elapsed >= targetHoldMs) {
+                    if (windowFirstShownMs > 0L && elapsed >= targetHoldMs) {
                         startLine += 1
                         windowFirstShownMs = 0L
                         lastShownWindow = ""
+                        delay(120L)
                     } else {
-                        delay(80L)
+                        delay(120L)
                     }
                 } else if (done) {
                     // Final 4 lines are shown ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â leave them on screen so user can finish reading
                     break
                 } else {
-                    // Still streaming into the current 4-line window
-                    delay(140L)
+                    // Still streaming into the current 4-line window; pace BLE so L/R eyes stay synced
+                    delay(200L)
                 }
             }
         }
