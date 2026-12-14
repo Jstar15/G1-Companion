@@ -73,7 +73,9 @@ A dedicated page for two people speaking different languages, with a left/right 
 ### 3. Navigate *(Experimental — largely untested in the field)*
 
 - **Own online OSRM navigation**: enter a destination, get the exact road geometry and OSRM turn cues, and
-  drive the glasses from that same route — no Google route inference.
+  drive the glasses from that same route — no Google route inference. Runs a foreground service
+  (`NavigationForegroundService`) so GPS and HUD updates keep running when the phone is locked, and preserves
+  the active route when returning from the dashboard.
 - **Address autocomplete** (Photon local-first, Nominatim fallback), selecting a suggestion fills the full
   address; **Google Maps destination** can be read through Accessibility and pre-filled automatically.
 - **Phone mini-map** at a tight zoom, with the exact route coloured; the lens receives a native **136 px**
@@ -85,10 +87,10 @@ A dedicated page for two people speaking different languages, with a left/right 
 
 ### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
-- **Quick Note** records natural-gain playback audio (works offline on the phone mic even without glasses), transcribes live while recording, auto-titles notes, and includes round play/pause, delete, and an icon-only record button.
-- **Transcribe** saves sessions safely on stop, groups past sessions by month, opens full-text transcript detail screens, and includes live transcripts plus a clear action.
-- **Teleprompter** with a full-height editor, files/import actions, and live lens output.
-- **Companion AI Assistant** with Engage/Stop + Clear actions, live web/place tools, and explicit missing-API-key / credit error handling.
+- **Quick Note** records natural-gain playback audio (works offline on the phone mic even without glasses), transcribes live while recording, auto-titles notes, and uses clean icon controls for play/pause, edit, delete, and record.
+- **Transcribe** saves sessions safely on stop, groups past sessions by month, opens full-text transcript detail screens, and includes live transcripts plus per-item tap-to-arm delete and bulk clear.
+- **Teleprompter** with a full-height editor, files/import actions, per-script tap-to-arm delete, and live lens output.
+- **Companion AI Assistant** defaults to **Local LFM2-1.2B Tool (Offline)** via `llama.cpp` (~697 MB, downloadable in **Settings → Speech Models** and included in first-boot "Download all") with fast key-free live web search (ESPN standings + Brave/Jina page reader), plus optional **Free Cloud AI (No Key)**, `deepseek-chat`, and `gpt-realtime-2.1-mini`. Includes live `−`/`+` and persistent **teleprompter speed (`0.5×–2.0×`)**, **Voice Input** / **Transcribe Model** settings matching Translate, and per-conversation delete on AI history.
 
 ### 5. Glasses, audio and dashboard
 
@@ -99,7 +101,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 
 ### 6. Developer Audio Lab (UI2)
 
-- **Settings → Developer Mode → Audio Lab Benchmark** opens the rebuilt Compose lab (no legacy Material screens).
+- **Settings → Developer Mode → Audio Lab Benchmark** (and the **Audio Lab** dashboard tile when Developer Mode is enabled) opens the rebuilt Compose lab (no legacy Material screens).
 - Pick **any WAV** already pushed to `Android/data/com.jstar.g1companion/files/audio_lab` (Set 1–5, hard scenes,
   quiet ladder, stress clips, recorded mics), choose a mode and language, then run.
 - Live telemetry: gate/sent %, inference ms/frame, Silero/DF, target dB/gain, partial and committed Thai text.
@@ -145,7 +147,7 @@ Targeted tests:
 .\gradlew.bat :app:testDebugUnitTest --tests "com.jstar.g1companion.ui2.*" --console=plain
 ```
 
-An OpenAI key is only needed for cloud ASR/translation and the AI Assistant (stored locally in Android Keystore-encrypted storage, never backed up); offline Thai/English, ML Kit translation and OSRM navigation work without one.
+An OpenAI or DeepSeek key is only needed for cloud ASR/translation or cloud AI models (stored locally in Android Keystore-encrypted storage, never backed up); the default offline **Local LFM2-1.2B Tool** assistant, offline Thai/English ASR, ONNX/ML Kit translation, and OSRM navigation all work without one.
 
 ---
 

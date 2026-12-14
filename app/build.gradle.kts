@@ -42,8 +42,8 @@ android {
         applicationId = "com.jstar.g1companion"
         minSdk = 28
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.0"
+        versionCode = 15
+        versionName = "2.0.1"
 
         externalNativeBuild {
             cmake {

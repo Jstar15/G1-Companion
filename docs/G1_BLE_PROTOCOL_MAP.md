@@ -371,6 +371,21 @@ CRC        : 16 <CRC32 big-endian>
    is not emitted while idle.
 7. **Live map priority:** send the ~11-packet mini-map before the ~90-packet overview so the street
    map appears immediately.
+8. **Even AI streaming BLE pacing (`0x54`):** throttle consecutive `sub=03` (`streamEvenAIText`)
+   writes to at least **350 ms** apart and finish on the active teleprompter roller rather than
+   cancelling and re-sending `EvenAIDisplayInit` mid-response; faster back-to-back writes desync
+   Left and Right eyes on long multi-line answers.
+9. **Mode-entry `0xF5-00` echo:** when entering Even AI (`0x54`) from an idle or recently nudged
+   dashboard state, the Right stem can emit `F5 00` ~40 ms after `EvenAIDisplayInit`. Ignore
+   `F5 00` within 1.5 s of `startNative*Mode()` so it is not misread as `RIGHT_DOUBLE_TAP`
+   (`CANCEL_ALL`).
+10. **Post-connect dashboard burst (`0x04 / 0x06 / 0x22`):** never send the delayed dashboard
+    layout/nudge burst after connect if a native mode (`Translate`, `Transcribe`, `AI`, `Navigate`)
+    is already active, or it pulls the lens back into head-up-gated dashboard standby until the
+    user looks up.
+11. **Translate ONNX streaming:** wait until `TranslatedPhrase.isFinal == true` before sending
+    `0x0F` to the lens; sending partial NLLB hypotheses marks the phrase as sent on the first token
+    and drops the rest of the sentence.
 
 ---
 

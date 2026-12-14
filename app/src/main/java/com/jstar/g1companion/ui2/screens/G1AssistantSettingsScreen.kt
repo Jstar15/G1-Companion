@@ -15,10 +15,18 @@ import androidx.compose.runtime.setValue
 @Composable
 fun G1AssistantSettingsScreen(
     model: String,
+    transcribeModel: String = "Native (Android)",
+    speechModelsValue: String = "Manage",
     language: String,
+    voiceInput: String = "Phone",
+    teleprompterSpeed: String = "1.0× (Normal)",
     historyCount: Int,
     onModel: () -> Unit,
+    onTranscribeModel: () -> Unit = {},
+    onSpeechModels: () -> Unit = {},
     onLanguage: () -> Unit,
+    onVoiceInput: () -> Unit = {},
+    onTeleprompterSpeed: () -> Unit = {},
     onClearHistory: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -29,7 +37,19 @@ fun G1AssistantSettingsScreen(
         sections = listOf(
             "Model" to listOf(
                 G1SettingRow(label = "AI Model", value = model, onClick = onModel),
-                G1SettingRow(label = "Spoken language", value = language, onClick = onLanguage)
+                G1SettingRow(label = "Transcribe Model", value = transcribeModel, onClick = onTranscribeModel),
+                G1SettingRow(label = "Spoken language", value = language, onClick = onLanguage),
+                G1SettingRow(label = "Speech Models", value = speechModelsValue, onClick = onSpeechModels)
+            ),
+            "Audio" to listOf(
+                G1SettingRow(label = "Voice Input", value = voiceInput, onClick = onVoiceInput)
+            ),
+            "Glasses HUD" to listOf(
+                G1SettingRow(
+                    label = "Teleprompter speed",
+                    value = teleprompterSpeed,
+                    onClick = onTeleprompterSpeed
+                )
             ),
             "History" to listOf(
                 G1SettingRow(

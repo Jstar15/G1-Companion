@@ -2,6 +2,7 @@ package com.jstar.g1companion.ui2.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.jstar.g1companion.ui2.components.G1Group
 import com.jstar.g1companion.ui2.components.G1GroupDivider
 import com.jstar.g1companion.ui2.components.G1HelperText
+import com.jstar.g1companion.ui2.components.G1Icon
 import androidx.compose.foundation.layout.size
 import com.jstar.g1companion.ui2.components.G1Motion
 import com.jstar.g1companion.ui2.components.G1MotionView
@@ -79,14 +85,19 @@ fun G1NoteDetailScreen(
             title = "Note",
             onBack = onBack,
             actions = {
-                Text(
-                    text = "Rename",
-                    style = G1Type.RowValue,
-                    color = G1Colors.TextPrimary,
+                Box(
                     modifier = Modifier
-                        .g1Pressable { showRename = true }
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                )
+                        .size(44.dp)
+                        .g1Pressable { showRename = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Rename note",
+                        tint = G1Colors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         ) { modifier ->
             Column(
@@ -135,18 +146,23 @@ fun G1NoteDetailScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(G1Dimens.RowHeight)
-                            .g1Pressable { if (isPlaying) onStop() else onPlay() },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = if (isPlaying) "Stop" else "Play",
-                            style = G1Type.RowLabel,
-                            color = if (isPlaying) G1Colors.Alert else G1Colors.Accent
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .background(G1Colors.SurfaceAlt, CircleShape)
+                                .g1Pressable { if (isPlaying) onStop() else onPlay() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            G1Icon(
+                                name = if (isPlaying) "icon_pause" else "icon_play",
+                                modifier = Modifier.size(22.dp),
+                                tint = if (isPlaying) G1Colors.Alert else G1Colors.Accent
+                            )
+                        }
                     }
                 }
 
@@ -244,7 +260,12 @@ fun G1NoteDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = "Rename note", style = G1Type.RowLabel, color = G1Colors.TextPrimary)
-                        Text(text = "Edit", style = G1Type.RowValue, color = G1Colors.Accent)
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit",
+                            tint = G1Colors.Accent,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                     G1GroupDivider()
                     Row(
@@ -257,7 +278,11 @@ fun G1NoteDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = "Delete note", style = G1Type.RowLabel, color = G1Colors.Alert)
-                        Text(text = "Delete", style = G1Type.RowValue, color = G1Colors.Alert)
+                        G1Icon(
+                            name = "icon_delete_red",
+                            modifier = Modifier.size(20.dp),
+                            tint = G1Colors.Alert
+                        )
                     }
                 }
                 G1HelperText("Notes live on this phone only. Nothing is uploaded.")

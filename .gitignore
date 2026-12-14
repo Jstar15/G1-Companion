@@ -53,3 +53,6 @@ keystore.properties
 *.jks
 *.keystore
 !debug.keystore
+
+# Native third-party source trees (fetched by CMake on demand)
+third_party/llama.cpp/

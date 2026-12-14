@@ -119,6 +119,8 @@ fun G1App(
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
             kotlinx.coroutines.delay(2_500)
+            // Never blast Dashboard layout/nudge frames over an active Translate/Transcribe/AI/Navigate session.
+            if (repository.displayManager.isInNativeMode()) return@LaunchedEffect
             val cfg = com.jstar.g1companion.dashboard.DashboardPrefs(dashCtx).load()
             runCatching { repository.sendDashboardSettings(cfg.toJson()) }
             runCatching {
@@ -415,6 +417,11 @@ fun G1App(
                         Log.i("G1Shortcuts", "Ignored paired L+R 0xF5-00 firmware idle-exit (${sinceLeft}ms after L)")
                         return@collect
                     }
+                    val sinceModeStart = System.currentTimeMillis() - repository.displayManager.lastNativeModeStartMs
+                    if (sinceModeStart in 0L..1_500L) {
+                        Log.i("G1Shortcuts", "Ignored firmware mode-entry 0xF5-00 (${sinceModeStart}ms after mode start)")
+                        return@collect
+                    }
                 }
                 if (event is com.jstar.g1companion.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
@@ -694,6 +701,7 @@ fun G1App(
                 onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
                 onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
                 onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) },
+                onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
                 developerMode = isDeveloper
             )
             if (showOfflineModelsOffer) {
@@ -710,10 +718,11 @@ fun G1App(
                     },
                     text = {
                         androidx.compose.material3.Text(
-                            "G1 Companion defaults to Native speech recognition and offline ONNX " +
-                                "models for translation (plus offline Thai and English speech). " +
-                                "Download all offline ONNX models now (~1.8 GB, Wi-Fi recommended)? " +
-                                "You can also manage them anytime in Settings \u2192 Speech Models."
+                            "G1 Companion defaults to Native speech recognition, offline ONNX " +
+                                "models for translation (plus offline Thai & English speech), and " +
+                                "Local LFM2-1.2B for the AI Assistant. Download all offline models " +
+                                "now (~2.5 GB, Wi-Fi recommended)? You can also manage them anytime " +
+                                "in Settings \u2192 Speech Models."
                         )
                     },
                     confirmButton = {
@@ -1114,7 +1123,7 @@ fun G1App(
                 rows = statuses.map { status ->
                     com.jstar.g1companion.ui2.screens.G1ModelRow(
                         name = status.name,
-                        detail = status.sizeLabel ?: status.url.substringAfterLast('/'),
+                        detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
                         isDownloaded = status.isDownloaded,
                         progress = status.progress,
                         isDownloading = status.status == android.app.DownloadManager.STATUS_RUNNING ||
@@ -1124,7 +1133,7 @@ fun G1App(
                 onDownload = { name ->
                     statuses.firstOrNull { it.name == name }?.let { downloaderVm.downloadSingleModel(it) }
                 },
-                onDownloadAll = { downloaderVm.startDownloads() },
+                onDownloadAll = { downloaderVm.startAllOnnxDownloads() },
                 translationPacks = translationPacks,
                 downloadedPackCount = downloadedPacks.size,
                 onDownloadTranslationPack = { settingsViewModel.downloadMlKitLanguagePack(it) },
@@ -1253,7 +1262,8 @@ fun G1App(
             val navCtx = androidx.compose.ui.platform.LocalContext.current
             val returnedFromNavigationSettings =
                 androidx.compose.runtime.remember {
-                    navigateViewModel.consumeReturnFromNavigationSettings()
+                    navigateViewModel.consumeReturnFromNavigationSettings() ||
+                        navigateViewModel.hasActiveNavigation()
                 }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 if (!returnedFromNavigationSettings) {
@@ -1376,6 +1386,17 @@ fun G1App(
             )
         }
         composable(Screen.UiAssistantChat.route) {
+            // Debug hook: db shell am start ... --es assistant_ask "<question>" asks the assistant
+            // as if the text had been spoken, so the tool path can be exercised without a microphone.
+            if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                val askCtx = androidx.compose.ui.platform.LocalContext.current
+                val askText = androidx.compose.runtime.remember {
+                    (askCtx as? android.app.Activity)?.intent?.getStringExtra("assistant_ask")
+                }
+                androidx.compose.runtime.LaunchedEffect(askText) {
+                    if (!askText.isNullOrBlank()) aiAssistantViewModel.askText(askText)
+                }
+            }
             com.jstar.g1companion.ui2.screens.G1AssistantChatRoute(
                 aiAssistant = aiAssistantViewModel,
                 onBack = { navController.popBackStack() },
@@ -1392,24 +1413,63 @@ fun G1App(
         }
         composable(Screen.UiAssistantSettings.route) {
             val model by aiAssistantViewModel.selectedModel.collectAsState()
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
             val assistantLanguage by settingsViewModel.assistantLanguage.collectAsState()
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val store = androidx.compose.runtime.remember { com.jstar.g1companion.ui2.data.AssistantHistoryStore(ctx) }
             var historyCount by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(store.all().size)
             }
-            com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
-                model = model,
-                language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
-                historyCount = historyCount,
-                onModel = { navController.navigate(Screen.UiAssistantModel.route) },
-                onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
-                onClearHistory = {
-                    store.clear()
-                    historyCount = 0
-                },
-                onBack = { navController.popBackStack() }
-            )
+            val aiTeleprompterSpeed by settingsViewModel.aiTeleprompterSpeed.collectAsState()
+            val whisperStatus = androidx.compose.runtime.remember(whisperModel) {
+                val spec = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(whisperModel)
+                when {
+                    spec == null -> null
+                    com.jstar.g1companion.download.ZipformerModelSpec.isDownloaded(ctx, spec) -> "Installed"
+                    else -> "Not downloaded"
+                }
+            }
+            val voiceInputLabel = com.jstar.g1companion.ui2.screens.G1MicSources
+                .firstOrNull { it.first == liveSource.name }?.second ?: "Phone"
+            var pickingTeleprompterSpeed by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            if (pickingTeleprompterSpeed) {
+                com.jstar.g1companion.ui2.screens.G1SingleSelectScreen(
+                    title = "Teleprompter speed",
+                    options = settingsViewModel.aiTeleprompterSpeedOptions(),
+                    selected = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
+                    onSelect = { label ->
+                        settingsViewModel.aiTeleprompterSpeedForLabel(label)?.let {
+                            settingsViewModel.setAiTeleprompterSpeed(it)
+                        }
+                        pickingTeleprompterSpeed = false
+                    },
+                    onBack = { pickingTeleprompterSpeed = false }
+                )
+            } else {
+                com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
+                    model = model,
+                    transcribeModel = settingsViewModel.whisperModelLabel(whisperModel),
+                    speechModelsValue = whisperStatus ?: "Manage",
+                    language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
+                    voiceInput = voiceInputLabel,
+                    teleprompterSpeed = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
+                    historyCount = historyCount,
+                    onModel = { navController.navigate(Screen.UiAssistantModel.route) },
+                    onTranscribeModel = { navController.navigate(Screen.UiTranscribeModel.route) },
+                    onSpeechModels = { navController.navigate(Screen.UiModels.route) },
+                    onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
+                    onVoiceInput = { navController.navigate(Screen.UiTranslateMic.route) },
+                    onTeleprompterSpeed = { pickingTeleprompterSpeed = true },
+                    onClearHistory = {
+                        store.clear()
+                        historyCount = 0
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
         composable(Screen.UiAssistantLanguage.route) {
             val selectedCode by settingsViewModel.assistantLanguage.collectAsState()
@@ -1583,6 +1643,7 @@ fun G1App(
                 onOpenDisplay = { navController.navigate(Screen.UiDisplay.route) },
                 onOpenReset = { navController.navigate(Screen.UiReset.route) },
                 onOpenQuickNoteSettings = { navController.navigate(Screen.UiQuickNoteSettings.route) },
+                onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenTelepromptSettings = { navController.navigate(Screen.UiTelepromptSettings.route) },
                 onOpenBatteryOptimization = {
                     // Best-effort: some OEM ROMs do not ship the ignore-list screen, in which case
@@ -1922,6 +1983,7 @@ fun G1App(
                 onOpenApiKeys = { navController.navigate(Screen.UiApiKeys.route) },
                 onOpenEventLog = { navController.navigate(Screen.UiEventLog.route) },
                 onOpenMicTest = { navController.navigate(Screen.UiMicTest.route) },
+                onOpenTouchBar = { navController.navigate(Screen.UiTouchBar.route) },
                 onToggleAutoAdaptive = { settingsViewModel.setAutoAdaptiveAudioEnabled(it) },
                 onToggleNeuralAdaptive = { settingsViewModel.setNeuralAdaptiveAudioEnabled(it) },
                 onToggleRnNoise = { settingsViewModel.setRNNoiseEnabled(it) },

@@ -29,6 +29,7 @@ fun G1AssistantRoute(
     G1AssistantHistoryScreen(
         conversations = conversations,
         onOpenConversation = { onOpenChat() },
+        onDeleteConversation = { aiAssistant.deleteAssistantHistory(it.id) },
         onNewChat = { onOpenChat() },
         onBack = onBack
     )

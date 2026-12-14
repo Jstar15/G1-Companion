@@ -124,6 +124,14 @@ class SettingsViewModel(
     private val _hudReadPace = MutableStateFlow(prefs.getFloat("hud_read_pace", 1.0f))
     val hudReadPace = _hudReadPace.asStateFlow()
 
+    private val _aiTeleprompterSpeed = MutableStateFlow(
+        prefs.getFloat("ai_teleprompter_speed", 1.0f).coerceIn(
+            com.jstar.g1companion.core.G1DisplayManager.MIN_AI_TELEPROMPTER_SPEED,
+            com.jstar.g1companion.core.G1DisplayManager.MAX_AI_TELEPROMPTER_SPEED
+        )
+    )
+    val aiTeleprompterSpeed = _aiTeleprompterSpeed.asStateFlow()
+
     private val _hudTextWidth = MutableStateFlow(
         prefs.getInt("hud_text_width", com.jstar.g1companion.core.G1DisplayManager.DEFAULT_CHARS_PER_LINE)
             .coerceIn(
@@ -371,6 +379,7 @@ class SettingsViewModel(
         refreshMlKitLanguagePacks()
         repository.displayManager.forceBitmapMode = _forceBitmapHud.value
         repository.displayManager.readPaceMultiplier = _hudReadPace.value
+        repository.displayManager.aiTeleprompterSpeed = _aiTeleprompterSpeed.value
         repository.displayManager.showOriginalText = _hudShowOriginal.value
         repository.displayManager.maxCharsPerLine = _hudTextWidth.value
         refreshBluetoothMics()
@@ -544,6 +553,51 @@ class SettingsViewModel(
         repository.displayManager.readPaceMultiplier = clamped
         prefs.edit().putFloat("hud_read_pace", clamped).apply()
     }
+
+    val aiTeleprompterSpeedSteps: List<Float> = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+    fun setAiTeleprompterSpeed(speed: Float) {
+        val clamped = speed.coerceIn(
+            com.jstar.g1companion.core.G1DisplayManager.MIN_AI_TELEPROMPTER_SPEED,
+            com.jstar.g1companion.core.G1DisplayManager.MAX_AI_TELEPROMPTER_SPEED
+        )
+        _aiTeleprompterSpeed.value = clamped
+        repository.displayManager.aiTeleprompterSpeed = clamped
+        prefs.edit().putFloat("ai_teleprompter_speed", clamped).apply()
+    }
+
+    fun stepAiTeleprompterSpeed(delta: Int) {
+        val current = _aiTeleprompterSpeed.value
+        val closestIndex = aiTeleprompterSpeedSteps.indices.minByOrNull {
+            kotlin.math.abs(aiTeleprompterSpeedSteps[it] - current)
+        } ?: 2
+        val targetIndex = (closestIndex + delta).coerceIn(0, aiTeleprompterSpeedSteps.lastIndex)
+        setAiTeleprompterSpeed(aiTeleprompterSpeedSteps[targetIndex])
+    }
+
+    fun aiTeleprompterSpeedLabel(speed: Float = _aiTeleprompterSpeed.value): String = when {
+        speed <= 0.6f -> "0.5× (Very slow)"
+        speed <= 0.85f -> "0.75× (Slow)"
+        speed <= 1.12f -> "1.0× (Normal)"
+        speed <= 1.37f -> "1.25× (Fast)"
+        speed <= 1.75f -> "1.5× (Faster)"
+        else -> "2.0× (Very fast)"
+    }
+
+    fun aiTeleprompterSpeedShortLabel(speed: Float = _aiTeleprompterSpeed.value): String = when {
+        speed <= 0.6f -> "0.5×"
+        speed <= 0.85f -> "0.75×"
+        speed <= 1.12f -> "1.0×"
+        speed <= 1.37f -> "1.25×"
+        speed <= 1.75f -> "1.5×"
+        else -> "2.0×"
+    }
+
+    fun aiTeleprompterSpeedOptions(): List<String> =
+        aiTeleprompterSpeedSteps.map { aiTeleprompterSpeedLabel(it) }
+
+    fun aiTeleprompterSpeedForLabel(label: String): Float? =
+        aiTeleprompterSpeedSteps.firstOrNull { aiTeleprompterSpeedLabel(it) == label }
     fun setHudTextWidth(charsPerLine: Int) {
         val clamped = charsPerLine.coerceIn(
             com.jstar.g1companion.core.G1DisplayManager.MIN_CHARS_PER_LINE,

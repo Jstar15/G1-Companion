@@ -433,6 +433,7 @@ class NavigateViewModel(
         lastOwnCueKey = null
         _isOwnNavigating.value = true
         _ownDestinationAddress.value = destination.address
+        com.jstar.g1companion.service.NavigationForegroundService.start(getApplication(), destination.address)
         _selectedDestination.value = null
         clearDestinationSuggestions()
         _ownNavStatus.value = "To ${destination.address} · " +
@@ -515,6 +516,7 @@ class NavigateViewModel(
             repository.displayManager.stopNativeMode()
         }
         _isMirroringActive.value = false
+        com.jstar.g1companion.service.NavigationForegroundService.stop(getApplication())
         _statusText.value = "Navigation stopped"
     }
 
@@ -1139,6 +1141,7 @@ class NavigateViewModel(
     }
 
     override fun onCleared() {
+        com.jstar.g1companion.service.NavigationForegroundService.stop(getApplication())
         stopMapPreview()
         // Release the tile bitmaps (each 256x256 ARGB) and the stitched grid with the screen.
         runCatching { tileMiniMapFetcher.clearCaches() }

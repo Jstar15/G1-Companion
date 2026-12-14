@@ -86,6 +86,7 @@ fun G1HomeScreen(
     onOpenQuickNote: () -> Unit,
     onOpenTextTranslate: () -> Unit,
     onOpenWalkieTalkie: () -> Unit,
+    onOpenAudioLab: () -> Unit = {},
     developerMode: Boolean = false
 ) {
     // 0..1 brightness fraction drives the sun tint and the tile's subtle surface lift.
@@ -255,6 +256,17 @@ fun G1HomeScreen(
                             onClick = onOpenTextTranslate
                         )
                     } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (developerMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
+                        G1GridCard(
+                            label = "Audio Lab",
+                            icon = "icon_mic",
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenAudioLab
+                        )
                         Spacer(Modifier.weight(1f))
                     }
                 }

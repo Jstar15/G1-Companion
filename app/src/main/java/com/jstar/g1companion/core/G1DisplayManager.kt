@@ -33,6 +33,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     @Volatile
     private var displayMode: DisplayMode = DisplayMode.LEGACY
 
+    /** Timestamp of the most recent native mode start; used to ignore firmware's mode-entry 0xF5-00 echo. */
+    @Volatile
+    var lastNativeModeStartMs: Long = 0L
+        private set
+
     private var nativeHeartbeatJob: Job? = null
     private var nativeRenderJob: Job? = null
     private var lastTopText: String = ""
@@ -86,6 +91,14 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     @Volatile
     var readPaceMultiplier: Float = 1.0f // 0.5x = faster, 1.0x = balanced default, 2.0x = slower
+
+    /**
+     * AI Assistant teleprompter scroll speed multiplier:
+     * 0.5f = half speed (slower), 1.0f = normal default, 2.0f = double speed (faster).
+     * Applied live on every 80 ms tick of the AI teleprompter loop.
+     */
+    @Volatile
+    var aiTeleprompterSpeed: Float = 1.0f
 
     @Volatile
     var maxCharsPerLine: Int = DEFAULT_CHARS_PER_LINE // Configurable HUD text width (18..50, default 33)
@@ -222,19 +235,62 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    /** True while Translate, Transcribe, AI, or Navigate owns the lens HUD. */
+    fun isInNativeMode(): Boolean = displayMode != DisplayMode.LEGACY
+
     fun setG1(g1: G1?) {
         connectedG1 = g1
+        if (g1 == null) return
 
-        // A native mode owns the lens. Replaying the legacy snapshot here used to paint a text page
-        // over the native translate/transcribe HUD whenever the device reconnected.
-        if (g1 != null && displayMode == DisplayMode.LEGACY) {
-            val snapshot = synchronized(activeLines) { activeLines.toList() }
-            if (snapshot.isNotEmpty()) {
-                scope.launch(Dispatchers.Default) {
-                    displayMutex.withLock { lastDisplayedSnapshot = emptyList() }
-                    displaySnapshot(snapshot)
+        when (displayMode) {
+            DisplayMode.LEGACY -> {
+                val snapshot = synchronized(activeLines) { activeLines.toList() }
+                if (snapshot.isNotEmpty()) {
+                    scope.launch(Dispatchers.Default) {
+                        displayMutex.withLock { lastDisplayedSnapshot = emptyList() }
+                        displaySnapshot(snapshot)
+                    }
                 }
             }
+            DisplayMode.NATIVE_TRANSLATE -> {
+                // If the user tapped Engage just as the glasses finished connecting (or after a
+                // reconnect), startNativeTranslateMode() missed the handshake because connectedG1
+                // was null. Wake and initialise the native Translate session now.
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_TRANSLATE && connectedG1 === g1) {
+                            g1.startNativeTranslate(
+                                toG1LangCode(currentTranslateSourceLang),
+                                toG1LangCode(currentTranslateTargetLang)
+                            )
+                            val text = lastBottomText.ifBlank {
+                                "${currentTranslateSourceLang.uppercase()} -> ${currentTranslateTargetLang.uppercase()}"
+                            }
+                            g1.updateTranslateTop(formatForPane(text))
+                            lastTranslateActivityMs = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_TRANSCRIBE -> {
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_TRANSCRIBE && connectedG1 === g1) {
+                            g1.startNativeTranscribe()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_AI -> {
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_AI && connectedG1 === g1) {
+                            g1.startNativeEvenAI()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_NAVIGATE -> Unit
         }
     }
 
@@ -294,6 +350,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     suspend fun startNativeTranslateMode(srcLang: String, dstLang: String) {
         walkieHold = false
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_TRANSLATE
         currentTranslateTargetLang = dstLang
         currentTranslateSourceLang = srcLang
@@ -576,6 +633,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeTranscribeMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_TRANSCRIBE
         transcribeInitialized = false
         lastTranscribePair = null
@@ -637,6 +695,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeAIMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_AI
         lastAIText = ""
         aiLatestFullText = ""
@@ -698,9 +757,17 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
-    fun initAIDisplay() {
+    /**
+     * Starts the AI teleprompter.
+     *
+     * @param keepText when true the caller has already set [aiLatestFullText] and wants it rendered;
+     *   the default clears it (the "AI Listening..." style reset).
+     */
+    fun initAIDisplay(keepText: Boolean = false) {
         aiTeleprompterJob?.cancel()
-        aiLatestFullText = ""
+        if (!keepText) {
+            aiLatestFullText = ""
+        }
         aiResponseComplete = false
         aiTeleprompterJob = scope.launch(Dispatchers.Default) {
             displayMutex.withLock {
@@ -718,6 +785,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
             var startLine = 0
             var windowFirstShownMs = 0L
             var lastShownWindow = ""
+            var lastBleWriteMs = 0L
+            val minStreamIntervalMs = 350L
 
             while (isActive && displayMode == DisplayMode.NATIVE_AI) {
                 val full = aiLatestFullText
@@ -735,7 +804,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 val windowText = lines.subList(startLine, endLine).joinToString("\n")
                 val hasMoreLines = lines.size > startLine + pageSize
 
-                if (windowText.isNotEmpty() && windowText != lastShownWindow) {
+                val nowMs = System.currentTimeMillis()
+                val readyForBle = done || (nowMs - lastBleWriteMs >= minStreamIntervalMs)
+                if (windowText.isNotEmpty() && windowText != lastShownWindow && readyForBle) {
                     val sent = displayMutex.withLock {
                         if (displayMode != DisplayMode.NATIVE_AI) return@withLock false
                         val g1 = connectedG1 ?: return@withLock false
@@ -747,8 +818,9 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                         }
                     }
                     if (sent) {
+                        lastBleWriteMs = System.currentTimeMillis()
                         if (windowFirstShownMs == 0L) {
-                            windowFirstShownMs = System.currentTimeMillis()
+                            windowFirstShownMs = lastBleWriteMs
                         }
                         lastShownWindow = windowText
                         lastAIText = windowText
@@ -764,21 +836,26 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     } else {
                         (380L + topLineLen * 18L).coerceIn(600L, 1050L)
                     }
-                    val targetHoldMs = (baseHoldMs * readPaceMultiplier).toLong().coerceIn(350L, 3000L)
+                    val targetHoldMs = computeAiHoldMs(
+                        baseHoldMs = baseHoldMs,
+                        aiSpeed = aiTeleprompterSpeed,
+                        readPaceMultiplier = readPaceMultiplier
+                    )
                     val elapsed = System.currentTimeMillis() - windowFirstShownMs
-                    if (elapsed >= targetHoldMs) {
+                    if (windowFirstShownMs > 0L && elapsed >= targetHoldMs) {
                         startLine += 1
                         windowFirstShownMs = 0L
                         lastShownWindow = ""
+                        delay(120L)
                     } else {
-                        delay(80L)
+                        delay(120L)
                     }
                 } else if (done) {
                     // Final 4 lines are shown ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â leave them on screen so user can finish reading
                     break
                 } else {
-                    // Still streaming into the current 4-line window
-                    delay(140L)
+                    // Still streaming into the current 4-line window; pace BLE so L/R eyes stay synced
+                    delay(200L)
                 }
             }
         }
@@ -793,10 +870,33 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         if (isFinal) {
             aiResponseComplete = true
         }
+        // If setAIThinking() (or a prior completed turn) stopped the teleprompter roller,
+        // re-arm it with keepText=true so the answer always renders on the glasses.
+        if (cleaned.isNotEmpty() && aiTeleprompterJob?.isActive != true) {
+            initAIDisplay(keepText = true)
+            if (isFinal) aiResponseComplete = true
+        }
+    }
+
+/**
+     * Shows a finished answer on the lenses.
+     *
+     * The teleprompter job exits once a response is complete, so this sets the text first and then
+     * arms a roller that keeps it (`keepText = true`) - calling initAIDisplay() afterwards without
+     * that flag wipes the very text it is meant to display.
+     */
+    fun showAIAnswer(text: String) {
+        if (displayMode != DisplayMode.NATIVE_AI) return
+        aiLatestFullText = normalizePunctuation(text)
+        aiResponseComplete = true
+        initAIDisplay(keepText = true)
+        aiLatestFullText = normalizePunctuation(text)
+        aiResponseComplete = true
     }
 
     suspend fun startNativeNavigateMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_NAVIGATE
         lastNavCue = null
         while (pendingNavCue.tryReceive().isSuccess) {}
@@ -1109,6 +1209,23 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         private const val MAX_LINES = 4
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
+        const val MIN_AI_TELEPROMPTER_SPEED = 0.5f
+        const val MAX_AI_TELEPROMPTER_SPEED = 2.0f
+
+        /**
+         * Pure hold-time calculation for the AI Assistant teleprompter.
+         * Higher [aiSpeed] means faster scrolling (shorter hold per line); lower [aiSpeed] means
+         * slower scrolling (longer hold per line).
+         */
+        fun computeAiHoldMs(
+            baseHoldMs: Long,
+            aiSpeed: Float,
+            readPaceMultiplier: Float = 1.0f
+        ): Long {
+            val safeSpeed = aiSpeed.coerceIn(MIN_AI_TELEPROMPTER_SPEED, MAX_AI_TELEPROMPTER_SPEED)
+            val safePace = readPaceMultiplier.coerceIn(0.5f, 2.0f)
+            return (baseHoldMs * safePace / safeSpeed).toLong().coerceIn(250L, 4500L)
+        }
         /** Blanked-HUD keep-alive; must stay below the glasses' ~12 s sleep window. */
         private const val BLANK_KEEP_ALIVE_INTERVAL_MS = 9_000L
         /**

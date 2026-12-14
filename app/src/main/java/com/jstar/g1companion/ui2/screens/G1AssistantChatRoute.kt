@@ -25,6 +25,7 @@ fun G1AssistantChatRoute(
     val errorMessage by aiAssistant.errorMessage.collectAsState()
     val isListening by aiAssistant.liveTranscriptionController.isListening.collectAsState()
     val selectedModel by aiAssistant.selectedModel.collectAsState()
+    val teleprompterSpeed by aiAssistant.teleprompterSpeed.collectAsState()
 
     var pickingModel by remember { mutableStateOf(false) }
 
@@ -49,6 +50,11 @@ fun G1AssistantChatRoute(
         isListening = isListening,
         selectedModel = selectedModel,
         errorMessage = errorMessage,
+        teleprompterSpeedLabel = aiAssistant.teleprompterSpeedShortLabel(teleprompterSpeed),
+        canSlowDown = teleprompterSpeed > com.jstar.g1companion.core.G1DisplayManager.MIN_AI_TELEPROMPTER_SPEED + 0.01f,
+        canSpeedUp = teleprompterSpeed < com.jstar.g1companion.core.G1DisplayManager.MAX_AI_TELEPROMPTER_SPEED - 0.01f,
+        onSlowDown = { aiAssistant.slowerTeleprompter() },
+        onSpeedUp = { aiAssistant.fasterTeleprompter() },
         onOpenApiKeys = onOpenApiKeys,
         onStart = { aiAssistant.startSession() },
         onStop = { aiAssistant.stopSession() },

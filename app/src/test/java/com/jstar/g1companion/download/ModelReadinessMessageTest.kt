@@ -110,4 +110,15 @@ class ModelReadinessMessageTest {
             assertTrue(ModelReadinessMessage.missing(name).endsWith(suffix))
         }
     }
+
+    @Test
+    fun `lfm3 readiness requires non-empty gguf file`() {
+        val dir = filesDir()
+        assertFalse(ModelReadinessMessage.lfm3Ready(dir))
+        val gguf = File(dir, com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME)
+        gguf.writeText("")
+        assertFalse(ModelReadinessMessage.lfm3Ready(dir))
+        gguf.writeText("gguf-bytes")
+        assertTrue(ModelReadinessMessage.lfm3Ready(dir))
+    }
 }

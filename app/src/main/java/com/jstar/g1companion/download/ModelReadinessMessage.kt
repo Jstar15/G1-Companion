@@ -76,4 +76,16 @@ object ModelReadinessMessage {
         if (!isLocalTranslationEngine(engine)) return null
         return if (nllbReady(context.filesDir)) null else missing(LOCAL_TRANSLATION_DISPLAY_NAME)
     }
+
+    /** True when the local LFM3-1.7B GGUF model file exists and is non-empty in [filesDir]. */
+    fun lfm3Ready(filesDir: File): Boolean {
+        val file = File(filesDir, com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME)
+        return file.isFile && file.length() > 0L
+    }
+
+    /** Message for the local LFM3-1.7B AI assistant model, or null when installed. */
+    @JvmStatic
+    fun lfm3Message(context: Context): String? =
+        if (lfm3Ready(context.filesDir)) null
+        else missing(com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_NAME)
 }

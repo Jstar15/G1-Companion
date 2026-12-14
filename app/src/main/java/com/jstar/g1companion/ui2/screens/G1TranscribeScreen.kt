@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import com.jstar.g1companion.ui2.components.g1Pressable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,11 +19,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.jstar.g1companion.ui2.components.G1ClearAction
 import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1MicPill
@@ -55,6 +62,7 @@ fun G1TranscribeScreen(
     onClear: () -> Unit,
     onBack: () -> Unit,
     onOpenNote: (TranscriptionNote) -> Unit = {},
+    onDeleteNote: (TranscriptionNote) -> Unit = {},
     micLabel: String = "",
     onOpenMic: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
@@ -144,7 +152,13 @@ fun G1TranscribeScreen(
                         groups.forEach { (monthKey, monthNotes) ->
                             G1SectionHeader(NoteFormat.monthLabel(monthNotes.first().startedAtMillis))
                             Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
-                                monthNotes.forEach { note -> NoteRow(note, onClick = { onOpenNote(note) }) }
+                                monthNotes.forEach { note ->
+                                    NoteRow(
+                                        note = note,
+                                        onClick = { onOpenNote(note) },
+                                        onDelete = { onDeleteNote(note) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -183,14 +197,25 @@ fun G1TranscribeScreen(
 }
 
 @Composable
-private fun NoteRow(note: TranscriptionNote, onClick: () -> Unit) {
+private fun NoteRow(
+    note: TranscriptionNote,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var armed by remember(note.id) { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(3_000)
+            armed = false
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 96.dp)
             .background(G1Colors.Surface, RoundedCornerShape(G1Dimens.CardRadius))
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -207,10 +232,29 @@ private fun NoteRow(note: TranscriptionNote, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .g1Pressable {
+                    if (armed) {
+                        armed = false
+                        onDelete()
+                    } else {
+                        armed = true
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            G1Icon(
+                name = if (armed) "icon_delete_red" else "icon_delete",
+                modifier = Modifier.size(18.dp),
+                tint = if (armed) G1Colors.Alert else G1Colors.TextDim
+            )
+        }
         G1Icon(
             name = "icon_s_arrow_right",
             modifier = Modifier
-                .padding(start = 12.dp)
+                .padding(start = 4.dp)
                 .size(G1Dimens.Chevron),
             tint = G1Colors.TextSecondary
         )

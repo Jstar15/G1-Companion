@@ -64,4 +64,56 @@ class DeepSeekChatTest {
         assertNull(DeepSeekChat.parseReply("not json"))
         assertNull(DeepSeekChat.parseReply(""))
     }
+
+    // --- tool calling (parity with the realtime session) ---------------------------------------
+
+    @Test
+    fun `the request advertises every realtime tool in chat-completions shape`() {
+        val tools = DeepSeekChat.buildRequestJson(userText = "hi").getJSONArray("tools")
+        val names = (0 until tools.length()).map {
+            tools.getJSONObject(it).getJSONObject("function").getString("name")
+        }
+        assertEquals(
+            listOf("search_web", "find_place", "start_navigation", "open_live_translation", "open_transcribe"),
+            names
+        )
+        val searchWeb = tools.getJSONObject(0)
+        assertEquals("function", searchWeb.getString("type"))
+        val params = searchWeb.getJSONObject("function").getJSONObject("parameters")
+        assertEquals("object", params.getString("type"))
+        assertTrue(params.getJSONObject("properties").has("query"))
+    }
+
+    @Test
+    fun `tool calls are parsed out of a chat-completions reply`() {
+        val body = """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+            {"id":"call_1","type":"function","function":{"name":"start_navigation","arguments":"{\"destination\":\"Siam Paragon\",\"mode\":\"walking\"}"}}
+        ]}}]}"""
+        val calls = DeepSeekChat.parseToolCalls(body)
+        assertEquals(1, calls?.size)
+        assertEquals("call_1", calls!![0].id)
+        assertEquals("start_navigation", calls[0].name)
+        assertTrue(calls[0].arguments.contains("Siam Paragon"))
+    }
+
+    @Test
+    fun `a plain answer reports no tool calls`() {
+        val body = """{"choices":[{"message":{"role":"assistant","content":"Hello."}}]}"""
+        assertNull(DeepSeekChat.parseToolCalls(body))
+    }
+
+    @Test
+    fun `the assistant tool message and the tool result message round-trip`() {
+        val body = """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+            {"id":"call_9","type":"function","function":{"name":"search_web","arguments":"{\"query\":\"weather\"}"}}
+        ]}}]}"""
+        val assistant = DeepSeekChat.assistantToolCallMessage(body)
+        assertEquals("assistant", assistant?.getString("role"))
+        assertEquals(1, assistant?.getJSONArray("tool_calls")?.length())
+
+        val result = DeepSeekChat.toolResultMessage("call_9", """{"summary":"rain"}""")
+        assertEquals("tool", result.getString("role"))
+        assertEquals("call_9", result.getString("tool_call_id"))
+        assertTrue(result.getString("content").contains("rain"))
+    }
 }
