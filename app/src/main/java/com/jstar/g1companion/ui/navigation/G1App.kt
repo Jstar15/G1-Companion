@@ -119,6 +119,8 @@ fun G1App(
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
             kotlinx.coroutines.delay(2_500)
+            // Never blast Dashboard layout/nudge frames over an active Translate/Transcribe/AI/Navigate session.
+            if (repository.displayManager.isInNativeMode()) return@LaunchedEffect
             val cfg = com.jstar.g1companion.dashboard.DashboardPrefs(dashCtx).load()
             runCatching { repository.sendDashboardSettings(cfg.toJson()) }
             runCatching {

@@ -230,19 +230,62 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         }
     }
 
+    /** True while Translate, Transcribe, AI, or Navigate owns the lens HUD. */
+    fun isInNativeMode(): Boolean = displayMode != DisplayMode.LEGACY
+
     fun setG1(g1: G1?) {
         connectedG1 = g1
+        if (g1 == null) return
 
-        // A native mode owns the lens. Replaying the legacy snapshot here used to paint a text page
-        // over the native translate/transcribe HUD whenever the device reconnected.
-        if (g1 != null && displayMode == DisplayMode.LEGACY) {
-            val snapshot = synchronized(activeLines) { activeLines.toList() }
-            if (snapshot.isNotEmpty()) {
-                scope.launch(Dispatchers.Default) {
-                    displayMutex.withLock { lastDisplayedSnapshot = emptyList() }
-                    displaySnapshot(snapshot)
+        when (displayMode) {
+            DisplayMode.LEGACY -> {
+                val snapshot = synchronized(activeLines) { activeLines.toList() }
+                if (snapshot.isNotEmpty()) {
+                    scope.launch(Dispatchers.Default) {
+                        displayMutex.withLock { lastDisplayedSnapshot = emptyList() }
+                        displaySnapshot(snapshot)
+                    }
                 }
             }
+            DisplayMode.NATIVE_TRANSLATE -> {
+                // If the user tapped Engage just as the glasses finished connecting (or after a
+                // reconnect), startNativeTranslateMode() missed the handshake because connectedG1
+                // was null. Wake and initialise the native Translate session now.
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_TRANSLATE && connectedG1 === g1) {
+                            g1.startNativeTranslate(
+                                toG1LangCode(currentTranslateSourceLang),
+                                toG1LangCode(currentTranslateTargetLang)
+                            )
+                            val text = lastBottomText.ifBlank {
+                                "${currentTranslateSourceLang.uppercase()} -> ${currentTranslateTargetLang.uppercase()}"
+                            }
+                            g1.updateTranslateTop(formatForPane(text))
+                            lastTranslateActivityMs = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_TRANSCRIBE -> {
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_TRANSCRIBE && connectedG1 === g1) {
+                            g1.startNativeTranscribe()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_AI -> {
+                scope.launch(Dispatchers.Default) {
+                    displayMutex.withLock {
+                        if (displayMode == DisplayMode.NATIVE_AI && connectedG1 === g1) {
+                            g1.startNativeEvenAI()
+                        }
+                    }
+                }
+            }
+            DisplayMode.NATIVE_NAVIGATE -> Unit
         }
     }
 
