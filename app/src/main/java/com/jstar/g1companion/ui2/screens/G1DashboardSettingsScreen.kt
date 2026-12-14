@@ -28,6 +28,7 @@ import com.jstar.g1companion.dashboard.DashboardNewsService
 import com.jstar.g1companion.dashboard.DashboardWidget
 import com.jstar.g1companion.dashboard.NewsFeedSource
 import com.jstar.g1companion.dashboard.NewsRotationInterval
+import com.jstar.g1companion.dashboard.WeatherSnapshot
 import com.jstar.g1companion.ui2.components.G1Group
 import com.jstar.g1companion.ui2.components.G1GroupDivider
 import com.jstar.g1companion.ui2.components.G1HelperText
@@ -54,11 +55,14 @@ private enum class DashboardPicker { NewsSource, NewsRotation }
 fun G1DashboardSettingsScreen(
     config: DashboardConfig,
     previewHeadline: DashboardNewsService.RotatedHeadline? = null,
+    previewWeather: WeatherSnapshot? = null,
     isLoadingNews: Boolean = false,
     widgetStatus: String? = null,
     onChange: (DashboardConfig) -> Unit,
     onNextHeadline: () -> Unit = {},
     onTestNewsOnGlasses: () -> Unit = {},
+    onRefreshWeather: () -> Unit = {},
+    onTestWeatherOnGlasses: () -> Unit = {},
     onTestMapOnGlasses: () -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -165,7 +169,7 @@ fun G1DashboardSettingsScreen(
                                 ) {
                                     G1Icon(
                                         name = when (widget) {
-                                            DashboardWidget.QUICK_NOTE -> "icon_quick_note"
+                                            DashboardWidget.WEATHER -> "os_sunny"
                                             DashboardWidget.NEWS -> "icon_news"
                                             DashboardWidget.MAP -> "icon_min_map"
                                         },
@@ -305,11 +309,74 @@ fun G1DashboardSettingsScreen(
                             )
                         }
 
-                        DashboardWidget.QUICK_NOTE -> {
+                        DashboardWidget.WEATHER -> {
+                            G1SectionHeader("Live Weather")
+                            G1Group {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isLoadingNews) {
+                                        Text(
+                                            text = "Fetching local weather…",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    } else if (previewWeather != null) {
+                                        Text(
+                                            text = previewWeather.quickNoteTitle(),
+                                            style = G1Type.RowLabel,
+                                            color = G1Colors.TextPrimary
+                                        )
+                                        Text(
+                                            text = previewWeather.quickNoteBody(),
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Tap Refresh to load local weather (no API key needed).",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+
+                                    if (!widgetStatus.isNullOrBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = widgetStatus,
+                                            style = G1Type.MetricCaption,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+
                             G1HelperText(
-                                "Uses the default right-hand Quick Note panel. Select News or Map " +
-                                    "above to drive custom content on look-up."
+                                "Writes live local weather into the glasses' right-hand panel on " +
+                                    "connect and refreshes automatically when you look up."
                             )
+
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                G1PrimaryAction(
+                                    label = "Refresh",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onRefreshWeather
+                                )
+                                G1PrimaryAction(
+                                    label = "Send to Glasses",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onTestWeatherOnGlasses
+                                )
+                            }
                         }
                     }
                 } else {

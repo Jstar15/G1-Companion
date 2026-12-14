@@ -1206,22 +1206,30 @@ fun G1App(
             var previewHeadline by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(headUpNewsController.peekCurrent())
             }
+            var previewWeather by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekWeather())
+            }
             var isLoadingNews by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(false)
             }
             var newsStatus by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<String?>(null)
             }
-            androidx.compose.runtime.LaunchedEffect(config.newsSource) {
-                if (previewHeadline == null) {
+            androidx.compose.runtime.LaunchedEffect(config.widget, config.newsSource) {
+                if (config.newsEnabled && previewHeadline == null) {
                     isLoadingNews = true
                     previewHeadline = headUpNewsController.nextPreview(config.newsSource)
+                    isLoadingNews = false
+                } else if (config.weatherEnabled && previewWeather == null) {
+                    isLoadingNews = true
+                    previewWeather = headUpNewsController.fetchWeather(force = false)
                     isLoadingNews = false
                 }
             }
             com.jstar.g1companion.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
                 previewHeadline = previewHeadline,
+                previewWeather = previewWeather,
                 isLoadingNews = isLoadingNews,
                 widgetStatus = newsStatus,
                 onChange = { updated ->
@@ -1230,11 +1238,12 @@ fun G1App(
                     val widgetChanged = updated.widget != config.widget
                     val rotationChanged = updated.newsRotation != config.newsRotation
                     val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
-                    val newsDisabledNow = !updated.newsEnabled && config.newsEnabled
+                    val weatherEnabledNow = updated.weatherEnabled && !config.weatherEnabled
+                    val switchingToMap = updated.mapEnabled && !config.mapEnabled
                     config = updated
                     prefs.save(updated)
                     if (widgetChanged) newsStatus = null
-                    if (newsDisabledNow) {
+                    if (switchingToMap) {
                         headUpNewsController.clearFromGlasses()
                     }
                     if (rotationChanged || widgetChanged || sourceChanged) {
@@ -1281,6 +1290,20 @@ fun G1App(
                             }
                         }
                     }
+                    if (updated.weatherEnabled && weatherEnabledNow) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            val snap = headUpNewsController.fetchWeather(force = false)
+                            previewWeather = snap
+                            isLoadingNews = false
+                            if (snap == null) {
+                                newsStatus = "Could not load weather (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendWeatherToGlasses(snap)
+                            }
+                        }
+                    }
                 },
                 onNextHeadline = {
                     dashboardScope.launch {
@@ -1308,12 +1331,39 @@ fun G1App(
                         }
                     }
                 },
+                onRefreshWeather = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val snap = headUpNewsController.fetchWeather(force = true)
+                        previewWeather = snap
+                        isLoadingNews = false
+                        if (snap == null) {
+                            newsStatus = "Could not load weather (check internet)"
+                        }
+                    }
+                },
+                onTestWeatherOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val snap = headUpNewsController.fetchWeather(force = false)
+                        previewWeather = snap
+                        isLoadingNews = false
+                        newsStatus = when {
+                            snap == null -> "Could not load weather (check internet)"
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.sendWeatherToGlasses(snap) -> "Sent weather to glasses"
+                            else -> "Failed to send to glasses"
+                        }
+                    }
+                },
                 onTestMapOnGlasses = {
                     dashboardScope.launch {
-                        newsStatus = "Rendering mini-map…"
+                        newsStatus = "Rendering 576×136 map BMP…"
                         newsStatus = when {
                             repository.connectedG1 == null -> "Connect the glasses first to test"
-                            headUpNewsController.triggerMapTest() -> "Mini-map sent to glasses"
+                            headUpNewsController.triggerMapTest() -> "Map BMP sent to glasses"
                             else -> "Could not get GPS location (enable location permission)"
                         }
                     }

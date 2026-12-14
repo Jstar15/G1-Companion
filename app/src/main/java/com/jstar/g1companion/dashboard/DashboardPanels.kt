@@ -18,7 +18,7 @@ enum class DashboardDisplayMode(val label: String, val wireName: String) {
  * - [MAP]: live heading-up GPS mini-map glance from Navigate on look-up.
  */
 enum class DashboardWidget(val label: String) {
-    QUICK_NOTE("Quick Note"),
+    WEATHER("Weather"),
     NEWS("News"),
     MAP("Map")
 }
@@ -42,10 +42,11 @@ data class DashboardConfig(
     val calls: Boolean = true,
     val messages: Boolean = true,
     val mail: Boolean = true,
-    val widget: DashboardWidget = DashboardWidget.QUICK_NOTE,
+    val widget: DashboardWidget = DashboardWidget.WEATHER,
     val newsSource: NewsFeedSource = NewsFeedSource.MIX,
     val newsRotation: NewsRotationInterval = NewsRotationInterval.LOOK_UP_ONLY
 ) {
+    val weatherEnabled: Boolean get() = widget == DashboardWidget.WEATHER
     val newsEnabled: Boolean get() = widget == DashboardWidget.NEWS
     val mapEnabled: Boolean get() = widget == DashboardWidget.MAP
 
@@ -66,11 +67,11 @@ class DashboardPrefs(context: Context) {
     fun load(): DashboardConfig {
         val savedWidget = prefs.getString("widget", null)
         val widget = if (savedWidget != null) {
-            runCatching { DashboardWidget.valueOf(savedWidget) }.getOrDefault(DashboardWidget.QUICK_NOTE)
+            runCatching { DashboardWidget.valueOf(savedWidget) }.getOrDefault(DashboardWidget.WEATHER)
         } else if (prefs.getBoolean("news_enabled", false)) {
             DashboardWidget.NEWS
         } else {
-            DashboardWidget.QUICK_NOTE
+            DashboardWidget.WEATHER
         }
         return DashboardConfig(
             mode = runCatching {

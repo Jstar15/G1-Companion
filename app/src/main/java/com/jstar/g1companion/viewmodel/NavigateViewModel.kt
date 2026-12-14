@@ -1141,17 +1141,16 @@ class NavigateViewModel(
     }
 
     /**
-     * Renders a heading-up mini-map of the user's current GPS location (or active route) and
-     * pushes it to the G1 glasses via native Navigate mode (`0x0A sub=0x02`) for the Dashboard
-     * Map widget on look-up.
+     * Renders a 576x136 Dashboard BMP (clock + date + location on the left, live heading-up
+     * street mini-map on the right) and sends it directly to the G1 lenses via `displayBitmap`.
      */
     suspend fun showDashboardMapGlance(): Boolean {
-        if (repository.connectedG1 == null) return false
+        val g1 = repository.connectedG1 ?: return false
         val pt = lastGeoPoint ?: resolveLastKnownGeoPoint() ?: return false
         val route = activeRoutePoints
         val heading = if (route.size >= 2) computeCurrentTargetBearing(pt) ?: _headingDegrees.value else _headingDegrees.value
-        val lensBmp = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            tileMiniMapFetcher.renderHeadingUpMiniMap(
+        val bmpBytes = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val lensBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
                 location = pt,
                 headingDegrees = heading,
                 zoom = 16,
@@ -1159,32 +1158,31 @@ class NavigateViewModel(
                 routePoints = route,
                 targetBearingDeg = computeCurrentTargetBearing(pt),
                 viewScale = 0.75f
-            )
-        } ?: return false
-        return try {
-            val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
-            if (!repository.displayManager.isNavigateModeActive()) {
-                repository.displayManager.startNativeNavigateMode()
-                delay(180L)
-            }
-            repository.displayManager.updateNavigateMiniMap(rle)
-            val cue = _ownCue.value
-            val label = cue?.streetName?.takeIf { it.isNotBlank() } ?: "Current Location"
-            repository.displayManager.updateNavigateTurn(
-                NavigationCue(
-                    turnIcon = cue?.turnIcon ?: com.jstar.g1companion.core.G1TurnIcon.STRAIGHT,
-                    distanceValue = cue?.distanceValue ?: 0,
-                    distanceUnit = cue?.distanceUnit ?: com.jstar.g1companion.core.G1DistanceUnit.METERS,
-                    streetName = label,
-                    etaText = cue?.etaText.orEmpty(),
-                    remainingDistanceText = cue?.remainingDistanceText.orEmpty(),
-                    rawInstruction = label
+            ) ?: return@withContext null
+            try {
+                val now = java.util.Date()
+                val timeText = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(now)
+                val dateText = java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.US).format(now)
+                val label = _ownCue.value?.streetName?.takeIf { it.isNotBlank() } ?: "Live Map"
+                val cardinal = headingToCardinal(heading)
+                com.jstar.g1companion.core.G1BitmapRenderer.createDashboardMapBmp(
+                    miniMap = lensBmp,
+                    timeText = timeText,
+                    dateText = dateText,
+                    locationLabel = label,
+                    headingLabel = "Heading $cardinal ${heading.toInt()}°"
                 )
-            )
-            true
-        } finally {
-            runCatching { lensBmp.recycle() }
-        }
+            } finally {
+                runCatching { lensBmp.recycle() }
+            }
+        } ?: return false
+        return runCatching { g1.displayBitmap(bmpBytes) }.getOrDefault(false)
+    }
+
+    private fun headingToCardinal(deg: Float): String {
+        val norm = ((deg % 360f) + 360f) % 360f
+        val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        return dirs[((norm + 22.5f) / 45f).toInt() % 8]
     }
 
     @Suppress("MissingPermission")

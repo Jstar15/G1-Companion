@@ -95,6 +95,74 @@ object G1BitmapRenderer {
     }
 
     /**
+     * Composes a 576x136 1-bit Dashboard BMP with the clock, date, and location on the left
+     * and the live heading-up street mini-map in the right-hand widget panel.
+     */
+    fun createDashboardMapBmp(
+        miniMap: Bitmap,
+        timeText: String,
+        dateText: String,
+        locationLabel: String,
+        headingLabel: String
+    ): ByteArray {
+        val bitmap = Bitmap.createBitmap(G1_WIDTH, G1_HEIGHT, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.BLACK)
+
+            val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 46f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            }
+            val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 20f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 18f
+                typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            }
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+
+            // Left status zone (0..280)
+            canvas.drawText(timeText, 18f, 52f, timePaint)
+            canvas.drawText(dateText, 20f, 80f, datePaint)
+            val locTrim = if (locationLabel.length > 22) locationLabel.take(21) + "…" else locationLabel
+            canvas.drawText(locTrim, 20f, 108f, infoPaint)
+            if (headingLabel.isNotBlank()) {
+                canvas.drawText(headingLabel, 20f, 128f, infoPaint)
+            }
+
+            // Vertical divider between left status column and right map panel
+            canvas.drawLine(292f, 10f, 292f, G1_HEIGHT - 10f, linePaint)
+
+            // Right widget zone: center the 136x136 mini-map cleanly inside 306..568
+            val mapDstSize = G1_HEIGHT - 8
+            val mapLeft = 306 + ((G1_WIDTH - 306 - mapDstSize) / 2)
+            val dstRect = android.graphics.Rect(mapLeft, 4, mapLeft + mapDstSize, 4 + mapDstSize)
+            canvas.drawBitmap(miniMap, null, dstRect, null)
+            canvas.drawRect(
+                dstRect.left.toFloat(),
+                dstRect.top.toFloat(),
+                dstRect.right.toFloat(),
+                dstRect.bottom.toFloat(),
+                linePaint
+            )
+
+            return bitmapTo1BitBmp(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
      * Draw one or more lines centered in the display using StaticLayout.
      * StaticLayout is required for complex scripts like Thai so that
      * vowels and tone marks stack properly above and below consonants.

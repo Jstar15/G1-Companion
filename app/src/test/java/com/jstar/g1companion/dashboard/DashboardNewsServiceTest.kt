@@ -85,4 +85,27 @@ class DashboardNewsServiceTest {
         val actualHex = frame.joinToString("") { "%02x".format(it) }
         assertEquals("1e100029030100010003000100010000", actualHex)
     }
+
+    @Test
+    fun parseOpenMeteoFormatsWeatherQuickNoteCleanly() {
+        val json = """
+            {
+              "current": {
+                "temperature_2m": 29.4,
+                "apparent_temperature": 32.1,
+                "relative_humidity_2m": 68,
+                "weather_code": 2,
+                "wind_speed_10m": 12.3
+              },
+              "daily": {
+                "temperature_2m_max": [33.2],
+                "temperature_2m_min": [25.1]
+              }
+            }
+        """.trimIndent()
+        val snap = DashboardWeatherService.parseOpenMeteo(json, "Bangkok")
+        assertTrue(snap != null)
+        assertEquals("WEATHER · 29°C · Bangkok", snap!!.quickNoteTitle())
+        assertEquals("Partly cloudy · Feels 32° · H:33° L:25° · Wind 12km/h", snap.quickNoteBody())
+    }
 }
