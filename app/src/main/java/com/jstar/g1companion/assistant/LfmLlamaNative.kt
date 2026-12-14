@@ -51,6 +51,7 @@ class LfmLlamaNative : Closeable {
         temperature: Float = Lfm3ChatProtocol.DEFAULT_TEMPERATURE,
         topK: Int = Lfm3ChatProtocol.DEFAULT_TOP_K,
         repeatPenalty: Float = Lfm3ChatProtocol.DEFAULT_REPEAT_PENALTY,
+        clearMemory: Boolean = true,
         onToken: (String) -> Boolean = { true }
     ): String = synchronized(lock) {
         val ptr = handle
@@ -64,6 +65,7 @@ class LfmLlamaNative : Closeable {
             temperature,
             topK,
             repeatPenalty,
+            clearMemory,
             object : TokenSink {
                 override fun onTokenBytes(utf8: ByteArray): Boolean {
                     val piece = String(utf8, StandardCharsets.UTF_8)
@@ -108,6 +110,7 @@ class LfmLlamaNative : Closeable {
         temperature: Float,
         topK: Int,
         repeatPenalty: Float,
+        clearMemory: Boolean,
         sink: TokenSink
     )
     private external fun nativeAbort(handle: Long)

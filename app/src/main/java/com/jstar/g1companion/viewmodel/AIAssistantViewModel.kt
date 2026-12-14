@@ -49,11 +49,21 @@ class AIAssistantViewModel(
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
     }
 
-    // Persisted: defaults to Local LFM3-1.7B (Offline) so the assistant works out of the box
+    // Persisted: defaults to Local LFM2-1.2B Tool (Offline) so the assistant works out of the box
     // with key-free Brave web search and no OpenAI/DeepSeek API credits required.
     private val prefs = getApplication<Application>().getSharedPreferences("ui2_prefs", android.content.Context.MODE_PRIVATE)
     private val _selectedModel = MutableStateFlow(
-        prefs.getString("assistant_model", LOCAL_LFM3_MODEL)?.takeIf { it.isNotBlank() } ?: LOCAL_LFM3_MODEL
+        prefs.getString("assistant_model", LOCAL_LFM3_MODEL)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { saved ->
+                if (saved == com.jstar.g1companion.assistant.Lfm3ChatProtocol.LEGACY_LFM3_MODEL_NAME) {
+                    prefs.edit().putString("assistant_model", LOCAL_LFM3_MODEL).apply()
+                    LOCAL_LFM3_MODEL
+                } else {
+                    saved
+                }
+            }
+            ?: LOCAL_LFM3_MODEL
     )
     val selectedModel = _selectedModel.asStateFlow()
     val teleprompterSpeed = settings.aiTeleprompterSpeed
@@ -561,7 +571,7 @@ class AIAssistantViewModel(
         }
         _errorMessage.value = null
         _streamingResponse.value = "Thinking\u2026"
-        _statusText.value = "Thinking locally (LFM3-1.7B)..."
+        _statusText.value = "Thinking locally (LFM2-1.2B)..."
         if (settings.streamToGlasses.value) {
             runCatching {
                 repository.displayManager.initAIDisplay()
@@ -579,10 +589,10 @@ class AIAssistantViewModel(
                 )
                 lfmInitialized = true
                 if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
-                    _statusText.value = "Loading LFM3-1.7B..."
+                    _statusText.value = "Loading LFM2-1.2B..."
                     val loaded = lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
                     if (!loaded) {
-                        _errorMessage.value = "Failed to load LFM3-1.7B model. Try re-downloading in Settings \u2192 Speech Models."
+                        _errorMessage.value = "Failed to load LFM2-1.2B model. Try re-downloading in Settings \u2192 Speech Models."
                         return@launch
                     }
                 }
@@ -592,17 +602,23 @@ class AIAssistantViewModel(
 
                 var finalReply: String? = null
                 var rounds = 0
+                var pendingToolResults: List<String> = emptyList()
                 while (rounds < 3 && finalReply == null) {
                     rounds++
                     _statusText.value = if (rounds == 1) "Thinking locally..." else "Reading search results..."
-                    val prompt = com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(
-                        turns = turns,
-                        disableThinking = true
-                    )
+                    val isFirstRound = (rounds == 1)
+                    val prompt = if (isFirstRound) {
+                        com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildPrompt(turns = turns)
+                    } else {
+                        com.jstar.g1companion.assistant.Lfm3ChatProtocol.buildToolContinuationSuffix(pendingToolResults)
+                    }
                     val roundBuffer = StringBuilder()
                     var lastStreamedVisible = ""
 
-                    val raw = lfmLlama.generate(prompt) { piece ->
+                    val raw = lfmLlama.generate(
+                        prompt = prompt,
+                        clearMemory = isFirstRound
+                    ) { piece ->
                         roundBuffer.append(piece)
                         val visible = com.jstar.g1companion.assistant.Lfm3ChatProtocol
                             .stripHiddenBlocks(roundBuffer.toString())
@@ -620,15 +636,16 @@ class AIAssistantViewModel(
 
                     val parsed = com.jstar.g1companion.assistant.Lfm3ChatProtocol.parseResponse(raw)
                     if (com.jstar.g1companion.BuildConfig.DEBUG) {
-                        Log.i("AIAssistantVM", "LFM3 round=$rounds calls=${parsed.toolCalls.size} raw=$raw")
+                        Log.i("AIAssistantVM", "LFM2 round=$rounds calls=${parsed.toolCalls.size} raw=$raw")
                     }
                     if (parsed.toolCalls.isEmpty()) {
                         finalReply = parsed.visibleText.ifBlank { null }
-                        if (finalReply == null) _errorMessage.value = "LFM3-1.7B returned an empty answer."
+                        if (finalReply == null) _errorMessage.value = "LFM2-1.2B returned an empty answer."
                         break
                     }
 
                     turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("assistant", raw.trim()))
+                    val roundResults = mutableListOf<String>()
                     for (call in parsed.toolCalls) {
                         _statusText.value = if (call.name == com.jstar.g1companion.transcribe.AIToolRegistry.TOOL_SEARCH_WEB) {
                             "Searching the web..."
@@ -641,14 +658,16 @@ class AIAssistantViewModel(
                                 executeToolCall(typed)
                             } catch (error: Exception) {
                                 if (error is kotlinx.coroutines.CancellationException) throw error
-                                Log.e("AIAssistantVM", "LFM3 tool ${call.name} failed", error)
+                                Log.e("AIAssistantVM", "LFM2 tool ${call.name} failed", error)
                                 """{"error":"tool failed"}"""
                             }
                         } else {
                             """{"error":"unsupported tool"}"""
                         }
                         turns.add(com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn("tool", result))
+                        roundResults.add(result)
                     }
+                    pendingToolResults = roundResults
                 }
 
                 if (finalReply != null) {

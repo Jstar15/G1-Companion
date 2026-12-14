@@ -6,32 +6,28 @@ import org.json.JSONObject
 
 /**
  * Pure, JVM unit-testable prompt builder and response/tool-call parser for Liquid AI's
- * **LFM3-1.7B-GGUF** local assistant.
+ * **LFM2-1.2B-Tool-GGUF** local assistant.
  *
- * LFM3 uses ChatML (`<|im_start|>` / `<|im_end|>`) with `<tools>...</tools>` in the system
- * prompt, optional `<think>...</think>` reasoning blocks, and XML tool invocations:
- * ```
- * <tool_call>
- * <function=search_web>
- * <parameter=query>Nottingham weather today</parameter>
- * </function>
- * </tool_call>
- * ```
- * A JSON fallback (`{"name": "...", "arguments": {...}}`) inside `<tool_call>` is also accepted
- * so minor model formatting variations still execute reliably.
+ * LFM2-1.2B-Tool uses ChatML (`<|im_start|>` / `<|im_end|>`) with:
+ * - System tools: `List of tools: <|tool_list_start|>[...]<|tool_list_end|>`
+ * - Pythonic tool invocations: `<|tool_call_start|>[search_web(query="Nottingham weather")]<|tool_call_end|>`
+ * - Tool responses: `<|im_start|>tool\n<|tool_response_start|>{...}<|tool_response_end|><|im_end|>`
+ *
+ * Legacy XML (`<tool_call><function=...>`) and JSON fallbacks are also accepted for robustness.
  */
 object Lfm3ChatProtocol {
 
-    const val MODEL_NAME = "Local LFM3-1.7B (Offline)"
-    const val MODEL_FILE_NAME = "LFM3-1.7B-Q4_K_M.gguf"
+    const val LEGACY_LFM3_MODEL_NAME = "Local LFM3-1.7B (Offline)"
+    const val MODEL_NAME = "Local LFM2-1.2B Tool (Offline)"
+    const val MODEL_FILE_NAME = "LFM2-1.2B-Tool-Q4_K_M.gguf"
     const val MODEL_DOWNLOAD_URL =
-        "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-Q4_K_M.gguf"
+        "https://huggingface.co/LiquidAI/LFM2-1.2B-Tool-GGUF/resolve/main/LFM2-1.2B-Tool-Q4_K_M.gguf"
 
     const val MAX_HISTORY_TURNS = 6
     const val DEFAULT_TEMPERATURE = 0.1f
     const val DEFAULT_TOP_K = 50
     const val DEFAULT_REPEAT_PENALTY = 1.1f
-    const val DEFAULT_MAX_TOKENS = 384
+    const val DEFAULT_MAX_TOKENS = 256
 
     data class Turn(
         val role: String, // "user", "assistant", "tool"
@@ -56,7 +52,7 @@ object Lfm3ChatProtocol {
             val item = raw.getJSONObject(i)
             val name = item.getString("name")
             val shortDesc = when (name) {
-                AIToolRegistry.TOOL_SEARCH_WEB -> "Search live web for facts, weather, news, scores, prices."
+                AIToolRegistry.TOOL_SEARCH_WEB -> "Search the internet for current weather, news, facts, scores, or prices."
                 AIToolRegistry.TOOL_FIND_PLACE -> "Find nearby places and distance via GPS."
                 AIToolRegistry.TOOL_START_NAVIGATION -> "Start turn-by-turn navigation."
                 AIToolRegistry.TOOL_OPEN_LIVE_TRANSLATION -> "Open Live Translation."
@@ -72,6 +68,10 @@ object Lfm3ChatProtocol {
                     val k = keys.next()
                     val prop = origProps.getJSONObject(k)
                     val slimProp = JSONObject().put("type", prop.optString("type", "string"))
+                    val propDesc = prop.optString("description", "").trim()
+                    if (propDesc.isNotEmpty()) {
+                        slimProp.put("description", propDesc.take(64))
+                    }
                     prop.optJSONArray("enum")?.let { slimProp.put("enum", it) }
                     slimProps.put(k, slimProp)
                 }
@@ -84,13 +84,13 @@ object Lfm3ChatProtocol {
                 .put("name", name)
                 .put("description", shortDesc)
                 .put("parameters", slimParams)
-            compact.put(JSONObject().put("type", "function").put("function", fn))
+            compact.put(fn)
         }
         return compact.toString()
     }
 
     /**
-     * Builds the full LFM3 ChatML prompt ready for `llama.cpp` completion.
+     * Builds the full LFM2-1.2B-Tool ChatML prompt ready for `llama.cpp` completion.
      */
     fun buildPrompt(
         turns: List<Turn>,
@@ -98,24 +98,48 @@ object Lfm3ChatProtocol {
     ): String = buildString {
         append("<|startoftext|><|im_start|>system\n")
         append(
-            "Concise voice assistant for smart glasses. Answer in 1-2 short plain-text sentences. " +
-                "For live facts, weather, news, or prices, call search_web.\n"
+            "You are a helpful voice assistant for smart glasses with access to tools. " +
+                "Answer in 1-2 short plain-text sentences.\n"
         )
-        append("<tools>\n")
+        append("List of tools: <|tool_list_start|>")
         append(buildToolsSchemaJson())
-        append("\n</tools><|im_end|>\n")
+        append("<|tool_list_end|><|im_end|>\n")
 
         for (turn in turns.takeLast(MAX_HISTORY_TURNS * 2 + 4)) {
             append("<|im_start|>")
             append(turn.role)
             append('\n')
-            append(turn.content.trim())
+            if (turn.role == "tool") {
+                append("<|tool_response_start|>")
+                append(turn.content.trim())
+                append("<|tool_response_end|>")
+            } else {
+                append(turn.content.trim())
+            }
             append("<|im_end|>\n")
         }
         append("<|im_start|>assistant\n")
         if (disableThinking) {
-            append("<think>\n</think>\n")
+            // LFM2-1.2B-Tool is a non-thinking model; parameter kept for API compatibility.
         }
+    }
+
+    /**
+     * Builds the incremental continuation suffix to append directly to the active KV cache
+     * after a tool-call round, avoiding re-prefilling the system prompt and tool schema.
+     *
+     * Because `llama.cpp` stops generation on EOG (`<|im_end|>`) without decoding the EOG token,
+     * the suffix closes the assistant turn with `<|im_end|>\n`, emits each tool response wrapped
+     * in `<|tool_response_start|>...<|tool_response_end|>`, and opens the next assistant turn.
+     */
+    fun buildToolContinuationSuffix(toolResults: List<String>): String = buildString {
+        append("<|im_end|>\n")
+        for (result in toolResults) {
+            append("<|im_start|>tool\n<|tool_response_start|>")
+            append(result.trim())
+            append("<|tool_response_end|><|im_end|>\n")
+        }
+        append("<|im_start|>assistant\n")
     }
 
     /**

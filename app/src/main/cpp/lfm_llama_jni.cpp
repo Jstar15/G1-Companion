@@ -20,6 +20,7 @@ struct LfmSession {
     llama_context * ctx = nullptr;
     const llama_vocab * vocab = nullptr;
     int32_t n_ctx = 4096;
+    int32_t n_past = 0;
     std::atomic<bool> abort_requested{false};
     std::mutex mutex;
 };
@@ -68,7 +69,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeLoadModel(
     cparams.n_batch = 512;
     cparams.n_ubatch = 512;
     cparams.n_threads = safeThreads;
-    cparams.n_threads_batch = safeThreads;
+    cparams.n_threads_batch = std::max(safeThreads, 6);
 
     llama_context * ctx = llama_init_from_model(model, cparams);
     if (ctx == nullptr) {
@@ -82,7 +83,9 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeLoadModel(
     session->ctx = ctx;
     session->vocab = llama_model_get_vocab(model);
     session->n_ctx = safeCtx;
-    LOGI("Loaded LFM3 model (%s) n_ctx=%d threads=%d", modelPath.c_str(), safeCtx, safeThreads);
+    session->n_past = 0;
+    LOGI("Loaded LFM model (%s) n_ctx=%d threads=%d batch_threads=%d",
+         modelPath.c_str(), safeCtx, safeThreads, cparams.n_threads_batch);
     return reinterpret_cast<jlong>(session);
 }
 
@@ -96,6 +99,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
         jfloat temperature,
         jint topK,
         jfloat repeatPenalty,
+        jboolean clearMemory,
         jobject jSink) {
     if (handle == 0 || jPromptUtf8 == nullptr || jSink == nullptr) return;
     auto * session = reinterpret_cast<LfmSession *>(handle);
@@ -109,8 +113,11 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
     std::string prompt(static_cast<size_t>(promptLen), '\0');
     env->GetByteArrayRegion(jPromptUtf8, 0, promptLen, reinterpret_cast<jbyte *>(&prompt[0]));
 
-    // Clear KV / hybrid recurrent memory before each turn so prompts stay stateless and clean.
-    llama_memory_clear(llama_get_memory(session->ctx), true);
+    const bool doClear = (clearMemory == JNI_TRUE);
+    if (doClear) {
+        llama_memory_clear(llama_get_memory(session->ctx), true);
+        session->n_past = 0;
+    }
 
     // Tokenize prompt (allow special tokens so <|im_start|>, <|im_end|>, <|startoftext|> parse).
     int32_t nTokens = -llama_tokenize(
@@ -142,11 +149,17 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
     // Reserve room for generation inside n_ctx.
     const int32_t safeMaxTokens = maxTokens > 16 ? maxTokens : 256;
     const int32_t maxPromptTokens = session->n_ctx - 64;
+    if (!doClear && session->n_past + static_cast<int32_t>(tokens.size()) > maxPromptTokens) {
+        LOGI("KV cache near n_ctx (%d + %d > %d); resetting memory",
+             session->n_past, static_cast<int>(tokens.size()), maxPromptTokens);
+        llama_memory_clear(llama_get_memory(session->ctx), true);
+        session->n_past = 0;
+    }
     if (static_cast<int32_t>(tokens.size()) > maxPromptTokens) {
         tokens.erase(tokens.begin(), tokens.end() - maxPromptTokens);
     }
 
-    // Prefill prompt in chunks of <= 512 tokens.
+    // Prefill prompt (or incremental continuation suffix) in chunks of <= 512 tokens.
     const auto tPrefillStart = std::chrono::steady_clock::now();
     const int32_t chunkSize = 512;
     for (int32_t offset = 0; offset < static_cast<int32_t>(tokens.size()); offset += chunkSize) {
@@ -157,10 +170,12 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
             LOGE("Prefill llama_decode failed at offset=%d", offset);
             return;
         }
+        session->n_past += count;
     }
     const auto tPrefillEnd = std::chrono::steady_clock::now();
     const long long prefillMs = std::chrono::duration_cast<std::chrono::milliseconds>(tPrefillEnd - tPrefillStart).count();
-    LOGI("Prefilled %d tokens in %lld ms", static_cast<int>(tokens.size()), prefillMs);
+    LOGI("Prefilled %d tokens (n_past=%d, clear=%d) in %lld ms",
+         static_cast<int>(tokens.size()), session->n_past, doClear ? 1 : 0, prefillMs);
 
     // Build Liquid AI recommended sampler chain: top_k -> repeat penalty -> temp -> dist.
     llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
@@ -194,12 +209,11 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
     }
 
     std::vector<char> pieceBuf(256);
-    int32_t totalPos = static_cast<int32_t>(tokens.size());
     int32_t generatedCount = 0;
     const auto tGenStart = std::chrono::steady_clock::now();
 
     for (int32_t i = 0; i < safeMaxTokens; ++i) {
-        if (session->abort_requested.load() || totalPos >= session->n_ctx - 2) break;
+        if (session->abort_requested.load() || session->n_past >= session->n_ctx - 2) break;
 
         llama_token nextTok = llama_sampler_sample(sampler, session->ctx, -1);
         llama_sampler_accept(sampler, nextTok);
@@ -215,7 +229,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
                 pieceBuf.data(),
                 static_cast<int32_t>(pieceBuf.size()),
                 0,
-                /* special = */ false);
+                /* special = */ true);
         if (pieceLen < 0) {
             pieceBuf.resize(static_cast<size_t>(-pieceLen) + 1);
             pieceLen = llama_token_to_piece(
@@ -224,7 +238,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
                     pieceBuf.data(),
                     static_cast<int32_t>(pieceBuf.size()),
                     0,
-                    /* special = */ false);
+                    /* special = */ true);
         }
 
         if (pieceLen > 0) {
@@ -245,7 +259,7 @@ Java_com_jstar_g1companion_assistant_LfmLlamaNative_nativeGenerate(
             LOGE("Decode step %d failed", i);
             break;
         }
-        totalPos++;
+        session->n_past++;
     }
 
     const auto tGenEnd = std::chrono::steady_clock::now();

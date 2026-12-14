@@ -712,8 +712,8 @@ fun G1App(
                         androidx.compose.material3.Text(
                             "G1 Companion defaults to Native speech recognition, offline ONNX " +
                                 "models for translation (plus offline Thai & English speech), and " +
-                                "Local LFM3-1.7B for the AI Assistant. Download all offline models " +
-                                "now (~2.8 GB, Wi-Fi recommended)? You can also manage them anytime " +
+                                "Local LFM2-1.2B for the AI Assistant. Download all offline models " +
+                                "now (~2.5 GB, Wi-Fi recommended)? You can also manage them anytime " +
                                 "in Settings \u2192 Speech Models."
                         )
                     },
@@ -1115,7 +1115,7 @@ fun G1App(
                 rows = statuses.map { status ->
                     com.jstar.g1companion.ui2.screens.G1ModelRow(
                         name = status.name,
-                        detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~1.05 GB)" else status.url.substringAfterLast('/'),
+                        detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
                         isDownloaded = status.isDownloaded,
                         progress = status.progress,
                         isDownloading = status.status == android.app.DownloadManager.STATUS_RUNNING ||
