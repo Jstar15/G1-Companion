@@ -8,7 +8,7 @@ the implementation and the pinned protocol tests, not just captures.
   `dashboard/DashboardContentFrame.kt`
 - **Pinned by tests:** `core/NavigateProtocolTest.kt`, `core/TeleprompterPacketTest.kt`,
   `ui2/DashboardLayoutFrameTest.kt`
-- **Last audited:** 2026-12-13
+- **Last audited:** 2026-12-14
 - **Glasses:** FW `ver 1.6.6, JBD DeviceID 4010` (`net build time: 2025-10-22 14:21:16`)
 - **Test device:** Google Pixel 7, Android 16
 
@@ -244,12 +244,28 @@ Sent after layout for Full/Dual so the lens leaves its "Loading" state. The app 
 
 Sent to both stems after layout/content changes.
 
-### Quick Note
+### Quick Note & Dashboard Widgets (`0x1E`) ✅
 
 - **Incoming trigger:** dedicated `21 <b1> <state>` packets (`state=01` pressed, `00` released),
   parsed by `QuickNotePacket`. This is not an `F5` device event.
-- **Outbound Quick Note `0x1E` writing is not implemented** in this app. The old map's
-  `1E <len> 00 <seq> 03 …` example is capture-only and should not be treated as supported.
+- **Outbound Dashboard Quick Note (`0x1E`, L → ACK → R → ACK via `sendDashboardQuickNote`):**
+  Writes directly into the firmware's native right-hand Dashboard panel (which defaults to
+  `"Greeting / No quick note yet"`), followed by a `22 05` display nudge. Used by the app's
+  **Weather**, **News**, and **Stocks** Dashboard widgets (slot 1):
+
+```
+Set   : 1E <lenLo> <lenHi> <seq> 03 01 00 01 00 <slot> 01 <titleLen> <titleUTF8> <bodyLenLo> <bodyLenHi> <bodyUTF8>
+Clear : 1E 10 00 <seq> 03 01 00 01 00 <slot> 00 01 00 01 00 00
+ACK   : 1E <lenLo> <lenHi> <seq> 03 01 00 01 00 00
+```
+
+- Pinned byte-for-byte in `DashboardNewsServiceTest` against captured FW 1.6.6 frames
+  (`1e 1c 00 32 … 08 "Greeting" 06 00 "Hello."` and `1e 10 00 29 … 03 00 …`).
+- **Warning:** Do **not** send `0x15` (`displayBitmap`) on `OpenDashboard` while the firmware
+  Dashboard is open — FW 1.6.6 trips its internal Even AI fallback and locks up the lens. Keep
+  Dashboard widgets strictly on `0x1E` text slots.
+- **Head-up tilt ownership:** Both `F5 02` (`HeadUp`) and `F5 1E` (`OpenDashboard`) belong to
+  the Dashboard (`HEAD_UP_TILT`) and must not fire app shortcuts like Companion AI.
 
 ### Not implemented / not decoded
 

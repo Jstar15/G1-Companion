@@ -288,6 +288,92 @@ class TranslationEngine(
         }
     }
 
+    /**
+     * One-shot translation that returns the translated string directly without appending to
+     * [translatedPhrases] (used by Walkie Talkie tap-to-flip to re-translate a single bubble in place).
+     */
+    suspend fun translateOneShot(text: String, sourceLang: String, targetLang: String): String? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        if (TranslationPromptBuilder.isSameLanguage(sourceLang, targetLang)) return trimmed
+
+        val activeModel = model
+        val cacheKey = "${activeModel.lowercase()}|${sourceLang.lowercase()}|${targetLang.lowercase()}|$trimmed"
+        if (isOfflineModel(activeModel)) {
+            localTranslationCache[cacheKey]?.let { return it }
+        }
+
+        return when {
+            isGoogleOfflineModel(activeModel) -> {
+                when (val result = mlKitManager.translateOffline(trimmed, sourceLang, targetLang)) {
+                    is MlKitTranslateResult.Success -> {
+                        localTranslationCache[cacheKey] = result.translatedText
+                        result.translatedText
+                    }
+                    else -> null
+                }
+            }
+            isLocalOnnxModel(activeModel) -> {
+                if (localTranslator == null) {
+                    val ready = withTimeoutOrNull(12_000L) {
+                        suspendCancellableCoroutine<Boolean> { cont ->
+                            ensureLocalTranslatorInitialized {
+                                if (cont.isActive) cont.resume(localTranslator != null)
+                            }
+                        }
+                    } ?: false
+                    if (!ready) return null
+                }
+                val result = withTimeoutOrNull(15_000L) {
+                    suspendCancellableCoroutine<String?> { cont ->
+                        var resumed = false
+                        fun done(value: String?) {
+                            if (!resumed && cont.isActive) {
+                                resumed = true
+                                cont.resume(value)
+                            }
+                        }
+                        localTranslator?.translate(
+                            trimmed,
+                            CustomLocale(NllbMapping.getCode(sourceLang)),
+                            CustomLocale(NllbMapping.getCode(targetLang)),
+                            object : Translator.TranslateListener {
+                                override fun onTranslatedText(
+                                    textToTranslate: String,
+                                    translatedText: String,
+                                    isFinal: Boolean
+                                ) {
+                                    if (isFinal) {
+                                        val cleaned = sanitizeLocalRepetition(translatedText)
+                                        localTranslationCache[cacheKey] = cleaned
+                                        done(cleaned)
+                                    }
+                                }
+                                override fun onFailure(reasons: IntArray, value: Long) = done(null)
+                            }
+                        ) ?: done(null)
+                    }
+                }
+                result
+            }
+            else -> {
+                val activeApiKey = if (TranslationProvider.isDeepSeekModel(activeModel)) deepSeekApiKey else apiKey
+                val req = TranslationRequest(
+                    originalText = trimmed,
+                    phraseId = System.nanoTime(),
+                    sourceLang = sourceLang,
+                    targetLang = targetLang,
+                    timingTag = "",
+                    generation = clearGeneration.get()
+                )
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching { executeCloudHttp(req, activeModel, activeApiKey, emptyList()) }
+                        .getOrNull()?.translatedText
+                }
+            }
+        }
+    }
+
     private suspend fun processTranslation(request: TranslationRequest) {
         when {
             isLocalOnnxModel(model) -> processLocalTranslation(request)

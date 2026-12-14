@@ -53,6 +53,15 @@ import java.util.Locale
 private enum class LabPicker { Wav, Mode, Language }
 
 /**
+ * Languages the Audio Lab can benchmark. Every entry is a 1:1 offline bundle, so `zipformer_onnx`
+ * picks the matching spec instead of always falling back to Thai.
+ */
+private val LAB_LANGUAGES = listOf("th" to "Thai", "en" to "English", "es" to "Spanish")
+
+private fun labLanguageLabel(code: String): String =
+    LAB_LANGUAGES.firstOrNull { it.first == code }?.second ?: "Thai"
+
+/**
  * UI2 build of the Developer-Mode Audio Lab: pick any benchmark WAV already pushed to
  * `Android/data/<pkg>/files/audio_lab`, run it through a DSP/ASR mode, watch telemetry and write
  * the same compact JSON report consumed by `audio-lab/run_phone_benchmark.py`.
@@ -124,10 +133,10 @@ fun AudioBenchmarkScreen(onBack: () -> Unit) {
         )
         LabPicker.Language -> G1SingleSelectScreen(
             title = "Benchmark language",
-            options = listOf("Thai", "English"),
-            selected = if (selectedLanguage == "en") "English" else "Thai",
-            onSelect = {
-                selectedLanguage = if (it == "English") "en" else "th"
+            options = LAB_LANGUAGES.map { it.second },
+            selected = labLanguageLabel(selectedLanguage),
+            onSelect = { label ->
+                selectedLanguage = LAB_LANGUAGES.firstOrNull { it.second == label }?.first ?: "th"
                 picker = null
             },
             onBack = { picker = null }
@@ -165,7 +174,7 @@ fun AudioBenchmarkScreen(onBack: () -> Unit) {
                                 G1GroupDivider(indent = false)
                                 LabRow(
                                     label = "Language",
-                                    value = if (selectedLanguage == "en") "English" else "Thai",
+                                    value = labLanguageLabel(selectedLanguage),
                                     onClick = { picker = LabPicker.Language }
                                 )
                             }

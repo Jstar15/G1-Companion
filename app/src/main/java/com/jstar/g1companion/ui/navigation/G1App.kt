@@ -195,6 +195,16 @@ fun G1App(
 
     val walkieScope = androidx.compose.runtime.rememberCoroutineScope()
     val walkieContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val headUpNewsController = androidx.compose.runtime.remember {
+        com.jstar.g1companion.dashboard.HeadUpNewsController(
+            context = walkieContext,
+            repository = repository,
+            scope = walkieScope
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
+        headUpNewsController.onConnectedChanged(dashboardConnected)
+    }
     val walkieController = androidx.compose.runtime.remember {
         com.jstar.g1companion.viewmodel.WalkieTalkieController(
             appContext = walkieContext,
@@ -371,11 +381,10 @@ fun G1App(
                     return@collect
                 }
                 ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
-                    // The dashboard owns head-up tilt: looking up must never also fire a shortcut
-                    // (it was launching Companion AI every time the user tilted their head up).
-                    val ownedByDashboard =
-                        trigger == G1ShortcutTrigger.HEAD_UP_TILT &&
-                            event is com.jstar.g1companion.core.G1Event.OpenDashboard
+                    // The dashboard owns head-up tilt (both 0xF5-02 HeadUp and 0xF5-1E OpenDashboard):
+                    // looking up must never also fire a shortcut (it was launching Companion AI
+                    // and blocking Dashboard widgets like Map on look-up).
+                    val ownedByDashboard = trigger == G1ShortcutTrigger.HEAD_UP_TILT
                     if (!ownedByDashboard &&
                         settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE
                     ) {
@@ -393,9 +402,8 @@ fun G1App(
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.jstar.g1companion.core.G1Event.OpenDashboard) {
-                    // The dashboard is firmware-owned: this app configures the layout only and does
-                    // not push widget content. Head-up tilt therefore just opens the lens dashboard.
                     android.util.Log.d("G1Dashboard", "Head-up tilt")
+                    headUpNewsController.onHeadUp()
                 }
             }
         }
@@ -424,6 +432,7 @@ fun G1App(
                     }
                 }
                 if (event is com.jstar.g1companion.core.G1Event.CloseDashboard) {
+                    headUpNewsController.onHeadDown()
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
 // G1's CloseDashboard (0x1F) can clear the Left eye re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
@@ -1121,8 +1130,12 @@ fun G1App(
             }
             com.jstar.g1companion.ui2.screens.G1ModelsScreen(
                 rows = statuses.map { status ->
+                    // Offline ASR bundles read as model names; everything else keeps its file name.
+                    val spec = com.jstar.g1companion.download.ZipformerModelSpec
+                        .findByArchiveName(status.name)
                     com.jstar.g1companion.ui2.screens.G1ModelRow(
                         name = status.name,
+                        label = spec?.modelName ?: status.name,
                         detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
                         isDownloaded = status.isDownloaded,
                         progress = status.progress,
@@ -1187,34 +1200,208 @@ fun G1App(
             var layoutSeq by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0x30)
             }
+            var previewHeadline by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekCurrent())
+            }
+            var previewWeather by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekWeather())
+            }
+            var previewStock by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekStock())
+            }
+            var isLoadingNews by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            var newsStatus by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<String?>(null)
+            }
+            androidx.compose.runtime.LaunchedEffect(config.widget, config.newsSource, config.stockWatchlist) {
+                if (config.newsEnabled && previewHeadline == null) {
+                    isLoadingNews = true
+                    previewHeadline = headUpNewsController.nextPreview(config.newsSource)
+                    isLoadingNews = false
+                } else if (config.weatherEnabled && previewWeather == null) {
+                    isLoadingNews = true
+                    previewWeather = headUpNewsController.fetchWeather(force = false)
+                    isLoadingNews = false
+                } else if (config.stocksEnabled && previewStock == null) {
+                    isLoadingNews = true
+                    previewStock = headUpNewsController.nextStock(config.stockWatchlist)
+                    isLoadingNews = false
+                }
+            }
             com.jstar.g1companion.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
+                previewHeadline = previewHeadline,
+                previewWeather = previewWeather,
+                previewStock = previewStock,
+                isLoadingNews = isLoadingNews,
+                widgetStatus = newsStatus,
                 onChange = { updated ->
+                    val modeChanged = updated.mode != config.mode
+                    val sourceChanged = updated.newsSource != config.newsSource
+                    val watchlistChanged = updated.stockWatchlist != config.stockWatchlist
+                    val widgetChanged = updated.widget != config.widget
+                    val rotationChanged = updated.newsRotation != config.newsRotation
+                    val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
+                    val weatherEnabledNow = updated.weatherEnabled && !config.weatherEnabled
+                    val stocksEnabledNow = updated.stocksEnabled && !config.stocksEnabled
                     config = updated
                     prefs.save(updated)
-                    dashboardScope.launch {
-                        repository.sendDashboardSettings(updated.toJson())
-                        kotlinx.coroutines.delay(120)
-                        repository.sendDashboardLayout(
-                            com.jstar.g1companion.dashboard.DashboardLayoutFrame.build(
-                                seq = layoutSeq++,
-                                mode = updated.mode
-                            )
-                        )
-                        if (updated.mode != com.jstar.g1companion.dashboard.DashboardDisplayMode.MINIMAL) {
-                            // Full/Dual show a widget panel; without a content slot the lens sits on
-                            // "Loading". Slot 0 resolves it to a stable empty state.
-                            kotlinx.coroutines.delay(80)
-                            repository.sendDashboardContent(
-                                com.jstar.g1companion.dashboard.DashboardContentFrame.build(
-                                    seq = layoutSeq++
+                    if (widgetChanged) newsStatus = null
+                    if (rotationChanged || widgetChanged || sourceChanged || watchlistChanged) {
+                        headUpNewsController.syncAutoRotate()
+                    }
+                    if (modeChanged) {
+                        dashboardScope.launch {
+                            repository.sendDashboardSettings(updated.toJson())
+                            kotlinx.coroutines.delay(120)
+                            repository.sendDashboardLayout(
+                                com.jstar.g1companion.dashboard.DashboardLayoutFrame.build(
+                                    seq = layoutSeq++,
+                                    mode = updated.mode
                                 )
                             )
+                            if (updated.mode != com.jstar.g1companion.dashboard.DashboardDisplayMode.MINIMAL) {
+                                kotlinx.coroutines.delay(80)
+                                repository.sendDashboardContent(
+                                    com.jstar.g1companion.dashboard.DashboardContentFrame.build(
+                                        seq = layoutSeq++
+                                    )
+                                )
+                            }
+                            kotlinx.coroutines.delay(80)
+                            repository.sendDashboardNudge(
+                                com.jstar.g1companion.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)
+                            )
                         }
-                        kotlinx.coroutines.delay(80)
-                        repository.sendDashboardNudge(
-                            com.jstar.g1companion.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)
-                        )
+                    }
+                    if (updated.newsEnabled && (sourceChanged || newsEnabledNow)) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            val item = headUpNewsController.nextPreview(
+                                source = updated.newsSource,
+                                forceRefresh = sourceChanged
+                            )
+                            previewHeadline = item
+                            isLoadingNews = false
+                            if (item == null) {
+                                newsStatus = "Could not load headlines (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendHeadlineToGlasses(item)
+                            }
+                        }
+                    }
+                    if (updated.weatherEnabled && weatherEnabledNow) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            val snap = headUpNewsController.fetchWeather(force = false)
+                            previewWeather = snap
+                            isLoadingNews = false
+                            if (snap == null) {
+                                newsStatus = "Could not load weather (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendWeatherToGlasses(snap)
+                            }
+                        }
+                    }
+                    if (updated.stocksEnabled && (watchlistChanged || stocksEnabledNow)) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            val quote = headUpNewsController.nextStock(
+                                watchlist = updated.stockWatchlist,
+                                forceRefresh = watchlistChanged
+                            )
+                            previewStock = quote
+                            isLoadingNews = false
+                            if (quote == null) {
+                                newsStatus = "Could not load stock quotes (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendStockToGlasses(quote)
+                            }
+                        }
+                    }
+                },
+                onNextHeadline = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        previewHeadline = headUpNewsController.nextPreview(config.newsSource)
+                        isLoadingNews = false
+                        if (previewHeadline == null) {
+                            newsStatus = "Could not load headlines (check internet)"
+                        }
+                    }
+                },
+                onTestNewsOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val item = headUpNewsController.nextPreview(config.newsSource)
+                        previewHeadline = item
+                        isLoadingNews = false
+                        newsStatus = when {
+                            item == null -> "Could not load headlines (check internet)"
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.sendHeadlineToGlasses(item) -> "Sent to glasses"
+                            else -> "Failed to send to glasses"
+                        }
+                    }
+                },
+                onRefreshWeather = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val snap = headUpNewsController.fetchWeather(force = true)
+                        previewWeather = snap
+                        isLoadingNews = false
+                        if (snap == null) {
+                            newsStatus = "Could not load weather (check internet)"
+                        }
+                    }
+                },
+                onTestWeatherOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val snap = headUpNewsController.fetchWeather(force = false)
+                        previewWeather = snap
+                        isLoadingNews = false
+                        newsStatus = when {
+                            snap == null -> "Could not load weather (check internet)"
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.sendWeatherToGlasses(snap) -> "Sent weather to glasses"
+                            else -> "Failed to send to glasses"
+                        }
+                    }
+                },
+                onNextStock = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        previewStock = headUpNewsController.nextStock(config.stockWatchlist)
+                        isLoadingNews = false
+                        if (previewStock == null) {
+                            newsStatus = "Could not load stock quotes (check internet)"
+                        }
+                    }
+                },
+                onTestStockOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val quote = headUpNewsController.nextStock(config.stockWatchlist)
+                        previewStock = quote
+                        isLoadingNews = false
+                        newsStatus = when {
+                            quote == null -> "Could not load stock quotes (check internet)"
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.sendStockToGlasses(quote) -> "Sent stock quote to glasses"
+                            else -> "Failed to send to glasses"
+                        }
                     }
                 },
                 onBack = { navController.popBackStack() }
@@ -1520,6 +1707,7 @@ fun G1App(
                 "Native (Android)" to "Native (Android)",
                 "Offline Thai" to com.jstar.g1companion.download.ZipformerModelSpec.THAI.modelName,
                 "Offline English" to com.jstar.g1companion.download.ZipformerModelSpec.ENGLISH.modelName,
+                "Offline Spanish" to com.jstar.g1companion.download.ZipformerModelSpec.SPANISH.modelName,
                 "Cloud Whisper" to com.jstar.g1companion.note.NoteTranscriber.MODEL_CLOUD_WHISPER
             )
             val selectedModelLabel = modelChoices.firstOrNull { it.second == noteModel }?.first

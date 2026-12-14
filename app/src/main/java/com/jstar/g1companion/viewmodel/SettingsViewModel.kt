@@ -226,6 +226,7 @@ class SettingsViewModel(
     companion object {
         val MODEL_OFFLINE_THAI_ZIPFORMER = com.jstar.g1companion.download.ZipformerModelSpec.THAI.modelName
         val MODEL_OFFLINE_ENGLISH = com.jstar.g1companion.download.ZipformerModelSpec.ENGLISH.modelName
+        val MODEL_OFFLINE_SPANISH = com.jstar.g1companion.download.ZipformerModelSpec.SPANISH.modelName
 
         /** One picker row for every on-device ONNX engine; language picks the 1:1 bundle. */
         const val MODEL_LOCAL_OFFLINE = "Local Offline (ONNX)"

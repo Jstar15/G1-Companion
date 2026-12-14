@@ -1140,6 +1140,103 @@ class NavigateViewModel(
         }
     }
 
+    /**
+     * Renders a 576x136 Dashboard BMP (clock + date + location on the left, live heading-up
+     * street mini-map on the right) and sends it directly to the G1 lenses via `displayBitmap`.
+     */
+    suspend fun showDashboardMapGlance(): Boolean {
+        val g1 = repository.connectedG1 ?: return false
+        val pt = lastGeoPoint ?: resolveLastKnownGeoPoint() ?: return false
+        val route = activeRoutePoints
+        val heading = if (route.size >= 2) computeCurrentTargetBearing(pt) ?: _headingDegrees.value else _headingDegrees.value
+        val bmpBytes = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val lensBmp = tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = 16,
+                size = MiniMapMath.DEFAULT_SIZE,
+                routePoints = route,
+                targetBearingDeg = computeCurrentTargetBearing(pt),
+                viewScale = 0.75f
+            ) ?: return@withContext null
+            try {
+                val now = java.util.Date()
+                val timeText = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(now)
+                val dateText = java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.US).format(now)
+                val label = _ownCue.value?.streetName?.takeIf { it.isNotBlank() } ?: "Live Map"
+                val cardinal = headingToCardinal(heading)
+                com.jstar.g1companion.core.G1BitmapRenderer.createDashboardMapBmp(
+                    miniMap = lensBmp,
+                    timeText = timeText,
+                    dateText = dateText,
+                    locationLabel = label,
+                    headingLabel = "Heading $cardinal ${heading.toInt()}°"
+                )
+            } finally {
+                runCatching { lensBmp.recycle() }
+            }
+        } ?: return false
+        return runCatching {
+            g1.wakeSync()
+            delay(80L)
+            g1.displayBitmap(bmpBytes)
+        }.getOrDefault(false)
+    }
+
+    private fun headingToCardinal(deg: Float): String {
+        val norm = ((deg % 360f) + 360f) % 360f
+        val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        return dirs[((norm + 22.5f) / 45f).toInt() % 8]
+    }
+
+    @Suppress("MissingPermission")
+    private suspend fun resolveLastKnownGeoPoint(): GeoPoint? {
+        val app = getApplication<Application>()
+        val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+            app, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+            app, android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return null
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val providers = buildList {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+        }
+        val bestLast = providers
+            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (bestLast != null) {
+            return GeoPoint(bestLast.latitude, bestLast.longitude).also { lastGeoPoint = it }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            for (provider in providers) {
+                if (!runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)) continue
+                val live = kotlinx.coroutines.withTimeoutOrNull(3_500L) {
+                    kotlinx.coroutines.suspendCancellableCoroutine<android.location.Location?> { cont ->
+                        val signal = android.os.CancellationSignal()
+                        cont.invokeOnCancellation { signal.cancel() }
+                        try {
+                            lm.getCurrentLocation(provider, signal, app.mainExecutor) { loc ->
+                                if (cont.isActive) cont.resumeWith(Result.success(loc))
+                            }
+                        } catch (_: Exception) {
+                            if (cont.isActive) cont.resumeWith(Result.success(null))
+                        }
+                    }
+                }
+                if (live != null) {
+                    return GeoPoint(live.latitude, live.longitude).also { lastGeoPoint = it }
+                }
+            }
+        }
+        return null
+    }
+
     override fun onCleared() {
         com.jstar.g1companion.service.NavigationForegroundService.stop(getApplication())
         stopMapPreview()

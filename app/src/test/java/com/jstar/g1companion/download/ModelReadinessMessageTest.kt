@@ -88,11 +88,12 @@ class ModelReadinessMessageTest {
     }
 
     @Test
-    fun `offline asr specs are the two downloaded models and native needs nothing`() {
-        // The two downloadable offline ASR models are matched by name; anything else (e.g. the
+    fun `offline asr specs are the downloaded models and native needs nothing`() {
+        // Every downloadable offline ASR model is matched by name; anything else (e.g. the
         // on-device "Native (Android)" recogniser) has no download to check.
         assertTrue(ZipformerModelSpec.findByModelName("Offline Thai (Zipformer ONNX)") != null)
         assertTrue(ZipformerModelSpec.findByModelName("Offline English (Parakeet TDT 0.6B ONNX)") != null)
+        assertTrue(ZipformerModelSpec.findByModelName("Offline Spanish (Parakeet TDT 0.6B ONNX)") != null)
         assertNull(ZipformerModelSpec.findByModelName("Native (Android)"))
         assertNull(ZipformerModelSpec.findByModelName("Cloud Whisper"))
         assertNull(ZipformerModelSpec.findByModelName(null))
@@ -105,6 +106,7 @@ class ModelReadinessMessageTest {
         for (name in listOf(
             "Offline Thai (Zipformer ONNX)",
             "Offline English (Parakeet TDT 0.6B ONNX)",
+            "Offline Spanish (Parakeet TDT 0.6B ONNX)",
             ModelReadinessMessage.LOCAL_TRANSLATION_DISPLAY_NAME
         )) {
             assertTrue(ModelReadinessMessage.missing(name).endsWith(suffix))

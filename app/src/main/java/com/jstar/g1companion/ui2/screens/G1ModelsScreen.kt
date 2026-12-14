@@ -33,13 +33,20 @@ import com.jstar.g1companion.ui2.theme.G1Dimens
 import com.jstar.g1companion.ui2.theme.G1Theme
 import com.jstar.g1companion.ui2.theme.G1Type
 
-/** One model row, decoupled from the downloader view-model type. */
+/**
+ * One model row, decoupled from the downloader view-model type.
+ *
+ * [name] stays the downloader's key (the archive file name) because that is what `onDownload`
+ * round-trips; [label] is what the user reads, so an offline bundle can show its model name
+ * ("Offline Spanish (Parakeet TDT 0.6B ONNX)") instead of `sherpa-onnx-...tar.bz2`.
+ */
 data class G1ModelRow(
     val name: String,
     val detail: String,
     val isDownloaded: Boolean,
     val progress: Float,
-    val isDownloading: Boolean
+    val isDownloading: Boolean,
+    val label: String = name
 )
 
 /** `78%` style label or `Ready` / `Download`. */
@@ -105,7 +112,7 @@ fun G1ModelsScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = row.name,
+                                        text = row.label,
                                         style = G1Type.RowLabel,
                                         color = G1Colors.TextPrimary,
                                         maxLines = 1,

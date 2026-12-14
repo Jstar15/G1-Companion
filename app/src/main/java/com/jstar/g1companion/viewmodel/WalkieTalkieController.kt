@@ -70,7 +70,9 @@ class WalkieTalkieController(
         val side: Int,
         val original: String,
         val translated: String,
-        val languageCode: String
+        val languageCode: String,
+        val alternateOriginal: String? = null,
+        val isFlipping: Boolean = false
     )
 
     private class Channel(
@@ -147,6 +149,11 @@ class WalkieTalkieController(
     private val pendingFinals = mutableListOf<FinalCandidate>()
     private val pendingFinalsLock = Any()
     private var arbitrationJob: Job? = null
+    @Volatile private var lastWinnerSideId: Int = -1
+    @Volatile private var lastWinnerAtMs: Long = 0L
+    @Volatile private var whisperArbiterDisabled: Boolean = false
+    private val pendingAlternatesLock = Any()
+    private val pendingAlternates = mutableMapOf<String, String>()
     private val arbiterClient by lazy {
         G1HttpClient.client(connectSec = 6, readSec = 18)
     }
@@ -187,8 +194,11 @@ class WalkieTalkieController(
     }
 
     private fun defaultAsr(language: String): String =
-        if (language == "th") SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
-        else SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER
+        // Any language we ship a 1:1 bundle for gets it (th/en/es); everything else keeps the
+        // historical English default, which is also the cloud path's fallback.
+        com.jstar.g1companion.download.ZipformerModelSpec.ALL
+            .firstOrNull { it.languageCode == language }?.modelName
+            ?: SettingsViewModel.MODEL_OFFLINE_ENGLISH
 
 
     fun setLanguage(id: Int, code: String) {
@@ -210,8 +220,13 @@ class WalkieTalkieController(
     }
 
     fun setMic(source: MicLoopbackController.AudioSource) {
+        val changed = sharedMic != source
         sharedMic = source
         prefs.edit().putString("mergemic", source.name).apply()
+        if (changed && isListening) {
+            stop()
+            start()
+        }
     }
 
     fun swapLanguages() {
@@ -249,6 +264,9 @@ class WalkieTalkieController(
         messages = emptyList()
         synchronized(seenKeysLock) { seenKeys.clear() }
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
+        synchronized(pendingAlternatesLock) { pendingAlternates.clear() }
+        lastWinnerSideId = -1
+        lastWinnerAtMs = 0L
         clearPcmHistory()
         partialA = ""
         partialB = ""
@@ -284,18 +302,25 @@ class WalkieTalkieController(
                 channel.translation.translatedPhrases.collect { phrases ->
                     val fresh = phrases.filter {
                         val key = "${channel.side.id}-${it.id}"
-                        it.translatedText != "Translating..." && !hasSeenKey(key)
+                        // Wait for isFinal so streaming Local ONNX (NLLB) hypotheses don't mark
+                        // the phrase as seen on the very first decoded word and drop the rest.
+                        it.isFinal && it.translatedText != "Translating..." && !hasSeenKey(key)
                     }
                     if (fresh.isNotEmpty()) {
                         markSeenKeys(fresh.map { "${channel.side.id}-${it.id}" })
                         scope.launch(Dispatchers.Main) {
                             messages = messages + fresh.map {
+                                val altKey = "${channel.side.id}|${it.originalText.trim()}"
+                                val altText = synchronized(pendingAlternatesLock) {
+                                    pendingAlternates.remove(altKey)
+                                }
                                 Message(
                                     id = it.id,
                                     side = channel.side.id,
                                     original = it.originalText,
                                     translated = it.translatedText,
-                                    languageCode = channel.side.languageCode
+                                    languageCode = channel.side.languageCode,
+                                    alternateOriginal = altText
                                 )
                             }
                         }
@@ -357,6 +382,7 @@ class WalkieTalkieController(
             mlKitManager = settings.mlKitTranslationManager
         ).apply {
             model = side.translationModel
+            deepSeekApiKey = settings.deepSeekApiKey.value
             maxContextSize = 16
         }
         val transcriber = createTranscriber(side)
@@ -510,6 +536,86 @@ class WalkieTalkieController(
         messages = emptyList()
     }
 
+    /**
+     * Flips a single message bubble to the opposite side (left <-> right) and re-translates it
+     * in place. Uses the losing recognizer's captured transcript ([Message.alternateOriginal]) when
+     * available so a mis-arbitrated utterance can be fixed with one tap.
+     */
+    fun flipMessage(messageId: Long) {
+        val current = messages.firstOrNull { it.id == messageId } ?: return
+        if (current.isFlipping) return
+        val newSideId = if (current.side == 0) 1 else 0
+        val newSide = if (newSideId == 0) sideA else sideB
+        val otherSide = if (newSideId == 0) sideB else sideA
+        val newOriginal = current.alternateOriginal?.takeIf { it.isNotBlank() }
+            ?: current.translated.takeIf { it.isNotBlank() && it != "Translating..." }
+            ?: current.original
+        val nextAlternate = current.original
+
+        messages = messages.map { msg ->
+            if (msg.id == messageId) {
+                msg.copy(
+                    side = newSideId,
+                    languageCode = newSide.languageCode,
+                    original = newOriginal,
+                    translated = "Translating...",
+                    alternateOriginal = nextAlternate,
+                    isFlipping = true
+                )
+            } else msg
+        }
+
+        scope.launch(Dispatchers.IO) {
+            val activeChannel = snapshotChannels().firstOrNull { it.side.id == newSideId }
+            val translated = if (activeChannel != null) {
+                activeChannel.translation.translateOneShot(
+                    text = newOriginal,
+                    sourceLang = newSide.languageCode,
+                    targetLang = otherSide.languageCode
+                )
+            } else {
+                val tempEngine = TranslationEngine(
+                    apiKey = settings.apiKey.value,
+                    scope = scope,
+                    context = appContext,
+                    mlKitManager = settings.mlKitTranslationManager
+                ).apply {
+                    model = newSide.translationModel
+                    deepSeekApiKey = settings.deepSeekApiKey.value
+                }
+                try {
+                    tempEngine.translateOneShot(
+                        text = newOriginal,
+                        sourceLang = newSide.languageCode,
+                        targetLang = otherSide.languageCode
+                    )
+                } finally {
+                    runCatching { tempEngine.release() }
+                }
+            }
+
+            val finalText = translated?.takeIf { it.isNotBlank() } ?: newOriginal
+            withContext(Dispatchers.Main) {
+                messages = messages.map { msg ->
+                    if (msg.id == messageId) {
+                        msg.copy(translated = finalText, isFlipping = false)
+                    } else msg
+                }
+            }
+            if (newSideId == 1 && translated != null) {
+                displayMutex.withLock {
+                    runCatching {
+                        repository.displayManager.showWalkieTranslation(
+                            srcLang = newSide.languageCode,
+                            dstLang = otherSide.languageCode,
+                            text = finalText
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     fun dispose() {
         stop()
         runCatching { languageIdentifier.close() }
@@ -525,13 +631,20 @@ class WalkieTalkieController(
             }
             arbiterMutex.withLock {
                 val now = System.currentTimeMillis()
+                // If the opposite side just won an utterance less than 1.8 s ago, a late final
+                // from the other recognizer on the same shared mic is almost always a cross-language
+                // hallucination of that same speech — drop it instead of emitting a bogus second turn.
+                if (lastWinnerSideId != -1 && lastWinnerSideId != side.id && (now - lastWinnerAtMs) < 1_800L) {
+                    Log.i(TAG, "Dropped late cross-side echo from ${side.name} (${now - lastWinnerAtMs}ms after winner): $text")
+                    return@withLock
+                }
                 synchronized(pendingFinalsLock) {
-                    pendingFinals.removeAll { now - it.atMs > 1_500L }
+                    pendingFinals.removeAll { now - it.atMs > 2_000L }
                     pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
                 }
                 arbitrationJob?.cancel()
                 arbitrationJob = scope.launch {
-                    delay(700L)
+                    delay(1_000L)
                     arbiterMutex.withLock {
                         val candidates = synchronized(pendingFinalsLock) {
                             val snapshot = pendingFinals.toList()
@@ -539,35 +652,59 @@ class WalkieTalkieController(
                             snapshot
                         }
                         if (candidates.isEmpty()) return@withLock
-                        val winner = if (candidates.size >= 2) {
-                            val language = detectAudioLanguage()
-                            Log.i(TAG, "Audio language detected: $language")
-                            candidates.firstOrNull {
-                                sides.firstOrNull { side -> side.id == it.sideId }
-                                    ?.languageCode?.take(2)?.equals(language, true) == true
-                            } ?: fallbackWinner(candidates)
-                        } else {
-                            candidates.firstOrNull()
+                        val arbiterInputs = candidates.map { c ->
+                            val lang = sides.firstOrNull { it.id == c.sideId }?.languageCode ?: ""
+                            WalkieLanguageArbiter.Candidate(
+                                sideId = c.sideId,
+                                languageCode = lang,
+                                text = c.text,
+                                mlKitConfidence = c.confidence
+                            )
                         }
-                        if (winner != null) commitWinner(winner)
+                        val decision = WalkieLanguageArbiter.pickWinner(arbiterInputs)
+                        var winnerCandidate = candidates.firstOrNull { it.sideId == decision?.winner?.sideId }
+                            ?: candidates.firstOrNull()
+                        var runnerUpText = decision?.runnerUp?.text
+
+                        // Only spend an OpenAI Whisper round-trip when linguistic scores are close.
+                        val margin = if (decision != null) decision.winnerScore - decision.runnerUpScore else 0.0
+                        if (candidates.size >= 2 && margin < 0.25) {
+                            val acousticLang = detectAudioLanguage()
+                            if (acousticLang != null) {
+                                Log.i(TAG, "Audio language tie-break: $acousticLang (margin=${"%.2f".format(margin)})")
+                                val acousticMatch = candidates.firstOrNull {
+                                    sides.firstOrNull { s -> s.id == it.sideId }
+                                        ?.languageCode?.take(2)?.equals(acousticLang, true) == true
+                                }
+                                if (acousticMatch != null) {
+                                    winnerCandidate = acousticMatch
+                                    runnerUpText = candidates.firstOrNull { it.sideId != acousticMatch.sideId }?.text
+                                }
+                            }
+                        }
+                        if (winnerCandidate != null) {
+                            lastWinnerSideId = winnerCandidate.sideId
+                            lastWinnerAtMs = winnerCandidate.atMs
+                            Log.i(
+                                TAG,
+                                "Arbiter scores: win=${"%.2f".format(decision?.winnerScore ?: 0.0)} " +
+                                    "alt=${"%.2f".format(decision?.runnerUpScore ?: 0.0)}"
+                            )
+                            commitWinner(winnerCandidate, runnerUpText)
+                        }
                     }
                 }
             }
         }
     }
 
-    private fun fallbackWinner(candidates: List<FinalCandidate>): FinalCandidate? =
-        candidates.firstOrNull {
-            sides.firstOrNull { side -> side.id == it.sideId }
-                ?.languageCode?.startsWith("en") == true
-        } ?: candidates.maxByOrNull { it.confidence }
-
     /**
      * Acoustic language check: send the last few seconds of the shared mic to Whisper and use the
-     * detected language to pick the candidate. This is the only reliable way to reject a model that
-     * transliterates the other language.
+     * detected language to break close ties. Skips automatically if no OpenAI key is configured or
+     * if the key already returned 401/429.
      */
     private suspend fun detectAudioLanguage(): String? {
+        if (whisperArbiterDisabled) return null
         val apiKey = settings.apiKey.value
         if (apiKey.isBlank()) return null
         val pcm = snapshotPcm()
@@ -589,6 +726,9 @@ class WalkieTalkieController(
                 arbiterClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         Log.w(TAG, "Whisper language HTTP ${response.code}")
+                        if (response.code == 401 || response.code == 429) {
+                            whisperArbiterDisabled = true
+                        }
                         return@withContext null
                     }
                     response.body?.string()
@@ -656,11 +796,21 @@ class WalkieTalkieController(
         return header + pcm
     }
 
-    private fun commitWinner(winner: FinalCandidate) {
+    private fun commitWinner(winner: FinalCandidate, runnerUpText: String? = null) {
         val side = sides.firstOrNull { it.id == winner.sideId } ?: return
         val other = sides.firstOrNull { it.id != winner.sideId } ?: return
         val channel = channels.firstOrNull { it.side.id == winner.sideId }
         val otherChannel = channels.firstOrNull { it.side.id == other.id }
+        // Snapshot the losing side's transcript before clearLive() wipes it so tapping the bubble
+        // can flip to the other language cleanly.
+        val capturedAlt = runnerUpText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: otherChannel?.transcriber?.partialTranscript?.value?.trim()?.takeIf { it.isNotEmpty() }
+        if (capturedAlt != null) {
+            synchronized(pendingAlternatesLock) {
+                if (pendingAlternates.size > 64) pendingAlternates.clear()
+                pendingAlternates["${winner.sideId}|${winner.text.trim()}"] = capturedAlt
+            }
+        }
         channel?.translation?.queueTranslation(
             text = winner.text,
             sourceLang = side.languageCode,
@@ -695,15 +845,28 @@ class WalkieTalkieController(
                 }
         }
 
-    private fun createTranscriber(side: Side): TranscriberEngine = when {
-        side.asrModel.startsWith("Native", ignoreCase = true) ->
-            NativeSpeechTranscriber(scope, appContext)
-        side.asrModel == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER ||
-            (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE && side.languageCode == "th") ->
-            SherpaZipformerThaiTranscriber(scope, appContext, ZipformerModelSpec.THAI)
-        side.asrModel == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER ||
-            (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE && side.languageCode == "en") ->
-            SherpaZipformerThaiTranscriber(scope, appContext, ZipformerModelSpec.ENGLISH)
-        else -> CloudWhisperTranscriber(scope, settings.apiKey.value)
+    /**
+     * The 1:1 offline bundle this side should run, or null when it is not on the offline path.
+     *
+     * A stored value is normally a concrete spec name. `"Local Offline (ONNX)"` is the picker label
+     * older builds persisted before the label was resolved to a spec, so it is resolved by language
+     * here — otherwise Spanish/Thai would silently fall through to the cloud engine.
+     */
+    private fun offlineSpecFor(side: Side): ZipformerModelSpec? =
+        ZipformerModelSpec.findByModelName(side.asrModel)
+            ?: if (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE) {
+                ZipformerModelSpec.ALL.firstOrNull { it.languageCode == side.languageCode }
+            } else {
+                null
+            }
+
+    private fun createTranscriber(side: Side): TranscriberEngine {
+        val spec = offlineSpecFor(side)
+        return when {
+            spec != null -> SherpaZipformerThaiTranscriber(scope, appContext, spec)
+            side.asrModel.startsWith("Native", ignoreCase = true) ->
+                NativeSpeechTranscriber(scope, appContext)
+            else -> CloudWhisperTranscriber(scope, settings.apiKey.value)
+        }
     }
 }
