@@ -91,6 +91,11 @@ class AIAssistantViewModel(
     private var lfmInitialized = false
     private var chatTranscriber: TranscriberEngine? = null
     private var chatJob: Job? = null
+    private var chatPartialJob: Job? = null
+    private var utteranceCommitJob: Job? = null
+    private val utteranceLock = Any()
+    private val pendingUtteranceBuffer = StringBuilder()
+    private var queuedUtterance: String? = null
 
     private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
     val messages = _messages.asStateFlow()
@@ -129,14 +134,18 @@ class AIAssistantViewModel(
 
     init {
         settings.apiKey.onEach { aiClient.apiKey = it }.launchIn(viewModelScope)
-        settings.isHighPassEnabled.onEach { liveTranscriptionController.highPassEnabled = it }.launchIn(viewModelScope)
-        settings.isRNNoiseEnabled.onEach { liveTranscriptionController.rnNoiseEnabled = it }.launchIn(viewModelScope)
-        settings.isDeepFilterEnabled.onEach { liveTranscriptionController.deepFilterEnabled = it }.launchIn(viewModelScope)
-        settings.deepFilterStrength.onEach { liveTranscriptionController.deepFilterStrength = it }.launchIn(viewModelScope)
-        settings.isHardwareNSEnabled.onEach { liveTranscriptionController.hardwareNSEnabled = it }.launchIn(viewModelScope)
-        settings.isHardwareAGCEnabled.onEach { liveTranscriptionController.hardwareAGCEnabled = it }.launchIn(viewModelScope)
-        settings.audioGain.onEach { liveTranscriptionController.audioGain = it }.launchIn(viewModelScope)
-        settings.isAdaptiveMicGainEnabled.onEach { liveTranscriptionController.adaptiveMicGainEnabled = it }.launchIn(viewModelScope)
+        // Bind the exact same DSP, VAD, sensitivity, and microphone settings as Live Transcribe
+        // so Companion AI hears speech with identical quality and behaviour.
+        liveTranscriptionController.bindAudioSettings(
+            settings,
+            transcriberRegistry,
+            viewModelScope
+        ) {
+            if (liveTranscriptionController.isListening.value && isChatModel(_selectedModel.value)) {
+                stopSession()
+                startSession()
+            }
+        }
         settings.isAutoAdaptiveAudioEnabled.onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
         settings.isNeuralAdaptiveAudioEnabled.onEach { liveTranscriptionController.neuralAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
         settings.developerMode.onEach { liveTranscriptionController.telemetryEnabled = it }.launchIn(viewModelScope)
@@ -461,42 +470,48 @@ class AIAssistantViewModel(
             return
         }
 
-        // Pick the recogniser that can actually decode the chosen Spoken language. The Thai Zipformer
-        // is Thai-only and ignores sourceLanguage, so "Spoken language: English" with the Thai bundle
-        // selected still transcribed - and therefore answered - in Thai.
+        // Use the exact same speech recogniser the user runs in Live Transcribe (defaults to
+        // Android Native Speech) so transcription quality, speed, and DSP match 1:1. Only fall
+        // back to Native Speech if a single-language Zipformer doesn't match assistantLanguage.
         val language = settings.assistantLanguage.value
-        val preferredModel = when {
-            language.startsWith("th") -> SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
-            language.startsWith("en") -> SettingsViewModel.MODEL_OFFLINE_ENGLISH
-            else -> settings.whisperModel.value
+        val selectedSpeechModel = settings.whisperModel.value
+        val modelToUse = when {
+            selectedSpeechModel == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER && !language.startsWith("th") ->
+                "Native (Android)"
+            selectedSpeechModel == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER && !language.startsWith("en") ->
+                "Native (Android)"
+            else -> selectedSpeechModel
         }
-        val bundle = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(preferredModel)
-        val bundleInstalled = bundle != null &&
-            com.jstar.g1companion.download.ZipformerModelSpec.isDownloaded(getApplication(), bundle)
-        val modelToUse = if (bundleInstalled) preferredModel else settings.whisperModel.value
         val transcriber = transcriberRegistry.resolveTranscriber(modelToUse).apply {
+            model = modelToUse
             apiKey = settings.apiKey.value
             sourceLanguage = language
-            onFinalPhrase = { text ->
-                // Never abort an in-flight local LLM / web-search turn from stray background mic
-                // finals while the assistant is actively thinking or searching.
-                if (chatJob?.isActive != true) {
-                    if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
-                }
+            onFinalPhrase = { rawText ->
+                onChatSpeechFinal(rawText)
             }
         }
         chatTranscriber = transcriber
-        // Pre-warm the local LFM3 GGUF model in the background while the user speaks so the
-        // ~3.5 s model load does not add latency after the first utterance finishes.
+
+        // Stream live partial words into the user bubble and defer utterance commit whenever the
+        // user keeps talking, so natural mid-sentence pauses never cut them off.
+        chatPartialJob?.cancel()
+        chatPartialJob = transcriber.partialTranscript
+            .onEach { partial -> onChatSpeechPartial(partial) }
+            .launchIn(viewModelScope)
+
+        // Pre-warm the local LFM2 GGUF model at background CPU priority so the ~1.5 s model load
+        // never competes with microphone capture or speech recognition.
         if (localLfm) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val modelFile = java.io.File(
-                    getApplication<Application>().filesDir,
-                    com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME
-                )
-                lfmInitialized = true
-                if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
-                    lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
+                withBackgroundPriority {
+                    val modelFile = java.io.File(
+                        getApplication<Application>().filesDir,
+                        com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME
+                    )
+                    lfmInitialized = true
+                    if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
+                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 3)
+                    }
                 }
             }
         }
@@ -560,8 +575,10 @@ class AIAssistantViewModel(
             return
         }
         val history = synchronized(messageLock) {
-            val turns = _messages.value.takeLast(com.jstar.g1companion.assistant.Lfm3ChatProtocol.MAX_HISTORY_TURNS)
-            _messages.value = _messages.value + AIChatMessage(isUser = true, text = trimmed)
+            val turns = _messages.value
+                .filterNot { it.id == pendingUserMessageId }
+                .takeLast(com.jstar.g1companion.assistant.Lfm3ChatProtocol.MAX_HISTORY_TURNS)
+            finalizePendingUserBubbleLocked(trimmed)
             turns.map {
                 com.jstar.g1companion.assistant.Lfm3ChatProtocol.Turn(
                     role = if (it.isUser) "user" else "assistant",
@@ -590,7 +607,9 @@ class AIAssistantViewModel(
                 lfmInitialized = true
                 if (!lfmLlama.isLoaded(modelFile.absolutePath)) {
                     _statusText.value = "Loading LFM2-1.2B..."
-                    val loaded = lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 4)
+                    val loaded = withBackgroundPriority {
+                        lfmLlama.load(modelFile.absolutePath, nCtx = 2048, nThreads = 3)
+                    }
                     if (!loaded) {
                         _errorMessage.value = "Failed to load LFM2-1.2B model. Try re-downloading in Settings \u2192 Speech Models."
                         return@launch
@@ -615,23 +634,25 @@ class AIAssistantViewModel(
                     val roundBuffer = StringBuilder()
                     var lastStreamedVisible = ""
 
-                    val raw = lfmLlama.generate(
-                        prompt = prompt,
-                        clearMemory = isFirstRound
-                    ) { piece ->
-                        roundBuffer.append(piece)
-                        val visible = com.jstar.g1companion.assistant.Lfm3ChatProtocol
-                            .stripHiddenBlocks(roundBuffer.toString())
-                        if (visible.isNotEmpty() && visible != lastStreamedVisible) {
-                            lastStreamedVisible = visible
-                            _streamingResponse.value = visible
-                            if (settings.streamToGlasses.value) {
-                                runCatching {
-                                    repository.displayManager.streamAIResponse(visible, isFinal = false)
+                    val raw = withBackgroundPriority {
+                        lfmLlama.generate(
+                            prompt = prompt,
+                            clearMemory = isFirstRound
+                        ) { piece ->
+                            roundBuffer.append(piece)
+                            val visible = com.jstar.g1companion.assistant.Lfm3ChatProtocol
+                                .stripHiddenBlocks(roundBuffer.toString())
+                            if (visible.isNotEmpty() && visible != lastStreamedVisible) {
+                                lastStreamedVisible = visible
+                                _streamingResponse.value = visible
+                                if (settings.streamToGlasses.value) {
+                                    runCatching {
+                                        repository.displayManager.streamAIResponse(visible, isFinal = false)
+                                    }
                                 }
                             }
+                            true
                         }
-                        true
                     }
 
                     val parsed = com.jstar.g1companion.assistant.Lfm3ChatProtocol.parseResponse(raw)
@@ -689,7 +710,105 @@ class AIAssistantViewModel(
                 } else {
                     "Double-tap Left TouchBar or tap Start"
                 }
+                dispatchNextQueuedUtterance()
             }
+        }
+    }
+
+    /** Runs [block] at Android background CPU priority so real-time mic capture & ASR never starve. */
+    private inline fun <T> withBackgroundPriority(block: () -> T): T {
+        val tid = android.os.Process.myTid()
+        val prev = runCatching { android.os.Process.getThreadPriority(tid) }.getOrNull()
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+        return try {
+            block()
+        } finally {
+            if (prev != null) {
+                runCatching { android.os.Process.setThreadPriority(prev) }
+            }
+        }
+    }
+
+    /** Live partial speech from the active chat transcriber: keep the user bubble live and pause commit. */
+    private fun onChatSpeechPartial(partial: String) {
+        val cleanPartial = partial.trim()
+        if (cleanPartial.isEmpty()) return
+        // User is actively speaking — cancel any pending pause timer so we never cut them off mid-sentence.
+        utteranceCommitJob?.cancel()
+        val preview = synchronized(utteranceLock) {
+            val buffered = pendingUtteranceBuffer.toString().trim()
+            if (buffered.isEmpty()) cleanPartial else "$buffered $cleanPartial"
+        }
+        upsertPendingUserBubble(preview)
+        if (chatJob?.isActive != true) {
+            _statusText.value = "Listening..."
+        }
+    }
+
+    /** Finalized speech fragment: stitch across brief natural pauses before dispatching to the AI. */
+    private fun onChatSpeechFinal(rawText: String) {
+        val clean = rawText.trim()
+        if (clean.isEmpty() || com.jstar.g1companion.utils.TranscriptProcessor.isGibberish(clean)) return
+        val combined = synchronized(utteranceLock) {
+            if (pendingUtteranceBuffer.isNotEmpty()) pendingUtteranceBuffer.append(' ')
+            pendingUtteranceBuffer.append(clean)
+            pendingUtteranceBuffer.toString().trim()
+        }
+        upsertPendingUserBubble(combined)
+        utteranceCommitJob?.cancel()
+        utteranceCommitJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(1200L)
+            val toSend = synchronized(utteranceLock) {
+                val text = pendingUtteranceBuffer.toString().trim()
+                pendingUtteranceBuffer.clear()
+                text
+            }
+            if (toSend.isEmpty()) return@launch
+            if (chatJob?.isActive == true) {
+                synchronized(utteranceLock) {
+                    queuedUtterance = listOfNotNull(queuedUtterance, toSend).joinToString(" ")
+                }
+            } else {
+                if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(toSend) else askDeepSeek(toSend)
+            }
+        }
+    }
+
+    private fun dispatchNextQueuedUtterance() {
+        val next = synchronized(utteranceLock) {
+            val q = queuedUtterance?.trim()?.takeIf { it.isNotEmpty() }
+            queuedUtterance = null
+            q
+        } ?: return
+        viewModelScope.launch {
+            if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(next) else askDeepSeek(next)
+        }
+    }
+
+    private fun upsertPendingUserBubble(text: String) {
+        synchronized(messageLock) {
+            val id = pendingUserMessageId
+            if (id != null) {
+                _messages.value = _messages.value.map { msg ->
+                    if (msg.id == id) msg.copy(text = text) else msg
+                }
+            } else {
+                val msg = AIChatMessage(isUser = true, text = text)
+                pendingUserMessageId = msg.id
+                _messages.value = _messages.value + msg
+            }
+        }
+    }
+
+    private fun finalizePendingUserBubbleLocked(finalText: String) {
+        val id = pendingUserMessageId
+        if (id != null) {
+            _messages.value = _messages.value.map { msg ->
+                if (msg.id == id) msg.copy(text = finalText) else msg
+            }
+            pendingUserMessageId = null
+        } else {
+            _messages.value = _messages.value + AIChatMessage(isUser = true, text = finalText)
         }
     }
 
@@ -705,8 +824,10 @@ class AIAssistantViewModel(
             return
         }
         val history = synchronized(messageLock) {
-            val turns = _messages.value.takeLast(com.jstar.g1companion.translator.DeepSeekChat.MAX_HISTORY_TURNS)
-            _messages.value = _messages.value + AIChatMessage(isUser = true, text = trimmed)
+            val turns = _messages.value
+                .filterNot { it.id == pendingUserMessageId }
+                .takeLast(com.jstar.g1companion.translator.DeepSeekChat.MAX_HISTORY_TURNS)
+            finalizePendingUserBubbleLocked(trimmed)
             turns.map { it.isUser to it.text }
         }
         _errorMessage.value = null
@@ -796,6 +917,11 @@ class AIAssistantViewModel(
     }
 
     private fun resetChatHistory() {
+        utteranceCommitJob?.cancel()
+        synchronized(utteranceLock) {
+            pendingUtteranceBuffer.clear()
+            queuedUtterance = null
+        }
         synchronized(messageLock) {
             pendingUserMessageId = null
             activeTurnUserMessageId = null
@@ -807,6 +933,14 @@ class AIAssistantViewModel(
     fun stopSession() {
         val source = liveTranscriptionController.activeSource
         liveTranscriptionController.stopListening()
+        chatPartialJob?.cancel()
+        chatPartialJob = null
+        utteranceCommitJob?.cancel()
+        utteranceCommitJob = null
+        synchronized(utteranceLock) {
+            pendingUtteranceBuffer.clear()
+            queuedUtterance = null
+        }
         // Return the controller to the realtime socket so the next session behaves normally.
         if (chatTranscriber != null) {
             chatTranscriber?.onFinalPhrase = null
