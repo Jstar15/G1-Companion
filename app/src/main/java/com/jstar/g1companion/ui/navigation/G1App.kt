@@ -417,6 +417,11 @@ fun G1App(
                         Log.i("G1Shortcuts", "Ignored paired L+R 0xF5-00 firmware idle-exit (${sinceLeft}ms after L)")
                         return@collect
                     }
+                    val sinceModeStart = System.currentTimeMillis() - repository.displayManager.lastNativeModeStartMs
+                    if (sinceModeStart in 0L..1_500L) {
+                        Log.i("G1Shortcuts", "Ignored firmware mode-entry 0xF5-00 (${sinceModeStart}ms after mode start)")
+                        return@collect
+                    }
                 }
                 if (event is com.jstar.g1companion.core.G1Event.CloseDashboard) {
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,

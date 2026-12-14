@@ -33,6 +33,11 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     @Volatile
     private var displayMode: DisplayMode = DisplayMode.LEGACY
 
+    /** Timestamp of the most recent native mode start; used to ignore firmware's mode-entry 0xF5-00 echo. */
+    @Volatile
+    var lastNativeModeStartMs: Long = 0L
+        private set
+
     private var nativeHeartbeatJob: Job? = null
     private var nativeRenderJob: Job? = null
     private var lastTopText: String = ""
@@ -345,6 +350,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     suspend fun startNativeTranslateMode(srcLang: String, dstLang: String) {
         walkieHold = false
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_TRANSLATE
         currentTranslateTargetLang = dstLang
         currentTranslateSourceLang = srcLang
@@ -627,6 +633,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeTranscribeMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_TRANSCRIBE
         transcribeInitialized = false
         lastTranscribePair = null
@@ -688,6 +695,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeAIMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_AI
         lastAIText = ""
         aiLatestFullText = ""
@@ -888,6 +896,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     suspend fun startNativeNavigateMode() {
         cancelAllModeJobs()
+        lastNativeModeStartMs = System.currentTimeMillis()
         displayMode = DisplayMode.NATIVE_NAVIGATE
         lastNavCue = null
         while (pendingNavCue.tryReceive().isSuccess) {}
