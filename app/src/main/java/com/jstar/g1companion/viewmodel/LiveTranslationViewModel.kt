@@ -279,7 +279,7 @@ class LiveTranslationViewModel(
                         if (settings.hudShowOriginal.value) {
                             repository.displayManager.updateTranslateOriginal(phrase.originalText)
                         }
-                        if (phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
+                        if (phrase.isFinal && phrase.translatedText != "Translating..." && phrase.id !in sentToGlassesIds) {
                             repository.displayManager.updateTranslateResult(
                                 phrase.translatedText,
                                 isSpeakerChange = phrase.isSpeakerChange

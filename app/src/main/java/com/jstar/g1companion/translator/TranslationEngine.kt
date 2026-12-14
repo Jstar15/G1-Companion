@@ -30,7 +30,8 @@ data class TranslatedPhrase(
     val translatedText: String,
     val confidence: String,
     val id: Long = System.nanoTime(),
-    val isSpeakerChange: Boolean = false
+    val isSpeakerChange: Boolean = false,
+    val isFinal: Boolean = true
 )
 
 class TranslationEngine(
@@ -278,7 +279,7 @@ class TranslationEngine(
         }
         lastQueuedTimestampMs = nowMs
 
-        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = isTurnChange)
+        val phrase = TranslatedPhrase(trimmedText, "Translating...", "low", isSpeakerChange = isTurnChange, isFinal = false)
         _translatedPhrases.value = _translatedPhrases.value + phrase
 
         val gen = clearGeneration.get()
@@ -316,7 +317,7 @@ class TranslationEngine(
                 localTranslationCache[cacheKey] = translatedText
                 _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                     if (phrase.id == request.phraseId) {
-                        phrase.copy(translatedText = translatedText, confidence = "high")
+                        phrase.copy(translatedText = translatedText, confidence = "high", isFinal = true)
                     } else phrase
                 }
                 synchronized(contextLock) {
@@ -380,7 +381,7 @@ class TranslationEngine(
                                 localTranslationCache[cacheKey] = cleaned
                                 _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                                     if (phrase.id == request.phraseId) {
-                                        phrase.copy(translatedText = cleaned, confidence = "high")
+                                        phrase.copy(translatedText = cleaned, confidence = "high", isFinal = true)
                                     } else phrase
                                 }
                                 synchronized(contextLock) {
@@ -398,7 +399,7 @@ class TranslationEngine(
                                     lastLocalPartialAtMs = now
                                     _translatedPhrases.value = _translatedPhrases.value.map { phrase ->
                                         if (phrase.id == request.phraseId) {
-                                            phrase.copy(translatedText = translatedText)
+                                            phrase.copy(translatedText = translatedText, isFinal = false)
                                         } else phrase
                                     }
                                 }
@@ -620,7 +621,8 @@ class TranslationEngine(
                     phrase.copy(
                         translatedText = dedupedTranslation,
                         confidence = confidence,
-                        isSpeakerChange = speakerChanged
+                        isSpeakerChange = speakerChanged,
+                        isFinal = true
                     )
 
                 // Apply the correction to the line immediately preceding THIS request, but only once
