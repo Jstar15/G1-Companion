@@ -115,18 +115,9 @@ fun G1App(
     // Push the dashboard panel flags once the glasses are connected, so the lens knows which
     // panels to draw instead of waiting on data it will never get.
     val dashCtx = androidx.compose.ui.platform.LocalContext.current
-    val headUpNewsScope = androidx.compose.runtime.rememberCoroutineScope()
-    val headUpNewsController = androidx.compose.runtime.remember {
-        com.jstar.g1companion.dashboard.HeadUpNewsController(
-            context = dashCtx.applicationContext,
-            repository = repository,
-            scope = headUpNewsScope
-        )
-    }
     val dashboardConnected by repository.isConnected.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
-            headUpNewsController.prewarmIfEnabled()
             kotlinx.coroutines.delay(2_500)
             // Never blast Dashboard layout/nudge frames over an active Translate/Transcribe/AI/Navigate session.
             if (repository.displayManager.isInNativeMode()) return@LaunchedEffect
@@ -204,6 +195,18 @@ fun G1App(
 
     val walkieScope = androidx.compose.runtime.rememberCoroutineScope()
     val walkieContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val headUpNewsController = androidx.compose.runtime.remember {
+        com.jstar.g1companion.dashboard.HeadUpNewsController(
+            context = walkieContext,
+            repository = repository,
+            scope = walkieScope,
+            onShowMapGlance = { navigateViewModel.showDashboardMapGlance() },
+            isActiveNavigationRunning = { navigateViewModel.hasActiveNavigation() }
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
+        headUpNewsController.onConnectedChanged(dashboardConnected)
+    }
     val walkieController = androidx.compose.runtime.remember {
         com.jstar.g1companion.viewmodel.WalkieTalkieController(
             appContext = walkieContext,
@@ -1220,16 +1223,22 @@ fun G1App(
                 config = config,
                 previewHeadline = previewHeadline,
                 isLoadingNews = isLoadingNews,
-                newsStatus = newsStatus,
+                widgetStatus = newsStatus,
                 onChange = { updated ->
                     val modeChanged = updated.mode != config.mode
                     val sourceChanged = updated.newsSource != config.newsSource
+                    val widgetChanged = updated.widget != config.widget
+                    val rotationChanged = updated.newsRotation != config.newsRotation
                     val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
                     val newsDisabledNow = !updated.newsEnabled && config.newsEnabled
                     config = updated
                     prefs.save(updated)
+                    if (widgetChanged) newsStatus = null
                     if (newsDisabledNow) {
                         headUpNewsController.clearFromGlasses()
+                    }
+                    if (rotationChanged || widgetChanged || sourceChanged) {
+                        headUpNewsController.syncAutoRotate()
                     }
                     if (modeChanged) {
                         dashboardScope.launch {
@@ -1255,17 +1264,20 @@ fun G1App(
                             )
                         }
                     }
-                    if (sourceChanged || newsEnabledNow) {
+                    if (updated.newsEnabled && (sourceChanged || newsEnabledNow)) {
                         dashboardScope.launch {
                             isLoadingNews = true
                             newsStatus = null
-                            previewHeadline = headUpNewsController.nextPreview(
+                            val item = headUpNewsController.nextPreview(
                                 source = updated.newsSource,
                                 forceRefresh = sourceChanged
                             )
+                            previewHeadline = item
                             isLoadingNews = false
-                            if (previewHeadline == null) {
+                            if (item == null) {
                                 newsStatus = "Could not load headlines (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendHeadlineToGlasses(item)
                             }
                         }
                     }
@@ -1281,7 +1293,7 @@ fun G1App(
                         }
                     }
                 },
-                onTestOnGlasses = {
+                onTestNewsOnGlasses = {
                     dashboardScope.launch {
                         isLoadingNews = true
                         newsStatus = null
@@ -1293,6 +1305,16 @@ fun G1App(
                             repository.connectedG1 == null -> "Connect the glasses first to test"
                             headUpNewsController.sendHeadlineToGlasses(item) -> "Sent to glasses"
                             else -> "Failed to send to glasses"
+                        }
+                    }
+                },
+                onTestMapOnGlasses = {
+                    dashboardScope.launch {
+                        newsStatus = "Rendering mini-map…"
+                        newsStatus = when {
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.triggerMapTest() -> "Mini-map sent to glasses"
+                            else -> "Could not get GPS location (enable location permission)"
                         }
                     }
                 },

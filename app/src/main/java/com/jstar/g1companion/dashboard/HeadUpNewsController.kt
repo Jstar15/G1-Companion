@@ -7,22 +7,28 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Writes rotating news headlines directly into the G1's native right-hand Dashboard Quick Note
- * panel (`0x1E` slot 1 — the panel that defaults to "Greeting / No quick note yet"), followed by
- * a `22 05` display nudge.
+ * Drives the Dashboard widget on the G1 glasses:
+ * - [DashboardWidget.NEWS]: writes rotating headlines into the native right-hand Quick Note panel
+ *   (`0x1E` slot 1 + `22 05` nudge) on look-up and optionally on a configurable timer.
+ * - [DashboardWidget.MAP]: shows a live heading-up GPS mini-map glance on look-up (`OpenDashboard`)
+ *   and cleanly dismisses it on look-down (`CloseDashboard`).
+ * - [DashboardWidget.QUICK_NOTE]: leaves the firmware's default Quick Note panel untouched.
  *
- * Each look-up (`OpenDashboard`, `0xF5 1E`) rotates to a fresh story inside the real firmware
- * Dashboard without drawing any overlay, and stays out of the way during active native modes.
+ * Always stays out of the way whenever a real native mode (Translate, Transcribe, AI, Teleprompt,
+ * or active Navigate) is running.
  */
 class HeadUpNewsController(
     context: Context,
     private val repository: G1Repository,
     private val scope: CoroutineScope,
+    private val onShowMapGlance: suspend () -> Boolean = { false },
+    private val isActiveNavigationRunning: () -> Boolean = { false },
     private val newsService: DashboardNewsService = DashboardNewsService()
 ) {
     companion object {
@@ -34,7 +40,20 @@ class HeadUpNewsController(
     private val sendMutex = Mutex()
     private var seq: Int = 0x40
     @Volatile private var hasSeeded: Boolean = false
+    @Volatile private var isShowingMapGlance: Boolean = false
     private var activeJob: Job? = null
+    private var autoRotateJob: Job? = null
+
+    fun onConnectedChanged(connected: Boolean) {
+        if (!connected) {
+            autoRotateJob?.cancel()
+            autoRotateJob = null
+            isShowingMapGlance = false
+            return
+        }
+        prewarmIfEnabled()
+        syncAutoRotate()
+    }
 
     fun prewarmIfEnabled() {
         val cfg = prefs.load()
@@ -51,42 +70,79 @@ class HeadUpNewsController(
         }
     }
 
+    /** Starts or stops the background auto-cycle timer according to the saved Dashboard config. */
+    fun syncAutoRotate() {
+        autoRotateJob?.cancel()
+        autoRotateJob = null
+        val cfg = prefs.load()
+        val intervalSec = cfg.newsRotation.seconds
+        if (!cfg.newsEnabled || intervalSec <= 0 || repository.connectedG1 == null) return
+
+        autoRotateJob = scope.launch(Dispatchers.IO) {
+            Log.i(TAG, "Auto-rotate news timer started (every ${intervalSec}s, source=${cfg.newsSource.label})")
+            while (isActive && repository.connectedG1 != null) {
+                delay(intervalSec * 1_000L)
+                val latest = prefs.load()
+                if (!latest.newsEnabled || latest.newsRotation.seconds <= 0) break
+                if (repository.displayManager.isInNativeMode()) continue
+                rotateNewsOnce(latest.newsSource)
+            }
+        }
+    }
+
     fun onHeadUp() {
         val cfg = prefs.load()
-        if (!cfg.newsEnabled) return
-        if (repository.displayManager.isInNativeMode()) {
-            Log.d(TAG, "Skipped head-up news rotation (native mode active)")
+        if (repository.connectedG1 == null) return
+        if (repository.displayManager.isInNativeMode() && !isShowingMapGlance) {
+            Log.d(TAG, "Skipped head-up widget (native mode active)")
             return
         }
-        if (repository.connectedG1 == null) return
 
-        activeJob?.cancel()
-        activeJob = scope.launch(Dispatchers.IO) {
-            var next = newsService.nextCached(cfg.newsSource)
-            val stale = newsService.isCacheStale(cfg.newsSource)
-            if (next == null) {
-                next = newsService.nextHeadline(cfg.newsSource)
-            } else if (stale) {
-                scope.launch(Dispatchers.IO) { newsService.refresh(cfg.newsSource) }
+        when (cfg.widget) {
+            DashboardWidget.NEWS -> {
+                activeJob?.cancel()
+                activeJob = scope.launch(Dispatchers.IO) {
+                    rotateNewsOnce(cfg.newsSource)
+                }
             }
-            if (next == null) {
-                Log.w(TAG, "No headlines available for ${cfg.newsSource.label}")
-                return@launch
+            DashboardWidget.MAP -> {
+                activeJob?.cancel()
+                activeJob = scope.launch(Dispatchers.IO) {
+                    delay(120L)
+                    if (repository.displayManager.isInNativeMode() && !isShowingMapGlance) return@launch
+                    val ok = runCatching { onShowMapGlance() }.getOrDefault(false)
+                    if (ok) {
+                        isShowingMapGlance = true
+                        Log.i(TAG, "Displayed Dashboard Map glance on look-up")
+                    }
+                }
             }
-            if (repository.displayManager.isInNativeMode()) return@launch
-            sendHeadlineToGlasses(next)
+            DashboardWidget.QUICK_NOTE -> Unit
         }
     }
 
     fun onHeadDown() {
         activeJob?.cancel()
         activeJob = null
+        if (isShowingMapGlance) {
+            isShowingMapGlance = false
+            if (!isActiveNavigationRunning() && repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.stopNativeMode()
+                Log.d(TAG, "Dismissed Dashboard Map glance on look-down")
+            }
+        }
     }
 
     fun clearFromGlasses() {
         activeJob?.cancel()
         activeJob = null
+        autoRotateJob?.cancel()
+        autoRotateJob = null
         hasSeeded = false
+        if (isShowingMapGlance && !isActiveNavigationRunning() && repository.displayManager.isNavigateModeActive()) {
+            isShowingMapGlance = false
+            repository.displayManager.stopNativeMode()
+        }
         val g1 = repository.connectedG1 ?: return
         scope.launch(Dispatchers.IO) {
             sendMutex.withLock {
@@ -99,6 +155,12 @@ class HeadUpNewsController(
         }
     }
 
+    suspend fun triggerMapTest(): Boolean {
+        val ok = runCatching { onShowMapGlance() }.getOrDefault(false)
+        if (ok) isShowingMapGlance = true
+        return ok
+    }
+
     suspend fun nextPreview(source: NewsFeedSource, forceRefresh: Boolean = false): DashboardNewsService.RotatedHeadline? {
         if (forceRefresh) {
             newsService.refresh(source, force = true)
@@ -107,6 +169,22 @@ class HeadUpNewsController(
     }
 
     fun peekCurrent(): DashboardNewsService.RotatedHeadline? = newsService.peekCurrent()
+
+    private suspend fun rotateNewsOnce(source: NewsFeedSource) {
+        var next = newsService.nextCached(source)
+        val stale = newsService.isCacheStale(source)
+        if (next == null) {
+            next = newsService.nextHeadline(source)
+        } else if (stale) {
+            scope.launch(Dispatchers.IO) { newsService.refresh(source) }
+        }
+        if (next == null) {
+            Log.w(TAG, "No headlines available for ${source.label}")
+            return
+        }
+        if (repository.displayManager.isInNativeMode()) return
+        sendHeadlineToGlasses(next)
+    }
 
     /**
      * Writes the headline into the G1's native right-hand Quick Note panel (`0x1E` slot 1)

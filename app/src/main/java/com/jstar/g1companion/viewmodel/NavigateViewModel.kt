@@ -1140,6 +1140,70 @@ class NavigateViewModel(
         }
     }
 
+    /**
+     * Renders a heading-up mini-map of the user's current GPS location (or active route) and
+     * pushes it to the G1 glasses via native Navigate mode (`0x0A sub=0x02`) for the Dashboard
+     * Map widget on look-up.
+     */
+    suspend fun showDashboardMapGlance(): Boolean {
+        if (repository.connectedG1 == null) return false
+        val pt = lastGeoPoint ?: resolveLastKnownGeoPoint() ?: return false
+        val route = activeRoutePoints
+        val heading = if (route.size >= 2) computeCurrentTargetBearing(pt) ?: _headingDegrees.value else _headingDegrees.value
+        val lensBmp = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            tileMiniMapFetcher.renderHeadingUpMiniMap(
+                location = pt,
+                headingDegrees = heading,
+                zoom = 16,
+                size = MiniMapMath.DEFAULT_SIZE,
+                routePoints = route,
+                targetBearingDeg = computeCurrentTargetBearing(pt),
+                viewScale = 0.75f
+            )
+        } ?: return false
+        return try {
+            val rle = MiniMapRenderer.toG1RleBytes(lensBmp)
+            if (!repository.displayManager.isNavigateModeActive()) {
+                repository.displayManager.startNativeNavigateMode()
+                delay(180L)
+            }
+            repository.displayManager.updateNavigateMiniMap(rle)
+            val cue = _ownCue.value
+            val label = cue?.streetName?.takeIf { it.isNotBlank() } ?: "Current Location"
+            repository.displayManager.updateNavigateTurn(
+                NavigationCue(
+                    turnIcon = cue?.turnIcon ?: com.jstar.g1companion.core.G1TurnIcon.STRAIGHT,
+                    distanceValue = cue?.distanceValue ?: 0,
+                    distanceUnit = cue?.distanceUnit ?: com.jstar.g1companion.core.G1DistanceUnit.METERS,
+                    streetName = label,
+                    etaText = cue?.etaText.orEmpty(),
+                    remainingDistanceText = cue?.remainingDistanceText.orEmpty(),
+                    rawInstruction = label
+                )
+            )
+            true
+        } finally {
+            runCatching { lensBmp.recycle() }
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private fun resolveLastKnownGeoPoint(): GeoPoint? {
+        val app = getApplication<Application>()
+        val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+            app, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+            app, android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return null
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        val best = providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time } ?: return null
+        return GeoPoint(best.latitude, best.longitude).also { lastGeoPoint = it }
+    }
+
     override fun onCleared() {
         com.jstar.g1companion.service.NavigationForegroundService.stop(getApplication())
         stopMapPreview()

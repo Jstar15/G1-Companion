@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,52 +25,77 @@ import androidx.compose.ui.unit.dp
 import com.jstar.g1companion.dashboard.DashboardConfig
 import com.jstar.g1companion.dashboard.DashboardDisplayMode
 import com.jstar.g1companion.dashboard.DashboardNewsService
+import com.jstar.g1companion.dashboard.DashboardWidget
 import com.jstar.g1companion.dashboard.NewsFeedSource
+import com.jstar.g1companion.dashboard.NewsRotationInterval
 import com.jstar.g1companion.ui2.components.G1Group
 import com.jstar.g1companion.ui2.components.G1GroupDivider
 import com.jstar.g1companion.ui2.components.G1HelperText
+import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1ListRow
 import com.jstar.g1companion.ui2.components.G1PrimaryAction
 import com.jstar.g1companion.ui2.components.G1Scaffold
 import com.jstar.g1companion.ui2.components.G1SectionHeader
-import com.jstar.g1companion.ui2.components.G1Switch
 import com.jstar.g1companion.ui2.components.g1Pressable
 import com.jstar.g1companion.ui2.theme.G1Colors
 import com.jstar.g1companion.ui2.theme.G1Dimens
 import com.jstar.g1companion.ui2.theme.G1Theme
 import com.jstar.g1companion.ui2.theme.G1Type
 
+private enum class DashboardPicker { NewsSource, NewsRotation }
+
 /**
- * Dashboard settings: firmware lens layout (Full / Dual / Minimal) plus optional Head-Up News
- * Card (`0x4E`) that rotates free public news headlines whenever you look up.
+ * Dashboard settings matching the Even Realities Dashboard layout:
+ * - Display Mode (Full / Dual / Minimal)
+ * - Widget Selection (Quick Note / News / Map) with native icons
+ * - Per-widget options (News source, auto-change interval, live preview & glasses test; Map glance test)
  */
 @Composable
 fun G1DashboardSettingsScreen(
     config: DashboardConfig,
     previewHeadline: DashboardNewsService.RotatedHeadline? = null,
     isLoadingNews: Boolean = false,
-    newsStatus: String? = null,
+    widgetStatus: String? = null,
     onChange: (DashboardConfig) -> Unit,
     onNextHeadline: () -> Unit = {},
-    onTestOnGlasses: () -> Unit = {},
+    onTestNewsOnGlasses: () -> Unit = {},
+    onTestMapOnGlasses: () -> Unit = {},
     onBack: () -> Unit
 ) {
-    var pickingSource by remember { mutableStateOf(false) }
+    var activePicker by remember { mutableStateOf<DashboardPicker?>(null) }
 
-    if (pickingSource) {
-        G1SingleSelectScreen(
-            title = "News Source",
-            options = NewsFeedSource.entries.map { it.label },
-            selected = config.newsSource.label,
-            onSelect = { label ->
-                val chosen = NewsFeedSource.entries.firstOrNull { it.label == label }
-                    ?: NewsFeedSource.MIX
-                onChange(config.copy(newsSource = chosen))
-                pickingSource = false
-            },
-            onBack = { pickingSource = false }
-        )
-        return
+    when (activePicker) {
+        DashboardPicker.NewsSource -> {
+            G1SingleSelectScreen(
+                title = "News Source",
+                options = NewsFeedSource.entries.map { it.label },
+                selected = config.newsSource.label,
+                onSelect = { label ->
+                    val chosen = NewsFeedSource.entries.firstOrNull { it.label == label }
+                        ?: NewsFeedSource.MIX
+                    onChange(config.copy(newsSource = chosen))
+                    activePicker = null
+                },
+                onBack = { activePicker = null }
+            )
+            return
+        }
+        DashboardPicker.NewsRotation -> {
+            G1SingleSelectScreen(
+                title = "Auto-Change Interval",
+                options = NewsRotationInterval.entries.map { it.label },
+                selected = config.newsRotation.label,
+                onSelect = { label ->
+                    val chosen = NewsRotationInterval.entries.firstOrNull { it.label == label }
+                        ?: NewsRotationInterval.LOOK_UP_ONLY
+                    onChange(config.copy(newsRotation = chosen))
+                    activePicker = null
+                },
+                onBack = { activePicker = null }
+            )
+            return
+        }
+        null -> Unit
     }
 
     G1Theme {
@@ -114,127 +139,181 @@ fun G1DashboardSettingsScreen(
                     }
                 }
 
-                G1HelperText(
-                    if (config.mode == DashboardDisplayMode.MINIMAL) {
-                        "Minimal shows the status panel only."
-                    } else {
-                        "Full shows the status panel and the dashboard widget; Dual uses the " +
-                            "two-panel layout."
-                    }
-                )
-
-                G1SectionHeader("Head-Up News Feed")
-                G1Group {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = G1Dimens.RowHeight)
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Show news on look-up",
-                            style = G1Type.RowLabel,
-                            color = G1Colors.TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        G1Switch(
-                            checked = config.newsEnabled,
-                            onCheckedChange = { enabled ->
-                                onChange(config.copy(newsEnabled = enabled))
+                if (config.mode != DashboardDisplayMode.MINIMAL) {
+                    G1SectionHeader("Widget Selection")
+                    G1Group {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            DashboardWidget.entries.forEach { widget ->
+                                val selected = config.widget == widget
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(88.dp)
+                                        .background(
+                                            if (selected) G1Colors.SelectedSegment else G1Colors.Surface,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .g1Pressable { onChange(config.copy(widget = widget)) }
+                                        .padding(vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    G1Icon(
+                                        name = when (widget) {
+                                            DashboardWidget.QUICK_NOTE -> "icon_quick_note"
+                                            DashboardWidget.NEWS -> "icon_news"
+                                            DashboardWidget.MAP -> "icon_min_map"
+                                        },
+                                        modifier = Modifier.size(G1Dimens.RowIcon),
+                                        tint = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
+                                    )
+                                    Text(
+                                        text = widget.label,
+                                        style = G1Type.RowValue,
+                                        color = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
+                                    )
+                                }
                             }
-                        )
+                        }
                     }
-                    G1GroupDivider()
-                    G1ListRow(
-                        label = "News source",
-                        value = config.newsSource.label,
-                        showChevron = true,
-                        onClick = { pickingSource = true }
-                    )
-                }
 
-                G1HelperText(
-                    "Sends a fresh headline into the glasses' native right-hand Dashboard " +
-                        "notification panel each time you look up (replaces the previous one so " +
-                        "they never pile up)."
-                )
-
-                G1SectionHeader("Preview")
-                G1Group {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (isLoadingNews) {
-                            Text(
-                                text = "Fetching headlines…",
-                                style = G1Type.RowValue,
-                                color = G1Colors.TextSecondary
-                            )
-                        } else if (previewHeadline != null) {
-                            Text(
-                                text = "${previewHeadline.item.source}  [${previewHeadline.index + 1}/${previewHeadline.total}]",
-                                style = G1Type.MetricCaption,
-                                color = G1Colors.TextDim
-                            )
-                            Text(
-                                text = previewHeadline.item.title,
-                                style = G1Type.RowLabel,
-                                color = G1Colors.TextPrimary,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (previewHeadline.item.summary.isNotBlank() &&
-                                !previewHeadline.item.summary.equals(previewHeadline.item.title, ignoreCase = true)
-                            ) {
-                                Text(
-                                    text = previewHeadline.item.summary,
-                                    style = G1Type.RowValue,
-                                    color = G1Colors.TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                    when (config.widget) {
+                        DashboardWidget.NEWS -> {
+                            G1SectionHeader("News Feed")
+                            G1Group {
+                                G1ListRow(
+                                    label = "News source",
+                                    icon = "icon_news",
+                                    value = config.newsSource.label,
+                                    showChevron = true,
+                                    onClick = { activePicker = DashboardPicker.NewsSource }
+                                )
+                                G1GroupDivider()
+                                G1ListRow(
+                                    label = "Auto-change",
+                                    value = config.newsRotation.label,
+                                    showChevron = true,
+                                    onClick = { activePicker = DashboardPicker.NewsRotation }
                                 )
                             }
-                        } else {
-                            Text(
-                                text = "Tap Next to load a headline from ${config.newsSource.label}.",
-                                style = G1Type.RowValue,
-                                color = G1Colors.TextSecondary
+
+                            G1HelperText(
+                                "Writes live headlines into the glasses' right-hand panel on look-up" +
+                                    if (config.newsRotation.seconds > 0) {
+                                        " and automatically cycles ${config.newsRotation.label.lowercase()}."
+                                    } else {
+                                        "."
+                                    }
+                            )
+
+                            G1SectionHeader("Preview")
+                            G1Group {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isLoadingNews) {
+                                        Text(
+                                            text = "Fetching headlines…",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    } else if (previewHeadline != null) {
+                                        Text(
+                                            text = "${previewHeadline.item.source}  [${previewHeadline.index + 1}/${previewHeadline.total}]",
+                                            style = G1Type.MetricCaption,
+                                            color = G1Colors.TextDim
+                                        )
+                                        Text(
+                                            text = previewHeadline.item.title,
+                                            style = G1Type.RowLabel,
+                                            color = G1Colors.TextPrimary,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (previewHeadline.item.summary.isNotBlank() &&
+                                            !previewHeadline.item.summary.equals(previewHeadline.item.title, ignoreCase = true)
+                                        ) {
+                                            Text(
+                                                text = previewHeadline.item.summary,
+                                                style = G1Type.RowValue,
+                                                color = G1Colors.TextSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Tap Next to load a headline from ${config.newsSource.label}.",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+
+                                    if (!widgetStatus.isNullOrBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = widgetStatus,
+                                            style = G1Type.MetricCaption,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                G1PrimaryAction(
+                                    label = "Next",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onNextHeadline
+                                )
+                                G1PrimaryAction(
+                                    label = "Send to Glasses",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onTestNewsOnGlasses
+                                )
+                            }
+                        }
+
+                        DashboardWidget.MAP -> {
+                            G1HelperText(
+                                "When you tilt your head up, the glasses display a live heading-up " +
+                                    "mini-map of your current GPS location (or active route) and clear " +
+                                    "when you look back down."
+                            )
+                            if (!widgetStatus.isNullOrBlank()) {
+                                G1HelperText(widgetStatus)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            G1PrimaryAction(
+                                label = "Test Map on Glasses",
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = onTestMapOnGlasses
                             )
                         }
 
-                        if (!newsStatus.isNullOrBlank()) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = newsStatus,
-                                style = G1Type.MetricCaption,
-                                color = G1Colors.TextSecondary
+                        DashboardWidget.QUICK_NOTE -> {
+                            G1HelperText(
+                                "Uses the default right-hand Quick Note panel. Select News or Map " +
+                                    "above to drive custom content on look-up."
                             )
                         }
                     }
-                }
-
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    G1PrimaryAction(
-                        label = "Next",
-                        enabled = !isLoadingNews,
-                        modifier = Modifier.weight(1f),
-                        onClick = onNextHeadline
-                    )
-                    G1PrimaryAction(
-                        label = "Test on Glasses",
-                        enabled = !isLoadingNews,
-                        modifier = Modifier.weight(1f),
-                        onClick = onTestOnGlasses
-                    )
+                } else {
+                    G1HelperText("Minimal shows the status panel only.")
                 }
 
                 Spacer(Modifier.height(24.dp))
