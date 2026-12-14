@@ -1,6 +1,7 @@
 package com.jstar.g1companion.ui2.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,8 +121,12 @@ fun G1WalkieTalkieScreen(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(messages, key = { "${it.side}-${it.id}" }) { message ->
-                            MessageBubble(message = message, alignRight = message.side == 1)
+                        items(messages, key = { it.id }) { message ->
+                            MessageBubble(
+                                message = message,
+                                alignRight = message.side == 1,
+                                onFlip = { controller.flipMessage(message.id) }
+                            )
                         }
                     }
                 }
@@ -174,9 +180,7 @@ fun G1WalkieTalkieScreen(
                     }
                 }
                 G1HelperText(
-                    "Shared ${micLabel(controller.sharedMic)} feeds both models. A (${controller.sideA.asrModel} / " +
-                        "${controller.sideA.translationModel}), B (${controller.sideB.asrModel} / " +
-                        "${controller.sideB.translationModel})."
+                    "Shared ${micLabel(controller.sharedMic)} feeds both models. Tap any bubble to flip its side."
                 )
                 Spacer(Modifier.height(18.dp))
             }
@@ -245,7 +249,8 @@ private fun SideCard(
 @Composable
 private fun MessageBubble(
     message: WalkieTalkieController.Message,
-    alignRight: Boolean
+    alignRight: Boolean,
+    onFlip: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -254,17 +259,29 @@ private fun MessageBubble(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.84f)
+                .clip(RoundedCornerShape(16.dp))
                 .background(
-                    if (alignRight) G1Colors.SurfaceAlt else G1Colors.Surface,
-                    RoundedCornerShape(16.dp)
+                    if (alignRight) G1Colors.SurfaceAlt else G1Colors.Surface
                 )
+                .clickable(enabled = !message.isFlipping, onClick = onFlip)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Text(
-                text = "${if (alignRight) "B" else "A"} \u00b7 ${languageName(message.languageCode)}",
-                style = G1Type.MetricCaption,
-                color = G1Colors.TextDim
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${if (alignRight) "B" else "A"} \u00b7 ${languageName(message.languageCode)}",
+                    style = G1Type.MetricCaption,
+                    color = G1Colors.TextDim
+                )
+                Text(
+                    text = if (message.isFlipping) "Flipping\u2026" else "\u21c4",
+                    style = G1Type.MetricCaption,
+                    color = G1Colors.TextDim
+                )
+            }
             if (message.original.isNotBlank() && message.original != message.translated) {
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -279,7 +296,7 @@ private fun MessageBubble(
             Text(
                 text = message.translated,
                 style = G1Type.RowLabel,
-                color = G1Colors.TextPrimary
+                color = if (message.isFlipping) G1Colors.TextSecondary else G1Colors.TextPrimary
             )
         }
     }
