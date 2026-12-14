@@ -694,6 +694,7 @@ fun G1App(
                 onOpenQuickNote = { navController.navigate(Screen.UiQuickNote.route) },
                 onOpenTextTranslate = { navController.navigate(Screen.UiTextTranslate.route) },
                 onOpenWalkieTalkie = { navController.navigate(Screen.UiWalkieTalkie.route) },
+                onOpenAudioLab = { navController.navigate(Screen.AudioBenchmark.route) },
                 developerMode = isDeveloper
             )
             if (showOfflineModelsOffer) {
