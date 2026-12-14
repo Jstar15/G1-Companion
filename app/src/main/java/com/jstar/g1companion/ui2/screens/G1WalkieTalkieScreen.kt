@@ -19,6 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +33,7 @@ import com.jstar.g1companion.service.MicLoopbackController
 import com.jstar.g1companion.ui2.components.G1ClearAction
 import com.jstar.g1companion.ui2.components.G1HelperText
 import com.jstar.g1companion.ui2.components.G1Icon
+import com.jstar.g1companion.ui2.components.G1MicPill
 import com.jstar.g1companion.ui2.components.G1Motion
 import com.jstar.g1companion.ui2.components.G1MotionView
 import com.jstar.g1companion.ui2.components.G1PrimaryAction
@@ -48,9 +53,30 @@ fun G1WalkieTalkieScreen(
 ) {
     val listState = rememberLazyListState()
     val messages = controller.messages
+    var showMicPicker by remember { mutableStateOf(false) }
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
     }
+
+    val selectedMicLabel = G1MicSources.firstOrNull { it.first == controller.sharedMic.name }?.second ?: "Phone"
+    if (showMicPicker) {
+        G1SingleSelectScreen(
+            title = "Voice Input",
+            options = G1MicSources.map { it.second },
+            selected = selectedMicLabel,
+            onSelect = { label ->
+                G1MicSources.firstOrNull { it.second == label }?.let { choice ->
+                    MicLoopbackController.AudioSource.entries
+                        .firstOrNull { it.name == choice.first }
+                        ?.let { source -> controller.setMic(source) }
+                }
+                showMicPicker = false
+            },
+            onBack = { showMicPicker = false }
+        )
+        return
+    }
+
     G1Theme {
         G1Scaffold(
             title = "Walkie Talkie",
@@ -60,7 +86,17 @@ fun G1WalkieTalkieScreen(
             onAction = onOpenSettings
         ) { modifier ->
             Column(modifier = modifier.fillMaxSize()) {
-                Spacer(Modifier.height(G1Dimens.GroupGap))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    G1MicPill(
+                        label = "Mic \u00b7 $selectedMicLabel",
+                        onClick = { showMicPicker = true }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

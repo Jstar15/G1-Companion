@@ -217,8 +217,13 @@ class WalkieTalkieController(
     }
 
     fun setMic(source: MicLoopbackController.AudioSource) {
+        val changed = sharedMic != source
         sharedMic = source
         prefs.edit().putString("mergemic", source.name).apply()
+        if (changed && isListening) {
+            stop()
+            start()
+        }
     }
 
     fun swapLanguages() {
