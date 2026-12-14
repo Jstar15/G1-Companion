@@ -3,14 +3,22 @@ package com.jstar.g1companion.dashboard
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
 import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.jstar.g1companion.utils.G1HttpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import org.json.JSONObject
+import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
 data class WeatherSnapshot(
@@ -29,7 +37,7 @@ data class WeatherSnapshot(
         append("°C")
         if (locationName.isNotBlank()) {
             append(" · ")
-            append(locationName.take(10))
+            append(locationName.take(12))
         }
     }
 
@@ -54,13 +62,15 @@ data class WeatherSnapshot(
 }
 
 /**
- * Fetches live local weather from Open-Meteo (free, zero API key) using the phone's GPS location
- * with an automatic IP-geolocation fallback when GPS hasn't locked yet.
+ * Fetches live local weather from Open-Meteo (free, zero API key) using the phone's real GPS /
+ * Fused location and reverse-geocodes the current city name. Only falls back to IP geolocation
+ * if location permission is denied.
  */
 class DashboardWeatherService(private val appContext: Context) {
     companion object {
         private const val TAG = "DashboardWeather"
         private const val CACHE_TTL_MS = 15 * 60 * 1000L
+        private const val MAX_LAST_KNOWN_AGE_MS = 30 * 60 * 1000L
 
         internal fun parseOpenMeteo(json: String, locationName: String = ""): WeatherSnapshot? {
             return try {
@@ -130,6 +140,7 @@ class DashboardWeatherService(private val appContext: Context) {
         if (!force && !isStale()) return peekCached()
         val fresh = withContext(Dispatchers.IO) {
             val loc = resolveCoordinates() ?: return@withContext null
+            val city = loc.third.ifBlank { reverseGeocodeCity(loc.first, loc.second) }
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${loc.first}&longitude=${loc.second}" +
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
@@ -141,7 +152,7 @@ class DashboardWeatherService(private val appContext: Context) {
                         Log.w(TAG, "Open-Meteo HTTP ${resp.code}")
                         return@withContext null
                     }
-                    parseOpenMeteo(resp.body?.string().orEmpty(), loc.third)
+                    parseOpenMeteo(resp.body?.string().orEmpty(), city)
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Open-Meteo fetch failed: ${e.message}")
@@ -158,25 +169,48 @@ class DashboardWeatherService(private val appContext: Context) {
         return fresh ?: peekCached()
     }
 
-    /** Returns (lat, lon, optionalCityName) from GPS or IP fallback. */
+    /** Returns (lat, lon, optionalCityName) from live/cached device GPS first, IP only if permission denied. */
     @Suppress("MissingPermission")
-    private fun resolveCoordinates(): Triple<Double, Double, String>? {
+    private suspend fun resolveCoordinates(): Triple<Double, Double, String>? {
         val hasFine = ContextCompat.checkSelfPermission(
             appContext, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         val hasCoarse = ContextCompat.checkSelfPermission(
             appContext, Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
+
         if (hasFine || hasCoarse) {
             val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            val best = providers.mapNotNull { p -> runCatching { lm?.getLastKnownLocation(p) }.getOrNull() }
-                .maxByOrNull { it.time }
-            if (best != null) {
-                return Triple(best.latitude, best.longitude, "")
+            if (lm != null) {
+                val providers = buildList {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+                    add(LocationManager.GPS_PROVIDER)
+                    add(LocationManager.NETWORK_PROVIDER)
+                }
+                // 1. Try a fresh live single fix first (API 30+, 4 s timeout) so we never use a stale location.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    for (provider in providers) {
+                        if (!runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)) continue
+                        val live = requestCurrentLocation(lm, provider)
+                        if (live != null) {
+                            Log.i(TAG, "Got live location from $provider: ${live.latitude}, ${live.longitude}")
+                            return Triple(live.latitude, live.longitude, "")
+                        }
+                    }
+                }
+                // 2. Fall back to the most recent last-known device location.
+                val bestLast = providers
+                    .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+                    .maxByOrNull { it.time }
+                if (bestLast != null) {
+                    val ageMin = (System.currentTimeMillis() - bestLast.time) / 60_000L
+                    Log.i(TAG, "Using lastKnownLocation (${ageMin}m old): ${bestLast.latitude}, ${bestLast.longitude}")
+                    return Triple(bestLast.latitude, bestLast.longitude, "")
+                }
             }
         }
-        // Indoors / no GPS fix yet: lightweight IP geolocation fallback (no key).
+
+        // Only if location permission is not granted / no device fix at all: IP fallback.
         return try {
             val req = Request.Builder()
                 .url("https://ipapi.co/json/")
@@ -193,6 +227,60 @@ class DashboardWeatherService(private val appContext: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "IP location fallback failed: ${e.message}")
             null
+        }
+    }
+
+    @Suppress("MissingPermission")
+    private suspend fun requestCurrentLocation(lm: LocationManager, provider: String): Location? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return withTimeoutOrNull(4_000L) {
+            suspendCancellableCoroutine { cont ->
+                val signal = CancellationSignal()
+                cont.invokeOnCancellation { signal.cancel() }
+                try {
+                    lm.getCurrentLocation(
+                        provider,
+                        signal,
+                        appContext.mainExecutor
+                    ) { location ->
+                        if (cont.isActive) cont.resume(location)
+                    }
+                } catch (e: Exception) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            }
+        }
+    }
+
+    private fun reverseGeocodeCity(lat: Double, lon: Double): String {
+        // 1. Android Geocoder (fast, uses Google Play Services)
+        runCatching {
+            if (Geocoder.isPresent()) {
+                @Suppress("DEPRECATION")
+                val list = Geocoder(appContext, Locale.ENGLISH).getFromLocation(lat, lon, 1)
+                val addr = list?.firstOrNull()
+                val name = addr?.locality?.takeIf { it.isNotBlank() }
+                    ?: addr?.subAdminArea?.takeIf { it.isNotBlank() }
+                    ?: addr?.adminArea?.takeIf { it.isNotBlank() }
+                if (!name.isNullOrBlank()) return name
+            }
+        }
+        // 2. Free no-key BigDataCloud reverse-geocode fallback
+        return try {
+            val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
+                "?latitude=$lat&longitude=$lon&localityLanguage=en"
+            val req = Request.Builder().url(url).header("User-Agent", "G1-Companion/2.0").build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return ""
+                val obj = JSONObject(resp.body?.string().orEmpty())
+                obj.optString("city").takeIf { it.isNotBlank() }
+                    ?: obj.optString("locality").takeIf { it.isNotBlank() }
+                    ?: obj.optString("principalSubdivision").takeIf { it.isNotBlank() }
+                    ?: ""
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Reverse geocode failed: ${e.message}")
+            ""
         }
     }
 }
