@@ -194,8 +194,11 @@ class WalkieTalkieController(
     }
 
     private fun defaultAsr(language: String): String =
-        if (language == "th") SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER
-        else SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER
+        // Any language we ship a 1:1 bundle for gets it (th/en/es); everything else keeps the
+        // historical English default, which is also the cloud path's fallback.
+        com.jstar.g1companion.download.ZipformerModelSpec.ALL
+            .firstOrNull { it.languageCode == language }?.modelName
+            ?: SettingsViewModel.MODEL_OFFLINE_ENGLISH
 
 
     fun setLanguage(id: Int, code: String) {
@@ -842,15 +845,28 @@ class WalkieTalkieController(
                 }
         }
 
-    private fun createTranscriber(side: Side): TranscriberEngine = when {
-        side.asrModel.startsWith("Native", ignoreCase = true) ->
-            NativeSpeechTranscriber(scope, appContext)
-        side.asrModel == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER ||
-            (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE && side.languageCode == "th") ->
-            SherpaZipformerThaiTranscriber(scope, appContext, ZipformerModelSpec.THAI)
-        side.asrModel == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER ||
-            (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE && side.languageCode == "en") ->
-            SherpaZipformerThaiTranscriber(scope, appContext, ZipformerModelSpec.ENGLISH)
-        else -> CloudWhisperTranscriber(scope, settings.apiKey.value)
+    /**
+     * The 1:1 offline bundle this side should run, or null when it is not on the offline path.
+     *
+     * A stored value is normally a concrete spec name. `"Local Offline (ONNX)"` is the picker label
+     * older builds persisted before the label was resolved to a spec, so it is resolved by language
+     * here — otherwise Spanish/Thai would silently fall through to the cloud engine.
+     */
+    private fun offlineSpecFor(side: Side): ZipformerModelSpec? =
+        ZipformerModelSpec.findByModelName(side.asrModel)
+            ?: if (side.asrModel == SettingsViewModel.MODEL_LOCAL_OFFLINE) {
+                ZipformerModelSpec.ALL.firstOrNull { it.languageCode == side.languageCode }
+            } else {
+                null
+            }
+
+    private fun createTranscriber(side: Side): TranscriberEngine {
+        val spec = offlineSpecFor(side)
+        return when {
+            spec != null -> SherpaZipformerThaiTranscriber(scope, appContext, spec)
+            side.asrModel.startsWith("Native", ignoreCase = true) ->
+                NativeSpeechTranscriber(scope, appContext)
+            else -> CloudWhisperTranscriber(scope, settings.apiKey.value)
+        }
     }
 }

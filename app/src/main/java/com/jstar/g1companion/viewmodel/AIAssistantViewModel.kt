@@ -479,17 +479,15 @@ class AIAssistantViewModel(
         }
 
         // Use the exact same speech recogniser the user runs in Live Transcribe (defaults to
-        // Android Native Speech) so transcription quality, speed, and DSP match 1:1. Only fall
-        // back to Native Speech if a single-language Zipformer doesn't match assistantLanguage.
+        // Android Native Speech) so transcription quality, speed, and DSP match 1:1. A 1:1 offline
+        // bundle decodes exactly one language, so any mismatch with assistantLanguage falls back to
+        // Native Speech instead of silently transcribing into the wrong language.
         val language = settings.assistantLanguage.value
         val selectedSpeechModel = settings.whisperModel.value
-        val modelToUse = when {
-            selectedSpeechModel == SettingsViewModel.MODEL_OFFLINE_THAI_ZIPFORMER && !language.startsWith("th") ->
-                "Native (Android)"
-            selectedSpeechModel == SettingsViewModel.MODEL_OFFLINE_ENGLISH_ZIPFORMER && !language.startsWith("en") ->
-                "Native (Android)"
-            else -> selectedSpeechModel
-        }
+        val lockedLanguage = SettingsViewModel.lockedSourceLanguageForModel(selectedSpeechModel)
+        val modelToUse =
+            if (lockedLanguage != null && !language.startsWith(lockedLanguage)) "Native (Android)"
+            else selectedSpeechModel
         val transcriber = transcriberRegistry.resolveTranscriber(modelToUse).apply {
             model = modelToUse
             apiKey = settings.apiKey.value

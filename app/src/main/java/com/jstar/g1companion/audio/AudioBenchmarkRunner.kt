@@ -54,7 +54,10 @@ enum class BenchmarkMode(val cliName: String, val label: String) {
     RULES("rules", "Rules (DF 0.33)"),
     ONNX("onnx", "Neural ONNX"),
     CLOUD_ONNX("cloud_onnx", "Cloud 2.1 + ONNX"),
-    ZIPFORMER_ONNX("zipformer_onnx", "Zipformer Thai + ONNX"),
+    // The `zipformer_onnx` cliName is read by audio-lab/run_phone_benchmark.py and names historical
+    // log files, so it stays. The label is display-only: this engine runs whichever 1:1 offline
+    // bundle matches `language` (Thai Zipformer, English/Spanish Parakeet), not just Thai.
+    ZIPFORMER_ONNX("zipformer_onnx", "Offline ONNX (Thai/English/Spanish)"),
     RECORD_MIC("record_mic", "Record Real Mic");
 
     companion object {
@@ -240,13 +243,12 @@ object AudioBenchmarkRunner {
                 }
             }
             isZipformer -> {
-                // The offline engine is spec-driven (Thai Zipformer vs English Parakeet), so the
-                // benchmark must pick the same spec the app would for this language.
-                val spec = if (language.lowercase().startsWith("en")) {
-                    com.jstar.g1companion.download.ZipformerModelSpec.ENGLISH
-                } else {
-                    com.jstar.g1companion.download.ZipformerModelSpec.THAI
-                }
+                // The offline engine is spec-driven (Thai Zipformer vs English/Spanish Parakeet), so
+                // the benchmark must pick the same 1:1 bundle the app would for this language.
+                // Anything with no bundle keeps the historical Thai default.
+                val spec = com.jstar.g1companion.download.ZipformerModelSpec.ALL
+                    .firstOrNull { language.lowercase().startsWith(it.languageCode) }
+                    ?: com.jstar.g1companion.download.ZipformerModelSpec.THAI
                 com.jstar.g1companion.transcribe.SherpaZipformerThaiTranscriber(scope, context, spec).apply {
                     sourceLanguage = spec.languageCode
                 }

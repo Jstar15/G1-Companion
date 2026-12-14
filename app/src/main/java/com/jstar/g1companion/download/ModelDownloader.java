@@ -19,6 +19,7 @@ public class ModelDownloader {
             "https://github.com/niedev/RTranslator/releases/download/2.0.0/NLLB_encoder.onnx",
             ZipformerModelSpec.THAI.getDownloadUrl(),
             ZipformerModelSpec.ENGLISH.getDownloadUrl(),
+            ZipformerModelSpec.SPANISH.getDownloadUrl(),
             com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_DOWNLOAD_URL,
     };
 
@@ -31,6 +32,7 @@ public class ModelDownloader {
             // Offline Speech Recognition (Zipformer INT8 ONNX)
             ZipformerModelSpec.THAI.getArchiveName(),
             ZipformerModelSpec.ENGLISH.getArchiveName(),
+            ZipformerModelSpec.SPANISH.getArchiveName(),
             // Offline Local AI Assistant (Liquid AI LFM3-1.7B Q4_K_M GGUF)
             com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME,
     };

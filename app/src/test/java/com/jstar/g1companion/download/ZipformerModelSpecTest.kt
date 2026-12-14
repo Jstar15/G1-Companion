@@ -1,7 +1,9 @@
 package com.jstar.g1companion.download
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -46,5 +48,61 @@ class ZipformerModelSpecTest {
             ZipformerModelSpec.migrateLegacyModelName(ZipformerModelSpec.THAI.modelName)
         )
         assertNull(ZipformerModelSpec.migrateLegacyModelName(null))
+    }
+
+    /**
+     * Spanish rides the same `nemo_transducer` bundle family as English. Pinning the archive and
+     * model type here means a future "let's use a Spanish-only export" swap cannot land without an
+     * explicit test change, and the 1:1 language rule stays intact.
+     */
+    @Test
+    fun `spanish spec reuses the parakeet v3 nemo transducer bundle`() {
+        val es = ZipformerModelSpec.SPANISH
+        assertEquals("es", es.languageCode)
+        assertEquals("nemo_transducer", es.modelType)
+        assertEquals(
+            "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+            es.archiveName
+        )
+        assertEquals(
+            "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+            es.modelDirName
+        )
+        // Parakeet v3 emits punctuation and casing, so no text post-pass is needed.
+        assertTrue(es.emitsPunctuationAndCase)
+        // The Thai sara-am cleanup must never run on Spanish output.
+        assertFalse(es.normalizeThaiSaraAm)
+        assertEquals(es.modelName, ZipformerModelSpec.findByModelName(es.modelName)?.modelName)
+        assertEquals(es.modelName, ZipformerModelSpec.findByArchiveName(es.archiveName)?.modelName)
+    }
+
+    /**
+     * The Models page is generated from `ModelDownloader.DOWNLOAD_NAMES`. A spec that is selectable
+     * in the language picker but has no row there would be "available" yet impossible to install.
+     */
+    @Test
+    fun `every offline bundle has a models page download row`() {
+        val installable = ModelDownloader.DOWNLOAD_NAMES.toSet()
+        for (spec in ZipformerModelSpec.ALL) {
+            assertTrue(
+                "${spec.modelName} has no Models page download row",
+                spec.archiveName in installable
+            )
+            // The Models page labels each row from the archive name it downloaded, so the friendly
+            // model name only appears if this lookup round-trips.
+            assertEquals(
+                spec.modelName,
+                ZipformerModelSpec.findByArchiveName(spec.archiveName)?.modelName
+            )
+        }
+    }
+
+    /** `downloadModel(index)` reads both arrays by the same index, so they can never drift. */
+    @Test
+    fun `download urls and names stay index aligned`() {
+        assertEquals(
+            ModelDownloader.DOWNLOAD_URLS.size.toLong(),
+            ModelDownloader.DOWNLOAD_NAMES.size.toLong()
+        )
     }
 }

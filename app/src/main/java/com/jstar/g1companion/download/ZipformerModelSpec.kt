@@ -70,6 +70,30 @@ data class ZipformerModelSpec(
             emitsPunctuationAndCase = true
         )
 
+        /**
+         * Spanish offline ASR: NVIDIA Parakeet TDT 0.6B **v3** INT8 ONNX.
+         *
+         * Deliberately the same decoder family as [ENGLISH] (`nemo_transducer`, encoder/decoder/
+         * joiner + tokens) rather than a Spanish-only export, so the engine path, extraction rules
+         * and RAM profile are already proven by the English bundle. v3 is the 25-European-language
+         * Parakeet release; this spec pins it to Spanish so the 1:1 language -> bundle rule holds.
+         *
+         * Cost is the same as English (~635 MB archive, ~650 MB native RAM while loaded), and it
+         * decodes far faster than real time (RTF ~0.03), so it adds no latency headroom.
+         */
+        @JvmField
+        val SPANISH = ZipformerModelSpec(
+            modelName = "Offline Spanish (Parakeet TDT 0.6B ONNX)",
+            languageCode = "es",
+            archiveName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+            modelDirName = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+            downloadUrl = "${BASE_URL}sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+            estimatedSizeLabel = "~635 MB",
+            normalizeThaiSaraAm = false,
+            modelType = "nemo_transducer",
+            emitsPunctuationAndCase = true
+        )
+
         /** The 2023 Zipformer English model that [ENGLISH] replaced; only used for pref migration. */
         private const val LEGACY_ENGLISH_MODEL_NAME = "Offline English (Zipformer ONNX)"
 
@@ -81,8 +105,16 @@ data class ZipformerModelSpec(
         fun migrateLegacyModelName(name: String?): String? =
             if (name == LEGACY_ENGLISH_MODEL_NAME) ENGLISH.modelName else name
 
+        /**
+         * Every 1:1 offline bundle, in the order they are offered.
+         *
+         * This list is the single source of truth for: the Models page rows (via
+         * [ModelDownloader.DOWNLOAD_NAMES]), the "Local Offline (ONNX)" language picker, the
+         * per-side Walkie Talkie ASR options and the ASR readiness banners. Adding a language
+         * here plus its archive in [ModelDownloader] is enough to ship it.
+         */
         @JvmField
-        val ALL = listOf(THAI, ENGLISH)
+        val ALL = listOf(THAI, ENGLISH, SPANISH)
 
         @JvmStatic
         fun findByModelName(name: String?): ZipformerModelSpec? =

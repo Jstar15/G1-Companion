@@ -43,12 +43,14 @@ Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for t
 ### 1. Live Translate (40+ languages)
 
 - **Speech engines:** Android Native, downloadable **Offline Thai (Zipformer ONNX)** /
-  **Offline English (Parakeet/Zipformer ONNX)**, or OpenAI Realtime.
+  **Offline English (Parakeet/Zipformer ONNX)** / **Offline Spanish (Parakeet TDT 0.6B ONNX)**,
+  or OpenAI Realtime.
 - **Translation engines:** OpenAI `gpt-4.1-mini` (recommended, context-aware), `gpt-5-mini`,
   `gpt-4o-mini`, `gpt-4o`, plus **Local ONNX (NLLB)** and **Google Offline (ML Kit)**.
 - **Dual-text transcript**: original phrase above the translation, speaker/confidence markers, live partial
   transcript, per-row **speak** action, and a **clear** button.
-- Model/language compatibility is enforced: an offline Thai bundle only offers Thai; English only English.
+- Model/language compatibility is enforced: an offline Thai bundle only offers Thai; English only English;
+  Spanish only Spanish.
 - Glasses render native text for Latin targets and parallel dual-eye **1-bit BMP** for Thai/CJK/Arabic.
 
 ### 2. Walkie Talkie (two-person conversation translator)
@@ -57,11 +59,9 @@ A dedicated page for two people speaking different languages, with a left/right 
 
 - **Per-side language, speech model and translation model** — Person A and Person B are configured
   independently (e.g. A = Offline English + `gpt-4.1-mini`, B = Offline Thai + `gpt-4.1-mini`).
-- **One shared microphone** feeds both strict-language models, avoiding the crash/silence caused by two
-  concurrent `AudioRecord` sessions. Each model ignores the other language.
-- **Acoustic language arbitration:** when both models claim the same utterance, the last 8 s of PCM are sent to
-  Whisper `verbose_json`; the detected spoken language selects the correct side. A 700 ms window lets both finals
-  join one decision; near-zero-confidence hallucinations are dropped.
+- **One shared microphone** (selectable directly from the top `Mic · …` pill, matching Translate) feeds both strict-language models, avoiding the crash/silence caused by two concurrent `AudioRecord` sessions.
+- **Linguistic + acoustic language arbitration (`WalkieLanguageArbiter`):** scores English/Thai word coverage, natural bigrams, and transliteration artifacts offline (avoiding ML Kit's script bias), with a 1.0 s arbitration window, 1.8 s cross-side echo suppression, and optional Whisper acoustic tie-breaking only on close calls.
+- **Tap any bubble to flip:** each turn captures both recognizers' transcripts; tapping a chat bubble immediately flips it left ↔ right and re-translates in place (even after stopping), updating the glasses when flipped to Person B.
 - **Cloud context:** Walkie translation keeps **16 turns** of conversation context, so longer exchanges stay
   coherent. It works with `gpt-4.1-mini` once an OpenAI key is set in **Settings**.
 - **Glasses policy:** only **Person B → Person A’s language** is shown on the lens. Person A’s translation stays
@@ -97,7 +97,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 - Full G1 BLE protocol map for FW `1.6.6`: display text pages, bitmap HUD, native translate/transcribe/AI/
   navigate modes, dashboard widgets, touch-bar events and telemetry.
 - Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across **Phone**, **Bluetooth**, **G1 Glasses**, and experimental **Mixed** (Phone/BT primary + G1 BLE mic summed to mono, degrading cleanly to the primary mic when glasses are absent), with a Developer Mode for raw telemetry and benchmarks.
-- Dashboard settings (accessible from the Home tile) control which lens widgets appear; the map only appears while navigating.
+- **Dashboard widgets (`0x1E` native right-hand panel):** choose **Full / Dual / Minimal** display mode and pick **Weather** (free Open-Meteo using live device GPS + reverse-geocoded city), **News** (BBC World/Tech/Sport, Hacker News, Bangkok Post, or Mix), or **Stocks** (free Yahoo Finance watchlists: Tech Giants, Market Indices, Crypto, or Mix). News and Stocks rotate on every head-up look-up (`OpenDashboard`) and support an optional **Auto-change** timer (`10s / 30s / 1m / 5m`). All three widgets write cleanly into the native `0x1E` Quick Note slot 1 with zero overlays.
 
 ### 6. Developer Audio Lab (UI2)
 
@@ -121,6 +121,7 @@ A dedicated page for two people speaking different languages, with a left/right 
 | Native (Android) | All supported languages | Uses the device recognizer |
 | Offline Thai (Zipformer ONNX) | **Thai only** | 1:1 bundle; language is locked |
 | Offline English (Parakeet/Zipformer ONNX) | **English only** | 1:1 bundle; language is locked |
+| Offline Spanish (Parakeet TDT 0.6B ONNX) | **Spanish only** | 1:1 bundle; language is locked |
 | `gpt-realtime-2.1-mini` | All supported languages | Requires OpenAI key |
 
 Translation models: **Google Offline (ML Kit)** is the default for Walkie; **Local ONNX** and the OpenAI models
