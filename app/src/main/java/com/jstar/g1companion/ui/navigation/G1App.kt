@@ -115,9 +115,18 @@ fun G1App(
     // Push the dashboard panel flags once the glasses are connected, so the lens knows which
     // panels to draw instead of waiting on data it will never get.
     val dashCtx = androidx.compose.ui.platform.LocalContext.current
+    val headUpNewsScope = androidx.compose.runtime.rememberCoroutineScope()
+    val headUpNewsController = androidx.compose.runtime.remember {
+        com.jstar.g1companion.dashboard.HeadUpNewsController(
+            context = dashCtx.applicationContext,
+            repository = repository,
+            scope = headUpNewsScope
+        )
+    }
     val dashboardConnected by repository.isConnected.collectAsState()
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
         if (dashboardConnected) {
+            headUpNewsController.prewarmIfEnabled()
             kotlinx.coroutines.delay(2_500)
             // Never blast Dashboard layout/nudge frames over an active Translate/Transcribe/AI/Navigate session.
             if (repository.displayManager.isInNativeMode()) return@LaunchedEffect
@@ -393,9 +402,8 @@ fun G1App(
                 if (connected) repository.connectedG1?.leftDeviceEvents ?: emptyFlow() else emptyFlow()
             }.collect { event ->
                 if (event is com.jstar.g1companion.core.G1Event.OpenDashboard) {
-                    // The dashboard is firmware-owned: this app configures the layout only and does
-                    // not push widget content. Head-up tilt therefore just opens the lens dashboard.
                     android.util.Log.d("G1Dashboard", "Head-up tilt")
+                    headUpNewsController.onHeadUp()
                 }
             }
         }
@@ -424,6 +432,7 @@ fun G1App(
                     }
                 }
                 if (event is com.jstar.g1companion.core.G1Event.CloseDashboard) {
+                    headUpNewsController.onHeadDown()
                     // When lowering head after a Head-Up shortcut or settling after a Left triple-tap,
 // G1's CloseDashboard (0x1F) can clear the Left eye re-assert active HUD 150ms later!
                     val sinceLaunch = System.currentTimeMillis() - lastHudLaunchMs
@@ -1121,8 +1130,12 @@ fun G1App(
             }
             com.jstar.g1companion.ui2.screens.G1ModelsScreen(
                 rows = statuses.map { status ->
+                    // Offline ASR bundles read as model names; everything else keeps its file name.
+                    val spec = com.jstar.g1companion.download.ZipformerModelSpec
+                        .findByArchiveName(status.name)
                     com.jstar.g1companion.ui2.screens.G1ModelRow(
                         name = status.name,
+                        label = spec?.modelName ?: status.name,
                         detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
                         isDownloaded = status.isDownloaded,
                         progress = status.progress,
@@ -1187,34 +1200,96 @@ fun G1App(
             var layoutSeq by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(0x30)
             }
+            var previewHeadline by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekCurrent())
+            }
+            var isLoadingNews by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            var newsStatus by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<String?>(null)
+            }
+            androidx.compose.runtime.LaunchedEffect(config.newsSource) {
+                if (previewHeadline == null) {
+                    isLoadingNews = true
+                    previewHeadline = headUpNewsController.nextPreview(config.newsSource)
+                    isLoadingNews = false
+                }
+            }
             com.jstar.g1companion.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
+                previewHeadline = previewHeadline,
+                isLoadingNews = isLoadingNews,
+                newsStatus = newsStatus,
                 onChange = { updated ->
+                    val modeChanged = updated.mode != config.mode
+                    val sourceChanged = updated.newsSource != config.newsSource
+                    val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
                     config = updated
                     prefs.save(updated)
-                    dashboardScope.launch {
-                        repository.sendDashboardSettings(updated.toJson())
-                        kotlinx.coroutines.delay(120)
-                        repository.sendDashboardLayout(
-                            com.jstar.g1companion.dashboard.DashboardLayoutFrame.build(
-                                seq = layoutSeq++,
-                                mode = updated.mode
-                            )
-                        )
-                        if (updated.mode != com.jstar.g1companion.dashboard.DashboardDisplayMode.MINIMAL) {
-                            // Full/Dual show a widget panel; without a content slot the lens sits on
-                            // "Loading". Slot 0 resolves it to a stable empty state.
-                            kotlinx.coroutines.delay(80)
-                            repository.sendDashboardContent(
-                                com.jstar.g1companion.dashboard.DashboardContentFrame.build(
-                                    seq = layoutSeq++
+                    if (modeChanged) {
+                        dashboardScope.launch {
+                            repository.sendDashboardSettings(updated.toJson())
+                            kotlinx.coroutines.delay(120)
+                            repository.sendDashboardLayout(
+                                com.jstar.g1companion.dashboard.DashboardLayoutFrame.build(
+                                    seq = layoutSeq++,
+                                    mode = updated.mode
                                 )
                             )
+                            if (updated.mode != com.jstar.g1companion.dashboard.DashboardDisplayMode.MINIMAL) {
+                                kotlinx.coroutines.delay(80)
+                                repository.sendDashboardContent(
+                                    com.jstar.g1companion.dashboard.DashboardContentFrame.build(
+                                        seq = layoutSeq++
+                                    )
+                                )
+                            }
+                            kotlinx.coroutines.delay(80)
+                            repository.sendDashboardNudge(
+                                com.jstar.g1companion.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)
+                            )
                         }
-                        kotlinx.coroutines.delay(80)
-                        repository.sendDashboardNudge(
-                            com.jstar.g1companion.dashboard.DashboardLayoutFrame.nudge(layoutSeq++)
-                        )
+                    }
+                    if (sourceChanged || newsEnabledNow) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            previewHeadline = headUpNewsController.nextPreview(
+                                source = updated.newsSource,
+                                forceRefresh = sourceChanged
+                            )
+                            isLoadingNews = false
+                            if (previewHeadline == null) {
+                                newsStatus = "Could not load headlines (check internet)"
+                            }
+                        }
+                    }
+                },
+                onNextHeadline = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        previewHeadline = headUpNewsController.nextPreview(config.newsSource)
+                        isLoadingNews = false
+                        if (previewHeadline == null) {
+                            newsStatus = "Could not load headlines (check internet)"
+                        }
+                    }
+                },
+                onTestOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val item = headUpNewsController.nextPreview(config.newsSource)
+                        previewHeadline = item
+                        isLoadingNews = false
+                        newsStatus = when {
+                            item == null -> "Could not load headlines (check internet)"
+                            repository.connectedG1 == null -> "Connect the glasses first to test"
+                            headUpNewsController.sendHeadlineToGlasses(item) -> "Sent to glasses"
+                            else -> "Failed to send to glasses"
+                        }
                     }
                 },
                 onBack = { navController.popBackStack() }
@@ -1520,6 +1595,7 @@ fun G1App(
                 "Native (Android)" to "Native (Android)",
                 "Offline Thai" to com.jstar.g1companion.download.ZipformerModelSpec.THAI.modelName,
                 "Offline English" to com.jstar.g1companion.download.ZipformerModelSpec.ENGLISH.modelName,
+                "Offline Spanish" to com.jstar.g1companion.download.ZipformerModelSpec.SPANISH.modelName,
                 "Cloud Whisper" to com.jstar.g1companion.note.NoteTranscriber.MODEL_CLOUD_WHISPER
             )
             val selectedModelLabel = modelChoices.firstOrNull { it.second == noteModel }?.first

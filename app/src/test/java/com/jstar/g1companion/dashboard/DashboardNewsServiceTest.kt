@@ -1,0 +1,65 @@
+package com.jstar.g1companion.dashboard
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DashboardNewsServiceTest {
+
+    @Test
+    fun parseRssExtractsCdataAndUnescapesEntities() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0"><channel>
+              <title>BBC News - World</title>
+              <item>
+                <title><![CDATA[Global summit reaches &amp; signs &quot;historic&quot; deal]]></title>
+                <description><![CDATA[<p>Leaders agreed on <b>new targets</b> today.</p>]]></description>
+              </item>
+              <item>
+                <title>Mars rover finds &#39;unusual&#39; rock formation</title>
+                <description>Scientists are analysing the samples.</description>
+              </item>
+            </channel></rss>
+        """.trimIndent()
+
+        val items = DashboardNewsService.parseRss(xml, "BBC WORLD")
+        assertEquals(2, items.size)
+        assertEquals("Global summit reaches & signs \"historic\" deal", items[0].title)
+        assertEquals("Leaders agreed on new targets today.", items[0].summary)
+        assertEquals("BBC WORLD", items[0].source)
+        assertEquals("Mars rover finds 'unusual' rock formation", items[1].title)
+    }
+
+    @Test
+    fun formatForGlassesProducesFiveLinesWithinWidthBudget() {
+        val item = NewsItem(
+            title = "Scientists discover a remarkable new coral reef thriving deep beneath the Pacific Ocean",
+            source = "BBC WORLD",
+            summary = "Researchers say the ecosystem has been untouched for centuries."
+        )
+        val lines = DashboardNewsService.formatForGlasses(
+            item = item,
+            index = 2,
+            total = 15,
+            clockTime = "14:32"
+        )
+        assertEquals(5, lines.size)
+        assertTrue(lines[0].startsWith("14:32"))
+        assertTrue(lines[0].endsWith("[3/15]"))
+        lines.forEach { line ->
+            assertTrue("Line too wide (${line.length}): '$line'", line.length <= 36)
+        }
+    }
+
+    @Test
+    fun wrapTextHandlesLongSingleWordAndTruncatesCleanly() {
+        val lines = DashboardNewsService.wrapText(
+            "Supercalifragilisticexpialidociouswordthatiswaytoolong plus more words here",
+            maxChars = 20,
+            maxLines = 2
+        )
+        assertEquals(2, lines.size)
+        lines.forEach { assertTrue(it.length <= 20) }
+    }
+}

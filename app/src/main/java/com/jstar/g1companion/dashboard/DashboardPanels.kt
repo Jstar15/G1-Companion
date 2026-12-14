@@ -22,7 +22,9 @@ data class DashboardConfig(
     val calendar: Boolean = false,
     val calls: Boolean = true,
     val messages: Boolean = true,
-    val mail: Boolean = true
+    val mail: Boolean = true,
+    val newsEnabled: Boolean = false,
+    val newsSource: NewsFeedSource = NewsFeedSource.MIX
 ) {
     fun toJson(): String = buildString {
         append('{')
@@ -48,7 +50,13 @@ class DashboardPrefs(context: Context) {
         calendar = false,
         calls = prefs.getBoolean("calls", true),
         messages = prefs.getBoolean("messages", true),
-        mail = prefs.getBoolean("mail", true)
+        mail = prefs.getBoolean("mail", true),
+        newsEnabled = prefs.getBoolean("news_enabled", false),
+        newsSource = runCatching {
+            NewsFeedSource.valueOf(
+                prefs.getString("news_source", NewsFeedSource.MIX.name)!!
+            )
+        }.getOrDefault(NewsFeedSource.MIX)
     )
 
     fun save(config: DashboardConfig) {
@@ -57,6 +65,8 @@ class DashboardPrefs(context: Context) {
             .putBoolean("calls", config.calls)
             .putBoolean("messages", config.messages)
             .putBoolean("mail", config.mail)
+            .putBoolean("news_enabled", config.newsEnabled)
+            .putString("news_source", config.newsSource.name)
             .apply()
     }
 }
