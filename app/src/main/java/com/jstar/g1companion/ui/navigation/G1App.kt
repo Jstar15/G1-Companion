@@ -1225,8 +1225,12 @@ fun G1App(
                     val modeChanged = updated.mode != config.mode
                     val sourceChanged = updated.newsSource != config.newsSource
                     val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
+                    val newsDisabledNow = !updated.newsEnabled && config.newsEnabled
                     config = updated
                     prefs.save(updated)
+                    if (newsDisabledNow) {
+                        headUpNewsController.clearFromGlasses()
+                    }
                     if (modeChanged) {
                         dashboardScope.launch {
                             repository.sendDashboardSettings(updated.toJson())

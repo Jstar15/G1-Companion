@@ -156,8 +156,9 @@ fun G1DashboardSettingsScreen(
                 }
 
                 G1HelperText(
-                    "Each time you tilt your head up, a fresh headline appears on the glasses " +
-                        "and clears when you look back down. Stays hidden during Translate, AI, or Navigate."
+                    "Sends a fresh headline into the glasses' native right-hand Dashboard " +
+                        "notification panel each time you look up (replaces the previous one so " +
+                        "they never pile up)."
                 )
 
                 G1SectionHeader("Preview")

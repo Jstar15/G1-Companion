@@ -12,12 +12,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Displays a rotating 5-line Head-Up News Card (`0x4E`) on the G1 lenses whenever the user tilts
- * their head up (`OpenDashboard`, `0xF5 1E`) and cleanly dismisses it when they look back down
- * (`CloseDashboard`, `0xF5 1F`).
+ * Feeds rotating news headlines into the G1's native right-hand Dashboard notification panel
+ * via `0x4B` ([com.jstar.g1companion.core.G1.sendNotification]) and `0x4C`
+ * ([com.jstar.g1companion.core.G1.clearNotification]).
  *
- * Stays completely out of the way whenever a native mode (Translate, Transcribe, Companion AI,
- * Teleprompt, Navigate) is active.
+ * Keeps only one active news notification on the glasses at a time (clearing the previous `msg_id`
+ * before sending the next) so headlines never pile up. Each look-up (`OpenDashboard`, `0xF5 1E`)
+ * rotates to a fresh story inside the real firmware Dashboard without drawing any overlay.
  */
 class HeadUpNewsController(
     context: Context,
@@ -27,13 +28,16 @@ class HeadUpNewsController(
 ) {
     companion object {
         private const val TAG = "HeadUpNews"
-        /** Brief settle delay so the firmware's head-up wake does not overwrite our 0x4E card. */
-        private const val HEAD_UP_SETTLE_MS = 140L
+        private const val NEWS_APP_ID = "com.jstar.g1companion.news"
+        private const val BASE_MSG_ID = 910_000
+        private const val MAX_TITLE_CHARS = 34
+        private const val MAX_BODY_CHARS = 140
     }
 
     private val prefs = DashboardPrefs(context.applicationContext)
-    private val displayMutex = Mutex()
-    @Volatile private var isShowingNews: Boolean = false
+    private val sendMutex = Mutex()
+    @Volatile private var lastMsgId: Int? = null
+    private var nextMsgSeq: Int = 0
     private var activeJob: Job? = null
 
     fun prewarmIfEnabled() {
@@ -43,6 +47,11 @@ class HeadUpNewsController(
             if (newsService.isCacheStale(cfg.newsSource)) {
                 newsService.refresh(cfg.newsSource)
             }
+            // Seed the first headline into the Dashboard notification panel so it is already
+            // waiting on the right-hand side the first time the user looks up.
+            if (lastMsgId == null && !repository.displayManager.isInNativeMode()) {
+                newsService.nextCached(cfg.newsSource)?.let { sendHeadlineToGlasses(it) }
+            }
         }
     }
 
@@ -50,14 +59,13 @@ class HeadUpNewsController(
         val cfg = prefs.load()
         if (!cfg.newsEnabled) return
         if (repository.displayManager.isInNativeMode()) {
-            Log.d(TAG, "Skipped head-up news (native mode active)")
+            Log.d(TAG, "Skipped head-up news rotation (native mode active)")
             return
         }
-        val g1 = repository.connectedG1 ?: return
+        if (repository.connectedG1 == null) return
 
         activeJob?.cancel()
         activeJob = scope.launch(Dispatchers.IO) {
-            // Grab immediately from cache if ready so look-up feels instant; refresh in background if stale.
             var next = newsService.nextCached(cfg.newsSource)
             val stale = newsService.isCacheStale(cfg.newsSource)
             if (next == null) {
@@ -65,47 +73,32 @@ class HeadUpNewsController(
             } else if (stale) {
                 scope.launch(Dispatchers.IO) { newsService.refresh(cfg.newsSource) }
             }
-
             if (next == null) {
                 Log.w(TAG, "No headlines available for ${cfg.newsSource.label}")
                 return@launch
             }
-
-            delay(HEAD_UP_SETTLE_MS)
             if (repository.displayManager.isInNativeMode()) return@launch
-
-            val lines = DashboardNewsService.formatForGlasses(
-                item = next.item,
-                index = next.index,
-                total = next.total
-            )
-            displayMutex.withLock {
-                if (repository.displayManager.isInNativeMode()) return@withLock
-                val ok = runCatching { g1.displayTextPage(lines) }.getOrDefault(false)
-                if (ok) {
-                    isShowingNews = true
-                    Log.i(TAG, "Displayed head-up news [${next.index + 1}/${next.total}]: ${next.item.title}")
-                }
-            }
+            sendHeadlineToGlasses(next)
         }
     }
 
     fun onHeadDown() {
+        // Nothing to clear on look-down: the notification stays natively inside the firmware
+        // Dashboard's right-hand panel until the next look-up replaces it.
         activeJob?.cancel()
         activeJob = null
-        if (!isShowingNews) return
-        if (repository.displayManager.isInNativeMode()) {
-            isShowingNews = false
-            return
-        }
-        val g1 = repository.connectedG1
-        isShowingNews = false
-        if (g1 == null) return
+    }
+
+    fun clearFromGlasses() {
+        activeJob?.cancel()
+        activeJob = null
+        val prevId = lastMsgId ?: return
+        lastMsgId = null
+        val g1 = repository.connectedG1 ?: return
         scope.launch(Dispatchers.IO) {
-            displayMutex.withLock {
-                if (repository.displayManager.isInNativeMode()) return@withLock
-                runCatching { g1.stopDisplaying() }
-                Log.d(TAG, "Dismissed head-up news on look-down")
+            sendMutex.withLock {
+                runCatching { g1.clearNotification(prevId) }
+                Log.d(TAG, "Cleared news notification msgId=$prevId")
             }
         }
     }
@@ -120,19 +113,41 @@ class HeadUpNewsController(
     fun peekCurrent(): DashboardNewsService.RotatedHeadline? = newsService.peekCurrent()
 
     /**
-     * Pushes a headline immediately to the connected glasses (used by the "Test on Glasses" button).
-     * Returns true if sent to the glasses, false if not connected or failed.
+     * Replaces the single news notification in the G1's native right-hand Dashboard panel (`0x4B`).
      */
     suspend fun sendHeadlineToGlasses(headline: DashboardNewsService.RotatedHeadline): Boolean {
         val g1 = repository.connectedG1 ?: return false
-        val lines = DashboardNewsService.formatForGlasses(
-            item = headline.item,
-            index = headline.index,
-            total = headline.total
-        )
-        return displayMutex.withLock {
-            val ok = runCatching { g1.displayTextPage(lines) }.getOrDefault(false)
-            if (ok) isShowingNews = true
+        val title = "${headline.item.source} [${headline.index + 1}/${headline.total}]"
+            .take(MAX_TITLE_CHARS)
+        val body = buildString {
+            append(headline.item.title.trim())
+            val summary = headline.item.summary.trim()
+            if (summary.isNotEmpty() && !summary.equals(headline.item.title.trim(), ignoreCase = true) && length < 90) {
+                append(" — ")
+                append(summary)
+            }
+        }.take(MAX_BODY_CHARS)
+
+        return sendMutex.withLock {
+            val prevId = lastMsgId
+            if (prevId != null) {
+                runCatching { g1.clearNotification(prevId) }
+                delay(40L)
+            }
+            val msgId = BASE_MSG_ID + (nextMsgSeq++ % 1000)
+            val ok = runCatching {
+                g1.sendNotification(
+                    msgId = msgId,
+                    title = title,
+                    message = body,
+                    appIdentifier = NEWS_APP_ID,
+                    displayName = headline.item.source
+                )
+            }.getOrDefault(false)
+            if (ok) {
+                lastMsgId = msgId
+                Log.i(TAG, "Sent Dashboard news notification msgId=$msgId: $title — ${headline.item.title}")
+            }
             ok
         }
     }
