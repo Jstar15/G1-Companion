@@ -66,8 +66,8 @@ fun G1AssistantChatScreen(
 ) {
     val scrollState = rememberScrollState()
 
-    LaunchedEffect(lines.size, streamingText) {
-        scrollState.animateScrollTo(scrollState.maxValue)
+    LaunchedEffect(lines.size, lines.lastOrNull()?.text, streamingText) {
+        scrollState.scrollTo(scrollState.maxValue)
     }
 
     G1Theme {
@@ -119,6 +119,30 @@ fun G1AssistantChatScreen(
                         ChatBubble(G1ChatLine(isUser = false, text = streamingText))
                     }
                     Spacer(Modifier.height(16.dp))
+                }
+
+                if (lines.isNotEmpty() && (isListening || streamingText.isNotEmpty())) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(
+                                    if (streamingText.isNotEmpty()) G1Colors.Accent else G1Colors.TextSecondary,
+                                    RoundedCornerShape(4.dp)
+                                )
+                        )
+                        Text(
+                            text = statusText,
+                            style = G1Type.RowValue,
+                            color = G1Colors.TextSecondary
+                        )
+                    }
                 }
 
                 Row(

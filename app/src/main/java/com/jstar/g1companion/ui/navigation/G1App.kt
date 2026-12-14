@@ -1404,6 +1404,8 @@ fun G1App(
         }
         composable(Screen.UiAssistantSettings.route) {
             val model by aiAssistantViewModel.selectedModel.collectAsState()
+            val whisperModel by settingsViewModel.whisperModel.collectAsState()
+            val liveSource by settingsViewModel.liveTranslationSource.collectAsState()
             val assistantLanguage by settingsViewModel.assistantLanguage.collectAsState()
             val ctx = androidx.compose.ui.platform.LocalContext.current
             val store = androidx.compose.runtime.remember { com.jstar.g1companion.ui2.data.AssistantHistoryStore(ctx) }
@@ -1411,6 +1413,16 @@ fun G1App(
                 androidx.compose.runtime.mutableStateOf(store.all().size)
             }
             val aiTeleprompterSpeed by settingsViewModel.aiTeleprompterSpeed.collectAsState()
+            val whisperStatus = androidx.compose.runtime.remember(whisperModel) {
+                val spec = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(whisperModel)
+                when {
+                    spec == null -> null
+                    com.jstar.g1companion.download.ZipformerModelSpec.isDownloaded(ctx, spec) -> "Installed"
+                    else -> "Not downloaded"
+                }
+            }
+            val voiceInputLabel = com.jstar.g1companion.ui2.screens.G1MicSources
+                .firstOrNull { it.first == liveSource.name }?.second ?: "Phone"
             var pickingTeleprompterSpeed by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(false)
             }
@@ -1430,11 +1442,17 @@ fun G1App(
             } else {
                 com.jstar.g1companion.ui2.screens.G1AssistantSettingsScreen(
                     model = model,
+                    transcribeModel = settingsViewModel.whisperModelLabel(whisperModel),
+                    speechModelsValue = whisperStatus ?: "Manage",
                     language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
+                    voiceInput = voiceInputLabel,
                     teleprompterSpeed = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
                     historyCount = historyCount,
                     onModel = { navController.navigate(Screen.UiAssistantModel.route) },
+                    onTranscribeModel = { navController.navigate(Screen.UiTranscribeModel.route) },
+                    onSpeechModels = { navController.navigate(Screen.UiModels.route) },
                     onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
+                    onVoiceInput = { navController.navigate(Screen.UiTranslateMic.route) },
                     onTeleprompterSpeed = { pickingTeleprompterSpeed = true },
                     onClearHistory = {
                         store.clear()

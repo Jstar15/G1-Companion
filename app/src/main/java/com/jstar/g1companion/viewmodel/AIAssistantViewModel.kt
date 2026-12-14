@@ -767,7 +767,7 @@ class AIAssistantViewModel(
         if (chatJob?.isActive != true) {
             _statusText.value = "Listening..."
         }
-        scheduleUtteranceCommit(1500L)
+        scheduleUtteranceCommit(1100L)
     }
 
     /** Finalized speech fragment: stitch across brief natural pauses before dispatching to the AI. */
@@ -781,7 +781,7 @@ class AIAssistantViewModel(
             pendingUtteranceBuffer.toString().trim()
         }
         upsertPendingUserBubble(combined)
-        scheduleUtteranceCommit(1500L)
+        scheduleUtteranceCommit(1100L)
     }
 
     private fun scheduleUtteranceCommit(delayMs: Long) {
