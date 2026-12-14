@@ -862,6 +862,12 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         if (isFinal) {
             aiResponseComplete = true
         }
+        // If setAIThinking() (or a prior completed turn) stopped the teleprompter roller,
+        // re-arm it with keepText=true so the answer always renders on the glasses.
+        if (cleaned.isNotEmpty() && aiTeleprompterJob?.isActive != true) {
+            initAIDisplay(keepText = true)
+            if (isFinal) aiResponseComplete = true
+        }
     }
 
 /**
