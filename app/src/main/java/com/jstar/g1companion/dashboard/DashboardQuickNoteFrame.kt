@@ -16,7 +16,7 @@ package com.jstar.g1companion.dashboard
 object DashboardQuickNoteFrame {
 
     const val DEFAULT_SLOT = 1
-    private const val MAX_TITLE_BYTES = 28
+    private const val MAX_TITLE_BYTES = 36
     private const val MAX_BODY_BYTES = 130
 
     fun buildSet(

@@ -20,7 +20,7 @@ enum class DashboardDisplayMode(val label: String, val wireName: String) {
 enum class DashboardWidget(val label: String) {
     WEATHER("Weather"),
     NEWS("News"),
-    MAP("Map")
+    STOCKS("Stocks")
 }
 
 /** How often the News widget automatically rotates to the next headline while connected. */
@@ -44,11 +44,12 @@ data class DashboardConfig(
     val mail: Boolean = true,
     val widget: DashboardWidget = DashboardWidget.WEATHER,
     val newsSource: NewsFeedSource = NewsFeedSource.MIX,
-    val newsRotation: NewsRotationInterval = NewsRotationInterval.LOOK_UP_ONLY
+    val newsRotation: NewsRotationInterval = NewsRotationInterval.LOOK_UP_ONLY,
+    val stockWatchlist: StockWatchlist = StockWatchlist.MIX
 ) {
     val weatherEnabled: Boolean get() = widget == DashboardWidget.WEATHER
     val newsEnabled: Boolean get() = widget == DashboardWidget.NEWS
-    val mapEnabled: Boolean get() = widget == DashboardWidget.MAP
+    val stocksEnabled: Boolean get() = widget == DashboardWidget.STOCKS
 
     fun toJson(): String = buildString {
         append('{')
@@ -94,7 +95,12 @@ class DashboardPrefs(context: Context) {
                 NewsRotationInterval.valueOf(
                     prefs.getString("news_rotation", NewsRotationInterval.LOOK_UP_ONLY.name)!!
                 )
-            }.getOrDefault(NewsRotationInterval.LOOK_UP_ONLY)
+            }.getOrDefault(NewsRotationInterval.LOOK_UP_ONLY),
+            stockWatchlist = runCatching {
+                StockWatchlist.valueOf(
+                    prefs.getString("stock_watchlist", StockWatchlist.MIX.name)!!
+                )
+            }.getOrDefault(StockWatchlist.MIX)
         )
     }
 
@@ -108,6 +114,7 @@ class DashboardPrefs(context: Context) {
             .putBoolean("news_enabled", config.newsEnabled)
             .putString("news_source", config.newsSource.name)
             .putString("news_rotation", config.newsRotation.name)
+            .putString("stock_watchlist", config.stockWatchlist.name)
             .apply()
     }
 }

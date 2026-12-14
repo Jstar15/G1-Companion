@@ -13,25 +13,22 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Drives the active Dashboard widget on the G1 glasses:
- * - [DashboardWidget.WEATHER]: writes live local weather (Open-Meteo, no key) into the native
- *   right-hand `0x1E` panel on connect and refreshes when stale on look-up.
- * - [DashboardWidget.NEWS]: writes rotating headlines into the native right-hand `0x1E` panel on
- *   look-up and optionally on a configurable timer.
- * - [DashboardWidget.MAP]: renders a 576x136 Dashboard BMP (clock/date on left, live heading-up
- *   GPS street mini-map on right) via `displayBitmap` on look-up (`OpenDashboard`) and dismisses
- *   it cleanly on look-down (`CloseDashboard`).
+ * Drives all three Dashboard widgets natively inside the G1's right-hand `0x1E` Quick Note panel:
+ * - [DashboardWidget.WEATHER]: live local weather (Open-Meteo, GPS + city reverse geocode)
+ * - [DashboardWidget.NEWS]: rotating live headlines (BBC / Hacker News / Bangkok Post)
+ * - [DashboardWidget.STOCKS]: rotating live quotes (Yahoo Finance, no key)
  *
- * Always stays out of the way whenever Translate, Transcribe, AI, Teleprompt, or Navigate is active.
+ * Supports optional auto-change timer for both News and Stocks, rotates on every look-up
+ * (`OpenDashboard`), and stays completely out of the way during Translate, Transcribe, AI,
+ * Teleprompt, or Navigate.
  */
 class HeadUpNewsController(
     context: Context,
     private val repository: G1Repository,
     private val scope: CoroutineScope,
-    private val onShowMapGlance: suspend () -> Boolean = { false },
-    private val isActiveNavigationRunning: () -> Boolean = { false },
     private val newsService: DashboardNewsService = DashboardNewsService(),
-    private val weatherService: DashboardWeatherService = DashboardWeatherService(context.applicationContext)
+    private val weatherService: DashboardWeatherService = DashboardWeatherService(context.applicationContext),
+    private val stocksService: DashboardStocksService = DashboardStocksService()
 ) {
     companion object {
         private const val TAG = "HeadUpNews"
@@ -42,7 +39,6 @@ class HeadUpNewsController(
     private val sendMutex = Mutex()
     private var seq: Int = 0x40
     @Volatile private var hasSeeded: Boolean = false
-    @Volatile private var isShowingMapGlance: Boolean = false
     private var activeJob: Job? = null
     private var autoRotateJob: Job? = null
 
@@ -50,7 +46,6 @@ class HeadUpNewsController(
         if (!connected) {
             autoRotateJob?.cancel()
             autoRotateJob = null
-            isShowingMapGlance = false
             return
         }
         prewarmIfEnabled()
@@ -76,26 +71,40 @@ class HeadUpNewsController(
                     sendWeatherToGlasses(snap)
                 }
             }
-            DashboardWidget.MAP -> Unit
+            DashboardWidget.STOCKS -> scope.launch(Dispatchers.IO) {
+                if (stocksService.isCacheStale(cfg.stockWatchlist)) {
+                    stocksService.refresh(cfg.stockWatchlist)
+                }
+                if (!hasSeeded && !repository.displayManager.isInNativeMode()) {
+                    stocksService.nextCached(cfg.stockWatchlist)?.let {
+                        if (sendStockToGlasses(it)) hasSeeded = true
+                    }
+                }
+            }
         }
     }
 
-    /** Starts or stops the background auto-cycle timer according to the saved Dashboard config. */
+    /** Starts or stops the background auto-cycle timer for News or Stocks. */
     fun syncAutoRotate() {
         autoRotateJob?.cancel()
         autoRotateJob = null
         val cfg = prefs.load()
         val intervalSec = cfg.newsRotation.seconds
-        if (!cfg.newsEnabled || intervalSec <= 0 || repository.connectedG1 == null) return
+        val canCycle = cfg.newsEnabled || cfg.stocksEnabled
+        if (!canCycle || intervalSec <= 0 || repository.connectedG1 == null) return
 
         autoRotateJob = scope.launch(Dispatchers.IO) {
-            Log.i(TAG, "Auto-rotate news timer started (every ${intervalSec}s, source=${cfg.newsSource.label})")
+            Log.i(TAG, "Auto-rotate ${cfg.widget.label} timer started (every ${intervalSec}s)")
             while (isActive && repository.connectedG1 != null) {
                 delay(intervalSec * 1_000L)
                 val latest = prefs.load()
-                if (!latest.newsEnabled || latest.newsRotation.seconds <= 0) break
+                if (latest.newsRotation.seconds <= 0) break
                 if (repository.displayManager.isInNativeMode()) continue
-                rotateNewsOnce(latest.newsSource)
+                when (latest.widget) {
+                    DashboardWidget.NEWS -> rotateNewsOnce(latest.newsSource)
+                    DashboardWidget.STOCKS -> rotateStockOnce(latest.stockWatchlist)
+                    DashboardWidget.WEATHER -> break
+                }
             }
         }
     }
@@ -103,38 +112,20 @@ class HeadUpNewsController(
     fun onHeadUp() {
         val cfg = prefs.load()
         if (repository.connectedG1 == null) return
-        if (repository.displayManager.isInNativeMode() && !isShowingMapGlance) {
+        if (repository.displayManager.isInNativeMode()) {
             Log.d(TAG, "Skipped head-up widget (native mode active)")
             return
         }
 
-        when (cfg.widget) {
-            DashboardWidget.NEWS -> {
-                activeJob?.cancel()
-                activeJob = scope.launch(Dispatchers.IO) {
-                    rotateNewsOnce(cfg.newsSource)
-                }
-            }
-            DashboardWidget.WEATHER -> {
-                activeJob?.cancel()
-                activeJob = scope.launch(Dispatchers.IO) {
+        activeJob?.cancel()
+        activeJob = scope.launch(Dispatchers.IO) {
+            when (cfg.widget) {
+                DashboardWidget.NEWS -> rotateNewsOnce(cfg.newsSource)
+                DashboardWidget.STOCKS -> rotateStockOnce(cfg.stockWatchlist)
+                DashboardWidget.WEATHER -> {
                     val snap = weatherService.fetchWeather(force = false) ?: return@launch
                     if (repository.displayManager.isInNativeMode()) return@launch
                     sendWeatherToGlasses(snap)
-                }
-            }
-            DashboardWidget.MAP -> {
-                activeJob?.cancel()
-                activeJob = scope.launch(Dispatchers.IO) {
-                    delay(180L)
-                    if (repository.displayManager.isInNativeMode() && !isShowingMapGlance) return@launch
-                    val ok = sendMutex.withLock {
-                        runCatching { onShowMapGlance() }.getOrDefault(false)
-                    }
-                    if (ok) {
-                        isShowingMapGlance = true
-                        Log.i(TAG, "Displayed 576x136 Dashboard Map BMP on look-up")
-                    }
                 }
             }
         }
@@ -143,47 +134,6 @@ class HeadUpNewsController(
     fun onHeadDown() {
         activeJob?.cancel()
         activeJob = null
-        if (isShowingMapGlance) {
-            isShowingMapGlance = false
-            val g1 = repository.connectedG1 ?: return
-            if (!isActiveNavigationRunning() && !repository.displayManager.isInNativeMode()) {
-                scope.launch(Dispatchers.IO) {
-                    sendMutex.withLock {
-                        runCatching { g1.stopDisplaying() }
-                        Log.d(TAG, "Dismissed Dashboard Map BMP on look-down")
-                    }
-                }
-            }
-        }
-    }
-
-    fun clearFromGlasses() {
-        activeJob?.cancel()
-        activeJob = null
-        autoRotateJob?.cancel()
-        autoRotateJob = null
-        hasSeeded = false
-        val g1 = repository.connectedG1 ?: return
-        scope.launch(Dispatchers.IO) {
-            sendMutex.withLock {
-                if (isShowingMapGlance) {
-                    isShowingMapGlance = false
-                    runCatching { g1.stopDisplaying() }
-                }
-                val frame = DashboardQuickNoteFrame.buildClear(seq = seq++ and 0xFF, slot = QUICK_NOTE_SLOT)
-                runCatching { g1.sendDashboardQuickNote(frame) }
-                delay(40L)
-                runCatching { g1.sendDashboardNudge(DashboardLayoutFrame.nudge(seq++ and 0xFF)) }
-            }
-        }
-    }
-
-    suspend fun triggerMapTest(): Boolean {
-        val ok = sendMutex.withLock {
-            runCatching { onShowMapGlance() }.getOrDefault(false)
-        }
-        if (ok) isShowingMapGlance = true
-        return ok
     }
 
     suspend fun fetchWeather(force: Boolean = false): WeatherSnapshot? =
@@ -191,12 +141,8 @@ class HeadUpNewsController(
 
     fun peekWeather(): WeatherSnapshot? = weatherService.peekCached()
 
-    suspend fun sendWeatherToGlasses(snapshot: WeatherSnapshot): Boolean {
-        return sendQuickNote(
-            title = snapshot.quickNoteTitle(),
-            body = snapshot.quickNoteBody()
-        )
-    }
+    suspend fun sendWeatherToGlasses(snapshot: WeatherSnapshot): Boolean =
+        sendQuickNote(title = snapshot.quickNoteTitle(), body = snapshot.quickNoteBody())
 
     suspend fun nextPreview(source: NewsFeedSource, forceRefresh: Boolean = false): DashboardNewsService.RotatedHeadline? {
         if (forceRefresh) {
@@ -207,6 +153,17 @@ class HeadUpNewsController(
 
     fun peekCurrent(): DashboardNewsService.RotatedHeadline? = newsService.peekCurrent()
 
+    suspend fun nextStock(watchlist: StockWatchlist, forceRefresh: Boolean = false): DashboardStocksService.RotatedQuote? =
+        stocksService.nextQuote(watchlist, forceRefresh = forceRefresh)
+
+    fun peekStock(): DashboardStocksService.RotatedQuote? = stocksService.peekCurrent()
+
+    suspend fun sendStockToGlasses(rotated: DashboardStocksService.RotatedQuote): Boolean =
+        sendQuickNote(
+            title = rotated.quote.quickNoteTitle(rotated.index, rotated.total),
+            body = rotated.quote.quickNoteBody()
+        )
+
     private suspend fun rotateNewsOnce(source: NewsFeedSource) {
         var next = newsService.nextCached(source)
         val stale = newsService.isCacheStale(source)
@@ -215,12 +172,20 @@ class HeadUpNewsController(
         } else if (stale) {
             scope.launch(Dispatchers.IO) { newsService.refresh(source) }
         }
-        if (next == null) {
-            Log.w(TAG, "No headlines available for ${source.label}")
-            return
-        }
-        if (repository.displayManager.isInNativeMode()) return
+        if (next == null || repository.displayManager.isInNativeMode()) return
         sendHeadlineToGlasses(next)
+    }
+
+    private suspend fun rotateStockOnce(watchlist: StockWatchlist) {
+        var next = stocksService.nextCached(watchlist)
+        val stale = stocksService.isCacheStale(watchlist)
+        if (next == null) {
+            next = stocksService.nextQuote(watchlist)
+        } else if (stale) {
+            scope.launch(Dispatchers.IO) { stocksService.refresh(watchlist) }
+        }
+        if (next == null || repository.displayManager.isInNativeMode()) return
+        sendStockToGlasses(next)
     }
 
     suspend fun sendHeadlineToGlasses(headline: DashboardNewsService.RotatedHeadline): Boolean {

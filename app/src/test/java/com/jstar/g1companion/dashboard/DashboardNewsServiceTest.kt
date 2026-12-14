@@ -108,4 +108,28 @@ class DashboardNewsServiceTest {
         assertEquals("WEATHER · 29°C · Bangkok", snap!!.quickNoteTitle())
         assertEquals("Partly cloudy · Feels 32° · H:33° L:25° · Wind 12km/h", snap.quickNoteBody())
     }
+
+    @Test
+    fun parseYahooChartFormatsStockQuoteCleanly() {
+        val json = """
+            {
+              "chart": {
+                "result": [
+                  {
+                    "meta": {
+                      "symbol": "NVDA",
+                      "currency": "USD",
+                      "regularMarketPrice": 138.45,
+                      "chartPreviousClose": 135.29
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+        val quote = DashboardStocksService.parseYahooChart(json, "NVDA")
+        assertTrue(quote != null)
+        assertEquals("NVDA [1/6]", quote!!.quickNoteTitle(0, 6))
+        assertEquals("$138.45  +2.34% (+3.16)", quote.quickNoteBody())
+    }
 }

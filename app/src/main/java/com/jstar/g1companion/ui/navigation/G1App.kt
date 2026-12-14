@@ -199,9 +199,7 @@ fun G1App(
         com.jstar.g1companion.dashboard.HeadUpNewsController(
             context = walkieContext,
             repository = repository,
-            scope = walkieScope,
-            onShowMapGlance = { navigateViewModel.showDashboardMapGlance() },
-            isActiveNavigationRunning = { navigateViewModel.hasActiveNavigation() }
+            scope = walkieScope
         )
     }
     androidx.compose.runtime.LaunchedEffect(dashboardConnected) {
@@ -1208,13 +1206,16 @@ fun G1App(
             var previewWeather by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(headUpNewsController.peekWeather())
             }
+            var previewStock by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(headUpNewsController.peekStock())
+            }
             var isLoadingNews by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf(false)
             }
             var newsStatus by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<String?>(null)
             }
-            androidx.compose.runtime.LaunchedEffect(config.widget, config.newsSource) {
+            androidx.compose.runtime.LaunchedEffect(config.widget, config.newsSource, config.stockWatchlist) {
                 if (config.newsEnabled && previewHeadline == null) {
                     isLoadingNews = true
                     previewHeadline = headUpNewsController.nextPreview(config.newsSource)
@@ -1223,29 +1224,32 @@ fun G1App(
                     isLoadingNews = true
                     previewWeather = headUpNewsController.fetchWeather(force = false)
                     isLoadingNews = false
+                } else if (config.stocksEnabled && previewStock == null) {
+                    isLoadingNews = true
+                    previewStock = headUpNewsController.nextStock(config.stockWatchlist)
+                    isLoadingNews = false
                 }
             }
             com.jstar.g1companion.ui2.screens.G1DashboardSettingsScreen(
                 config = config,
                 previewHeadline = previewHeadline,
                 previewWeather = previewWeather,
+                previewStock = previewStock,
                 isLoadingNews = isLoadingNews,
                 widgetStatus = newsStatus,
                 onChange = { updated ->
                     val modeChanged = updated.mode != config.mode
                     val sourceChanged = updated.newsSource != config.newsSource
+                    val watchlistChanged = updated.stockWatchlist != config.stockWatchlist
                     val widgetChanged = updated.widget != config.widget
                     val rotationChanged = updated.newsRotation != config.newsRotation
                     val newsEnabledNow = updated.newsEnabled && !config.newsEnabled
                     val weatherEnabledNow = updated.weatherEnabled && !config.weatherEnabled
-                    val switchingToMap = updated.mapEnabled && !config.mapEnabled
+                    val stocksEnabledNow = updated.stocksEnabled && !config.stocksEnabled
                     config = updated
                     prefs.save(updated)
                     if (widgetChanged) newsStatus = null
-                    if (switchingToMap) {
-                        headUpNewsController.clearFromGlasses()
-                    }
-                    if (rotationChanged || widgetChanged || sourceChanged) {
+                    if (rotationChanged || widgetChanged || sourceChanged || watchlistChanged) {
                         headUpNewsController.syncAutoRotate()
                     }
                     if (modeChanged) {
@@ -1303,6 +1307,23 @@ fun G1App(
                             }
                         }
                     }
+                    if (updated.stocksEnabled && (watchlistChanged || stocksEnabledNow)) {
+                        dashboardScope.launch {
+                            isLoadingNews = true
+                            newsStatus = null
+                            val quote = headUpNewsController.nextStock(
+                                watchlist = updated.stockWatchlist,
+                                forceRefresh = watchlistChanged
+                            )
+                            previewStock = quote
+                            isLoadingNews = false
+                            if (quote == null) {
+                                newsStatus = "Could not load stock quotes (check internet)"
+                            } else if (repository.connectedG1 != null) {
+                                headUpNewsController.sendStockToGlasses(quote)
+                            }
+                        }
+                    }
                 },
                 onNextHeadline = {
                     dashboardScope.launch {
@@ -1357,13 +1378,29 @@ fun G1App(
                         }
                     }
                 },
-                onTestMapOnGlasses = {
+                onNextStock = {
                     dashboardScope.launch {
-                        newsStatus = "Rendering 576×136 map BMP…"
+                        isLoadingNews = true
+                        newsStatus = null
+                        previewStock = headUpNewsController.nextStock(config.stockWatchlist)
+                        isLoadingNews = false
+                        if (previewStock == null) {
+                            newsStatus = "Could not load stock quotes (check internet)"
+                        }
+                    }
+                },
+                onTestStockOnGlasses = {
+                    dashboardScope.launch {
+                        isLoadingNews = true
+                        newsStatus = null
+                        val quote = headUpNewsController.nextStock(config.stockWatchlist)
+                        previewStock = quote
+                        isLoadingNews = false
                         newsStatus = when {
+                            quote == null -> "Could not load stock quotes (check internet)"
                             repository.connectedG1 == null -> "Connect the glasses first to test"
-                            headUpNewsController.triggerMapTest() -> "Map BMP sent to glasses"
-                            else -> "Could not get GPS location (enable location permission)"
+                            headUpNewsController.sendStockToGlasses(quote) -> "Sent stock quote to glasses"
+                            else -> "Failed to send to glasses"
                         }
                     }
                 },

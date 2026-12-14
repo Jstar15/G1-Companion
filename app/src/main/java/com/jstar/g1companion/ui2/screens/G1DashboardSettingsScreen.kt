@@ -25,9 +25,11 @@ import androidx.compose.ui.unit.dp
 import com.jstar.g1companion.dashboard.DashboardConfig
 import com.jstar.g1companion.dashboard.DashboardDisplayMode
 import com.jstar.g1companion.dashboard.DashboardNewsService
+import com.jstar.g1companion.dashboard.DashboardStocksService
 import com.jstar.g1companion.dashboard.DashboardWidget
 import com.jstar.g1companion.dashboard.NewsFeedSource
 import com.jstar.g1companion.dashboard.NewsRotationInterval
+import com.jstar.g1companion.dashboard.StockWatchlist
 import com.jstar.g1companion.dashboard.WeatherSnapshot
 import com.jstar.g1companion.ui2.components.G1Group
 import com.jstar.g1companion.ui2.components.G1GroupDivider
@@ -43,19 +45,20 @@ import com.jstar.g1companion.ui2.theme.G1Dimens
 import com.jstar.g1companion.ui2.theme.G1Theme
 import com.jstar.g1companion.ui2.theme.G1Type
 
-private enum class DashboardPicker { NewsSource, NewsRotation }
+private enum class DashboardPicker { NewsSource, NewsRotation, StockWatchlist }
 
 /**
  * Dashboard settings matching the Even Realities Dashboard layout:
  * - Display Mode (Full / Dual / Minimal)
- * - Widget Selection (Quick Note / News / Map) with native icons
- * - Per-widget options (News source, auto-change interval, live preview & glasses test; Map glance test)
+ * - Widget Selection (Weather / News / Stocks) with native Even icons
+ * - All three widgets write cleanly into the native right-hand `0x1E` panel (zero overlays)
  */
 @Composable
 fun G1DashboardSettingsScreen(
     config: DashboardConfig,
     previewHeadline: DashboardNewsService.RotatedHeadline? = null,
     previewWeather: WeatherSnapshot? = null,
+    previewStock: DashboardStocksService.RotatedQuote? = null,
     isLoadingNews: Boolean = false,
     widgetStatus: String? = null,
     onChange: (DashboardConfig) -> Unit,
@@ -63,7 +66,8 @@ fun G1DashboardSettingsScreen(
     onTestNewsOnGlasses: () -> Unit = {},
     onRefreshWeather: () -> Unit = {},
     onTestWeatherOnGlasses: () -> Unit = {},
-    onTestMapOnGlasses: () -> Unit = {},
+    onNextStock: () -> Unit = {},
+    onTestStockOnGlasses: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var activePicker by remember { mutableStateOf<DashboardPicker?>(null) }
@@ -93,6 +97,21 @@ fun G1DashboardSettingsScreen(
                     val chosen = NewsRotationInterval.entries.firstOrNull { it.label == label }
                         ?: NewsRotationInterval.LOOK_UP_ONLY
                     onChange(config.copy(newsRotation = chosen))
+                    activePicker = null
+                },
+                onBack = { activePicker = null }
+            )
+            return
+        }
+        DashboardPicker.StockWatchlist -> {
+            G1SingleSelectScreen(
+                title = "Watchlist",
+                options = StockWatchlist.entries.map { it.label },
+                selected = config.stockWatchlist.label,
+                onSelect = { label ->
+                    val chosen = StockWatchlist.entries.firstOrNull { it.label == label }
+                        ?: StockWatchlist.MIX
+                    onChange(config.copy(stockWatchlist = chosen))
                     activePicker = null
                 },
                 onBack = { activePicker = null }
@@ -171,7 +190,7 @@ fun G1DashboardSettingsScreen(
                                         name = when (widget) {
                                             DashboardWidget.WEATHER -> "os_sunny"
                                             DashboardWidget.NEWS -> "icon_news"
-                                            DashboardWidget.MAP -> "icon_min_map"
+                                            DashboardWidget.STOCKS -> "icon_stock"
                                         },
                                         modifier = Modifier.size(G1Dimens.RowIcon),
                                         tint = if (selected) G1Colors.TextPrimary else G1Colors.TextSecondary
@@ -292,21 +311,100 @@ fun G1DashboardSettingsScreen(
                             }
                         }
 
-                        DashboardWidget.MAP -> {
-                            G1HelperText(
-                                "When you tilt your head up, the glasses display a live heading-up " +
-                                    "mini-map of your current GPS location (or active route) and clear " +
-                                    "when you look back down."
-                            )
-                            if (!widgetStatus.isNullOrBlank()) {
-                                G1HelperText(widgetStatus)
+                        DashboardWidget.STOCKS -> {
+                            G1SectionHeader("Stocks")
+                            G1Group {
+                                G1ListRow(
+                                    label = "Watchlist",
+                                    icon = "icon_stock",
+                                    value = config.stockWatchlist.label,
+                                    showChevron = true,
+                                    onClick = { activePicker = DashboardPicker.StockWatchlist }
+                                )
+                                G1GroupDivider()
+                                G1ListRow(
+                                    label = "Auto-change",
+                                    value = config.newsRotation.label,
+                                    showChevron = true,
+                                    onClick = { activePicker = DashboardPicker.NewsRotation }
+                                )
                             }
-                            Spacer(Modifier.height(12.dp))
-                            G1PrimaryAction(
-                                label = "Test Map on Glasses",
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = onTestMapOnGlasses
+
+                            G1HelperText(
+                                "Writes live market quotes into the glasses' right-hand panel on " +
+                                    "look-up" +
+                                    if (config.newsRotation.seconds > 0) {
+                                        " and automatically cycles ${config.newsRotation.label.lowercase()}."
+                                    } else {
+                                        "."
+                                    }
                             )
+
+                            G1SectionHeader("Preview")
+                            G1Group {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (isLoadingNews) {
+                                        Text(
+                                            text = "Fetching quotes…",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    } else if (previewStock != null) {
+                                        Text(
+                                            text = previewStock.quote.quickNoteTitle(
+                                                previewStock.index,
+                                                previewStock.total
+                                            ),
+                                            style = G1Type.RowLabel,
+                                            color = G1Colors.TextPrimary
+                                        )
+                                        Text(
+                                            text = previewStock.quote.quickNoteBody(),
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Tap Next to load quotes for ${config.stockWatchlist.label}.",
+                                            style = G1Type.RowValue,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+
+                                    if (!widgetStatus.isNullOrBlank()) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = widgetStatus,
+                                            style = G1Type.MetricCaption,
+                                            color = G1Colors.TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                G1PrimaryAction(
+                                    label = "Next",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onNextStock
+                                )
+                                G1PrimaryAction(
+                                    label = "Send to Glasses",
+                                    enabled = !isLoadingNews,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = onTestStockOnGlasses
+                                )
+                            }
                         }
 
                         DashboardWidget.WEATHER -> {
