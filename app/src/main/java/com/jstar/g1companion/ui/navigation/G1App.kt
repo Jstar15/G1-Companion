@@ -383,11 +383,10 @@ fun G1App(
                     return@collect
                 }
                 ShortcutTriggerMapper.fromLeftEvent(event)?.let { trigger ->
-                    // The dashboard owns head-up tilt: looking up must never also fire a shortcut
-                    // (it was launching Companion AI every time the user tilted their head up).
-                    val ownedByDashboard =
-                        trigger == G1ShortcutTrigger.HEAD_UP_TILT &&
-                            event is com.jstar.g1companion.core.G1Event.OpenDashboard
+                    // The dashboard owns head-up tilt (both 0xF5-02 HeadUp and 0xF5-1E OpenDashboard):
+                    // looking up must never also fire a shortcut (it was launching Companion AI
+                    // and blocking Dashboard widgets like Map on look-up).
+                    val ownedByDashboard = trigger == G1ShortcutTrigger.HEAD_UP_TILT
                     if (!ownedByDashboard &&
                         settingsViewModel.actionFor(trigger) != G1ShortcutAction.NONE
                     ) {

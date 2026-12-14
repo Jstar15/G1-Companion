@@ -1176,7 +1176,11 @@ class NavigateViewModel(
                 runCatching { lensBmp.recycle() }
             }
         } ?: return false
-        return runCatching { g1.displayBitmap(bmpBytes) }.getOrDefault(false)
+        return runCatching {
+            g1.wakeSync()
+            delay(80L)
+            g1.displayBitmap(bmpBytes)
+        }.getOrDefault(false)
     }
 
     private fun headingToCardinal(deg: Float): String {
@@ -1186,7 +1190,7 @@ class NavigateViewModel(
     }
 
     @Suppress("MissingPermission")
-    private fun resolveLastKnownGeoPoint(): GeoPoint? {
+    private suspend fun resolveLastKnownGeoPoint(): GeoPoint? {
         val app = getApplication<Application>()
         val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
             app, android.Manifest.permission.ACCESS_FINE_LOCATION
@@ -1196,10 +1200,41 @@ class NavigateViewModel(
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!hasFine && !hasCoarse) return null
         val lm = app.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-        val best = providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
-            .maxByOrNull { it.time } ?: return null
-        return GeoPoint(best.latitude, best.longitude).also { lastGeoPoint = it }
+        val providers = buildList {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+        }
+        val bestLast = providers
+            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (bestLast != null) {
+            return GeoPoint(bestLast.latitude, bestLast.longitude).also { lastGeoPoint = it }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            for (provider in providers) {
+                if (!runCatching { lm.isProviderEnabled(provider) }.getOrDefault(false)) continue
+                val live = kotlinx.coroutines.withTimeoutOrNull(3_500L) {
+                    kotlinx.coroutines.suspendCancellableCoroutine<android.location.Location?> { cont ->
+                        val signal = android.os.CancellationSignal()
+                        cont.invokeOnCancellation { signal.cancel() }
+                        try {
+                            lm.getCurrentLocation(provider, signal, app.mainExecutor) { loc ->
+                                if (cont.isActive) cont.resumeWith(Result.success(loc))
+                            }
+                        } catch (_: Exception) {
+                            if (cont.isActive) cont.resumeWith(Result.success(null))
+                        }
+                    }
+                }
+                if (live != null) {
+                    return GeoPoint(live.latitude, live.longitude).also { lastGeoPoint = it }
+                }
+            }
+        }
+        return null
     }
 
     override fun onCleared() {
