@@ -48,4 +48,50 @@ class WebFactSearchHtmlTest {
         assertTrue(!out!!.contains("ignore me"))
         assertTrue(!out.contains("Goggles"))
     }
+
+    @Test
+    fun `resolves ESPN standings endpoint and parses top teams`() {
+        val resolved = WebFactSearchProtocol.resolveEspnStandingsEndpoint("Who is top of the Premier League table?")
+        assertTrue(resolved != null && resolved.first == "Premier League" && resolved.second.contains("eng.1/standings"))
+        assertNull(WebFactSearchProtocol.resolveEspnStandingsEndpoint("What is the weather in Nottingham?"))
+
+        val sample = """
+            {
+              "children": [{
+                "standings": {
+                  "entries": [
+                    {
+                      "team": {"displayName": "Arsenal"},
+                      "stats": [
+                        {"name": "gamesPlayed", "displayValue": "15"},
+                        {"name": "points", "displayValue": "34"},
+                        {"name": "pointDifferential", "displayValue": "+13"}
+                      ]
+                    },
+                    {
+                      "team": {"displayName": "Manchester City"},
+                      "stats": [
+                        {"name": "gamesPlayed", "displayValue": "15"},
+                        {"name": "points", "displayValue": "28"},
+                        {"name": "pointDifferential", "displayValue": "+10"}
+                      ]
+                    }
+                  ]
+                }
+              }]
+            }
+        """.trimIndent()
+        val parsed = WebFactSearchProtocol.parseEspnStandingsJson("Premier League", sample)
+        assertTrue("got $parsed", parsed != null && parsed.contains("1. Arsenal (34 pts, 15 played, GD +13)"))
+        assertTrue(parsed!!.contains("2. Manchester City (28 pts, 15 played, GD +10)"))
+    }
+
+    @Test
+    fun `extractTopBraveUrl skips brave chrome and returns first organic url`() {
+        val html = """
+            <a href="https://search.brave.com/settings">Settings</a>
+            <a href="https://www.bbc.com/sport/football/premier-league/table">BBC</a>
+        """.trimIndent()
+        assertTrue(WebFactSearchProtocol.extractTopBraveUrl(html) == "https://www.bbc.com/sport/football/premier-league/table")
+    }
 }

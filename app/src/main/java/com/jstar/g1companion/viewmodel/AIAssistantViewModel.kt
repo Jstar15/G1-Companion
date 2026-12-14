@@ -38,6 +38,7 @@ class AIAssistantViewModel(
 ) : AndroidViewModel(application) {
 
     val aiModelOptions = listOf(
+        FREE_CLOUD_MODEL,
         LOCAL_LFM3_MODEL,
         REALTIME_MODEL,
         com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT
@@ -45,25 +46,28 @@ class AIAssistantViewModel(
     val isConnected = repository.isConnected
 
     companion object {
+        const val FREE_CLOUD_MODEL = "Free Cloud AI (No Key)"
+        const val FREE_CLOUD_ENDPOINT = "https://text.pollinations.ai/openai"
+        const val FREE_CLOUD_REQUEST_MODEL = "openai"
         const val LOCAL_LFM3_MODEL = com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_NAME
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
     }
 
-    // Persisted: defaults to Local LFM2-1.2B Tool (Offline) so the assistant works out of the box
-    // with key-free Brave web search and no OpenAI/DeepSeek API credits required.
+    // Persisted: defaults to Free Cloud AI (No Key) so the assistant works smart, fast, and
+    // plug-and-play out of the box with zero API keys and zero phone CPU load.
     private val prefs = getApplication<Application>().getSharedPreferences("ui2_prefs", android.content.Context.MODE_PRIVATE)
     private val _selectedModel = MutableStateFlow(
-        prefs.getString("assistant_model", LOCAL_LFM3_MODEL)
+        prefs.getString("assistant_model", FREE_CLOUD_MODEL)
             ?.takeIf { it.isNotBlank() }
             ?.let { saved ->
                 if (saved == com.jstar.g1companion.assistant.Lfm3ChatProtocol.LEGACY_LFM3_MODEL_NAME) {
-                    prefs.edit().putString("assistant_model", LOCAL_LFM3_MODEL).apply()
-                    LOCAL_LFM3_MODEL
+                    prefs.edit().putString("assistant_model", FREE_CLOUD_MODEL).apply()
+                    FREE_CLOUD_MODEL
                 } else {
                     saved
                 }
             }
-            ?: LOCAL_LFM3_MODEL
+            ?: FREE_CLOUD_MODEL
     )
     val selectedModel = _selectedModel.asStateFlow()
     val teleprompterSpeed = settings.aiTeleprompterSpeed
@@ -72,11 +76,13 @@ class AIAssistantViewModel(
     fun fasterTeleprompter() = settings.stepAiTeleprompterSpeed(+1)
     fun teleprompterSpeedShortLabel(speed: Float): String = settings.aiTeleprompterSpeedShortLabel(speed)
 
+    private fun isFreeCloudModel(model: String): Boolean = model == FREE_CLOUD_MODEL
     private fun isLocalLfm3Model(model: String): Boolean = model == LOCAL_LFM3_MODEL
 
     /** True when the selected model runs the text chat pipeline instead of the realtime socket. */
     private fun isChatModel(model: String): Boolean =
-        isLocalLfm3Model(model) ||
+        isFreeCloudModel(model) ||
+            isLocalLfm3Model(model) ||
             com.jstar.g1companion.translator.TranslationProvider.isDeepSeekModel(model)
 
     private val aiClient = RealtimeAIClient(viewModelScope, settings.apiKey.value)
@@ -447,6 +453,7 @@ class AIAssistantViewModel(
      */
     private fun startChatSession() {
         val localLfm = isLocalLfm3Model(_selectedModel.value)
+        val freeCloud = isFreeCloudModel(_selectedModel.value)
         if (localLfm) {
             val missing = com.jstar.g1companion.download.ModelReadinessMessage.lfm3Message(getApplication())
             if (missing != null) {
@@ -454,7 +461,7 @@ class AIAssistantViewModel(
                 _statusText.value = "Offline AI model not downloaded"
                 return
             }
-        } else {
+        } else if (!freeCloud) {
             val deepSeekKey = settings.deepSeekApiKey.value.trim()
             if (deepSeekKey.isEmpty()) {
                 _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
@@ -559,7 +566,16 @@ class AIAssistantViewModel(
     /** Debug/automation entry point: ask a question as if it had been spoken. */
     fun askText(text: String) {
         if (!com.jstar.g1companion.BuildConfig.DEBUG) return
-        if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(text) else askDeepSeek(text)
+        dispatchChatUtterance(text)
+    }
+
+    private fun dispatchChatUtterance(text: String) {
+        val model = _selectedModel.value
+        when {
+            isLocalLfm3Model(model) -> askLocalLfm3(text)
+            isFreeCloudModel(model) -> askCloudChat(text, freeCloud = true)
+            else -> askCloudChat(text, freeCloud = false)
+        }
     }
 
     /**
@@ -751,7 +767,7 @@ class AIAssistantViewModel(
         if (chatJob?.isActive != true) {
             _statusText.value = "Listening..."
         }
-        scheduleUtteranceCommit(1200L)
+        scheduleUtteranceCommit(1500L)
     }
 
     /** Finalized speech fragment: stitch across brief natural pauses before dispatching to the AI. */
@@ -765,7 +781,7 @@ class AIAssistantViewModel(
             pendingUtteranceBuffer.toString().trim()
         }
         upsertPendingUserBubble(combined)
-        scheduleUtteranceCommit(1200L)
+        scheduleUtteranceCommit(1500L)
     }
 
     private fun scheduleUtteranceCommit(delayMs: Long) {
@@ -800,7 +816,7 @@ class AIAssistantViewModel(
                     queuedUtterance = listOfNotNull(queuedUtterance, toSend).joinToString(" ")
                 }
             } else {
-                if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(toSend) else askDeepSeek(toSend)
+                dispatchChatUtterance(toSend)
             }
         }
     }
@@ -812,7 +828,7 @@ class AIAssistantViewModel(
             q
         } ?: return
         viewModelScope.launch {
-            if (isLocalLfm3Model(_selectedModel.value)) askLocalLfm3(next) else askDeepSeek(next)
+            dispatchChatUtterance(next)
         }
     }
 
@@ -843,12 +859,16 @@ class AIAssistantViewModel(
         }
     }
 
-    /** Sends one utterance to DeepSeek and appends the reply. */
-    private fun askDeepSeek(text: String) {
+    /**
+     * Sends one utterance to an OpenAI-compatible chat endpoint (`Free Cloud AI (No Key)` via
+     * Pollinations.ai, or `deepseek-chat`) with full tool-calling support (`search_web`,
+     * `find_place`, `start_navigation`, etc.).
+     */
+    private fun askCloudChat(text: String, freeCloud: Boolean) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val key = settings.deepSeekApiKey.value.trim()
-        if (key.isEmpty()) {
+        val key = if (freeCloud) "" else settings.deepSeekApiKey.value.trim()
+        if (!freeCloud && key.isEmpty()) {
             _errorMessage.value = com.jstar.g1companion.translator.OpenAiErrorMessages.missingKey(
                 com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
             )
@@ -861,11 +881,16 @@ class AIAssistantViewModel(
             finalizePendingUserBubbleLocked(trimmed)
             turns.map { it.isUser to it.text }
         }
+        val label = if (freeCloud) "Free Cloud AI" else "DeepSeek"
+        val endpoint = if (freeCloud) {
+            FREE_CLOUD_ENDPOINT
+        } else {
+            com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK.endpoint
+        }
+        val requestModel = if (freeCloud) FREE_CLOUD_REQUEST_MODEL else _selectedModel.value
         _errorMessage.value = null
         _streamingResponse.value = "Thinking\u2026"
-        _statusText.value = "Asking DeepSeek..."
-        // Order matters: initAIDisplay() clears aiLatestFullText, so arm the roller FIRST and set the
-        // text afterwards - the roller polls every 80 ms and picks it up.
+        _statusText.value = "Thinking ($label)..."
         if (settings.streamToGlasses.value) {
             runCatching {
                 repository.displayManager.initAIDisplay()
@@ -875,74 +900,144 @@ class AIAssistantViewModel(
 
         chatJob?.cancel()
         chatJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val provider = com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
-            val body = com.jstar.g1companion.translator.DeepSeekChat.buildRequestJson(
-                model = _selectedModel.value,
-                userText = trimmed,
-                history = history
-            )
-            // Tool loop: DeepSeek gets the same tool set as the realtime session and may ask for
-            // navigation / web search / place lookup before answering. Capped at 3 rounds.
-            val messages = body.getJSONArray("messages")
-            var finalReply: String? = null
-            var rounds = 0
-            while (rounds < 3 && finalReply == null) {
-                rounds++
-                val request = okhttp3.Request.Builder()
-                    .url(provider.endpoint)
-                    .addHeader("Authorization", "Bearer $key")
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-                val (code, raw) = com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 60)
-                    .newCall(request).execute().use { response ->
-                        response.code to response.body?.string().orEmpty()
-                    }
-                if (code !in 200..299) {
-                    Log.e("AIAssistantVM", "DeepSeek HTTP $code: $raw")
-                    _errorMessage.value =
-                        com.jstar.g1companion.translator.OpenAiErrorMessages.forStatus(code, raw, provider)
-                    break
-                }
-                val toolCalls = com.jstar.g1companion.translator.DeepSeekChat.parseToolCalls(raw)
-                if (toolCalls.isNullOrEmpty()) {
-                    finalReply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(raw)
-                    if (finalReply == null) _errorMessage.value = "DeepSeek returned an empty answer."
-                    break
-                }
-                // Record the assistant's tool request, then answer every call with its result.
-                com.jstar.g1companion.translator.DeepSeekChat.assistantToolCallMessage(raw)?.let(messages::put)
-                for (call in toolCalls) {
-                    val parsed = com.jstar.g1companion.transcribe.AIToolRegistry
-                        .parseToolCall(call.name, call.arguments)
-                    val result = if (parsed != null) {
-                        runCatching { executeToolCall(parsed) }.getOrElse { error ->
-                            Log.e("AIAssistantVM", "tool ${call.name} failed", error)
-                            """{"error":"tool failed"}"""
-                        }
+            try {
+                // For Free Cloud AI (anonymous tier: 1 req / 45s), pre-ground live-fact questions
+                // locally FIRST so we get the real answer in a SINGLE LLM request (~2.5 s) without
+                // ever burning a second round-trip!
+                var preGroundedAnswer: String? = null
+                val effectiveUserText = if (freeCloud &&
+                    com.jstar.g1companion.transcribe.WebFactSearchProtocol.looksLikeLiveQuery(trimmed)
+                ) {
+                    _statusText.value = "Checking live web..."
+                    val toolJson = executeToolCall(com.jstar.g1companion.transcribe.AIToolCall.SearchWeb(trimmed))
+                    preGroundedAnswer = runCatching {
+                        org.json.JSONObject(toolJson).optString("answer", "").trim().ifBlank { null }
+                    }.getOrNull()
+                    if (preGroundedAnswer != null) {
+                        "$trimmed\n\n[Live web data: $preGroundedAnswer]\nAnswer the user directly using this live data in 1-2 short plain-text sentences without calling search_web again."
                     } else {
-                        """{"error":"unsupported tool"}"""
+                        trimmed
                     }
-                    messages.put(
-                        com.jstar.g1companion.translator.DeepSeekChat.toolResultMessage(call.id, result)
-                    )
+                } else {
+                    trimmed
                 }
-            }
-            if (finalReply != null) {
-                synchronized(messageLock) {
-                    _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
+
+                _statusText.value = "Thinking ($label)..."
+                val body = com.jstar.g1companion.translator.DeepSeekChat.buildRequestJson(
+                    model = requestModel,
+                    userText = effectiveUserText,
+                    history = history
+                )
+                val messages = body.getJSONArray("messages")
+                var finalReply: String? = null
+                var lastToolAnswer: String? = preGroundedAnswer
+                var rounds = 0
+                while (rounds < 3 && finalReply == null) {
+                    rounds++
+                    val reqBuilder = okhttp3.Request.Builder()
+                        .url(endpoint)
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                    if (key.isNotEmpty()) {
+                        reqBuilder.addHeader("Authorization", "Bearer $key")
+                    }
+                    val (code, raw) = com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 45)
+                        .newCall(reqBuilder.build()).execute().use { response ->
+                            response.code to response.body?.string().orEmpty()
+                        }
+                    if (code !in 200..299) {
+                        Log.e("AIAssistantVM", "$label HTTP $code: ${raw.take(300)}")
+                        if (freeCloud && (code == 402 || code == 429)) {
+                            // Graceful fallback when anonymous Pollinations hits its 45 s cooldown:
+                            // 1) If we already have a clean live web answer, show it immediately.
+                            if (!lastToolAnswer.isNullOrBlank()) {
+                                finalReply = lastToolAnswer
+                                break
+                            }
+                            // 2) If user has a DeepSeek key, seamlessly answer via DeepSeek.
+                            val dsKey = settings.deepSeekApiKey.value.trim()
+                            if (dsKey.isNotEmpty()) {
+                                val dsBody = com.jstar.g1companion.translator.DeepSeekChat.buildRequestJson(
+                                    model = com.jstar.g1companion.translator.TranslationEngine.MODEL_DEEPSEEK_CHAT,
+                                    userText = effectiveUserText,
+                                    history = history
+                                )
+                                val dsReq = okhttp3.Request.Builder()
+                                    .url(com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK.endpoint)
+                                    .addHeader("Authorization", "Bearer $dsKey")
+                                    .post(dsBody.toString().toRequestBody("application/json".toMediaType()))
+                                    .build()
+                                val (dsCode, dsRaw) = com.jstar.g1companion.utils.G1HttpClient.client(connectSec = 10, readSec = 45)
+                                    .newCall(dsReq).execute().use { r -> r.code to r.body?.string().orEmpty() }
+                                if (dsCode in 200..299) {
+                                    finalReply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(dsRaw)
+                                    if (finalReply != null) break
+                                }
+                            }
+                        }
+                        _errorMessage.value = if (freeCloud) {
+                            "Free Cloud AI cooldown (1 reply / 45s without key). Wait a moment or add a DeepSeek key in Settings \u2192 API Keys."
+                        } else {
+                            com.jstar.g1companion.translator.OpenAiErrorMessages.forStatus(
+                                code, raw, com.jstar.g1companion.translator.TranslationProvider.DEEPSEEK
+                            )
+                        }
+                        break
+                    }
+                    val toolCalls = com.jstar.g1companion.translator.DeepSeekChat.parseToolCalls(raw)
+                    if (toolCalls.isNullOrEmpty()) {
+                        finalReply = com.jstar.g1companion.translator.DeepSeekChat.parseReply(raw)
+                        if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                            Log.i("AIAssistantVM", "$label round=$rounds reply=$finalReply")
+                        }
+                        if (finalReply == null) _errorMessage.value = "$label returned an empty answer."
+                        break
+                    }
+                    if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                        Log.i("AIAssistantVM", "$label round=$rounds toolCalls=${toolCalls.map { "${it.name}(${it.arguments})" }}")
+                    }
+                    com.jstar.g1companion.translator.DeepSeekChat.assistantToolCallMessage(raw)?.let(messages::put)
+                    for (call in toolCalls) {
+                        val parsed = com.jstar.g1companion.transcribe.AIToolRegistry
+                            .parseToolCall(call.name, call.arguments)
+                        val result = if (parsed != null) {
+                            try {
+                                executeToolCall(parsed)
+                            } catch (error: Exception) {
+                                if (error is kotlinx.coroutines.CancellationException) throw error
+                                Log.e("AIAssistantVM", "tool ${call.name} failed", error)
+                                """{"error":"tool failed"}"""
+                            }
+                        } else {
+                            """{"error":"unsupported tool"}"""
+                        }
+                        runCatching {
+                            org.json.JSONObject(result).optString("answer", "").trim().ifBlank { null }
+                        }.getOrNull()?.let { lastToolAnswer = it }
+                        messages.put(
+                            com.jstar.g1companion.translator.DeepSeekChat.toolResultMessage(call.id, result)
+                        )
+                    }
                 }
-                // Mirror the answer onto the glasses. One call sets the text AND arms a roller that
-                // keeps it; arm-then-set lost the answer because initAIDisplay() clears the text.
-                if (settings.streamToGlasses.value) {
-                    runCatching { repository.displayManager.showAIAnswer(finalReply) }
+                if (finalReply != null) {
+                    synchronized(messageLock) {
+                        _messages.value = _messages.value + AIChatMessage(isUser = false, text = finalReply)
+                    }
+                    if (settings.streamToGlasses.value) {
+                        runCatching { repository.displayManager.showAIAnswer(finalReply) }
+                    }
                 }
-            }
-        }.also {
-            _streamingResponse.value = ""
-            _statusText.value = if (liveTranscriptionController.isListening.value) {
-                "Listening \u2014 ask anything..."
-            } else {
-                "Double-tap Left TouchBar or tap Start"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.e("AIAssistantVM", "$label request failed", e)
+                _errorMessage.value = e.localizedMessage ?: "$label request failed"
+            } finally {
+                _streamingResponse.value = ""
+                _statusText.value = if (liveTranscriptionController.isListening.value) {
+                    "Listening \u2014 ask anything..."
+                } else {
+                    "Double-tap Left TouchBar or tap Start"
+                }
+                dispatchNextQueuedUtterance()
             }
         }
     }
