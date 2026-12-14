@@ -99,7 +99,7 @@ object Lfm3ChatProtocol {
         append("<|startoftext|><|im_start|>system\n")
         append(
             "You are a helpful voice assistant for smart glasses with access to tools. " +
-                "Answer in 1-2 short plain-text sentences.\n"
+                "Answer in 1-2 short plain-text sentences. When you need a tool, invoke it directly with no preamble.\n"
         )
         append("List of tools: <|tool_list_start|>")
         append(buildToolsSchemaJson())

@@ -95,6 +95,7 @@ class AIAssistantViewModel(
     private var utteranceCommitJob: Job? = null
     private val utteranceLock = Any()
     private val pendingUtteranceBuffer = StringBuilder()
+    private var latestLivePartial: String = ""
     private var queuedUtterance: String? = null
 
     private val _messages = MutableStateFlow<List<AIChatMessage>>(emptyList())
@@ -729,13 +730,20 @@ class AIAssistantViewModel(
         }
     }
 
-    /** Live partial speech from the active chat transcriber: keep the user bubble live and pause commit. */
+    /**
+     * Live partial speech from the active chat transcriber.
+     *
+     * NativeSpeechTranscriber runs in continuous 30 s dictation mode and delivers live speech
+     * through `partialTranscript` rather than firing `onFinalPhrase` after every sentence.
+     * Updating the live bubble AND resetting a 1.2 s pause timer on every partial update gives
+     * natural conversational turn-taking: you are never cut off while speaking, and 1.2 s after
+     * you finish your sentence it commits cleanly via `updateLiveText("")` with zero 30 s wait.
+     */
     private fun onChatSpeechPartial(partial: String) {
         val cleanPartial = partial.trim()
         if (cleanPartial.isEmpty()) return
-        // User is actively speaking — cancel any pending pause timer so we never cut them off mid-sentence.
-        utteranceCommitJob?.cancel()
         val preview = synchronized(utteranceLock) {
+            latestLivePartial = cleanPartial
             val buffered = pendingUtteranceBuffer.toString().trim()
             if (buffered.isEmpty()) cleanPartial else "$buffered $cleanPartial"
         }
@@ -743,6 +751,7 @@ class AIAssistantViewModel(
         if (chatJob?.isActive != true) {
             _statusText.value = "Listening..."
         }
+        scheduleUtteranceCommit(1200L)
     }
 
     /** Finalized speech fragment: stitch across brief natural pauses before dispatching to the AI. */
@@ -750,20 +759,42 @@ class AIAssistantViewModel(
         val clean = rawText.trim()
         if (clean.isEmpty() || com.jstar.g1companion.utils.TranscriptProcessor.isGibberish(clean)) return
         val combined = synchronized(utteranceLock) {
+            latestLivePartial = ""
             if (pendingUtteranceBuffer.isNotEmpty()) pendingUtteranceBuffer.append(' ')
             pendingUtteranceBuffer.append(clean)
             pendingUtteranceBuffer.toString().trim()
         }
         upsertPendingUserBubble(combined)
+        scheduleUtteranceCommit(1200L)
+    }
+
+    private fun scheduleUtteranceCommit(delayMs: Long) {
         utteranceCommitJob?.cancel()
         utteranceCommitJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(1200L)
+            kotlinx.coroutines.delay(delayMs)
+            // Advance NativeSpeechTranscriber's committedPrefix so already-sent words are never
+            // re-emitted on the next turn or on its 30 s dictation restart.
+            val liveRemainder = synchronized(utteranceLock) {
+                val p = latestLivePartial
+                latestLivePartial = ""
+                p
+            }
+            if (liveRemainder.isNotEmpty()) {
+                runCatching { chatTranscriber?.updateLiveText("") }
+            }
             val toSend = synchronized(utteranceLock) {
+                if (liveRemainder.isNotEmpty() && !com.jstar.g1companion.utils.TranscriptProcessor.isGibberish(liveRemainder)) {
+                    if (pendingUtteranceBuffer.isNotEmpty()) pendingUtteranceBuffer.append(' ')
+                    pendingUtteranceBuffer.append(liveRemainder)
+                }
                 val text = pendingUtteranceBuffer.toString().trim()
                 pendingUtteranceBuffer.clear()
                 text
             }
             if (toSend.isEmpty()) return@launch
+            if (com.jstar.g1companion.BuildConfig.DEBUG) {
+                Log.i("AIAssistantVM", "Committed voice utterance: '$toSend'")
+            }
             if (chatJob?.isActive == true) {
                 synchronized(utteranceLock) {
                     queuedUtterance = listOfNotNull(queuedUtterance, toSend).joinToString(" ")
@@ -920,6 +951,7 @@ class AIAssistantViewModel(
         utteranceCommitJob?.cancel()
         synchronized(utteranceLock) {
             pendingUtteranceBuffer.clear()
+            latestLivePartial = ""
             queuedUtterance = null
         }
         synchronized(messageLock) {
@@ -939,6 +971,7 @@ class AIAssistantViewModel(
         utteranceCommitJob = null
         synchronized(utteranceLock) {
             pendingUtteranceBuffer.clear()
+            latestLivePartial = ""
             queuedUtterance = null
         }
         // Return the controller to the realtime socket so the next session behaves normally.
