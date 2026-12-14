@@ -54,6 +54,8 @@ class AssistantHistoryStore(context: Context) {
         store.update { existing -> listOf(conversation) + existing }
     }
 
+    fun delete(id: Long) = store.update { existing -> existing.filterNot { it.id == id } }
+
     /** Removes every stored conversation (used by Reset Options). */
     fun clear() = store.save(emptyList())
 

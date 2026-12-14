@@ -3,6 +3,7 @@ package com.jstar.g1companion.ui2.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +18,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.jstar.g1companion.ui2.components.g1Pressable
 import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1Scaffold
@@ -41,6 +49,7 @@ import com.jstar.g1companion.ui2.theme.G1Type
 fun G1AssistantHistoryScreen(
     conversations: List<AssistantConversation>,
     onOpenConversation: (AssistantConversation) -> Unit,
+    onDeleteConversation: (AssistantConversation) -> Unit = {},
     onNewChat: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -89,6 +98,13 @@ fun G1AssistantHistoryScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                             monthNotes.forEach { note ->
                                 val conversation = byId[note.id] ?: return@forEach
+                                var armed by remember(conversation.id) { mutableStateOf(false) }
+                                LaunchedEffect(armed) {
+                                    if (armed) {
+                                        delay(3_000)
+                                        armed = false
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -98,8 +114,8 @@ fun G1AssistantHistoryScreen(
                                             RoundedCornerShape(G1Dimens.CardRadius)
                                         )
                                         .g1Pressable { onOpenConversation(conversation) }
-                                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                        .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -116,10 +132,29 @@ fun G1AssistantHistoryScreen(
                                             color = G1Colors.TextSecondary
                                         )
                                     }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .g1Pressable {
+                                                if (armed) {
+                                                    armed = false
+                                                    onDeleteConversation(conversation)
+                                                } else {
+                                                    armed = true
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        G1Icon(
+                                            name = if (armed) "icon_delete_red" else "icon_delete",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = if (armed) G1Colors.Alert else G1Colors.TextDim
+                                        )
+                                    }
                                     G1Icon(
                                         name = "icon_s_arrow_right",
                                         modifier = Modifier
-                                            .padding(start = 12.dp)
+                                            .padding(start = 4.dp)
                                             .size(G1Dimens.Chevron),
                                         tint = G1Colors.TextSecondary
                                     )

@@ -143,6 +143,10 @@ fun G1TranscribeRoute(
             onBack()
         },
         onOpenNote = { note -> selectedNoteId = note.id },
+        onDeleteNote = { note ->
+            store.delete(note.id)
+            notes = store.all()
+        },
         micLabel = micLabel,
         onOpenMic = onOpenMic,
         onOpenSettings = onOpenSettings

@@ -1180,6 +1180,12 @@ class AIAssistantViewModel(
         _assistantHistory.value = historyStore.all()
     }
 
+    /** Deletes a single saved conversation from AI history. */
+    fun deleteAssistantHistory(id: Long) {
+        historyStore.delete(id)
+        _assistantHistory.value = historyStore.all()
+    }
+
     override fun onCleared() {
         // A session still running when the ViewModel dies must not lose its transcript.
         persistHistorySession()
