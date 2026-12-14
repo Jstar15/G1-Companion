@@ -1255,7 +1255,8 @@ fun G1App(
             val navCtx = androidx.compose.ui.platform.LocalContext.current
             val returnedFromNavigationSettings =
                 androidx.compose.runtime.remember {
-                    navigateViewModel.consumeReturnFromNavigationSettings()
+                    navigateViewModel.consumeReturnFromNavigationSettings() ||
+                        navigateViewModel.hasActiveNavigation()
                 }
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 if (!returnedFromNavigationSettings) {
