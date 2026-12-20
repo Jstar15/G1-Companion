@@ -36,7 +36,6 @@ import com.jstar.g1companion.ui2.components.G1GroupDivider
 import com.jstar.g1companion.ui2.components.G1HelperText
 import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1ListRow
-import com.jstar.g1companion.ui2.components.G1PrimaryAction
 import com.jstar.g1companion.ui2.components.G1Scaffold
 import com.jstar.g1companion.ui2.components.G1SectionHeader
 import com.jstar.g1companion.ui2.components.g1Pressable
@@ -62,16 +61,7 @@ fun G1DashboardSettingsScreen(
     previewStock: DashboardStocksService.RotatedQuote? = null,
     isLoadingNews: Boolean = false,
     widgetStatus: String? = null,
-    clockSyncStatus: String? = null,
-    isSyncingClock: Boolean = false,
     onChange: (DashboardConfig) -> Unit,
-    onSyncClockWeather: () -> Unit = {},
-    onNextHeadline: () -> Unit = {},
-    onTestNewsOnGlasses: () -> Unit = {},
-    onRefreshWeather: () -> Unit = {},
-    onTestWeatherOnGlasses: () -> Unit = {},
-    onNextStock: () -> Unit = {},
-    onTestStockOnGlasses: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var activePicker by remember { mutableStateOf<DashboardPicker?>(null) }
@@ -198,7 +188,7 @@ fun G1DashboardSettingsScreen(
                     }
                 }
 
-                G1SectionHeader("Clock & Weather Sync")
+                G1SectionHeader("Clock & Weather")
                 G1Group {
                     G1ListRow(
                         label = "Time format",
@@ -214,16 +204,7 @@ fun G1DashboardSettingsScreen(
                         onClick = { activePicker = DashboardPicker.TempUnit }
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                G1PrimaryAction(
-                    label = if (isSyncingClock) "Syncing…" else "Sync Clock & Weather to Glasses",
-                    enabled = !isSyncingClock,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onSyncClockWeather
-                )
-                if (!clockSyncStatus.isNullOrBlank()) {
-                    G1HelperText(clockSyncStatus)
-                }
+                G1HelperText("Synced automatically when the glasses connect.")
 
                 if (config.mode != DashboardDisplayMode.MINIMAL) {
                     G1SectionHeader("Widget Selection")
@@ -337,7 +318,7 @@ fun G1DashboardSettingsScreen(
                                         }
                                     } else {
                                         Text(
-                                            text = "Tap Next to load a headline from ${config.newsSource.label}.",
+                                            text = "Waiting for headlines from ${config.newsSource.label}.",
                                             style = G1Type.RowValue,
                                             color = G1Colors.TextSecondary
                                         )
@@ -352,25 +333,6 @@ fun G1DashboardSettingsScreen(
                                         )
                                     }
                                 }
-                            }
-
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                G1PrimaryAction(
-                                    label = "Next",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onNextHeadline
-                                )
-                                G1PrimaryAction(
-                                    label = "Send to Glasses",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onTestNewsOnGlasses
-                                )
                             }
                         }
 
@@ -433,7 +395,7 @@ fun G1DashboardSettingsScreen(
                                         )
                                     } else {
                                         Text(
-                                            text = "Tap Next to load quotes for ${config.stockWatchlist.label}.",
+                                            text = "Waiting for quotes from ${config.stockWatchlist.label}.",
                                             style = G1Type.RowValue,
                                             color = G1Colors.TextSecondary
                                         )
@@ -448,25 +410,6 @@ fun G1DashboardSettingsScreen(
                                         )
                                     }
                                 }
-                            }
-
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                G1PrimaryAction(
-                                    label = "Next",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onNextStock
-                                )
-                                G1PrimaryAction(
-                                    label = "Send to Glasses",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onTestStockOnGlasses
-                                )
                             }
                         }
 
@@ -498,7 +441,7 @@ fun G1DashboardSettingsScreen(
                                         )
                                     } else {
                                         Text(
-                                            text = "Tap Refresh to load local weather (no API key needed).",
+                                            text = "Waiting for local weather…",
                                             style = G1Type.RowValue,
                                             color = G1Colors.TextSecondary
                                         )
@@ -516,28 +459,8 @@ fun G1DashboardSettingsScreen(
                             }
 
                             G1HelperText(
-                                "Writes live local weather into the glasses' right-hand panel on " +
-                                    "connect and refreshes automatically when you look up."
+                                "Synced automatically when the glasses connect and refreshed in the background."
                             )
-
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                G1PrimaryAction(
-                                    label = "Refresh",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onRefreshWeather
-                                )
-                                G1PrimaryAction(
-                                    label = "Send to Glasses",
-                                    enabled = !isLoadingNews,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = onTestWeatherOnGlasses
-                                )
-                            }
                         }
                     }
                 } else {

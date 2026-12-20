@@ -1152,12 +1152,6 @@ fun G1App(
             var newsStatus by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<String?>(null)
             }
-            var clockSyncStatus by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf<String?>(null)
-            }
-            var isSyncingClock by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(false)
-            }
             androidx.compose.runtime.LaunchedEffect(config.widget, config.newsSource, config.stockWatchlist) {
                 if (config.newsEnabled && previewHeadline == null) {
                     isLoadingNews = true
@@ -1180,28 +1174,6 @@ fun G1App(
                 previewStock = previewStock,
                 isLoadingNews = isLoadingNews,
                 widgetStatus = newsStatus,
-                clockSyncStatus = clockSyncStatus,
-                isSyncingClock = isSyncingClock,
-                onSyncClockWeather = {
-                    dashboardScope.launch {
-                        if (repository.connectedG1 == null) {
-                            clockSyncStatus = "Connect the glasses first to sync"
-                            return@launch
-                        }
-                        isSyncingClock = true
-                        clockSyncStatus = null
-                        val ok = headUpNewsController.syncTimeAndWeather(forceWeatherRefresh = true)
-                        previewWeather = headUpNewsController.peekWeather()
-                        isSyncingClock = false
-                        val nowLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                            .format(java.util.Date())
-                        clockSyncStatus = if (ok) {
-                            "Synced $nowLabel (L+R ACK)"
-                        } else {
-                            "Sent $nowLabel (check glasses / Event Log for ACK)"
-                        }
-                    }
-                },
                 onChange = { updated ->
                     val modeChanged = updated.mode != config.mode
                     val clockFormatChanged = updated.tempUnit != config.tempUnit ||
@@ -1221,7 +1193,7 @@ fun G1App(
                             headUpNewsController.syncTimeAndWeather(forceWeatherRefresh = false)
                         }
                     }
-                    if (rotationChanged || widgetChanged || sourceChanged || watchlistChanged) {
+                    if (modeChanged || rotationChanged || widgetChanged || sourceChanged || watchlistChanged) {
                         headUpNewsController.syncAutoRotate()
                     }
                     if (modeChanged) {
@@ -1230,6 +1202,9 @@ fun G1App(
                                 cfg = updated,
                                 includeClockSync = false
                             )
+                            if (updated.mode != com.jstar.g1companion.dashboard.DashboardDisplayMode.MINIMAL) {
+                                headUpNewsController.prewarmIfEnabled()
+                            }
                         }
                     }
                     if (updated.newsEnabled && (sourceChanged || newsEnabledNow)) {
@@ -1278,85 +1253,6 @@ fun G1App(
                             } else if (repository.connectedG1 != null) {
                                 headUpNewsController.sendStockToGlasses(quote)
                             }
-                        }
-                    }
-                },
-                onNextHeadline = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        previewHeadline = headUpNewsController.nextPreview(config.newsSource)
-                        isLoadingNews = false
-                        if (previewHeadline == null) {
-                            newsStatus = "Could not load headlines (check internet)"
-                        }
-                    }
-                },
-                onTestNewsOnGlasses = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        val item = headUpNewsController.nextPreview(config.newsSource)
-                        previewHeadline = item
-                        isLoadingNews = false
-                        newsStatus = when {
-                            item == null -> "Could not load headlines (check internet)"
-                            repository.connectedG1 == null -> "Connect the glasses first to test"
-                            headUpNewsController.sendHeadlineToGlasses(item) -> "Sent to glasses"
-                            else -> "Failed to send to glasses"
-                        }
-                    }
-                },
-                onRefreshWeather = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        val snap = headUpNewsController.fetchWeather(force = true)
-                        previewWeather = snap
-                        isLoadingNews = false
-                        if (snap == null) {
-                            newsStatus = "Could not load weather (check internet)"
-                        }
-                    }
-                },
-                onTestWeatherOnGlasses = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        val snap = headUpNewsController.fetchWeather(force = false)
-                        previewWeather = snap
-                        isLoadingNews = false
-                        newsStatus = when {
-                            snap == null -> "Could not load weather (check internet)"
-                            repository.connectedG1 == null -> "Connect the glasses first to test"
-                            headUpNewsController.sendWeatherToGlasses(snap) -> "Sent weather to glasses"
-                            else -> "Failed to send to glasses"
-                        }
-                    }
-                },
-                onNextStock = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        previewStock = headUpNewsController.nextStock(config.stockWatchlist)
-                        isLoadingNews = false
-                        if (previewStock == null) {
-                            newsStatus = "Could not load stock quotes (check internet)"
-                        }
-                    }
-                },
-                onTestStockOnGlasses = {
-                    dashboardScope.launch {
-                        isLoadingNews = true
-                        newsStatus = null
-                        val quote = headUpNewsController.nextStock(config.stockWatchlist)
-                        previewStock = quote
-                        isLoadingNews = false
-                        newsStatus = when {
-                            quote == null -> "Could not load stock quotes (check internet)"
-                            repository.connectedG1 == null -> "Connect the glasses first to test"
-                            headUpNewsController.sendStockToGlasses(quote) -> "Sent stock quote to glasses"
-                            else -> "Failed to send to glasses"
                         }
                     }
                 },
