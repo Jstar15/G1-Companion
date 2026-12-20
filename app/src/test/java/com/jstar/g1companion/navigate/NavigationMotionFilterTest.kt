@@ -190,4 +190,63 @@ class NavigationMotionFilterTest {
         )
         assertTrue("first frame after reset must redraw", afterReset!!.shouldRedraw)
     }
+
+    @Test
+    fun slowWalkingStepUpdatesSmoothlyEveryFewMeters() {
+        val filter = NavigationMotionFilter()
+        val start = GeoPoint(52.9500, -1.1500)
+        val end = GeoPoint(52.9506, -1.1500) // ~66m North
+        val route = listOf(start, end)
+        var redraws = 0
+        var now = 1_000L
+        // 12 steps of ~5.5m each at 1.1 m/s with 18m GPS accuracy (previously froze with 8m floor + 0.65 blend)
+        for (i in 0..11) {
+            val pos = GeoPoint(start.lat + (end.lat - start.lat) * (i / 11.0), start.lon)
+            val s = filter.onGpsFix(pos, accuracyMeters = 18f, speedMps = 1.1f, bearingDegrees = 0f, nowMs = now, routePoints = route)
+            assertNotNull(s)
+            if (s!!.shouldRedraw) redraws++
+            now += 2_000L
+        }
+        assertTrue("Expected >= 8 smooth redraws across 66m slow walk, got $redraws", redraws >= 8)
+    }
+
+    @Test
+    fun walkingWrongDirectionDetectsOffRouteAndReroutesCleanly() {
+        val filter = NavigationMotionFilter()
+        val detector = OffRouteDetector(offRouteMeters = 30.0, immediateRerouteMeters = 55.0, confirmFixes = 2, cooldownMs = 7_000L)
+        val route = listOf(
+            GeoPoint(52.9500, -1.1500),
+            GeoPoint(52.9520, -1.1500) // ~222m due North
+        )
+
+        var now = 1_000L
+        // Walk 20m North along route -> stays on-route, never reroutes
+        for (step in 0..3) {
+            val pt = GeoPoint(52.9500 + step * 0.00005, -1.1500)
+            filter.onGpsFix(pt, accuracyMeters = 8f, speedMps = 1.3f, bearingDegrees = 0f, nowMs = now, routePoints = route)
+            assertFalse("On-route step $step must not reroute", detector.shouldReroute(pt, route, now))
+            now += 1_500L
+        }
+
+        // Single brief GPS spike 35m East -> not enough to trigger reroute yet (needs 2 consecutive fixes)
+        val spike = GeoPoint(52.95015, -1.1500 + 0.00052) // ~35m East
+        assertFalse("Single 35m spike should wait for confirmation", detector.shouldReroute(spike, route, now))
+        now += 1_500L
+
+        // Second consecutive fix 42m East -> confirms off-route and triggers recalculation!
+        val off2 = GeoPoint(52.95015, -1.1500 + 0.00063) // ~42m East
+        val offState = filter.onGpsFix(off2, accuracyMeters = 8f, speedMps = 1.4f, bearingDegrees = 90f, nowMs = now, routePoints = route)
+        assertNotNull(offState)
+        // Off-route heading must follow actual walking bearing (~90° East), NOT locked to old North route
+        assertTrue(
+            "Off-route heading should turn toward East (90 deg), got ${offState!!.headingDegrees}",
+            NavigationMotionFilter.shortestAngleDelta(offState.headingDegrees, 90f) < 45f
+        )
+        assertTrue("2nd off-route fix must trigger reroute", detector.shouldReroute(off2, route, now))
+
+        // Cooldown prevents spamming OSRM immediately after reroute started
+        detector.markRerouteStarted(now)
+        assertFalse("Cooldown should hold off immediate second reroute", detector.shouldReroute(off2, route, now + 2_000L))
+        assertTrue("After cooldown, still-off-route position can reroute again", detector.shouldReroute(off2, route, now + 8_000L))
+    }
 }

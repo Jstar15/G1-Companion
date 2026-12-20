@@ -77,6 +77,7 @@ fun G1HomeScreen(
     onOpenAssistant: () -> Unit,
     onOpenNavigate: () -> Unit,
     onOpenTeleprompt: (() -> Unit)?,
+    onOpenYouTube: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenShortcuts: () -> Unit,
     onOpenBrightness: () -> Unit,
@@ -254,17 +255,26 @@ fun G1HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
+                        label = "YouTube",
+                        icon = "icon_play",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenYouTube
+                    )
+                    G1GridCard(
                         label = "Gestures & Shortcuts",
                         icon = "icon_tap",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenShortcuts
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
                         label = "Settings",
                         icon = "icon_settings",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
+                    Spacer(Modifier.weight(1f))
                 }
                 if (developerMode) {
                     Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {

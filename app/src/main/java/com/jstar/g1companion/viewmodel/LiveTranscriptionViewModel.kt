@@ -175,8 +175,9 @@ class LiveTranscriptionViewModel(
                 val currentLang = settings.sourceLanguage.value
                 stabilizer.processTranscript(text, currentLang, viewModelScope)
                 if (settings.streamToGlasses.value && text.isNotBlank()) {
-                    val history = _transcribedPhrases.value.takeLast(2).joinToString(" ") { it.translatedText }
-                    repository.displayManager.updateTranscribeLive(history, text)
+                    // Sentence-stream mode on glasses: wipe previous sentence and stream only the
+                    // active sentence starting on Row 1 (full transcript history stays on the phone).
+                    repository.displayManager.updateTranscribeLive("", text)
                 }
             }
             .launchIn(viewModelScope)
@@ -186,8 +187,7 @@ class LiveTranscriptionViewModel(
                 if (settings.streamToGlasses.value && phrases.isNotEmpty()) {
                     val last = phrases.last()
                     if (last.id != lastSentToGlassesId) {
-                        val history = phrases.dropLast(1).takeLast(2).joinToString(" ") { it.translatedText }
-                        repository.displayManager.updateTranscribeLive(history, last.translatedText)
+                        repository.displayManager.updateTranscribeLive("", last.translatedText)
                         lastSentToGlassesId = last.id
                     }
                 }
@@ -303,6 +303,7 @@ class LiveTranscriptionViewModel(
         transcriberRegistry.clearAllLive()
         _transcribedPhrases.value = emptyList()
         repository.displayManager.clear()
+        repository.displayManager.clearTranscribeDisplay()
         repository.displayManager.setMicListening(false)
     }
 

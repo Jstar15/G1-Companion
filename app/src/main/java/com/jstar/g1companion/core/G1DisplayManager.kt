@@ -652,30 +652,33 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         displayMutex.withLock {
             val g1 = connectedG1 ?: return@withLock
             g1.startNativeTranscribe()
-            g1.updateTranscribeBoth("\n\n", "Listening...\n", isFirstFrame = true)
+            g1.updateTranscribeBoth("Listening...\n \n", " \n \n", isFirstFrame = true)
             transcribeInitialized = true
         }
 
         nativeRenderJob = scope.launch(Dispatchers.Default) {
-            // Conflated render loop: always sends complete (Part 1 + Part 2) matching official app
-            for ((historyText, tail) in pendingTranscribe) {
+            // Conflated sentence-stream render loop: displays only the active sentence starting
+            // cleanly on Row 1, wiping previous sentences once a new sentence begins instead of
+            // shuffling history lines around.
+            for ((_, rawSentence) in pendingTranscribe) {
                 if (displayMode != DisplayMode.NATIVE_TRANSCRIBE) break
                 displayMutex.withLock {
                     val g1 = connectedG1 ?: return@withLock
-                    if (forceBitmapMode || isUnsupportedScript(tail)) {
-                        val formatted = formatPhraseForBitmap(tail)
+                    val activeSentence = TranscribeSentenceFormatter.extractActiveSentence(rawSentence)
+                    if (activeSentence.isEmpty()) return@withLock
+                    if (forceBitmapMode || isUnsupportedScript(activeSentence)) {
+                        val formatted = formatPhraseForBitmap(activeSentence)
                         val bmp = G1BitmapRenderer.createTextBmp(formatted)
                         g1.displayBitmap(bmp)
                         return@withLock
                     }
                     if (displayMode != DisplayMode.NATIVE_TRANSCRIBE) return@withLock
 
-                    val part1 = if (historyText.isNotBlank()) "${formatForPane(historyText, maxLines = 2)}\n" else "\n\n"
-                    val part2 = "${formatForPane(tail, maxLines = 2)}\n"
-                    val pair = Pair(part1, part2)
+                    val lines = splitIntoLines(activeSentence)
+                    val pair = TranscribeSentenceFormatter.formatFourLineParts(lines)
                     if (pair == lastTranscribePair) return@withLock
 
-                    val ok = g1.updateTranscribeBoth(part1, part2, isFirstFrame = !transcribeInitialized)
+                    val ok = g1.updateTranscribeBoth(pair.first, pair.second, isFirstFrame = !transcribeInitialized)
                     if (ok) {
                         lastTranscribePair = pair
                         transcribeInitialized = true
@@ -700,6 +703,13 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         val tail = normalizePunctuation(liveTail)
         if (tail.isEmpty()) return
         pendingTranscribe.trySend(Pair(normalizePunctuation(historyText), tail))
+    }
+
+    /** Clears the glasses transcribe display back to a fresh listening line. */
+    fun clearTranscribeDisplay() {
+        if (displayMode != DisplayMode.NATIVE_TRANSCRIBE) return
+        lastTranscribePair = null
+        pendingTranscribe.trySend(Pair("", "Listening..."))
     }
 
     suspend fun startNativeAIMode() {
@@ -1367,5 +1377,94 @@ class G1DisplayManager(private val scope: CoroutineScope) {
          */
         private const val ENABLE_HUD_BLANKING = false
         private const val WAKE_UP_SIGNAL = "\u0000" // Hidden internal signal to interrupt coroutine
+    }
+}
+
+/**
+ * Pure sentence-stream formatter for the G1 FW 1.6.6 native Transcribe display (`0x52`).
+ *
+ * Keeps the user's eye anchored on Row 1:
+ * - While a sentence is being spoken, streams smoothly from Row 1 down without shuffling history.
+ * - Once a sentence finishes (`.`, `?`, `!`, `。`, `？`, `！`) and the next sentence starts, wipes
+ *   the finished sentence completely and begins the new sentence fresh on Row 1.
+ * - If a single unpunctuated sentence exceeds 4 lines, flips cleanly to a fresh 4-line page
+ *   starting at Row 1 instead of line-by-line scrolling.
+ */
+object TranscribeSentenceFormatter {
+    private val ABBREVIATIONS = setOf("mr.", "mrs.", "ms.", "dr.", "st.", "prof.", "jr.", "sr.")
+
+    fun extractActiveSentence(raw: String): String {
+        val text = raw.trim()
+        if (text.isEmpty()) return ""
+
+        // Find the last sentence terminator that has non-whitespace content AFTER it
+        var lastBoundaryEnd = -1
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            val isCjkEnd = ch == '。' || ch == '？' || ch == '！'
+            val isLatinEnd = ch == '.' || ch == '?' || ch == '!'
+            if (isCjkEnd) {
+                if (hasNonWhitespaceAfter(text, i + 1)) {
+                    lastBoundaryEnd = i + 1
+                }
+            } else if (isLatinEnd) {
+                val next = text.getOrNull(i + 1)
+                val followedBySpace = next != null && next.isWhitespace()
+                if (followedBySpace && hasNonWhitespaceAfter(text, i + 1) && !isAbbreviationEndingAt(text, i)) {
+                    lastBoundaryEnd = i + 1
+                }
+            }
+            i++
+        }
+
+        return if (lastBoundaryEnd in 1 until text.length) {
+            text.substring(lastBoundaryEnd).trim()
+        } else {
+            text
+        }
+    }
+
+    /**
+     * Splits wrapped [lines] into the 2-part `0x52` Transcribe frame (`part1` = rows 1..2,
+     * `part2` = rows 3..4), flipping cleanly to a fresh page when > 4 lines and padding unused
+     * rows with `" \n"` so Row 1 stays top-anchored and prior sentences are completely wiped.
+     */
+    fun formatFourLineParts(lines: List<String>, pageLines: Int = 4): Pair<String, String> {
+        val cleaned = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return Pair(" \n \n", " \n \n")
+        val pageSize = pageLines.coerceAtLeast(2)
+        val activePage = cleaned.chunked(pageSize).last()
+        val half = pageSize / 2
+        val part1 = buildString {
+            for (row in 0 until half) {
+                append(activePage.getOrNull(row) ?: " ")
+                append('\n')
+            }
+        }
+        val part2 = buildString {
+            for (row in half until pageSize) {
+                append(activePage.getOrNull(row) ?: " ")
+                append('\n')
+            }
+        }
+        return Pair(part1, part2)
+    }
+
+    private fun hasNonWhitespaceAfter(text: String, startIndex: Int): Boolean {
+        for (j in startIndex until text.length) {
+            if (!text[j].isWhitespace()) return true
+        }
+        return false
+    }
+
+    private fun isAbbreviationEndingAt(text: String, dotIndex: Int): Boolean {
+        if (text[dotIndex] != '.') return false
+        var start = dotIndex
+        while (start > 0 && !text[start - 1].isWhitespace()) {
+            start--
+        }
+        val word = text.substring(start, dotIndex + 1).lowercase()
+        return word in ABBREVIATIONS
     }
 }

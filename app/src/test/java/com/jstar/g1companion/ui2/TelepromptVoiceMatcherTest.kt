@@ -68,8 +68,21 @@ class TelepromptVoiceMatcherTest {
         assertTrue(fromHello.endsWith("\n"))
         assertTrue(!fromHello.contains("\n\n"))
 
-        val atEnd = TelepromptLayout.formatLensWindow(lines, startLine = lines.lastIndex, charsPerLine = 44)
+        val atEnd = TelepromptLayout.formatLensWindow(lines, startLine = lines.lastIndex, charsPerLine = 36)
         assertEquals("Jjj\n \n \n \n \n", atEnd)
+    }
+
+    @Test
+    fun `proportional width wrapping prevents wide uppercase words from clipping on G1 lens`() {
+        val wideText = "INTRODUCTION MARCUS AURELIUS ANTONINUS WAS BORN ON APRIL 26"
+        val wrapped = TelepromptLayout.wrapLines(wideText, charsPerLine = TelepromptLayout.MAX_LENS_CHARS)
+        assertTrue("Wide uppercase text must wrap cleanly into >= 2 lines", wrapped.size >= 2)
+        wrapped.forEach { line ->
+            assertTrue(
+                "Line visual width ${TelepromptLayout.visualWidth(line)} exceeded max ${TelepromptLayout.MAX_LENS_CHARS}",
+                TelepromptLayout.visualWidth(line) <= TelepromptLayout.MAX_LENS_CHARS + 0.01
+            )
+        }
     }
 
     @Test

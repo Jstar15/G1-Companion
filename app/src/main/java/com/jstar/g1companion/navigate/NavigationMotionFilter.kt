@@ -64,6 +64,13 @@ class NavigationMotionFilter(
         pendingTurnHeading = 0f
     }
 
+    /** Clears route-specific progress/snap state after a reroute without wiping current GPS fix. */
+    fun resetRouteProgress() {
+        lastRouteIdentity = 0
+        maxRouteProgressMeters = 0.0
+        lastRenderedHeading = Float.NaN
+    }
+
     fun onGpsFix(
         rawPos: GeoPoint,
         accuracyMeters: Float,
@@ -81,15 +88,24 @@ class NavigationMotionFilter(
         }
 
         val snappedFirst = snapToRoute(rawPos, routePoints, roadSnapMaxMeters)
-        // Reject tiny backward GPS bounces (<15m) along the same route so movement glides smoothly forward like GTA
+        // Reject tiny backward GPS bounces (<15m) along the same route so movement glides smoothly
+        // forward; if the user genuinely turns around (>15m back), accept and update progress so
+        // walking backwards or taking a wrong turn never freezes the map.
         val effectiveRaw = if (snappedFirst != null && filteredPos != null &&
             snappedFirst.progressMeters < maxRouteProgressMeters &&
             (maxRouteProgressMeters - snappedFirst.progressMeters) < 15.0
         ) {
             filteredPos!!
         } else {
-            if (snappedFirst != null && snappedFirst.progressMeters > maxRouteProgressMeters) {
-                maxRouteProgressMeters = snappedFirst.progressMeters
+            if (snappedFirst != null) {
+                if (snappedFirst.progressMeters > maxRouteProgressMeters ||
+                    (maxRouteProgressMeters - snappedFirst.progressMeters) >= 15.0
+                ) {
+                    maxRouteProgressMeters = snappedFirst.progressMeters
+                }
+            } else {
+                // Off-route: clear monotonic progress lock so real position moves freely
+                maxRouteProgressMeters = 0.0
             }
             snappedFirst?.point ?: rawPos
         }
@@ -132,8 +148,8 @@ class NavigationMotionFilter(
             isCurrentlyMoving = false
         }
 
-        if (movedFromFiltered >= jitterFloor || movingBySpeed && movedFromFiltered >= 3.0) {
-            val alpha = if (movingBySpeed) 0.78 else 0.65
+        if (movedFromFiltered >= jitterFloor || (movingBySpeed && movedFromFiltered >= 2.5)) {
+            val alpha = if (movingBySpeed) 0.85 else 0.72
             val blended = GeoPoint(
                 lat = current.lat + (effectiveRaw.lat - current.lat) * alpha,
                 lon = current.lon + (effectiveRaw.lon - current.lon) * alpha
@@ -149,11 +165,11 @@ class NavigationMotionFilter(
             val travelBearing = when {
                 routeFwd != null -> routeFwd
                 bearingDegrees != null && movingBySpeed -> normalizeDeg(bearingDegrees)
-                movedFromFiltered >= 4.0 -> GeoMath.bearingDegrees(current, filteredPos!!)
+                movedFromFiltered >= 3.5 -> GeoMath.bearingDegrees(current, filteredPos!!)
                 else -> null
             }
             if (travelBearing != null) {
-                lockedHeading = blendAngle(lockedHeading, travelBearing, 0.45f)
+                lockedHeading = blendAngle(lockedHeading, travelBearing, if (snappedFirst == null) 0.65f else 0.45f)
                 pendingTurnStartMs = 0L
             }
         }
@@ -161,8 +177,12 @@ class NavigationMotionFilter(
         val pos = filteredPos!!
         val distFromRendered = lastRenderedPos?.let { GeoMath.distanceMeters(it, pos) } ?: Double.MAX_VALUE
         val headingDelta = shortestAngleDelta(lockedHeading, lastRenderedHeading)
+        // Use a tighter 4.5m redraw step while actively walking/moving so the map glides along the
+        // street instead of waiting for 8-12m of blended displacement, while keeping minMoveMeters
+        // when stationary so indoor GPS jitter never causes map churn.
+        val redrawMoveThreshold = if (movingBySpeed) minOf(minMoveMeters, 4.5) else minMoveMeters
         val intervalOk = (nowMs - lastRedrawMs) >= minRedrawIntervalMs
-        val shouldRedraw = intervalOk && (distFromRendered >= minMoveMeters || headingDelta >= headingDeadbandDeg)
+        val shouldRedraw = intervalOk && (distFromRendered >= redrawMoveThreshold || headingDelta >= headingDeadbandDeg)
 
         if (shouldRedraw) {
             lastRenderedPos = pos
@@ -304,9 +324,10 @@ class NavigationMotionFilter(
         fun computeRouteForwardBearing(
             pos: GeoPoint,
             routePoints: List<GeoPoint>,
-            lookAheadMeters: Double = 25.0
+            lookAheadMeters: Double = 25.0,
+            maxSnapMeters: Double = 30.0
         ): Float? {
-            val snap = snapToRoute(pos, routePoints, maxSnapMeters = 60.0) ?: return null
+            val snap = snapToRoute(pos, routePoints, maxSnapMeters = maxSnapMeters) ?: return null
             var remaining = lookAheadMeters
             var cur = snap.point
             for (i in (snap.segmentIndex + 1) until routePoints.size) {
@@ -330,5 +351,48 @@ class NavigationMotionFilter(
                 snap.segmentBearingDeg
             }
         }
+    }
+}
+
+/**
+ * Pure off-route detector for automatic route recalculation (100% JVM unit-testable).
+ *
+ * Requires [confirmFixes] consecutive fixes beyond [offRouteMeters] (or a single unambiguous fix
+ * beyond [immediateRerouteMeters]) and enforces [cooldownMs] between reroutes so a single GPS
+ * spike never thrashes OSRM while genuinely walking the wrong direction recalculates promptly.
+ */
+class OffRouteDetector(
+    private val offRouteMeters: Double = 30.0,
+    private val immediateRerouteMeters: Double = 55.0,
+    private val confirmFixes: Int = 2,
+    private val cooldownMs: Long = 7_000L
+) {
+    private var consecutiveOffRoute: Int = 0
+    private var lastRerouteMs: Long = 0L
+
+    fun reset() {
+        consecutiveOffRoute = 0
+        lastRerouteMs = 0L
+    }
+
+    /** Call once a reroute request is launched so cooldown starts immediately. */
+    fun markRerouteStarted(nowMs: Long) {
+        consecutiveOffRoute = 0
+        lastRerouteMs = nowMs
+    }
+
+    /** Returns true when [pos] is confirmed off [routePoints] and ready to recalculate. */
+    fun shouldReroute(pos: GeoPoint, routePoints: List<GeoPoint>, nowMs: Long): Boolean {
+        if (routePoints.size < 2) return false
+        val onRoute = NavigationMotionFilter.snapToRoute(pos, routePoints, maxSnapMeters = offRouteMeters) != null
+        if (onRoute) {
+            consecutiveOffRoute = 0
+            return false
+        }
+        val farOff = NavigationMotionFilter.snapToRoute(pos, routePoints, maxSnapMeters = immediateRerouteMeters) == null
+        consecutiveOffRoute++
+        val cooldownElapsed = lastRerouteMs == 0L || (nowMs - lastRerouteMs) >= cooldownMs
+        if (!cooldownElapsed) return false
+        return farOff || consecutiveOffRoute >= confirmFixes
     }
 }

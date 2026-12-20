@@ -90,6 +90,7 @@ sealed class Screen(val route: String) {
     object UiMicTest : Screen("ui_mic_test")
     object UiApiKeys : Screen("ui_api_keys")
     object UiTeleprompt : Screen("ui_teleprompt")
+    object UiYouTube : Screen("ui_youtube")
     object UiTheme : Screen("ui_theme")
     object UiNotification : Screen("ui_notification")
     object UiSplash : Screen("ui_splash")
@@ -640,6 +641,7 @@ fun G1App(
                 onOpenAssistant = { navController.navigate(Screen.UiAssistant.route) },
                 onOpenNavigate = { navController.navigate(Screen.UiNavigate.route) },
                 onOpenTeleprompt = { navController.navigate(Screen.UiTeleprompt.route) },
+                onOpenYouTube = { navController.navigate(Screen.UiYouTube.route) },
                 onOpenSettings = { navController.navigate(Screen.UiSettings.route) },
                 onOpenShortcuts = { navController.navigate(Screen.UiTouchBar.route) },
                 onOpenBrightness = { navController.navigate(Screen.UiBrightness.route) },
@@ -805,6 +807,14 @@ fun G1App(
             com.jstar.g1companion.ui2.screens.G1TelepromptRoute(
                 repository = repository,
                 isConnected = tpConnected,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.UiYouTube.route) {
+            val ytConnected by connectionViewModel.isConnected.collectAsState()
+            com.jstar.g1companion.ui2.screens.G1YouTubeRoute(
+                repository = repository,
+                isConnected = ytConnected,
                 onBack = { navController.popBackStack() }
             )
         }

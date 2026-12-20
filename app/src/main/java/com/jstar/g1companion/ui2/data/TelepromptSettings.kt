@@ -20,7 +20,7 @@ data class TelepromptSettings(
     val mode: TelepromptMode = TelepromptMode.Auto,
     val wordsPerMinute: Int = 160,
     val countdownSeconds: Int = 0,
-    val charsPerLine: Int = 42,
+    val charsPerLine: Int = TelepromptLayout.MAX_LENS_CHARS,
     val widthFraction: Float = 1.0f,
     val loop: Boolean = false,
     val autoResumeToLastPosition: Boolean = true,
@@ -76,8 +76,9 @@ object TelepromptPreferences {
 /** Text shaping for the lens: wrapping to the chosen line width, centering, and time estimates. */
 object TelepromptLayout {
     const val MIN_WIDTH_FRACTION = 0.40f
-    const val MIN_LENS_CHARS = 20
-    const val MAX_LENS_CHARS = 44
+    /** Safe G1 FW 1.6.6 native teleprompter column width (~488 px proportional canvas). */
+    const val MIN_LENS_CHARS = 18
+    const val MAX_LENS_CHARS = 36
     const val VISIBLE_LENS_LINES = 5
     const val WINDOW_SEND_LINES = 5
 
@@ -88,9 +89,28 @@ object TelepromptLayout {
             .coerceIn(MIN_LENS_CHARS, MAX_LENS_CHARS)
     }
 
-    /** Wraps every paragraph to at most [charsPerLine] characters on word boundaries. */
+    /**
+     * Estimates proportional visual width in average-character units so wide glyphs (`M`, `W`,
+     * uppercase letters) never clip off the right edge of the G1 488 px teleprompter canvas.
+     */
+    fun visualWidth(text: String): Double {
+        var total = 0.0
+        for (ch in text) {
+            total += when {
+                ch == 'W' || ch == 'M' || ch == 'm' || ch == 'w' || ch == '@' || ch == '%' -> 1.35
+                ch in 'A'..'Z' -> 1.18
+                ch == 'i' || ch == 'l' || ch == 't' || ch == 'f' || ch == 'j' || ch == 'r' ||
+                    ch == 'I' || ch == '1' || ch == '.' || ch == ',' || ch == '\'' ||
+                    ch == '"' || ch == ':' || ch == ';' || ch == '!' || ch == ' ' -> 0.65
+                else -> 1.0
+            }
+        }
+        return total
+    }
+
+    /** Wraps every paragraph to at most [charsPerLine] visual units on word boundaries. */
     fun wrapLines(text: String, charsPerLine: Int): List<String> {
-        val width = charsPerLine.coerceIn(12, 80)
+        val maxVisual = charsPerLine.coerceIn(12, 80).toDouble()
         val result = mutableListOf<String>()
         text.split("\n").forEach { paragraph ->
             val words = paragraph.trim().split(" ").filter { it.isNotEmpty() }
@@ -99,13 +119,23 @@ object TelepromptLayout {
                 return@forEach
             }
             var current = StringBuilder()
+            var curWidth = 0.0
+            val spaceWidth = 0.65
             words.forEach { word ->
+                val wWidth = visualWidth(word)
                 when {
-                    current.isEmpty() -> current.append(word)
-                    current.length + 1 + word.length <= width -> current.append(' ').append(word)
+                    current.isEmpty() -> {
+                        current.append(word)
+                        curWidth = wWidth
+                    }
+                    curWidth + spaceWidth + wWidth <= maxVisual -> {
+                        current.append(' ').append(word)
+                        curWidth += spaceWidth + wWidth
+                    }
                     else -> {
                         result.add(current.toString())
                         current = StringBuilder(word)
+                        curWidth = wWidth
                     }
                 }
             }
