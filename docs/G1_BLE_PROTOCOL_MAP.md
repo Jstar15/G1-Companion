@@ -384,6 +384,22 @@ CRC        : 16 <CRC32 big-endian>
 - The app uploads both eyes in parallel, then sends the same CRC to both.
 - After a bitmap, the firmware may drop the right-eye mic, so `displayBitmap()` re-asserts `0E 01`.
 
+### Bitmap findings (FW 1.6.6, from video-frame experiments)
+
+- **CRC reply:** each lens answers the CRC with `16 <crc4> <status>`; byte 5 is `C9` = accepted, `CA` = rejected.
+  A lens shows the picture only after it answers `C9`. Sending the CRC and never checking the reply leaves
+  one eye blank.
+- **Mic must be off:** the right lens rejects every bitmap while the glasses' mic is on. Send mic off
+  (`0E 00`) before the upload and re-assert `0E 01` afterwards.
+- **Dense pictures:** mostly blank frames (text) are accepted on the first try at 10-30 ms per packet. Dense
+  pictures were rejected on the first two uploads and accepted on the third, regardless of packet delay
+  (10-30 ms), extra pauses at 4 KB boundaries, lighter outline-style images, or sending to one eye only.
+  Re-sending only the CRC never helped; the whole upload (data, `20 0D 0E`, `16`) has to repeat.
+- **Timing:** 10 ms per packet was rejected for dense frames. About 20 ms per packet plus repeat-until-`C9`
+  gave both eyes in step, at roughly 10 s per picture, so full-motion video is not practical.
+- **Leaving native modes:** `stopNativeMode()` tears down asynchronously; wait ~800 ms before the first
+  bitmap or the first frame is wiped by a late `0x18` exit.
+
 ---
 
 ## 10. Verified behaviour notes (FW 1.6.6)
