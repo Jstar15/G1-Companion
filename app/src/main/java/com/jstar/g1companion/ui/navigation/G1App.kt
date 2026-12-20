@@ -803,7 +803,7 @@ fun G1App(
         composable(Screen.UiTeleprompt.route) {
             val tpConnected by connectionViewModel.isConnected.collectAsState()
             com.jstar.g1companion.ui2.screens.G1TelepromptRoute(
-                g1Provider = { connectionViewModel.currentG1 },
+                repository = repository,
                 isConnected = tpConnected,
                 onBack = { navController.popBackStack() }
             )

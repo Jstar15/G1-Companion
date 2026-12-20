@@ -140,43 +140,42 @@ Heartbeats are scheduled separately.
 
 ---
 
-## 4. Teleprompt — `0x09 / 0x25` ✅
+## 4. Teleprompt — `0x09 / 0x24 / 0x25` ✅
 
-`startNativeTeleprompt()` sends WAKE_SYNC to both stems, clears Silent Mode or a leftover mode when
-needed, and sends SESSION_INIT to the right stem. `0x09` is ignored without that session.
+Verified byte-for-byte against live `com.even.g1` captures on FW `1.6.6` (2026-12-20). All multi-stem
+writes use **Left → ACK → Right → ACK** (`sendBothSequential`). A single wrapping uint8 `seq`
+counter is shared across `0x09`, `0x24`, and `0x25` within a session.
 
-### Legacy init/update frames (no length, no seq)
+### Lifecycle
 
-```
-09 00 01 00 01 00 00 <page> <maxPages> <UTF-8>   init text
-09 00 01 00 03 00 00 <page> <maxPages> <UTF-8>   update text
-09 00 01 00 02 00 00 <posHi> <posLo>             set position
-09 00 01 00 04 00 00 01 01                       "none"
-09 00 01 00 05 00 00 01 01                       exit
-```
+| Step | Side | Exact Bytes | Observed ACK |
+|---|---|---|---|
+| Wake + init | L, R then R | `39 05 00 <seq> 01`, `50 06 00 00 01 01` | `39 05 00 <seq> 01 00`, `50 06 00 00 01 01` |
+| Start / Init (`sub=01`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 01 <tot_u16_LE> <idx_u16_LE> 01 <modeFlag> <progressPct> <UTF-8>` | `09 <len_u16_LE> <seq> 01 <tot> <idx> 00` (10 B) |
+| Mic ON (AI mode only) | **R only** | `0E 01` | `0E C9 01 …` |
+| Auto / AI update (`sub=07`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 07 <tot_u16_LE> <idx_u16_LE> <progressPct> 00 00 <UTF-8>` | `09 <len_u16_LE> <seq> 07 <tot> <idx> 00` (10 B) |
+| Manual update (`sub=03`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 03 <tot_u16_LE> <idx_u16_LE> <progressPct> 00 00 <UTF-8>` | `09 <len_u16_LE> <seq> 03 <tot> <idx> 00` (10 B) |
+| Pause (`0x24`) | L, R seq | `24 12 00 <seq> 06 01 00 00 00 00 00 00 00 00 03 00 00 00` (18 B) | `24 12 00 <seq> 06 01` (6 B) |
+| Resume (`0x24`) | L, R seq | `24 12 00 <seq> 06 00 00 00 00 00 00 00 00 00 04 00 00 00` (18 B) | `24 12 00 <seq> 06 00` (6 B) |
+| Heartbeat (`0x25`, every 2 s) | **R only** | `25 06 00 <seq> 04 <seq>` (6 B) | `25 06 00 <seq> 04 <seq>` (6 B) |
+| Mic OFF (AI mode only) | **R only** | `0E 00` | `0E C9 00 …` |
+| Exit (`sub=05`) | L, R seq | `09 06 00 <seq> 05 01` (6 B) | `09 06 00 <seq> 05 01` (6 B) |
 
-These are the frames used by `initTeleprompter`, `updateTeleprompterText`,
-`setTeleprompterPosition`, `sendTeleprompterNone` and `exitTeleprompter`.
+### Field details (verified captures)
 
-### Paged frames (captured from the reference app, pinned by tests)
-
-```
-09 <len_u16_LE> 00 <seq> 01 02 00 <page> 00 <lines> 80 00 <UTF-8>   load page
-09 <len_u16_LE> 00 <seq> 07 02 00 <page> 00 <lines> 00 00 <UTF-8>   seven-line window
-```
-
-- `len` counts the entire frame (12-byte header + text).
-- Page command `01 02`, flags `80 00`; scroll-window command `07 02`, flags `00 00`.
-- Text may contain `\n`.
-
-### Scroll tick
-
-```
-25 06 00 <seq> 04 <seq>      right stem only; reference app sends ~every 2 s
-```
-
-There is **no `0x24` pause implementation** in this app. The old protocol-map entry for `0x24` was
-from a different capture generation and is not used here.
+- **Header is 12 bytes** (`len_u16_LE = 12 + utf8Bytes.size`).
+- **`<tot_u16_LE>` / `<idx_u16_LE>`:** 1-based chunk index (e.g. `02 00` total, `01 00` then `02 00`).
+  Each visible window (~5–7 lines) is split into chunks of ≤110 UTF-8 bytes.
+- **`<modeFlag>` (byte 10 on `sub=01`):**
+  - `0x80` = **Auto** (`09 1d 00 0e 01 02 00 01 00 01 80 00 "\nWelcome to G1.\n"`)
+  - `0x81` = **Manual** (`09 2e 00 09 01 02 00 01 00 01 81 00 …`)
+  - `0x82` = **AI** (`09 55 00 05 01 02 00 01 00 01 82 1d …`)
+- **`<progressPct>` (`0..100`):** Byte **11** on `sub=01` init (`0x00` = 0%, `0x46` = 70%, `0x1d` = 29%),
+  and byte **9** on `sub=07` / `sub=03` updates (`0x07` = 7%, `0x15` = 21%, `0x5c` = 92%).
+- **Width slider centering:** Narrower widths wrap text at fewer characters per line and pad each
+  line with leading ASCII spaces (`0x20`) to optically center the text column on the 576 px lens.
+- **Dashboard restore:** After `09 06 00 <seq> 05 01`, the official app re-pushes `06 07` / `06 16` /
+  `06 0c` / `22 05` so the glasses return cleanly to the synced Dashboard.
 
 ---
 
@@ -293,7 +292,6 @@ ACK   : 1E <lenLo> <lenHi> <seq> 03 01 00 01 00 00
 - `0x26` "double-tap custom feature": **not implemented**. In this app `0x26` is display
   height/depth (and a separate mic-head-lift frame, below).
 - `0x37` case/charging status request: **not implemented**; case telemetry arrives as `F5` events.
-- `0x24` teleprompter pause: **not implemented**.
 
 ---
 

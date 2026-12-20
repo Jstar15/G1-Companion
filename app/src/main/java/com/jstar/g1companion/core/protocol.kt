@@ -58,9 +58,11 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_UPDATE_TEXT("TELEPROMPTER_UPDATE_TEXT"),
     TELEPROMPTER_NONE("TELEPROMPTER_NONE"),
     TELEPROMPTER_EXIT("TELEPROMPTER_EXIT"),
-    TELEPROMPTER_PAGE("TELEPROMPTER_PAGE"),          // 09 01 02: one page (line) of text
-    TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07 02: seven-line scroll window
-    TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
+    TELEPROMPTER_PAGE("TELEPROMPTER_PAGE"),          // 09 01: init chunk (modeFlag 80/81/82)
+    TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07: auto/AI scroll window chunk
+    TELEPROMPTER_MANUAL_UPDATE("TELEPROMPTER_MANUAL_UPDATE"), // 09 03: manual scroll window chunk
+    TELEPROMPTER_PAUSE("TELEPROMPTER_PAUSE"),        // 24 06: pause (01) / resume (00)
+    TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: 2s scroll progress heartbeat
     DASHBOARD_SETTINGS("DASHBOARD_SETTINGS"),        // 04 01 00: dashboard/notification JSON flags
     DASHBOARD_TIME_WEATHER("DASHBOARD_TIME_WEATHER"),// 06 16 .. 01: dashboard clock & weather sync
     DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
@@ -155,6 +157,22 @@ enum class IncomingPacketType(
             else -> OutgoingPacketType.NAV_CTRL
         }
         ProtocolAckPacket(it, IncomingPacketType.NAV_RESPONSE, target)
+    }),
+    TELEPROMPTER_RESPONSE("TELEPROMPTER_RESPONSE", hasFirst(0x09), {
+        val target = when (if (it.size > 4) it[4].toInt() and 0xFF else -1) {
+            0x01 -> OutgoingPacketType.TELEPROMPTER_PAGE
+            0x03 -> OutgoingPacketType.TELEPROMPTER_MANUAL_UPDATE
+            0x05 -> OutgoingPacketType.TELEPROMPTER_EXIT
+            0x07 -> OutgoingPacketType.TELEPROMPTER_WINDOW
+            else -> OutgoingPacketType.TELEPROMPTER_PAGE
+        }
+        ProtocolAckPacket(it, IncomingPacketType.TELEPROMPTER_RESPONSE, target)
+    }),
+    TELEPROMPTER_PAUSE_RESPONSE("TELEPROMPTER_PAUSE_RESPONSE", hasFirst(0x24), {
+        ProtocolAckPacket(it, IncomingPacketType.TELEPROMPTER_PAUSE_RESPONSE, OutgoingPacketType.TELEPROMPTER_PAUSE)
+    }),
+    TELEPROMPTER_TICK_RESPONSE("TELEPROMPTER_TICK_RESPONSE", hasFirst(0x25), {
+        ProtocolAckPacket(it, IncomingPacketType.TELEPROMPTER_TICK_RESPONSE, OutgoingPacketType.TELEPROMPTER_TICK)
     }),
     DASHBOARD_SETTINGS_RESPONSE("DASHBOARD_SETTINGS_RESPONSE", hasFirst(0x04), { ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_SETTINGS_RESPONSE, OutgoingPacketType.DASHBOARD_SETTINGS) }),
     DASHBOARD_RESPONSE("DASHBOARD_RESPONSE", hasFirst(0x06), {
@@ -629,6 +647,197 @@ class TeleprompterExitPacket : OutgoingPacket(
         0x01.toByte()
     )
 )
+
+/**
+ * Native FW 1.6.6 Teleprompt mode flag (byte 10 of `0x09 sub=0x01`), verified against live
+ * `com.even.g1` captures (2026-12-20).
+ */
+enum class TeleprompterModeWire(val flagByte: Byte) {
+    AUTO(0x80.toByte()),
+    MANUAL(0x81.toByte()),
+    AI(0x82.toByte())
+}
+
+/**
+ * Splits a teleprompter lens window into BLE chunks matching the official app's 1-based chunking
+ * (chunks of <= [maxChunkBytes] UTF-8 bytes, splitting on newlines/spaces when possible).
+ */
+object TeleprompterChunker {
+    const val DEFAULT_MAX_CHUNK_BYTES = 110
+
+    fun splitWindow(text: String, maxChunkBytes: Int = DEFAULT_MAX_CHUNK_BYTES): List<String> {
+        val cap = maxChunkBytes.coerceAtLeast(24)
+        if (text.isEmpty()) return listOf(" ")
+        val utf8Len = text.toByteArray(Charsets.UTF_8).size
+        if (utf8Len <= cap) return listOf(text)
+
+        val chunks = mutableListOf<String>()
+        val lines = text.split("\n")
+        val current = StringBuilder()
+
+        fun flush() {
+            if (current.isNotEmpty()) {
+                chunks += current.toString()
+                current.setLength(0)
+            }
+        }
+
+        lines.forEachIndexed { idx, line ->
+            val segment = if (idx < lines.lastIndex) "$line\n" else line
+            val segBytes = segment.toByteArray(Charsets.UTF_8).size
+            val curBytes = current.toString().toByteArray(Charsets.UTF_8).size
+
+            if (curBytes > 0 && curBytes + segBytes > cap) {
+                flush()
+            }
+            if (segBytes <= cap) {
+                current.append(segment)
+            } else {
+                // Line itself exceeds cap: split safely on UTF-8 character boundaries
+                var acc = StringBuilder()
+                var accBytes = 0
+                for (ch in segment) {
+                    val chBytes = ch.toString().toByteArray(Charsets.UTF_8).size
+                    if (accBytes > 0 && accBytes + chBytes > cap) {
+                        chunks += acc.toString()
+                        acc = StringBuilder()
+                        accBytes = 0
+                    }
+                    acc.append(ch)
+                    accBytes += chBytes
+                }
+                if (acc.isNotEmpty()) {
+                    current.append(acc)
+                }
+            }
+        }
+        flush()
+        return chunks.ifEmpty { listOf(" ") }
+    }
+}
+
+/**
+ * Native FW 1.6.6 Teleprompt Init chunk (`0x09 sub=0x01`):
+ * `09 <len_u16_LE> <seq> 01 <totalChunks_u16_LE> <chunkIdx_u16_LE> 01 <modeFlag> <progressPct> <UTF-8>`
+ */
+class TeleprompterInitChunkPacket(
+    val seq: Int,
+    val totalChunks: Int,
+    val chunkIndex: Int,
+    val mode: TeleprompterModeWire,
+    val progressPercent: Int,
+    text: String
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_PAGE,
+    buildNativeTelepromptFrame(
+        seq = seq,
+        subcmd = 0x01,
+        totalChunks = totalChunks,
+        chunkIndex = chunkIndex,
+        b9 = 0x01,
+        b10 = mode.flagByte.toInt() and 0xFF,
+        b11 = progressPercent.coerceIn(0, 100),
+        text = text
+    )
+)
+
+/**
+ * Native FW 1.6.6 Teleprompt Scroll Update chunk:
+ * - Auto / AI mode: `subcmd = 0x07`
+ * - Manual mode:    `subcmd = 0x03`
+ *
+ * `09 <len_u16_LE> <seq> <subcmd> <totalChunks_u16_LE> <chunkIdx_u16_LE> <progressPct> 00 00 <UTF-8>`
+ */
+class TeleprompterUpdateChunkPacket(
+    val seq: Int,
+    val manual: Boolean,
+    val totalChunks: Int,
+    val chunkIndex: Int,
+    val progressPercent: Int,
+    text: String
+) : OutgoingPacket(
+    if (manual) OutgoingPacketType.TELEPROMPTER_MANUAL_UPDATE else OutgoingPacketType.TELEPROMPTER_WINDOW,
+    buildNativeTelepromptFrame(
+        seq = seq,
+        subcmd = if (manual) 0x03 else 0x07,
+        totalChunks = totalChunks,
+        chunkIndex = chunkIndex,
+        b9 = progressPercent.coerceIn(0, 100),
+        b10 = 0x00,
+        b11 = 0x00,
+        text = text
+    )
+)
+
+/**
+ * Native FW 1.6.6 Teleprompt Pause / Resume (`0x24 sub=0x06`, 18 bytes):
+ * - Pause:  `24 12 00 <seq> 06 01 00 00 00 00 00 00 00 00 03 00 00 00`
+ * - Resume: `24 12 00 <seq> 06 00 00 00 00 00 00 00 00 00 04 00 00 00`
+ */
+class TeleprompterPausePacket(
+    val seq: Int,
+    val paused: Boolean
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_PAUSE,
+    byteArrayOf(
+        0x24.toByte(),
+        0x12.toByte(),
+        0x00.toByte(),
+        (seq and 0xFF).toByte(),
+        0x06.toByte(),
+        if (paused) 0x01.toByte() else 0x00.toByte(),
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        if (paused) 0x03.toByte() else 0x04.toByte(),
+        0x00, 0x00, 0x00
+    )
+)
+
+/**
+ * Native FW 1.6.6 Teleprompt Exit (`0x09 sub=0x05`, 6 bytes):
+ * `09 06 00 <seq> 05 01`
+ */
+class TeleprompterNativeExitPacket(
+    val seq: Int
+) : OutgoingPacket(
+    OutgoingPacketType.TELEPROMPTER_EXIT,
+    byteArrayOf(
+        0x09.toByte(),
+        0x06.toByte(),
+        0x00.toByte(),
+        (seq and 0xFF).toByte(),
+        0x05.toByte(),
+        0x01.toByte()
+    )
+)
+
+private fun buildNativeTelepromptFrame(
+    seq: Int,
+    subcmd: Int,
+    totalChunks: Int,
+    chunkIndex: Int,
+    b9: Int,
+    b10: Int,
+    b11: Int,
+    text: String
+): ByteArray {
+    val body = text.toByteArray(Charsets.UTF_8)
+    val total = 12 + body.size
+    val frame = ByteArray(total)
+    frame[0] = 0x09
+    frame[1] = (total and 0xFF).toByte()
+    frame[2] = ((total ushr 8) and 0xFF).toByte()
+    frame[3] = (seq and 0xFF).toByte()
+    frame[4] = (subcmd and 0xFF).toByte()
+    frame[5] = (totalChunks and 0xFF).toByte()
+    frame[6] = ((totalChunks ushr 8) and 0xFF).toByte()
+    frame[7] = (chunkIndex and 0xFF).toByte()
+    frame[8] = ((chunkIndex ushr 8) and 0xFF).toByte()
+    frame[9] = (b9 and 0xFF).toByte()
+    frame[10] = (b10 and 0xFF).toByte()
+    frame[11] = (b11 and 0xFF).toByte()
+    body.copyInto(frame, 12)
+    return frame
+}
 
 /**
  * Teleprompter page packet, decoded from the original app's BLE traffic.

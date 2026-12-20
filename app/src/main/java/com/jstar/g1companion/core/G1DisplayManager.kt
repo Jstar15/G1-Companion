@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *    for maximum readability and low latency.
  */
 class G1DisplayManager(private val scope: CoroutineScope) {
-    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE, NATIVE_AI, NATIVE_NAVIGATE }
+    enum class DisplayMode { LEGACY, NATIVE_TRANSLATE, NATIVE_TRANSCRIBE, NATIVE_AI, NATIVE_NAVIGATE, NATIVE_TELEPROMPT }
 
     @Volatile
     private var displayMode: DisplayMode = DisplayMode.LEGACY
@@ -66,6 +66,14 @@ class G1DisplayManager(private val scope: CoroutineScope) {
     private val pendingNavCue = Channel<NavigationCue>(Channel.CONFLATED)
     private val pendingNavMap = Channel<ByteArray>(Channel.CONFLATED)
     private var navMapJob: Job? = null
+
+    private data class TelepromptWindowUpdate(
+        val windowText: String,
+        val manual: Boolean,
+        val progressPercent: Int
+    )
+    private var lastTelepromptWindowKey: String? = null
+    private val pendingTelepromptWindow = Channel<TelepromptWindowUpdate>(Channel.CONFLATED)
 
     private val lineQueue = Channel<String>(Channel.UNLIMITED)
     private val displayMutex = Mutex()
@@ -291,6 +299,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                 }
             }
             DisplayMode.NATIVE_NAVIGATE -> Unit
+            DisplayMode.NATIVE_TELEPROMPT -> Unit
         }
     }
 
@@ -980,6 +989,120 @@ class G1DisplayManager(private val scope: CoroutineScope) {
 
     fun isNavigateModeActive(): Boolean = displayMode == DisplayMode.NATIVE_NAVIGATE
 
+    fun isTelepromptModeActive(): Boolean = displayMode == DisplayMode.NATIVE_TELEPROMPT
+
+    /**
+     * Enters native FW 1.6.6 Teleprompt (`0x09 / 0x24 / 0x25`) under [displayMutex], launches a
+     * conflated latest-only window streamer with a minimum BLE pacing floor (so fast manual drags
+     * skip intermediate frames instead of overloading the glasses), and starts the 2-second
+     * Right-stem `0x25 04` keep-alive heartbeat matching the official Even app.
+     */
+    suspend fun startNativeTelepromptMode(
+        windowText: String,
+        mode: TeleprompterModeWire,
+        progressPercent: Int
+    ): Boolean {
+        lastNativeModeStartMs = System.currentTimeMillis()
+        displayMode = DisplayMode.NATIVE_TELEPROMPT
+        cancelAllModeJobs()
+        while (pendingTelepromptWindow.tryReceive().isSuccess) {}
+        lastTelepromptWindowKey = "$windowText|$progressPercent"
+
+        val ok = displayMutex.withLock {
+            if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return@withLock false
+            val g1 = connectedG1 ?: return@withLock false
+            g1.startNativeTeleprompt(windowText, mode, progressPercent)
+        }
+
+        // Conflated, never-cancelled-mid-flight window streamer with top-speed BLE pacing cap
+        nativeRenderJob = scope.launch(Dispatchers.Default) {
+            for (update in pendingTelepromptWindow) {
+                if (displayMode != DisplayMode.NATIVE_TELEPROMPT) break
+                val key = "${update.windowText}|${update.progressPercent}"
+                if (key == lastTelepromptWindowKey) continue
+                val sent = displayMutex.withLock {
+                    if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return@withLock false
+                    connectedG1?.updateNativeTeleprompt(
+                        windowText = update.windowText,
+                        manual = update.manual,
+                        progressPercent = update.progressPercent
+                    ) ?: false
+                }
+                if (sent) {
+                    lastTelepromptWindowKey = key
+                }
+                // Hard top-speed floor: never overload the G1 BLE + render pipeline on rapid scrolls
+                delay(MIN_TELEPROMPT_UPDATE_INTERVAL_MS)
+            }
+        }
+
+        nativeHeartbeatJob = scope.launch(Dispatchers.Default) {
+            while (isActive && displayMode == DisplayMode.NATIVE_TELEPROMPT) {
+                delay(2_000L)
+                displayMutex.withLock {
+                    if (displayMode == DisplayMode.NATIVE_TELEPROMPT) {
+                        connectedG1?.sendTeleprompterHeartbeat()
+                    }
+                }
+            }
+        }
+        return ok
+    }
+
+    /**
+     * Queues the latest Teleprompt window into a conflated slot. Any intermediate updates arriving
+     * while the previous BLE transfer + pacing window are still active are automatically skipped
+     * so only the newest settled frame is transmitted, preventing BLE buffer/firmware crashes.
+     */
+    fun enqueueNativeTelepromptWindow(
+        windowText: String,
+        manual: Boolean,
+        progressPercent: Int
+    ) {
+        if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return
+        pendingTelepromptWindow.trySend(
+            TelepromptWindowUpdate(
+                windowText = windowText,
+                manual = manual,
+                progressPercent = progressPercent
+            )
+        )
+    }
+
+    suspend fun updateNativeTelepromptWindow(
+        windowText: String,
+        manual: Boolean,
+        progressPercent: Int
+    ): Boolean {
+        if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return false
+        enqueueNativeTelepromptWindow(windowText, manual, progressPercent)
+        return true
+    }
+
+    suspend fun setNativeTelepromptPaused(paused: Boolean): Boolean {
+        if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return false
+        return displayMutex.withLock {
+            if (displayMode != DisplayMode.NATIVE_TELEPROMPT) return@withLock false
+            connectedG1?.setTeleprompterPaused(paused) ?: false
+        }
+    }
+
+    suspend fun stopNativeTelepromptMode() {
+        val wasTeleprompt = displayMode == DisplayMode.NATIVE_TELEPROMPT
+        if (wasTeleprompt) {
+            displayMode = DisplayMode.LEGACY
+            cancelAllModeJobs()
+            while (pendingTelepromptWindow.tryReceive().isSuccess) {}
+            lastTelepromptWindowKey = null
+        }
+        displayMutex.withLock {
+            if (wasTeleprompt && displayMode == DisplayMode.LEGACY) {
+                connectedG1?.stopNativeTeleprompt()
+                lastDisplayedSnapshot = emptyList()
+            }
+        }
+    }
+
     fun stopNativeMode() {
         val prevMode = displayMode
         displayMode = DisplayMode.LEGACY
@@ -988,6 +1111,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         aiLatestFullText = ""
         aiResponseComplete = false
         lastNavCue = null
+        lastTelepromptWindowKey = null
+        while (pendingTelepromptWindow.tryReceive().isSuccess) {}
         lastTopText = ""
         lastBottomText = ""
         lastAIText = ""
@@ -1004,6 +1129,7 @@ class G1DisplayManager(private val scope: CoroutineScope) {
                     DisplayMode.NATIVE_TRANSCRIBE -> g1.stopNativeTranscribe()
                     DisplayMode.NATIVE_AI -> g1.stopNativeEvenAI()
                     DisplayMode.NATIVE_NAVIGATE -> g1.stopNativeNavigate()
+                    DisplayMode.NATIVE_TELEPROMPT -> g1.stopNativeTeleprompt()
                     DisplayMode.LEGACY -> g1.stopDisplaying()
                 }
                 lastDisplayedSnapshot = emptyList()
@@ -1209,6 +1335,8 @@ class G1DisplayManager(private val scope: CoroutineScope) {
         private const val MAX_LINES = 4
         private const val SCROLL_SPEED_MS = 800L
         private const val KEEP_ALIVE_INTERVAL_MS = 6000L
+        /** Hard top-speed cap between consecutive native 0x09 Teleprompt frames on the wire. */
+        private const val MIN_TELEPROMPT_UPDATE_INTERVAL_MS = 450L
         const val MIN_AI_TELEPROMPTER_SPEED = 0.5f
         const val MAX_AI_TELEPROMPTER_SPEED = 2.0f
 
