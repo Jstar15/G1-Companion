@@ -45,11 +45,12 @@ import com.jstar.g1companion.ui2.theme.G1Dimens
 import com.jstar.g1companion.ui2.theme.G1Theme
 import com.jstar.g1companion.ui2.theme.G1Type
 
-private enum class DashboardPicker { NewsSource, NewsRotation, StockWatchlist }
+private enum class DashboardPicker { NewsSource, NewsRotation, StockWatchlist, TempUnit, TimeFormat }
 
 /**
  * Dashboard settings matching the Even Realities Dashboard layout:
- * - Display Mode (Full / Dual / Minimal)
+ * - Display Mode (Full / Minimal)
+ * - Clock & Weather Sync (`0x06 0x16`)
  * - Widget Selection (Weather / News / Stocks) with native Even icons
  * - All three widgets write cleanly into the native right-hand `0x1E` panel (zero overlays)
  */
@@ -61,7 +62,10 @@ fun G1DashboardSettingsScreen(
     previewStock: DashboardStocksService.RotatedQuote? = null,
     isLoadingNews: Boolean = false,
     widgetStatus: String? = null,
+    clockSyncStatus: String? = null,
+    isSyncingClock: Boolean = false,
     onChange: (DashboardConfig) -> Unit,
+    onSyncClockWeather: () -> Unit = {},
     onNextHeadline: () -> Unit = {},
     onTestNewsOnGlasses: () -> Unit = {},
     onRefreshWeather: () -> Unit = {},
@@ -118,6 +122,38 @@ fun G1DashboardSettingsScreen(
             )
             return
         }
+        DashboardPicker.TempUnit -> {
+            G1SingleSelectScreen(
+                title = "Temperature Unit",
+                options = com.jstar.g1companion.dashboard.DashboardTempUnit.entries.map { it.label },
+                selected = config.tempUnit.label,
+                onSelect = { label ->
+                    val chosen = com.jstar.g1companion.dashboard.DashboardTempUnit.entries
+                        .firstOrNull { it.label == label }
+                        ?: com.jstar.g1companion.dashboard.DashboardTempUnit.CELSIUS
+                    onChange(config.copy(tempUnit = chosen))
+                    activePicker = null
+                },
+                onBack = { activePicker = null }
+            )
+            return
+        }
+        DashboardPicker.TimeFormat -> {
+            G1SingleSelectScreen(
+                title = "Time Format",
+                options = com.jstar.g1companion.dashboard.DashboardTimeFormat.entries.map { it.label },
+                selected = config.timeFormat.label,
+                onSelect = { label ->
+                    val chosen = com.jstar.g1companion.dashboard.DashboardTimeFormat.entries
+                        .firstOrNull { it.label == label }
+                        ?: com.jstar.g1companion.dashboard.DashboardTimeFormat.AUTO
+                    onChange(config.copy(timeFormat = chosen))
+                    activePicker = null
+                },
+                onBack = { activePicker = null }
+            )
+            return
+        }
         null -> Unit
     }
 
@@ -160,6 +196,33 @@ fun G1DashboardSettingsScreen(
                             }
                         }
                     }
+                }
+
+                G1SectionHeader("Clock & Weather Sync")
+                G1Group {
+                    G1ListRow(
+                        label = "Time format",
+                        value = config.timeFormat.label,
+                        showChevron = true,
+                        onClick = { activePicker = DashboardPicker.TimeFormat }
+                    )
+                    G1GroupDivider()
+                    G1ListRow(
+                        label = "Temperature unit",
+                        value = config.tempUnit.label,
+                        showChevron = true,
+                        onClick = { activePicker = DashboardPicker.TempUnit }
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                G1PrimaryAction(
+                    label = if (isSyncingClock) "Syncing…" else "Sync Clock & Weather to Glasses",
+                    enabled = !isSyncingClock,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onSyncClockWeather
+                )
+                if (!clockSyncStatus.isNullOrBlank()) {
+                    G1HelperText(clockSyncStatus)
                 }
 
                 if (config.mode != DashboardDisplayMode.MINIMAL) {

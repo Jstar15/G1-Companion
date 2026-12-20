@@ -218,22 +218,40 @@ the 90-packet overview frame is queued.
 
 ```
 04 01 00 {"calendar_enable":false,"call_enable":true,"msg_enable":true,
-          "ios_mail_enable":true,"dashboard_combine_mode":"full|dual|minimal"}
+          "ios_mail_enable":true,"dashboard_combine_mode":"full|minimal"}
 ```
 
-Sent to both stems. The app writes exactly these five keys; it does **not** send a
-`dashboard_main_widget_mode` key.
+Sent sequentially to both stems (`sendBothSequential`). The app writes exactly these five keys; it
+does **not** send a `dashboard_main_widget_mode` key.
 
-### Layout (`06 07 00 <seq> 06 <mode> 02`)
+### Time & Weather Sync (`06 16 00 <seq> 01 …`) ✅
+
+Verified on FW `1.6.6` (2026-12-20, both Left & Right stems return `06 16 00 <seq> 01 00`):
+
+```
+TX  : 06 16 00 <seq> 01 <epochSec_u32_LE> <epochMs_u64_LE> <iconId> <tempC_i8> <unit> <timeFmt> 02
+ACK : 06 16 00 <seq> 01 00
+```
+
+- `epochSec` / `epochMs`: local wall-clock epoch (`utcMs + TimeZone.getDefault().getOffset(utcMs)`).
+- `iconId`: `00` None, `01` Night, `02` Clouds, `03` Drizzle, `04` Heavy Drizzle, `05` Rain,
+  `06` Heavy Rain, `07` Thunder, `08` Thunderstorm, `09` Snow, `0A` Mist, `0B` Fog, `0C` Sand,
+  `0D` Squalls, `0E` Tornado, `0F` Freezing, `10` Sunny.
+- `unit`: `00` = °C, `01` = °F; `timeFmt`: `00` = 24H, `01` = 12H.
+- Sent on connect, every 15 minutes in the background, on system time/timezone change, and on
+  manual sync via `DashboardTimeWeatherFrame`.
+
+### Layout (`06 07 00 <seq> 06 <wireCode> 02`)
 
 ```
 Full    : 06 07 00 <seq> 06 00 02
-Dual    : 06 07 00 <seq> 06 01 02
 Minimal : 06 07 00 <seq> 06 02 02
 ```
 
-The final byte is the fixed value `02` in the current frame (a pane/card selector), **not** the
-widget slot. The app sends layout on connect and whenever the dashboard mode changes.
+Dual (`0x01`) was removed from the UI because it rendered identically to Full on FW 1.6.6;
+`DashboardDisplayMode.wireCode` preserves `0x02` for Minimal. The final byte is the fixed value
+`02` in the current frame (a pane/card selector), **not** the widget slot. The app sends layout on
+connect and whenever the dashboard mode changes.
 
 ### Content (`06 0C 00 <seq> 03 01 00 01 00 00 <slot> 01`)
 
@@ -270,7 +288,6 @@ ACK   : 1E <lenLo> <lenHi> <seq> 03 01 00 01 00 00
 ### Not implemented / not decoded
 
 - `06 bd` widget raster / panel content: proprietary; not recovered.
-- `06 16` time/weather dashboard sync: observed in captures, **not sent by this app**.
 - `06 0b`/other dashboard sub-frames: not implemented.
 - Head-up `0x08` control (`08 06 00 00 03 <mode>`): **not implemented**.
 - `0x26` "double-tap custom feature": **not implemented**. In this app `0x26` is display

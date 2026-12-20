@@ -61,6 +61,8 @@ enum class OutgoingPacketType(val label: String) {
     TELEPROMPTER_PAGE("TELEPROMPTER_PAGE"),          // 09 01 02: one page (line) of text
     TELEPROMPTER_WINDOW("TELEPROMPTER_WINDOW"),      // 09 07 02: seven-line scroll window
     TELEPROMPTER_TICK("TELEPROMPTER_TICK"),          // 25 04: scroll progress tick
+    DASHBOARD_SETTINGS("DASHBOARD_SETTINGS"),        // 04 01 00: dashboard/notification JSON flags
+    DASHBOARD_TIME_WEATHER("DASHBOARD_TIME_WEATHER"),// 06 16 .. 01: dashboard clock & weather sync
     DASHBOARD_LAYOUT("DASHBOARD_LAYOUT"),            // 06: dashboard layout / display mode
     DASHBOARD_CONTENT("DASHBOARD_CONTENT"),          // 06 0c: dashboard content slot
     DASHBOARD_NUDGE("DASHBOARD_NUDGE"),              // 22: display nudge after layout change
@@ -154,6 +156,17 @@ enum class IncomingPacketType(
         }
         ProtocolAckPacket(it, IncomingPacketType.NAV_RESPONSE, target)
     }),
+    DASHBOARD_SETTINGS_RESPONSE("DASHBOARD_SETTINGS_RESPONSE", hasFirst(0x04), { ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_SETTINGS_RESPONSE, OutgoingPacketType.DASHBOARD_SETTINGS) }),
+    DASHBOARD_RESPONSE("DASHBOARD_RESPONSE", hasFirst(0x06), {
+        val target = when (if (it.size > 4) it[4].toInt() and 0xFF else -1) {
+            0x01 -> OutgoingPacketType.DASHBOARD_TIME_WEATHER
+            0x03 -> OutgoingPacketType.DASHBOARD_CONTENT
+            0x06 -> OutgoingPacketType.DASHBOARD_LAYOUT
+            else -> OutgoingPacketType.DASHBOARD_TIME_WEATHER
+        }
+        ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_RESPONSE, target)
+    }),
+    DASHBOARD_NUDGE_RESPONSE("DASHBOARD_NUDGE_RESPONSE", hasFirst(0x22), { ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_NUDGE_RESPONSE, OutgoingPacketType.DASHBOARD_NUDGE) }),
     DASHBOARD_QUICK_NOTE_RESPONSE("DASHBOARD_QUICK_NOTE_RESPONSE", hasFirst(0x1E), { ProtocolAckPacket(it, IncomingPacketType.DASHBOARD_QUICK_NOTE_RESPONSE, OutgoingPacketType.DASHBOARD_QUICK_NOTE) }),
     ;
     override fun toString() = label
@@ -1194,8 +1207,14 @@ class NavigateExitPacket(seq: Int) : OutgoingPacket(
  * app sends (key names recovered from the APK and the captured frame prefix).
  */
 class DashboardSettingsPacket(json: String) : OutgoingPacket(
-    OutgoingPacketType.SET_DISPLAY_SETTINGS,
+    OutgoingPacketType.DASHBOARD_SETTINGS,
     byteArrayOf(0x04, 0x01, 0x00) + json.toByteArray(Charsets.UTF_8)
+)
+
+/** `06 16 00 <seq> 01 …` dashboard clock & weather sync frame; see [DashboardTimeWeatherFrame]. */
+class DashboardTimeWeatherPacket(bytes: ByteArray) : OutgoingPacket(
+    OutgoingPacketType.DASHBOARD_TIME_WEATHER,
+    bytes
 )
 
 

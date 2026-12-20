@@ -291,29 +291,27 @@ class G1 {
         return true
     }
 
-    suspend fun sendDashboardNudge(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardNudgePacket(bytes)
-        sendBothParallel(packet)
-        true
+    suspend fun sendDashboardTimeWeather(bytes: ByteArray): Boolean = bleTxMutex.withLock {
+        val packet = DashboardTimeWeatherPacket(bytes)
+        val lAck = left.sendRequestForResponse(packet, 500L)
+        val rAck = right.sendRequestForResponse(packet, 500L)
+        val lHex = lAck?.bytes?.joinToString(" ") { "%02x".format(it) } ?: "none"
+        val rHex = rAck?.bytes?.joinToString(" ") { "%02x".format(it) } ?: "none"
+        Log.i("G1", "sendDashboardTimeWeather(${bytes.size}B): L=[$lHex] R=[$rHex]")
+        lAck != null && rAck != null
     }
 
-    suspend fun sendDashboardContent(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardContentPacket(bytes)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardNudge(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardNudgePacket(bytes), timeoutMs = 400L)
 
-    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardLayoutPacket(bytes)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardContent(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardContentPacket(bytes), timeoutMs = 400L)
 
-    suspend fun sendDashboardSettings(json: String): Boolean = coroutineScope {
-        val packet = DashboardSettingsPacket(json)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardLayoutPacket(bytes), timeoutMs = 400L)
+
+    suspend fun sendDashboardSettings(json: String): Boolean =
+        sendBothSequential(DashboardSettingsPacket(json), timeoutMs = 400L)
 
     suspend fun sendDashboardQuickNote(bytes: ByteArray): Boolean =
         sendBothSequential(DashboardQuickNotePacket(bytes))
