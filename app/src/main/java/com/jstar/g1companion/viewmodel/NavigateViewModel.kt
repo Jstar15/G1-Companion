@@ -3,8 +3,10 @@ package com.jstar.g1companion.viewmodel
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.hardware.Sensor
@@ -15,11 +17,13 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jstar.g1companion.BuildConfig
 import com.jstar.g1companion.core.G1DistanceUnit
 import com.jstar.g1companion.core.G1TurnIcon
 import com.jstar.g1companion.navigate.DestinationInfo
@@ -32,6 +36,7 @@ import com.jstar.g1companion.navigate.MiniMapMath
 import com.jstar.g1companion.navigate.MiniMapRenderer
 import com.jstar.g1companion.navigate.NavigationCue
 import com.jstar.g1companion.navigate.NavigationMotionFilter
+import com.jstar.g1companion.navigate.OffRouteDetector
 import com.jstar.g1companion.navigate.OsrmStep
 import com.jstar.g1companion.navigate.TileMiniMapFetcher
 import com.jstar.g1companion.repository.G1Repository
@@ -58,6 +63,8 @@ class NavigateViewModel(
         /** Phone preview resolution: crisp at 3x the 136 px lens bitmap. */
         const val PREVIEW_SIZE = MiniMapMath.DEFAULT_SIZE * 3
         private const val TAG = "NavigateViewModel"
+        /** Debug-only ADB broadcast action to spoof GPS fixes while walking/reroute testing. */
+        const val ACTION_DEBUG_MOCK_GPS = "com.jstar.g1companion.DEBUG_MOCK_GPS"
     }
 
     private val prefs = application.getSharedPreferences("g1_settings", Context.MODE_PRIVATE)
@@ -65,6 +72,7 @@ class NavigateViewModel(
     private val streetRouteFetcher = DestinationRouteFetcher()
     private val locationToolService = com.jstar.g1companion.navigate.LocationToolService(application)
     private val motionFilter = NavigationMotionFilter()
+    private val offRouteDetector = OffRouteDetector()
     private val locationManager = application.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val sensorManager = application.getSystemService(Context.SENSOR_SERVICE) as SensorManager
 
@@ -110,7 +118,9 @@ class NavigateViewModel(
         val steps: List<OsrmStep>,
         val distanceMeters: Double,
         val durationSeconds: Double,
-        val destinationName: String
+        val destinationName: String,
+        val destinationAddress: String,
+        val destinationPoint: GeoPoint
     )
 
     private var ownNav: OwnNavigation? = null
@@ -181,9 +191,43 @@ class NavigateViewModel(
     @Volatile private var lastGeoPoint: GeoPoint? = null
     @Volatile private var isLocationActive = false
     @Volatile private var isSimulatingWalk = false
-    @Volatile private var lastRerouteMs = 0L
+    @Volatile private var isDebugMockGpsActive = false
+    @Volatile private var lastAcceptedFixTimeMs = 0L
+    @Volatile private var lastHighAccuracyFixMs = 0L
+    @Volatile private var isRerouting = false
     private var simWalkJob: Job? = null
+    private var rerouteJob: Job? = null
     private val mapRenderSignals = Channel<Unit>(Channel.CONFLATED)
+
+    private val debugMockGpsReceiver: BroadcastReceiver? = if (BuildConfig.DEBUG) {
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != ACTION_DEBUG_MOCK_GPS) return
+                if (intent.getBooleanExtra("clear", false)) {
+                    isDebugMockGpsActive = false
+                    Log.i(TAG, "DEBUG_MOCK_GPS cleared; resuming real GPS")
+                    return
+                }
+                val lat = intent.getDoubleExtra("lat", intent.getFloatExtra("lat", Float.NaN).toDouble())
+                val lon = intent.getDoubleExtra("lon", intent.getFloatExtra("lon", Float.NaN).toDouble())
+                if (lat.isNaN() || lon.isNaN()) return
+                val acc = intent.getFloatExtra("accuracy", 6f)
+                val speed = intent.getFloatExtra("speed", 1.4f)
+                val bearing = intent.getFloatExtra("bearing", Float.NaN)
+                val loc = Location("debug_mock").apply {
+                    latitude = lat
+                    longitude = lon
+                    accuracy = acc
+                    this.speed = speed
+                    if (!bearing.isNaN()) this.bearing = bearing
+                    time = System.currentTimeMillis()
+                }
+                isDebugMockGpsActive = true
+                Log.i(TAG, "DEBUG_MOCK_GPS fix: lat=%.6f lon=%.6f speed=%.1f acc=%.1f".format(lat, lon, speed, acc))
+                onLocationUpdate(loc, fromMock = true)
+            }
+        }
+    } else null
 
     private val rotationMatrix = FloatArray(9)
     private val remappedMatrix = FloatArray(9)
@@ -234,10 +278,34 @@ class NavigateViewModel(
     }
 
     init {
+        if (debugMockGpsReceiver != null) {
+            val filter = IntentFilter(ACTION_DEBUG_MOCK_GPS)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                application.registerReceiver(debugMockGpsReceiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                application.registerReceiver(debugMockGpsReceiver, filter)
+            }
+        }
         // Single conflated worker guarantees only one mini-map render + BLE send runs at a time (zero BLE pileups)
         viewModelScope.launch(Dispatchers.IO) {
             for (signal in mapRenderSignals) {
                 rerenderMiniMapNow()
+            }
+        }
+        // Keep own-navigation BLE mirroring synced if the glasses connect after a route starts
+        viewModelScope.launch {
+            repository.isConnected.collect { connected ->
+                if (ownNav != null) {
+                    _isMirroringActive.value = connected
+                    if (connected && !repository.displayManager.isNavigateModeActive()) {
+                        repository.displayManager.startNativeNavigateMode()
+                        lastOwnCueKey = null
+                        lastRenderedFrameKey = null
+                        lastGeoPoint?.let { updateOwnCue(it) }
+                        rerenderMiniMap()
+                    }
+                }
             }
         }
         // Automatically resolve full multi-road route whenever Accessibility reads the destination in Google Maps
@@ -424,8 +492,12 @@ class NavigateViewModel(
             },
             distanceMeters = route.distanceMeters,
             durationSeconds = route.durationSeconds,
-            destinationName = destination.name
+            destinationName = destination.name,
+            destinationAddress = destination.address,
+            destinationPoint = destination.point
         )
+        motionFilter.resetRouteProgress()
+        offRouteDetector.reset()
         explicitDestinationPoint = destination.point
         pendingDestinationQuery = null
         activeRoutePoints = route.points
@@ -502,6 +574,12 @@ class NavigateViewModel(
     }
 
     fun stopOwnNavigation() {
+        rerouteJob?.cancel()
+        rerouteJob = null
+        isRerouting = false
+        isDebugMockGpsActive = false
+        offRouteDetector.reset()
+        motionFilter.resetRouteProgress()
         ownNav = null
         _isOwnNavigating.value = false
         _ownCue.value = null
@@ -623,16 +701,34 @@ class NavigateViewModel(
         }
 
         try {
-            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            var bestLast: Location? = null
-            for (provider in providers) {
-                if (locationManager.isProviderEnabled(provider)) {
-                    locationManager.requestLocationUpdates(provider, 1500L, 2f, locationListener, Looper.getMainLooper())
-                    val last = locationManager.getLastKnownLocation(provider)
-                    if (last != null && (bestLast == null || last.time > bestLast.time)) {
-                        bestLast = last
-                    }
+            val providers = buildList {
+                // FUSED_PROVIDER (API 31+) combines GPS + Wi-Fi + cell + IMU cleanly for walking
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    add(LocationManager.FUSED_PROVIDER)
                 }
+                add(LocationManager.GPS_PROVIDER)
+                add(LocationManager.NETWORK_PROVIDER)
+            }
+            var bestLast: Location? = null
+            var subscribedAny = false
+            for (provider in providers) {
+                val enabled = runCatching { locationManager.isProviderEnabled(provider) }.getOrDefault(false)
+                if (!enabled) continue
+                runCatching {
+                    locationManager.requestLocationUpdates(provider, 1_000L, 1f, locationListener, Looper.getMainLooper())
+                    subscribedAny = true
+                }
+                val last = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
+                if (last != null && (bestLast == null || last.time > bestLast.time)) {
+                    bestLast = last
+                }
+            }
+            if (!subscribedAny) {
+                Log.w(TAG, "No enabled location providers available")
+                _mapStatus.value = "Enable Location / GPS"
+                isLocationActive = false
+                runCatching { sensorManager.unregisterListener(sensorListener) }
+                return
             }
             if (bestLast != null) {
                 onLocationUpdate(bestLast)
@@ -661,8 +757,32 @@ class NavigateViewModel(
         } catch (_: Exception) {}
     }
 
-    private fun onLocationUpdate(location: Location) {
+    private fun onLocationUpdate(location: Location, fromMock: Boolean = false) {
         if (isSimulatingWalk) return
+        if (!fromMock && isDebugMockGpsActive) return
+
+        val nowMs = System.currentTimeMillis()
+        val provider = location.provider ?: ""
+        val isHighAccProvider = fromMock ||
+            provider == LocationManager.GPS_PROVIDER ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && provider == LocationManager.FUSED_PROVIDER)
+
+        // Ignore stale or coarse NETWORK_PROVIDER fixes whenever live GPS/FUSED is actively delivering
+        if (!fromMock) {
+            if (!isHighAccProvider && (nowMs - lastHighAccuracyFixMs) < 10_000L) {
+                return
+            }
+            if (location.time > 0L && lastAcceptedFixTimeMs > 0L && location.time + 2_000L < lastAcceptedFixTimeMs) {
+                return
+            }
+        }
+        if (isHighAccProvider) {
+            lastHighAccuracyFixMs = nowMs
+        }
+        if (location.time > 0L) {
+            lastAcceptedFixTimeMs = maxOf(lastAcceptedFixTimeMs, location.time)
+        }
+
         val raw = GeoPoint(location.latitude, location.longitude)
         val bearing = if (location.hasBearing()) location.bearing else null
         val state = motionFilter.onGpsFix(
@@ -670,7 +790,7 @@ class NavigateViewModel(
             accuracyMeters = if (location.hasAccuracy()) location.accuracy else 20f,
             speedMps = if (location.hasSpeed()) location.speed else 0f,
             bearingDegrees = bearing,
-            nowMs = System.currentTimeMillis(),
+            nowMs = nowMs,
             routePoints = activeRoutePoints
         ) ?: return
 
@@ -682,31 +802,83 @@ class NavigateViewModel(
             pendingDestinationQuery = null
             viewModelScope.launch(Dispatchers.IO) { resolveExplicitDestination(pendingDest) }
         }
-        maybeRerouteIfOffPath(state.position)
+        // Check off-route against RAW GPS fix (before road-snapping pulls us back toward the old street)
+        maybeRerouteIfOffPath(raw)
         if (state.shouldRedraw) {
             rerenderMiniMap()
         }
     }
 
     private fun maybeRerouteIfOffPath(pos: GeoPoint, force: Boolean = false) {
-        if (ownNav != null) return
-        val dest = explicitDestinationPoint ?: return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastRerouteMs < 8_000L) return
-        val onRoute = activeRoutePoints.size >= 2 &&
-            NavigationMotionFilter.snapToRoute(pos, activeRoutePoints, maxSnapMeters = 45.0) != null
-        if (!force && onRoute) return
+        val currentOwn = ownNav
+        val dest = currentOwn?.destinationPoint ?: explicitDestinationPoint ?: return
+        if (isRerouting && !force) return
 
-        lastRerouteMs = now
-        viewModelScope.launch(Dispatchers.IO) {
-            val freshRoute = streetRouteFetcher.fetchRoutePolyline(
-                origin = pos,
-                destination = dest,
-                driving = _isDrivingZoom.value
-            )
-            if (freshRoute.size >= 2) {
-                activeRoutePoints = freshRoute
-                rerenderMiniMap()
+        val now = System.currentTimeMillis()
+        if (!force && !offRouteDetector.shouldReroute(pos, activeRoutePoints, now)) return
+
+        offRouteDetector.markRerouteStarted(now)
+        isRerouting = true
+        rerouteJob?.cancel()
+        rerouteJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (currentOwn != null) {
+                    Log.i(TAG, "Off-route detected (${pos.lat}, ${pos.lon}) -> recalculating route to ${currentOwn.destinationName}")
+                    _ownNavStatus.value = "Recalculating route..."
+                    val fresh = streetRouteFetcher.fetchRouteWithSteps(
+                        origin = pos,
+                        destination = dest,
+                        driving = _isDrivingZoom.value
+                    )
+                    // Ensure user didn't stop navigation while OSRM request was in flight
+                    if (ownNav == null) return@launch
+                    if (fresh != null && fresh.points.size >= 2) {
+                        ownNav = currentOwn.copy(
+                            route = fresh.points,
+                            steps = fresh.steps.ifEmpty {
+                                listOf(OsrmStep(fresh.distanceMeters, "depart", "", currentOwn.destinationName))
+                            },
+                            distanceMeters = fresh.distanceMeters,
+                            durationSeconds = fresh.durationSeconds
+                        )
+                        activeRoutePoints = fresh.points
+                        motionFilter.resetRouteProgress()
+                        lastOwnCueKey = null
+                        lastRenderedFrameKey = null
+                        _ownNavStatus.value = "Rerouted · To ${currentOwn.destinationAddress} · " +
+                            String.format(java.util.Locale.US, "%.1f km", fresh.distanceMeters / 1000.0)
+                        Log.i(TAG, "Recalculated own route (${fresh.points.size} pts, ${fresh.distanceMeters.roundToInt()} m)")
+                        updateOwnCue(pos)
+                        rerenderMiniMap()
+                        val overview = tileMiniMapFetcher.renderOverview(
+                            location = pos,
+                            headingDegrees = _headingDegrees.value,
+                            destination = dest,
+                            routePoints = fresh.points,
+                            zoom = 15
+                        )
+                        if (overview != null) {
+                            repository.displayManager.updateNavigateOverview(overview.g1Bytes)
+                            overview.previewBitmap.recycle()
+                        }
+                    } else {
+                        _ownNavStatus.value = "Off route — retrying recalculation..."
+                    }
+                } else {
+                    val freshRoute = streetRouteFetcher.fetchRoutePolyline(
+                        origin = pos,
+                        destination = dest,
+                        driving = _isDrivingZoom.value
+                    )
+                    if (freshRoute.size >= 2) {
+                        activeRoutePoints = freshRoute
+                        motionFilter.resetRouteProgress()
+                        lastRenderedFrameKey = null
+                        rerenderMiniMap()
+                    }
+                }
+            } finally {
+                isRerouting = false
             }
         }
     }
@@ -884,17 +1056,23 @@ class NavigateViewModel(
     private suspend fun rerenderMiniMapNow() {
         val pt = lastGeoPoint ?: return
         val route = activeRoutePoints
-        // When we have an active route, align heading straight along the road ahead so Left/Right
-        // turns always match Google Maps and indoor compass drift never twists or jitters the map!
-        val routeBearing = if (route.size >= 2) computeCurrentTargetBearing(pt) else null
+        // Align heading along the road ahead ONLY when actually on-route (<= 30m); when the user
+        // walks off-route, follow their live travel heading so they clearly see themselves moving
+        // away from the route until rerouting completes.
+        val isOnRoute = route.size >= 2 &&
+            NavigationMotionFilter.snapToRoute(pt, route, maxSnapMeters = 30.0) != null
+        val routeBearing = if (isOnRoute) computeCurrentTargetBearing(pt) else null
         val heading = routeBearing ?: _headingDegrees.value
         if (routeBearing != null) {
             _headingDegrees.value = routeBearing
         }
         // Keep the lens tight in both modes; driving used to zoom out to 15 and looked too far.
         val zoom = 16
-        // Deduplicate: skip redundant redraws if position (~5m), heading (~10°), zoom, and route haven't changed
-        val frameKey = "${(pt.lat * 20_000).toInt()}|${(pt.lon * 20_000).toInt()}|${(heading / 10f).toInt()}|$zoom|${route.size}|${route.lastOrNull()?.lat?.times(10_000)?.toInt() ?: 0}"
+        // Deduplicate: skip redundant redraws if position (~3.3m), heading (~8°), zoom, and route haven't changed
+        val routeFingerprint = if (route.size >= 2) {
+            "${route.size}:${(route.first().lat * 10_000).toInt()}:${(route[route.size / 2].lat * 10_000).toInt()}:${(route.last().lat * 10_000).toInt()}"
+        } else "0"
+        val frameKey = "${(pt.lat * 33_000).toInt()}|${(pt.lon * 33_000).toInt()}|${(heading / 8f).toInt()}|$zoom|$routeFingerprint"
         if (frameKey == lastRenderedFrameKey && _miniMapPreview.value != null) return
 
         _isRedrawingMap.value = true
@@ -1238,6 +1416,10 @@ class NavigateViewModel(
     }
 
     override fun onCleared() {
+        rerouteJob?.cancel()
+        if (debugMockGpsReceiver != null) {
+            runCatching { getApplication<Application>().unregisterReceiver(debugMockGpsReceiver) }
+        }
         com.jstar.g1companion.service.NavigationForegroundService.stop(getApplication())
         stopMapPreview()
         // Release the tile bitmaps (each 256x256 ARGB) and the stitched grid with the screen.

@@ -5,10 +5,10 @@ single Compose **UI2** design. I built this project for a bit of fun and to add 
 to the glasses — which actually works quite well! In practice, the best setup I've found is the **local Offline
 Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for translation.
 
-> Current app version: **2.0** (`versionCode 14`, `com.jstar.g1companion`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
+> Current app version: **2.0.2** (`versionCode 16`, `com.jstar.g1companion`) · Tested on **Google Pixel 7 (Android 16)** with G1 FW `1.6.6`.
 > Other Android 9+ (`arm64-v8a`) devices should work, YMMV.
 >
-> **Note:** Many features are still early and haven't been thoroughly field-tested — expect bugs and rough edges. In particular, **Navigate / Maps** (both OSRM routing and Google Maps Mirror) hasn't really been tested in the field yet. Bug reports are welcome (use **Settings → Developer Mode → Export Diagnostics**).
+> **Note:** Many features are still evolving — bug reports are welcome (use **Settings → Developer Mode → Export Diagnostics**).
 
 ---
 
@@ -70,20 +70,22 @@ A dedicated page for two people speaking different languages, with a left/right 
   **15 seconds** (or 3× the reading estimate) while walking.
 - **Clear chat** next to Start/Stop; the whole conversation history is kept only in the app.
 
-### 3. Navigate *(Experimental — largely untested in the field)*
+### 3. Navigate
 
 - **Own online OSRM navigation**: enter a destination, get the exact road geometry and OSRM turn cues, and
   drive the glasses from that same route — no Google route inference. Runs a foreground service
-  (`NavigationForegroundService`) so GPS and HUD updates keep running when the phone is locked, and preserves
-  the active route when returning from the dashboard.
+  (`NavigationForegroundService`) with fused GPS (`FUSED_PROVIDER` + `GPS_PROVIDER`) so updates keep running
+  while walking or with the screen locked, and preserves the active route when returning from the dashboard.
+- **Live walking tracking & automatic off-route recalculation**: road-snapped motion filtering updates
+  smoothly every few meters as you walk, detects when you go the wrong way (`OffRouteDetector`), and
+  automatically recalculates the OSRM route, turn cues, and overview map from your new position.
 - **Address autocomplete** (Photon local-first, Nominatim fallback), selecting a suggestion fills the full
   address; **Google Maps destination** can be read through Accessibility and pre-filled automatically.
 - **Phone mini-map** at a tight zoom, with the exact route coloured; the lens receives a native **136 px**
   render with bold road-ahead line.
 - **Google Maps Mirror** is optional and lives in **Navigation settings**, together with Notification and
-  Accessibility access, travel mode and Open Google Maps.
+  Accessibility access, travel mode (walking / driving), and Open Google Maps.
 - Uses online OSRM only — no map packs to download, works worldwide.
-- *Status:* UI and routing logic are in place, but real-world walking/driving tests on the glasses have not been thoroughly completed yet — expect quirks.
 
 ### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
@@ -92,12 +94,17 @@ A dedicated page for two people speaking different languages, with a left/right 
 - **Teleprompter** uses the native FW `1.6.6` G1 teleprompter protocol (`0x09 / 0x24 / 0x25`) with official-app UI parity: Files list + `...` menu (Auto-Resume, Multiple Selection, Sort), Reader with 5-line lens highlight band, live optical width-centering slider, Edit mode (Undo/Redo/Done), Settings bottom sheet (`AI` voice-following / `Manual` swipe + temple TouchBar / `Auto` with turtle-to-rabbit speed + `H:MM:SS` estimate, Countdown, Loop), native Pause/Resume (`0x24`), and conflated rate-limited BLE streaming.
 - **Companion AI Assistant** defaults to **Local LFM2-1.2B Tool (Offline)** via `llama.cpp` (~697 MB, downloadable in **Settings → Speech Models** and included in first-boot "Download all") with fast key-free live web search (ESPN standings + Brave/Jina page reader), plus optional **Free Cloud AI (No Key)**, `deepseek-chat`, and `gpt-realtime-2.1-mini`. Uses close-talk natural gain by default (with an optional **Audio → Adaptive DSP** toggle), live `−`/`+` and persistent **teleprompter speed (`0.5×–2.0×`)**, **Voice Input** / **Transcribe Model** settings matching Translate, and per-conversation delete on AI history.
 
-### 5. Glasses, audio and dashboard
+### 5. Glasses Hardware, Connection, Dashboard & Controls
 
-- Full G1 BLE protocol map for FW `1.6.6`: display text pages, bitmap HUD, native translate/transcribe/AI/
-  navigate modes, dashboard widgets, touch-bar events and telemetry.
-- Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across **Phone**, **Bluetooth**, **G1 Glasses**, and experimental **Mixed** (Phone/BT primary + G1 BLE mic summed to mono, degrading cleanly to the primary mic when glasses are absent), with a Developer Mode for raw telemetry and benchmarks.
-- **Dashboard & Home (`0x06 0x16` + `0x1E`):** automatic clock & local Open-Meteo weather sync on connect (every 15 min + time/timezone changes), **Full / Minimal** display modes, **Weather / News / Stocks** widgets on `0x1E` slot 1 with head-up rotation and optional **Auto-change** timer (`10s / 30s / 1m / 5m`), one-tap **Connect Glasses** button on Home when disconnected, and a direct **Gestures & Shortcuts** Home tile.
+- **Auto-Connect & Manual Connect:** Automatically discovers and connects both Left and Right G1 stems on launch (and auto-reconnects when back in range). When glasses are disconnected, a one-tap **Connect Glasses** button appears directly on Home alongside the **My G1** device screen (stem discovery/pairing, device & firmware info, live BLE event log, mic test, and reset options).
+- **Case, Charging & Wear Detection (`0xF5` telemetry):** Properly recognizes when the glasses are placed into or removed from the charging case, case lid open/closed state, active charging, on-head vs off-head wear status, and live Left/Right stem battery percentages.
+- **Brightness & Silent Mode:** Dedicated Home tiles for **Brightness** (`0x01 / 0x29`, manual level `0–42` + Auto-Brightness toggle) and **Silent Mode** (`0x03 / 0x2B`), kept in sync with the glasses' hardware state.
+- **Gestures & Shortcuts (TouchBar Control):** Accessible directly from the **Gestures & Shortcuts** Home tile and Settings — customize **Head-Up Tilt**, **Left / Right Stem Press & Hold**, and **Double-Tap / Triple-Tap** shortcuts (Companion AI, Live Translate, Transcribe, Cancel All), plus temple TouchBar single-tap scrolling in Teleprompt.
+- **Display Position & Head-Up Calibration:** Adjust lens **Display Height & Depth** (`0x26 / 0x3B`) with live on-lens preview, and configure or calibrate the **Head-Up Activation Angle** (`0x0B / 0x10 / 0x32`).
+- **Dashboard & Widgets (`0x06 0x16` + `0x1E`):** Automatic clock and local Open-Meteo weather sync on connect, every 15 minutes, and on time/timezone changes (with persisted 12h/24h and °C/°F settings). Choose **Full** or **Minimal** display mode and pick **Weather**, **News** (BBC World/Tech/Sport, Hacker News, Bangkok Post, or Mix), or **Stocks** (Yahoo Finance watchlists) on native `0x1E` slot 1 with head-up rotation and optional **Auto-change** (`10s / 30s / 1m / 5m`).
+- **Notification Mirroring (`0x4B`):** Mirror Android notifications to the G1 lenses with per-app allowlist controls under **Settings → Notification**.
+- **Audio & Full Settings Suite:** Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across **Phone**, **Bluetooth**, **G1 Glasses**, and experimental **Mixed** mics, plus **Audio & Reading** (HUD pace, line width, VAD), **Speech Models** (one-tap offline download manager for ASR, translation packs, and local LFM2 LLM), encrypted **API Keys**, **Theme** (Dark / Light / System), **Battery Optimization**, **Reset Options**, **Replay Intro**, and **Developer Mode** (live BLE Event Log, Mic Test, Audio Lab Benchmark, and **Export Diagnostics**).
+- **Full FW `1.6.6` BLE Protocol Coverage:** Display text pages, parallel dual-eye 1-bit BMP HUD, native Translate/Transcribe/Even AI/Teleprompt/Navigate modes, Dashboard clock/weather/widgets, notifications, touch-bar events, and case/wear telemetry (documented in [`docs/G1_BLE_PROTOCOL_MAP.md`](./docs/G1_BLE_PROTOCOL_MAP.md)).
 
 ### 6. Developer Audio Lab (UI2)
 
