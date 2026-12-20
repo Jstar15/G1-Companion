@@ -5,12 +5,10 @@ package com.jstar.g1companion.dashboard
  *
  * ```
  * Full    : 06 07 00 <seq> 06 00 02
- * Dual    : 06 07 00 <seq> 06 01 02
  * Minimal : 06 07 00 <seq> 06 02 02
  * ```
  *
- * Widget content is out of scope: the panel is painted by a proprietary `06 bd` raster we could not
- * recover, so the app only configures the layout.
+ * Uses [DashboardDisplayMode.wireCode] (not `ordinal`) so Minimal stays `0x02` on the wire.
  */
 object DashboardLayoutFrame {
 
@@ -20,7 +18,7 @@ object DashboardLayoutFrame {
         0x00,
         (seq and 0xFF).toByte(),
         0x06,
-        mode.ordinal.toByte(),
+        mode.wireCode,
         0x02
     )
 

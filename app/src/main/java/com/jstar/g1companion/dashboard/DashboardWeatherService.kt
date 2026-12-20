@@ -29,7 +29,9 @@ data class WeatherSnapshot(
     val humidityPct: Int,
     val windKmh: Int,
     val condition: String,
-    val locationName: String = ""
+    val locationName: String = "",
+    val weatherCode: Int = 0,
+    val isDay: Boolean = true
 ) {
     fun quickNoteTitle(): String = buildString {
         append("WEATHER · ")
@@ -81,6 +83,7 @@ class DashboardWeatherService(private val appContext: Context) {
                 val humidity = current.optInt("relative_humidity_2m", 0)
                 val wind = current.optDouble("wind_speed_10m", 0.0).roundToInt()
                 val code = current.optInt("weather_code", 0)
+                val isDay = current.optInt("is_day", 1) != 0
 
                 val daily = root.optJSONObject("daily")
                 val highs = daily?.optJSONArray("temperature_2m_max")
@@ -96,7 +99,9 @@ class DashboardWeatherService(private val appContext: Context) {
                     humidityPct = humidity,
                     windKmh = wind,
                     condition = wmoCodeLabel(code),
-                    locationName = locationName
+                    locationName = locationName,
+                    weatherCode = code,
+                    isDay = isDay
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to parse Open-Meteo response: ${e.message}")
@@ -143,7 +148,7 @@ class DashboardWeatherService(private val appContext: Context) {
             val city = loc.third.ifBlank { reverseGeocodeCity(loc.first, loc.second) }
             val url = "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=${loc.first}&longitude=${loc.second}" +
-                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
+                "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
                 "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"
             try {
                 val req = Request.Builder().url(url).header("User-Agent", "G1-Companion/2.0").build()

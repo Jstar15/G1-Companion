@@ -27,15 +27,7 @@ class DashboardLayoutFrameTest {
     }
 
     @Test
-    fun `dual matches the captured frame`() {
-        assertArrayEquals(
-            byteArrayOf(0x06, 0x07, 0x00, 0x22, 0x06, 0x01, 0x02),
-            DashboardLayoutFrame.build(0x22, DashboardDisplayMode.DUAL)
-        )
-    }
-
-    @Test
-    fun `minimal matches the captured frame`() {
+    fun `minimal preserves 0x02 wire code without dual`() {
         assertArrayEquals(
             byteArrayOf(0x06, 0x07, 0x00, 0x27, 0x06, 0x02, 0x02),
             DashboardLayoutFrame.build(0x27, DashboardDisplayMode.MINIMAL)

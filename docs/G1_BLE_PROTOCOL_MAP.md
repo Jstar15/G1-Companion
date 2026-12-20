@@ -140,43 +140,42 @@ Heartbeats are scheduled separately.
 
 ---
 
-## 4. Teleprompt — `0x09 / 0x25` ✅
+## 4. Teleprompt — `0x09 / 0x24 / 0x25` ✅
 
-`startNativeTeleprompt()` sends WAKE_SYNC to both stems, clears Silent Mode or a leftover mode when
-needed, and sends SESSION_INIT to the right stem. `0x09` is ignored without that session.
+Verified byte-for-byte against live `com.even.g1` captures on FW `1.6.6` (2026-12-20). All multi-stem
+writes use **Left → ACK → Right → ACK** (`sendBothSequential`). A single wrapping uint8 `seq`
+counter is shared across `0x09`, `0x24`, and `0x25` within a session.
 
-### Legacy init/update frames (no length, no seq)
+### Lifecycle
 
-```
-09 00 01 00 01 00 00 <page> <maxPages> <UTF-8>   init text
-09 00 01 00 03 00 00 <page> <maxPages> <UTF-8>   update text
-09 00 01 00 02 00 00 <posHi> <posLo>             set position
-09 00 01 00 04 00 00 01 01                       "none"
-09 00 01 00 05 00 00 01 01                       exit
-```
+| Step | Side | Exact Bytes | Observed ACK |
+|---|---|---|---|
+| Wake + init | L, R then R | `39 05 00 <seq> 01`, `50 06 00 00 01 01` | `39 05 00 <seq> 01 00`, `50 06 00 00 01 01` |
+| Start / Init (`sub=01`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 01 <tot_u16_LE> <idx_u16_LE> 01 <modeFlag> <progressPct> <UTF-8>` | `09 <len_u16_LE> <seq> 01 <tot> <idx> 00` (10 B) |
+| Mic ON (AI mode only) | **R only** | `0E 01` | `0E C9 01 …` |
+| Auto / AI update (`sub=07`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 07 <tot_u16_LE> <idx_u16_LE> <progressPct> 00 00 <UTF-8>` | `09 <len_u16_LE> <seq> 07 <tot> <idx> 00` (10 B) |
+| Manual update (`sub=03`) | L, R seq (per chunk) | `09 <len_u16_LE> <seq> 03 <tot_u16_LE> <idx_u16_LE> <progressPct> 00 00 <UTF-8>` | `09 <len_u16_LE> <seq> 03 <tot> <idx> 00` (10 B) |
+| Pause (`0x24`) | L, R seq | `24 12 00 <seq> 06 01 00 00 00 00 00 00 00 00 03 00 00 00` (18 B) | `24 12 00 <seq> 06 01` (6 B) |
+| Resume (`0x24`) | L, R seq | `24 12 00 <seq> 06 00 00 00 00 00 00 00 00 00 04 00 00 00` (18 B) | `24 12 00 <seq> 06 00` (6 B) |
+| Heartbeat (`0x25`, every 2 s) | **R only** | `25 06 00 <seq> 04 <seq>` (6 B) | `25 06 00 <seq> 04 <seq>` (6 B) |
+| Mic OFF (AI mode only) | **R only** | `0E 00` | `0E C9 00 …` |
+| Exit (`sub=05`) | L, R seq | `09 06 00 <seq> 05 01` (6 B) | `09 06 00 <seq> 05 01` (6 B) |
 
-These are the frames used by `initTeleprompter`, `updateTeleprompterText`,
-`setTeleprompterPosition`, `sendTeleprompterNone` and `exitTeleprompter`.
+### Field details (verified captures)
 
-### Paged frames (captured from the reference app, pinned by tests)
-
-```
-09 <len_u16_LE> 00 <seq> 01 02 00 <page> 00 <lines> 80 00 <UTF-8>   load page
-09 <len_u16_LE> 00 <seq> 07 02 00 <page> 00 <lines> 00 00 <UTF-8>   seven-line window
-```
-
-- `len` counts the entire frame (12-byte header + text).
-- Page command `01 02`, flags `80 00`; scroll-window command `07 02`, flags `00 00`.
-- Text may contain `\n`.
-
-### Scroll tick
-
-```
-25 06 00 <seq> 04 <seq>      right stem only; reference app sends ~every 2 s
-```
-
-There is **no `0x24` pause implementation** in this app. The old protocol-map entry for `0x24` was
-from a different capture generation and is not used here.
+- **Header is 12 bytes** (`len_u16_LE = 12 + utf8Bytes.size`).
+- **`<tot_u16_LE>` / `<idx_u16_LE>`:** 1-based chunk index (e.g. `02 00` total, `01 00` then `02 00`).
+  Each visible window (~5–7 lines) is split into chunks of ≤110 UTF-8 bytes.
+- **`<modeFlag>` (byte 10 on `sub=01`):**
+  - `0x80` = **Auto** (`09 1d 00 0e 01 02 00 01 00 01 80 00 "\nWelcome to G1.\n"`)
+  - `0x81` = **Manual** (`09 2e 00 09 01 02 00 01 00 01 81 00 …`)
+  - `0x82` = **AI** (`09 55 00 05 01 02 00 01 00 01 82 1d …`)
+- **`<progressPct>` (`0..100`):** Byte **11** on `sub=01` init (`0x00` = 0%, `0x46` = 70%, `0x1d` = 29%),
+  and byte **9** on `sub=07` / `sub=03` updates (`0x07` = 7%, `0x15` = 21%, `0x5c` = 92%).
+- **Width slider centering:** Narrower widths wrap text at fewer characters per line and pad each
+  line with leading ASCII spaces (`0x20`) to optically center the text column on the 576 px lens.
+- **Dashboard restore:** After `09 06 00 <seq> 05 01`, the official app re-pushes `06 07` / `06 16` /
+  `06 0c` / `22 05` so the glasses return cleanly to the synced Dashboard.
 
 ---
 
@@ -218,22 +217,40 @@ the 90-packet overview frame is queued.
 
 ```
 04 01 00 {"calendar_enable":false,"call_enable":true,"msg_enable":true,
-          "ios_mail_enable":true,"dashboard_combine_mode":"full|dual|minimal"}
+          "ios_mail_enable":true,"dashboard_combine_mode":"full|minimal"}
 ```
 
-Sent to both stems. The app writes exactly these five keys; it does **not** send a
-`dashboard_main_widget_mode` key.
+Sent sequentially to both stems (`sendBothSequential`). The app writes exactly these five keys; it
+does **not** send a `dashboard_main_widget_mode` key.
 
-### Layout (`06 07 00 <seq> 06 <mode> 02`)
+### Time & Weather Sync (`06 16 00 <seq> 01 …`) ✅
+
+Verified on FW `1.6.6` (2026-12-20, both Left & Right stems return `06 16 00 <seq> 01 00`):
+
+```
+TX  : 06 16 00 <seq> 01 <epochSec_u32_LE> <epochMs_u64_LE> <iconId> <tempC_i8> <unit> <timeFmt> 02
+ACK : 06 16 00 <seq> 01 00
+```
+
+- `epochSec` / `epochMs`: local wall-clock epoch (`utcMs + TimeZone.getDefault().getOffset(utcMs)`).
+- `iconId`: `00` None, `01` Night, `02` Clouds, `03` Drizzle, `04` Heavy Drizzle, `05` Rain,
+  `06` Heavy Rain, `07` Thunder, `08` Thunderstorm, `09` Snow, `0A` Mist, `0B` Fog, `0C` Sand,
+  `0D` Squalls, `0E` Tornado, `0F` Freezing, `10` Sunny.
+- `unit`: `00` = °C, `01` = °F; `timeFmt`: `00` = 24H, `01` = 12H.
+- Sent on connect, every 15 minutes in the background, on system time/timezone change, and on
+  manual sync via `DashboardTimeWeatherFrame`.
+
+### Layout (`06 07 00 <seq> 06 <wireCode> 02`)
 
 ```
 Full    : 06 07 00 <seq> 06 00 02
-Dual    : 06 07 00 <seq> 06 01 02
 Minimal : 06 07 00 <seq> 06 02 02
 ```
 
-The final byte is the fixed value `02` in the current frame (a pane/card selector), **not** the
-widget slot. The app sends layout on connect and whenever the dashboard mode changes.
+Dual (`0x01`) was removed from the UI because it rendered identically to Full on FW 1.6.6;
+`DashboardDisplayMode.wireCode` preserves `0x02` for Minimal. The final byte is the fixed value
+`02` in the current frame (a pane/card selector), **not** the widget slot. The app sends layout on
+connect and whenever the dashboard mode changes.
 
 ### Content (`06 0C 00 <seq> 03 01 00 01 00 00 <slot> 01`)
 
@@ -270,13 +287,11 @@ ACK   : 1E <lenLo> <lenHi> <seq> 03 01 00 01 00 00
 ### Not implemented / not decoded
 
 - `06 bd` widget raster / panel content: proprietary; not recovered.
-- `06 16` time/weather dashboard sync: observed in captures, **not sent by this app**.
 - `06 0b`/other dashboard sub-frames: not implemented.
 - Head-up `0x08` control (`08 06 00 00 03 <mode>`): **not implemented**.
 - `0x26` "double-tap custom feature": **not implemented**. In this app `0x26` is display
   height/depth (and a separate mic-head-lift frame, below).
 - `0x37` case/charging status request: **not implemented**; case telemetry arrives as `F5` events.
-- `0x24` teleprompter pause: **not implemented**.
 
 ---
 

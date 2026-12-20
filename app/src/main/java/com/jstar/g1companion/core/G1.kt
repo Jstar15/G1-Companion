@@ -291,29 +291,27 @@ class G1 {
         return true
     }
 
-    suspend fun sendDashboardNudge(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardNudgePacket(bytes)
-        sendBothParallel(packet)
-        true
+    suspend fun sendDashboardTimeWeather(bytes: ByteArray): Boolean = bleTxMutex.withLock {
+        val packet = DashboardTimeWeatherPacket(bytes)
+        val lAck = left.sendRequestForResponse(packet, 500L)
+        val rAck = right.sendRequestForResponse(packet, 500L)
+        val lHex = lAck?.bytes?.joinToString(" ") { "%02x".format(it) } ?: "none"
+        val rHex = rAck?.bytes?.joinToString(" ") { "%02x".format(it) } ?: "none"
+        Log.i("G1", "sendDashboardTimeWeather(${bytes.size}B): L=[$lHex] R=[$rHex]")
+        lAck != null && rAck != null
     }
 
-    suspend fun sendDashboardContent(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardContentPacket(bytes)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardNudge(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardNudgePacket(bytes), timeoutMs = 400L)
 
-    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean = coroutineScope {
-        val packet = DashboardLayoutPacket(bytes)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardContent(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardContentPacket(bytes), timeoutMs = 400L)
 
-    suspend fun sendDashboardSettings(json: String): Boolean = coroutineScope {
-        val packet = DashboardSettingsPacket(json)
-        sendBothParallel(packet)
-        true
-    }
+    suspend fun sendDashboardLayout(bytes: ByteArray): Boolean =
+        sendBothSequential(DashboardLayoutPacket(bytes), timeoutMs = 400L)
+
+    suspend fun sendDashboardSettings(json: String): Boolean =
+        sendBothSequential(DashboardSettingsPacket(json), timeoutMs = 400L)
 
     suspend fun sendDashboardQuickNote(bytes: ByteArray): Boolean =
         sendBothSequential(DashboardQuickNotePacket(bytes))
@@ -381,12 +379,84 @@ class G1 {
         true
     }
 
-    // teleprompter protocol (0x09) ----------------------------------------------------------------
+    // teleprompter protocol (0x09 / 0x24 / 0x25) --------------------------------------------------
+
+    private var teleprompterSeq = 0
 
     /**
-     * Enters the native teleprompter session: FW 1.6.6 needs WAKE_SYNC (0x39) + SESSION_INIT (0x50)
-     * before any `0x09` frame is accepted, and the first page carries the 0x8000 init flag.
+     * Enters the native FW 1.6.6 teleprompter session:
+     * 1. Closed-loop `WAKE_SYNC` (0x39) + `SESSION_INIT` (0x50)
+     * 2. Sends initial window text in 1-based chunks (`0x09 sub=0x01`) with `L -> ACK -> R -> ACK`
+     *    carrying the exact mode flag (`0x80` Auto / `0x81` Manual / `0x82` AI) and progress %.
      */
+    suspend fun startNativeTeleprompt(
+        windowText: String,
+        mode: TeleprompterModeWire = TeleprompterModeWire.AUTO,
+        progressPercent: Int = 0
+    ): Boolean {
+        teleprompterSeq = 0
+        wakeAndInitSession()
+        val chunks = TeleprompterChunker.splitWindow(windowText)
+        var allOk = true
+        chunks.forEachIndexed { idx, chunk ->
+            val pkt = TeleprompterInitChunkPacket(
+                seq = teleprompterSeq++ and 0xFF,
+                totalChunks = chunks.size,
+                chunkIndex = idx + 1,
+                mode = mode,
+                progressPercent = progressPercent,
+                text = chunk
+            )
+            if (!sendBothSequential(pkt, timeoutMs = 700L)) allOk = false
+        }
+        Log.i("G1", "startNativeTeleprompt(mode=$mode, pct=$progressPercent, chunks=${chunks.size}): ok=$allOk")
+        return allOk
+    }
+
+    /**
+     * Updates the native FW 1.6.6 teleprompter window:
+     * - Auto / AI mode: `subcmd = 0x07`
+     * - Manual mode:    `subcmd = 0x03`
+     */
+    suspend fun updateNativeTeleprompt(
+        windowText: String,
+        manual: Boolean = false,
+        progressPercent: Int = 0
+    ): Boolean {
+        val chunks = TeleprompterChunker.splitWindow(windowText)
+        var allOk = true
+        chunks.forEachIndexed { idx, chunk ->
+            val pkt = TeleprompterUpdateChunkPacket(
+                seq = teleprompterSeq++ and 0xFF,
+                manual = manual,
+                totalChunks = chunks.size,
+                chunkIndex = idx + 1,
+                progressPercent = progressPercent,
+                text = chunk
+            )
+            if (!sendBothSequential(pkt, timeoutMs = 700L)) allOk = false
+        }
+        return allOk
+    }
+
+    /** Sends native Pause (`0x24 ... 06 01 ... 03`) or Resume (`0x24 ... 06 00 ... 04`) to both stems. */
+    suspend fun setTeleprompterPaused(paused: Boolean): Boolean {
+        val pkt = TeleprompterPausePacket(seq = teleprompterSeq++ and 0xFF, paused = paused)
+        return sendBothSequential(pkt, timeoutMs = 500L)
+    }
+
+    /** Sends the 2-second Right-stem heartbeat (`25 06 00 <seq> 04 <seq>`). */
+    suspend fun sendTeleprompterHeartbeat(): Boolean {
+        val pkt = TeleprompterTickPacket(seq = teleprompterSeq++ and 0xFF)
+        return sendRightAck(pkt, timeoutMs = 450L)
+    }
+
+    /** Exits native FW 1.6.6 teleprompter cleanly (`09 06 00 <seq> 05 01` L -> ACK -> R -> ACK). */
+    suspend fun stopNativeTeleprompt(): Boolean {
+        val pkt = TeleprompterNativeExitPacket(seq = teleprompterSeq++ and 0xFF)
+        return sendBothSequential(pkt, timeoutMs = 500L)
+    }
+
     suspend fun startNativeTeleprompt(): Boolean {
         // Wake both stems and clear silent mode / a leftover native mode. The firmware ignores
         // SESSION_INIT when a session is already open, so a missing ACK must not abort the start.

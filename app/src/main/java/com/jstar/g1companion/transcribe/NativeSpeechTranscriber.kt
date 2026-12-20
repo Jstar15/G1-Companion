@@ -28,7 +28,8 @@ import java.util.concurrent.TimeUnit
 
 class NativeSpeechTranscriber(
     private val scope: CoroutineScope,
-    private val context: Context
+    private val context: Context,
+    private val allowExternalAudioPipe: Boolean = true
 ) : TranscriberEngine {
 
     companion object {
@@ -166,7 +167,7 @@ class NativeSpeechTranscriber(
     @Volatile private var consecutiveErrorRestarts = 0
     /** Android 13+ (API 33+) supports feeding processed 16kHz PCM directly via EXTRA_AUDIO_SOURCE pipe. */
     val useExternalAudioPipe: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !pipeRejectedByDevice
+        get() = allowExternalAudioPipe && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !pipeRejectedByDevice
 
     override val shouldBypassNoiseReduction: Boolean
         get() = !useExternalAudioPipe

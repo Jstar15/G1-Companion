@@ -19,6 +19,7 @@ fun G1AssistantSettingsScreen(
     speechModelsValue: String = "Manage",
     language: String,
     voiceInput: String = "Phone",
+    dspEnabled: Boolean = false,
     teleprompterSpeed: String = "1.0× (Normal)",
     historyCount: Int,
     onModel: () -> Unit,
@@ -26,6 +27,7 @@ fun G1AssistantSettingsScreen(
     onSpeechModels: () -> Unit = {},
     onLanguage: () -> Unit,
     onVoiceInput: () -> Unit = {},
+    onToggleDsp: (Boolean) -> Unit = {},
     onTeleprompterSpeed: () -> Unit = {},
     onClearHistory: () -> Unit,
     onBack: () -> Unit
@@ -42,7 +44,12 @@ fun G1AssistantSettingsScreen(
                 G1SettingRow(label = "Speech Models", value = speechModelsValue, onClick = onSpeechModels)
             ),
             "Audio" to listOf(
-                G1SettingRow(label = "Voice Input", value = voiceInput, onClick = onVoiceInput)
+                G1SettingRow(label = "Voice Input", value = voiceInput, onClick = onVoiceInput),
+                G1SettingRow(
+                    label = "Adaptive DSP",
+                    switchValue = dspEnabled,
+                    onToggle = onToggleDsp
+                )
             ),
             "Glasses HUD" to listOf(
                 G1SettingRow(

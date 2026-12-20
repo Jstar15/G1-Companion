@@ -6,6 +6,7 @@ import com.jstar.g1companion.core.G1
 import com.jstar.g1companion.core.DeviceTelemetry
 import com.jstar.g1companion.core.G1Event
 import com.jstar.g1companion.core.G1DisplayManager
+import com.jstar.g1companion.dashboard.HeadUpNewsController
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,7 @@ class G1Repository(private val application: Application) {
     private var activeG1: G1? = null
 
     val displayManager = G1DisplayManager(repositoryScope)
+    val dashboardController = HeadUpNewsController(application, this, repositoryScope)
 
     /** Per-connection collectors; cancelled on disconnect so reconnects never stack duplicates. */
     private var stateJob: Job? = null
@@ -94,6 +96,7 @@ class G1Repository(private val application: Application) {
         connectedG1 = found
         displayManager.setG1(found)
         _isConnected.value = true
+        dashboardController.onConnectedChanged(true)
 
         stateJob?.cancel()
         stateJob = repositoryScope.launch {
@@ -108,6 +111,7 @@ class G1Repository(private val application: Application) {
                         _isConnected.value = false
                         connectedG1 = null
                         displayManager.setG1(null)
+                        dashboardController.onConnectedChanged(false)
                         _telemetry.value = DeviceTelemetry()
                         _silentMode.value = null
                     }
@@ -120,6 +124,7 @@ class G1Repository(private val application: Application) {
                             Log.i("G1Repository", "Auto-reconnect restored ${found.name}")
                             connectedG1 = found
                             displayManager.setG1(found)
+                            dashboardController.onConnectedChanged(true)
                             repositoryScope.launch {
                                 _silentMode.value = found.querySilentMode()
                             }
@@ -132,16 +137,23 @@ class G1Repository(private val application: Application) {
         }
 
         // Read the real silent-mode flag on connect, and keep it in sync on triple tap.
+        // Also route merged L+R OpenDashboard / CloseDashboard events to dashboardController so
+        // head-up updates keep working even while the Activity is backgrounded or screen is locked.
         deviceEventsJob?.cancel()
         deviceEventsJob = repositoryScope.launch {
             _silentMode.value = found.querySilentMode()
             found.deviceEvents.collect { event ->
                 _telemetry.value = _telemetry.value.reduce(event)
-                if (event is G1Event.TouchpadTripleTap) {
-                    Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
-                    delay(120L)
-                    found.setSilentMode(false)
-                    _silentMode.value = false
+                when (event) {
+                    is G1Event.OpenDashboard -> dashboardController.onHeadUp()
+                    is G1Event.CloseDashboard -> dashboardController.onHeadDown()
+                    is G1Event.TouchpadTripleTap -> {
+                        Log.i("G1Repository", "Triple Tap detected, forcing Silent Mode OFF (3-byte FW 1.6.6)")
+                        delay(120L)
+                        found.setSilentMode(false)
+                        _silentMode.value = false
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -152,6 +164,7 @@ class G1Repository(private val application: Application) {
         stateJob = null
         deviceEventsJob?.cancel()
         deviceEventsJob = null
+        dashboardController.onConnectedChanged(false)
         displayManager.setG1(null)
         // Fall back to activeG1: a device-initiated drop already cleared connectedG1, and returning
         // early there left the GATT client connected with nothing pointing at it.
@@ -181,6 +194,11 @@ class G1Repository(private val application: Application) {
     suspend fun wakeSync(): Boolean {
         val g1 = connectedG1 ?: return false
         return g1.wakeSync()
+    }
+
+    suspend fun sendDashboardTimeWeather(bytes: ByteArray): Boolean {
+        val g1 = connectedG1 ?: return false
+        return g1.sendDashboardTimeWeather(bytes)
     }
 
     suspend fun sendDashboardNudge(bytes: ByteArray): Boolean {

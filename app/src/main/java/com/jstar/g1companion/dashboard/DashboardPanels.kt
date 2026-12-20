@@ -3,12 +3,14 @@ package com.jstar.g1companion.dashboard
 import android.content.Context
 
 /**
- * Display mode of the lens dashboard (`06 07 00 <seq> 06 <mode> 02`).
+ * Display mode of the lens dashboard (`06 07 00 <seq> 06 <wireCode> 02`).
+ *
+ * Explicit [wireCode] preserves Minimal (`0x02`) on the wire now that the redundant Dual (`0x01`)
+ * mode has been removed. Any previously saved `"DUAL"` preference safely falls back to [FULL].
  */
-enum class DashboardDisplayMode(val label: String, val wireName: String) {
-    FULL("Full", "full"),
-    DUAL("Dual", "dual"),
-    MINIMAL("Minimal", "minimal")
+enum class DashboardDisplayMode(val label: String, val wireName: String, val wireCode: Byte) {
+    FULL("Full", "full", 0x00),
+    MINIMAL("Minimal", "minimal", 0x02)
 }
 
 /**
@@ -32,6 +34,23 @@ enum class NewsRotationInterval(val label: String, val seconds: Int) {
     MIN_5("Every 5 min", 300)
 }
 
+enum class DashboardTempUnit(val label: String, val useFahrenheit: Boolean) {
+    CELSIUS("Celsius (°C)", false),
+    FAHRENHEIT("Fahrenheit (°F)", true)
+}
+
+enum class DashboardTimeFormat(val label: String) {
+    AUTO("System default"),
+    HOUR_24("24-hour"),
+    HOUR_12("12-hour");
+
+    fun use12Hour(context: Context): Boolean = when (this) {
+        AUTO -> !android.text.format.DateFormat.is24HourFormat(context)
+        HOUR_24 -> false
+        HOUR_12 -> true
+    }
+}
+
 /**
  * Dashboard configuration: the layout mode, notification-panel flags (`04 01 00`), and the
  * active widget configuration.
@@ -45,7 +64,9 @@ data class DashboardConfig(
     val widget: DashboardWidget = DashboardWidget.WEATHER,
     val newsSource: NewsFeedSource = NewsFeedSource.MIX,
     val newsRotation: NewsRotationInterval = NewsRotationInterval.LOOK_UP_ONLY,
-    val stockWatchlist: StockWatchlist = StockWatchlist.MIX
+    val stockWatchlist: StockWatchlist = StockWatchlist.MIX,
+    val tempUnit: DashboardTempUnit = DashboardTempUnit.CELSIUS,
+    val timeFormat: DashboardTimeFormat = DashboardTimeFormat.AUTO
 ) {
     val weatherEnabled: Boolean get() = widget == DashboardWidget.WEATHER
     val newsEnabled: Boolean get() = widget == DashboardWidget.NEWS
@@ -100,7 +121,17 @@ class DashboardPrefs(context: Context) {
                 StockWatchlist.valueOf(
                     prefs.getString("stock_watchlist", StockWatchlist.MIX.name)!!
                 )
-            }.getOrDefault(StockWatchlist.MIX)
+            }.getOrDefault(StockWatchlist.MIX),
+            tempUnit = runCatching {
+                DashboardTempUnit.valueOf(
+                    prefs.getString("temp_unit", DashboardTempUnit.CELSIUS.name)!!
+                )
+            }.getOrDefault(DashboardTempUnit.CELSIUS),
+            timeFormat = runCatching {
+                DashboardTimeFormat.valueOf(
+                    prefs.getString("time_format", DashboardTimeFormat.AUTO.name)!!
+                )
+            }.getOrDefault(DashboardTimeFormat.AUTO)
         )
     }
 
@@ -115,6 +146,8 @@ class DashboardPrefs(context: Context) {
             .putString("news_source", config.newsSource.name)
             .putString("news_rotation", config.newsRotation.name)
             .putString("stock_watchlist", config.stockWatchlist.name)
+            .putString("temp_unit", config.tempUnit.name)
+            .putString("time_format", config.timeFormat.name)
             .apply()
     }
 }
