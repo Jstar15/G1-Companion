@@ -44,6 +44,7 @@ import com.jstar.g1companion.ui2.components.G1GridCard
 import com.jstar.g1companion.ui2.components.G1Icon
 import com.jstar.g1companion.ui2.components.G1Motion
 import com.jstar.g1companion.ui2.components.G1MotionView
+import com.jstar.g1companion.ui2.components.G1PrimaryAction
 import com.jstar.g1companion.ui2.theme.G1Appearance
 import com.jstar.g1companion.ui2.theme.G1Colors
 import com.jstar.g1companion.ui2.theme.G1Dimens
@@ -69,6 +70,7 @@ fun G1HomeScreen(
     hudMap: androidx.compose.ui.graphics.ImageBitmap? = null,
     isNavigating: Boolean = false,
     glassesInCase: Boolean = false,
+    onConnect: () -> Unit = {},
     onOpenMyGlasses: () -> Unit,
     onOpenTranslate: () -> Unit,
     onOpenTranscribe: () -> Unit,
@@ -125,6 +127,15 @@ fun G1HomeScreen(
                     hudMap = hudMap,
                     isNavigating = isNavigating
                 )
+
+                if (!isConnected) {
+                    G1PrimaryAction(
+                        label = if (isConnecting) "Connecting\u2026" else "Connect Glasses",
+                        enabled = !isConnecting,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onConnect
+                    )
+                }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
@@ -243,31 +254,32 @@ fun G1HomeScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                     G1GridCard(
+                        label = "Gestures & Shortcuts",
+                        icon = "icon_tap",
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenShortcuts
+                    )
+                    G1GridCard(
                         label = "Settings",
                         icon = "icon_settings",
                         modifier = Modifier.weight(1f),
                         onClick = onOpenSettings
                     )
-                    if (developerMode) {
+                }
+                if (developerMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                         G1GridCard(
                             label = "Text Translate",
                             icon = "icon_language",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenTextTranslate
                         )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-                if (developerMode) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(G1Dimens.Gutter)) {
                         G1GridCard(
                             label = "Audio Lab",
                             icon = "icon_mic",
                             modifier = Modifier.weight(1f),
                             onClick = onOpenAudioLab
                         )
-                        Spacer(Modifier.weight(1f))
                     }
                 }
                 Spacer(Modifier.height(24.dp))

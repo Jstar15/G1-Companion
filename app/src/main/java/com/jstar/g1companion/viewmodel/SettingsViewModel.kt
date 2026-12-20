@@ -150,6 +150,10 @@ class SettingsViewModel(
     private val _isNeuralAdaptiveAudioEnabled = MutableStateFlow(prefs.getBoolean("neural_adaptive_audio", true))
     val isNeuralAdaptiveAudioEnabled = _isNeuralAdaptiveAudioEnabled.asStateFlow()
 
+    /** Companion AI is close-talk by default; far-field adaptive DSP stays off unless opted in. */
+    private val _isAssistantDspEnabled = MutableStateFlow(prefs.getBoolean("assistant_dsp_enabled", false))
+    val isAssistantDspEnabled = _isAssistantDspEnabled.asStateFlow()
+
     private val _isSpeakerChangeDetectionEnabled = MutableStateFlow(prefs.getBoolean("speaker_change_detection", true))
     val isSpeakerChangeDetectionEnabled = _isSpeakerChangeDetectionEnabled.asStateFlow()
 
@@ -619,6 +623,10 @@ class SettingsViewModel(
     fun setNeuralAdaptiveAudioEnabled(enabled: Boolean) {
         _isNeuralAdaptiveAudioEnabled.value = enabled
         prefs.edit().putBoolean("neural_adaptive_audio", enabled).apply()
+    }
+    fun setAssistantDspEnabled(enabled: Boolean) {
+        _isAssistantDspEnabled.value = enabled
+        prefs.edit().putBoolean("assistant_dsp_enabled", enabled).apply()
     }
     fun setSpeakerChangeDetectionEnabled(enabled: Boolean) {
         _isSpeakerChangeDetectionEnabled.value = enabled

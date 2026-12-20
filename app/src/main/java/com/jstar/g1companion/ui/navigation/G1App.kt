@@ -629,6 +629,7 @@ fun G1App(
                 isNavigating = isNavigating,
                 glassesInCase = homeTelemetry.worn != true &&
                     (homeTelemetry.lidOpen != null || homeTelemetry.caseBatteryPercent != null),
+                onConnect = { connectionViewModel.connectToGlasses() },
                 onOpenMyGlasses = {
                     navController.navigate(
                         if (connected) Screen.UiMyG1.route else Screen.UiConnectGuide.route
@@ -1461,6 +1462,7 @@ fun G1App(
                 androidx.compose.runtime.mutableStateOf(store.all().size)
             }
             val aiTeleprompterSpeed by settingsViewModel.aiTeleprompterSpeed.collectAsState()
+            val assistantDspEnabled by settingsViewModel.isAssistantDspEnabled.collectAsState()
             val whisperStatus = androidx.compose.runtime.remember(whisperModel) {
                 val spec = com.jstar.g1companion.download.ZipformerModelSpec.findByModelName(whisperModel)
                 when {
@@ -1494,6 +1496,7 @@ fun G1App(
                     speechModelsValue = whisperStatus ?: "Manage",
                     language = settingsViewModel.assistantLanguageLabel(assistantLanguage),
                     voiceInput = voiceInputLabel,
+                    dspEnabled = assistantDspEnabled,
                     teleprompterSpeed = settingsViewModel.aiTeleprompterSpeedLabel(aiTeleprompterSpeed),
                     historyCount = historyCount,
                     onModel = { navController.navigate(Screen.UiAssistantModel.route) },
@@ -1501,6 +1504,7 @@ fun G1App(
                     onSpeechModels = { navController.navigate(Screen.UiModels.route) },
                     onLanguage = { navController.navigate(Screen.UiAssistantLanguage.route) },
                     onVoiceInput = { navController.navigate(Screen.UiTranslateMic.route) },
+                    onToggleDsp = { settingsViewModel.setAssistantDspEnabled(it) },
                     onTeleprompterSpeed = { pickingTeleprompterSpeed = true },
                     onClearHistory = {
                         store.clear()

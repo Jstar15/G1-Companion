@@ -51,6 +51,8 @@ class AIAssistantViewModel(
         const val FREE_CLOUD_REQUEST_MODEL = "openai"
         const val LOCAL_LFM3_MODEL = com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_NAME
         const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
+        /** Close-talk natural gain used when Companion AI's Adaptive DSP toggle is OFF. */
+        const val CLOSE_TALK_AUDIO_GAIN = 3.0f
     }
 
     // Persisted: defaults to Local LFM2-1.2B Tool (Offline) so the assistant works out of the box
@@ -141,21 +143,35 @@ class AIAssistantViewModel(
 
     init {
         settings.apiKey.onEach { aiClient.apiKey = it }.launchIn(viewModelScope)
-        // Bind the exact same DSP, VAD, sensitivity, and microphone settings as Live Transcribe
-        // so Companion AI hears speech with identical quality and behaviour.
-        liveTranscriptionController.bindAudioSettings(
-            settings,
-            transcriberRegistry,
-            viewModelScope
-        ) {
+        // Companion AI is close-talk by default (DSP OFF) so it doesn't amplify background voices
+        // across the room; users can opt into the full adaptive DSP pipeline in Companion AI settings.
+        settings.vadSensitivity.onEach { sensitivity ->
+            transcriberRegistry.cloudWhisper.vadSensitivity = sensitivity
+            transcriberRegistry.nativeSpeech.vadSensitivity = sensitivity
             if (liveTranscriptionController.isListening.value && isChatModel(_selectedModel.value)) {
                 stopSession()
                 startSession()
             }
-        }
-        settings.isAutoAdaptiveAudioEnabled.onEach { liveTranscriptionController.autoAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
-        settings.isNeuralAdaptiveAudioEnabled.onEach { liveTranscriptionController.neuralAdaptiveAudioEnabled = it }.launchIn(viewModelScope)
+        }.launchIn(viewModelScope)
+        settings.isCloudVadEnabled.onEach { enabled ->
+            transcriberRegistry.cloudWhisper.isCloudVadEnabled = enabled
+            transcriberRegistry.nativeSpeech.isCloudVadEnabled = enabled
+        }.launchIn(viewModelScope)
+
+        val refreshAudioConfig: (Any?) -> Unit = { applyAssistantAudioConfig() }
+        settings.isAssistantDspEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.audioGain.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isHighPassEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isRNNoiseEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isDeepFilterEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.deepFilterStrength.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isHardwareNSEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isHardwareAGCEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isAdaptiveMicGainEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isAutoAdaptiveAudioEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
+        settings.isNeuralAdaptiveAudioEnabled.onEach(refreshAudioConfig).launchIn(viewModelScope)
         settings.developerMode.onEach { liveTranscriptionController.telemetryEnabled = it }.launchIn(viewModelScope)
+        applyAssistantAudioConfig()
 
         aiClient.error.onEach { err ->
             if (err != null) {
@@ -339,6 +355,36 @@ class AIAssistantViewModel(
         }
     }
 
+    /**
+     * Applies either clean close-talk capture (when Companion AI's Adaptive DSP toggle is OFF,
+     * the default) or the global far-field adaptive DSP stack (when opted in).
+     */
+    private fun applyAssistantAudioConfig() {
+        val dspOn = settings.isAssistantDspEnabled.value
+        if (dspOn) {
+            liveTranscriptionController.audioGain = settings.audioGain.value
+            liveTranscriptionController.highPassEnabled = settings.isHighPassEnabled.value
+            liveTranscriptionController.rnNoiseEnabled = settings.isRNNoiseEnabled.value
+            liveTranscriptionController.deepFilterEnabled = settings.isDeepFilterEnabled.value
+            liveTranscriptionController.deepFilterStrength = settings.deepFilterStrength.value
+            liveTranscriptionController.hardwareNSEnabled = settings.isHardwareNSEnabled.value
+            liveTranscriptionController.hardwareAGCEnabled = settings.isHardwareAGCEnabled.value
+            liveTranscriptionController.adaptiveMicGainEnabled = settings.isAdaptiveMicGainEnabled.value
+            liveTranscriptionController.autoAdaptiveAudioEnabled = settings.isAutoAdaptiveAudioEnabled.value
+            liveTranscriptionController.neuralAdaptiveAudioEnabled = settings.isNeuralAdaptiveAudioEnabled.value
+        } else {
+            liveTranscriptionController.autoAdaptiveAudioEnabled = false
+            liveTranscriptionController.neuralAdaptiveAudioEnabled = false
+            liveTranscriptionController.adaptiveMicGainEnabled = false
+            liveTranscriptionController.rnNoiseEnabled = false
+            liveTranscriptionController.deepFilterEnabled = false
+            liveTranscriptionController.highPassEnabled = true
+            liveTranscriptionController.hardwareNSEnabled = true
+            liveTranscriptionController.hardwareAGCEnabled = true
+            liveTranscriptionController.audioGain = CLOSE_TALK_AUDIO_GAIN
+        }
+    }
+
     /** Adds a system-style line to the transcript and mirrors it to the glasses HUD. */
     private fun appendAssistantLine(text: String) {
         _streamingResponse.value = ""
@@ -430,7 +476,8 @@ class AIAssistantViewModel(
                         return@launch
                     }
                 }
-                _statusText.value = "Listening â€” ask anything..."
+                applyAssistantAudioConfig()
+                _statusText.value = "Listening — ask anything..."
                 liveTranscriptionController.startListening()
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -549,6 +596,7 @@ class AIAssistantViewModel(
                         return@launch
                     }
                 }
+                applyAssistantAudioConfig()
                 _statusText.value = "Listening \u2014 ask anything..."
                 liveTranscriptionController.startListening()
             } catch (e: Exception) {
