@@ -33,6 +33,7 @@ Thai (Zipformer ONNX)** speech model paired with **OpenAI `gpt-4.1-mini`** for t
 - **Settings in the corner**: Navigate and Walkie Talkie keep their advanced options (Maps Mirror, access,
   travel mode, per-side models) on a dedicated page behind the top-right settings glyph; **Developer Mode** lives at the bottom of **Settings**.
 - **On-page mic switcher**: Translate and Transcribe show a tappable **Mic · `<source>`** pill to switch between Phone, Bluetooth, G1 Glasses, and experimental Mixed mics.
+- **YouTube and Text Translate** live on the Home grid alongside the talk screens.
 - **Fresh screens**: Navigate opens with no destination and no coloured route; the destination field has
   autocomplete and a one-tap clear.
 
@@ -90,6 +91,8 @@ A dedicated page for two people speaking different languages, with a left/right 
 ### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
 - **Quick Note** records natural-gain playback audio (works offline on the phone mic even without glasses), transcribes live while recording, auto-titles notes, and uses clean icon controls for play/pause, edit, delete, and record.
+- **Text Translate** (Home → **Text Translate**): type or paste text, translate it fully offline with the on-phone NLLB model, and speak the result aloud.
+- **Offline language packs** (Settings → **Offline language packs**, also reachable from Speech Models): manage Google ML Kit translation packs used by the **Google Offline (ML Kit)** translation engine; packs come from Google Play services and stay on the phone.
 - **Transcribe** streams live captions sentence-by-sentence on the glasses (starting each new sentence cleanly on Row 1 and wiping the finished sentence once the next sentence begins, rather than shuffling history lines), while keeping the full transcript on your phone with session saving, month grouping, detail screens, per-item tap-to-arm delete, and bulk clear.
 - **Teleprompter** uses the native FW `1.6.6` G1 teleprompter protocol (`0x09 / 0x24 / 0x25`) with official-app UI parity: Files list + `...` menu (Auto-Resume, Multiple Selection, Sort), Reader with 5-line lens highlight band, live optical width-centering slider, Edit mode (Undo/Redo/Done), Settings bottom sheet (`AI` voice-following / `Manual` swipe + temple TouchBar / `Auto` with turtle-to-rabbit speed + `H:MM:SS` estimate, Countdown, Loop), native Pause/Resume (`0x24`), and conflated rate-limited BLE streaming.
 - **YouTube Caption Reader** (Home → **YouTube**) searches YouTube with no API key (quick topic chips, paginated results, recent/resume list), fetches the video's timestamped captions (manual captions preferred over auto-generated), and streams them live to the glasses in time with the video using the native FW `1.6.6` teleprompter protocol. The reader page has a 5-line lens preview, a full tappable transcript, scrubber, `−15s / Play-Pause / +15s`, speed (`0.5×–2.5×`), width centering, a caption-track switcher, and a **Pocket-Lock** option that keeps playback running with the phone locked. Left/right temple taps skip between cues.
