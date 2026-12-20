@@ -90,23 +90,35 @@ A dedicated page for two people speaking different languages, with a left/right 
 ### 4. Quick Note, Transcribe, Teleprompt & Assistant
 
 - **Quick Note** records natural-gain playback audio (works offline on the phone mic even without glasses), transcribes live while recording, auto-titles notes, and uses clean icon controls for play/pause, edit, delete, and record.
-- **Transcribe** saves sessions safely on stop, groups past sessions by month, opens full-text transcript detail screens, and includes live transcripts plus per-item tap-to-arm delete and bulk clear.
+- **Transcribe** streams live captions sentence-by-sentence on the glasses (starting each new sentence cleanly on Row 1 and wiping the finished sentence once the next sentence begins, rather than shuffling history lines), while keeping the full transcript on your phone with session saving, month grouping, detail screens, per-item tap-to-arm delete, and bulk clear.
 - **Teleprompter** uses the native FW `1.6.6` G1 teleprompter protocol (`0x09 / 0x24 / 0x25`) with official-app UI parity: Files list + `...` menu (Auto-Resume, Multiple Selection, Sort), Reader with 5-line lens highlight band, live optical width-centering slider, Edit mode (Undo/Redo/Done), Settings bottom sheet (`AI` voice-following / `Manual` swipe + temple TouchBar / `Auto` with turtle-to-rabbit speed + `H:MM:SS` estimate, Countdown, Loop), native Pause/Resume (`0x24`), and conflated rate-limited BLE streaming.
 - **Companion AI Assistant** defaults to **Local LFM2-1.2B Tool (Offline)** via `llama.cpp` (~697 MB, downloadable in **Settings → Speech Models** and included in first-boot "Download all") with fast key-free live web search (ESPN standings + Brave/Jina page reader), plus optional **Free Cloud AI (No Key)**, `deepseek-chat`, and `gpt-realtime-2.1-mini`. Uses close-talk natural gain by default (with an optional **Audio → Adaptive DSP** toggle), live `−`/`+` and persistent **teleprompter speed (`0.5×–2.0×`)**, **Voice Input** / **Transcribe Model** settings matching Translate, and per-conversation delete on AI history.
 
-### 5. Glasses Hardware, Connection, Dashboard & Controls
+### 5. Gestures & Shortcuts (TouchBar Control)
+
+Accessible directly from the **Gestures & Shortcuts** Home tile (and **Settings → Gestures & Shortcuts**), with a visual guide, per-gesture customization, and one-tap **Reset to defaults**:
+
+| Hardware Gesture | Default | Configurable Actions |
+|---|---|---|
+| **Head-Up Tilt** | Disabled | `Live Translate`, `AI Assistant`, `Transcribe`, `Disabled` |
+| **Left Stem Press & Hold** | AI Assistant | `AI Assistant`, `Live Translate`, `Transcribe`, `Disabled` |
+| **Right Stem Double-Tap** | Cancel All *(stop active mode & clear HUD)* | `Cancel All`, `Disabled` |
+
+- **In-session safety:** Running sessions ignore stray Head-Up or Left-Hold triggers so normal head movement never kills Live Translate or Transcribe mid-sentence; stop any active HUD mode cleanly with **Right Stem Double-Tap** (`Cancel All`) or the in-app Stop button.
+- **Built-in Teleprompt taps:** Left / Right temple single-taps step backward and forward through your script while Teleprompt is active.
+
+### 6. Glasses Hardware, Connection, Dashboard & Settings
 
 - **Auto-Connect & Manual Connect:** Automatically discovers and connects both Left and Right G1 stems on launch (and auto-reconnects when back in range). When glasses are disconnected, a one-tap **Connect Glasses** button appears directly on Home alongside the **My G1** device screen (stem discovery/pairing, device & firmware info, live BLE event log, mic test, and reset options).
 - **Case, Charging & Wear Detection (`0xF5` telemetry):** Properly recognizes when the glasses are placed into or removed from the charging case, case lid open/closed state, active charging, on-head vs off-head wear status, and live Left/Right stem battery percentages.
 - **Brightness & Silent Mode:** Dedicated Home tiles for **Brightness** (`0x01 / 0x29`, manual level `0–42` + Auto-Brightness toggle) and **Silent Mode** (`0x03 / 0x2B`), kept in sync with the glasses' hardware state.
-- **Gestures & Shortcuts (TouchBar Control):** Accessible directly from the **Gestures & Shortcuts** Home tile and Settings — customize **Head-Up Tilt**, **Left / Right Stem Press & Hold**, and **Double-Tap / Triple-Tap** shortcuts (Companion AI, Live Translate, Transcribe, Cancel All), plus temple TouchBar single-tap scrolling in Teleprompt.
 - **Display Position & Head-Up Calibration:** Adjust lens **Display Height & Depth** (`0x26 / 0x3B`) with live on-lens preview, and configure or calibrate the **Head-Up Activation Angle** (`0x0B / 0x10 / 0x32`).
 - **Dashboard & Widgets (`0x06 0x16` + `0x1E`):** Automatic clock and local Open-Meteo weather sync on connect, every 15 minutes, and on time/timezone changes (with persisted 12h/24h and °C/°F settings). Choose **Full** or **Minimal** display mode and pick **Weather**, **News** (BBC World/Tech/Sport, Hacker News, Bangkok Post, or Mix), or **Stocks** (Yahoo Finance watchlists) on native `0x1E` slot 1 with head-up rotation and optional **Auto-change** (`10s / 30s / 1m / 5m`).
 - **Notification Mirroring (`0x4B`):** Mirror Android notifications to the G1 lenses with per-app allowlist controls under **Settings → Notification**.
 - **Audio & Full Settings Suite:** Neural adaptive audio DSP (ONNX policy + Silero VAD + YAMNet) across **Phone**, **Bluetooth**, **G1 Glasses**, and experimental **Mixed** mics, plus **Audio & Reading** (HUD pace, line width, VAD), **Speech Models** (one-tap offline download manager for ASR, translation packs, and local LFM2 LLM), encrypted **API Keys**, **Theme** (Dark / Light / System), **Battery Optimization**, **Reset Options**, **Replay Intro**, and **Developer Mode** (live BLE Event Log, Mic Test, Audio Lab Benchmark, and **Export Diagnostics**).
 - **Full FW `1.6.6` BLE Protocol Coverage:** Display text pages, parallel dual-eye 1-bit BMP HUD, native Translate/Transcribe/Even AI/Teleprompt/Navigate modes, Dashboard clock/weather/widgets, notifications, touch-bar events, and case/wear telemetry (documented in [`docs/G1_BLE_PROTOCOL_MAP.md`](./docs/G1_BLE_PROTOCOL_MAP.md)).
 
-### 6. Developer Audio Lab (UI2)
+### 7. Developer Audio Lab (UI2)
 
 - **Settings → Developer Mode → Audio Lab Benchmark** (and the **Audio Lab** dashboard tile when Developer Mode is enabled) opens the rebuilt Compose lab (no legacy Material screens).
 - Pick **any WAV** already pushed to `Android/data/com.jstar.g1companion/files/audio_lab` (Set 1–5, hard scenes,

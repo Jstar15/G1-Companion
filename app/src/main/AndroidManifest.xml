@@ -70,6 +70,12 @@
             android:foregroundServiceType="location|connectedDevice" />
 
         <service
+            android:name=".service.YouTubePlaybackService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <service
             android:name=".notification.NotificationMirrorService"
             android:label="G1 Notification Mirror"
             android:exported="true"
