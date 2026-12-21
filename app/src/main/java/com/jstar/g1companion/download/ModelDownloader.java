@@ -20,6 +20,7 @@ public class ModelDownloader {
             ZipformerModelSpec.THAI.getDownloadUrl(),
             ZipformerModelSpec.ENGLISH.getDownloadUrl(),
             ZipformerModelSpec.SPANISH.getDownloadUrl(),
+            SpokenLangIdModel.DOWNLOAD_URL,
             com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_DOWNLOAD_URL,
     };
 
@@ -33,6 +34,8 @@ public class ModelDownloader {
             ZipformerModelSpec.THAI.getArchiveName(),
             ZipformerModelSpec.ENGLISH.getArchiveName(),
             ZipformerModelSpec.SPANISH.getArchiveName(),
+            // Spoken language detector for Walkie Talkie Auto mode (Whisper tiny, INT8)
+            SpokenLangIdModel.ARCHIVE_NAME,
             // Offline Local AI Assistant (Liquid AI LFM3-1.7B Q4_K_M GGUF)
             com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME,
     };
@@ -185,6 +188,9 @@ public class ModelDownloader {
         if (zipSpec != null) {
             return ZipformerModelSpec.isDownloaded(context, zipSpec);
         }
+        if (SpokenLangIdModel.isArchive(DOWNLOAD_NAMES[index])) {
+            return SpokenLangIdModel.isDownloaded(context);
+        }
         File internalFile = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         if (internalFile.exists() && internalFile.length() > 0) {
             return true;
@@ -208,6 +214,9 @@ public class ModelDownloader {
         ZipformerModelSpec zipSpec = ZipformerModelSpec.findByArchiveName(DOWNLOAD_NAMES[index]);
         if (zipSpec != null) {
             return ZipformerModelSpec.deleteAll(context, zipSpec);
+        }
+        if (SpokenLangIdModel.isArchive(DOWNLOAD_NAMES[index])) {
+            return SpokenLangIdModel.deleteAll(context);
         }
         File file = new File(context.getFilesDir(), DOWNLOAD_NAMES[index]);
         File tempFile = new File(context.getExternalFilesDir(null), DOWNLOAD_NAMES[index]);
