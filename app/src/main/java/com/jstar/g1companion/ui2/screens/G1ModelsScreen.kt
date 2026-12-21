@@ -52,6 +52,7 @@ data class G1ModelRow(
 /** `78%` style label or `Ready` / `Download`. */
 fun modelStatusLabel(row: G1ModelRow): String = when {
     row.isDownloaded -> "Ready"
+    row.isDownloading && row.progress >= 1f -> "Installing\u2026"
     row.isDownloading -> "${(row.progress * 100).toInt()}%"
     else -> "Download"
 }

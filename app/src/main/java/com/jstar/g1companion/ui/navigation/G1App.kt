@@ -1086,8 +1086,10 @@ fun G1App(
                         .findByArchiveName(status.name)
                     com.jstar.g1companion.ui2.screens.G1ModelRow(
                         name = status.name,
-                        label = spec?.modelName ?: status.name,
-                        detail = status.sizeLabel ?: if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
+                        label = spec?.modelName
+                            ?: if (com.jstar.g1companion.download.SpokenLangIdModel.isArchive(status.name))
+                                com.jstar.g1companion.download.SpokenLangIdModel.MODEL_NAME else status.name,
+                        detail = status.sizeLabel ?: if (com.jstar.g1companion.download.SpokenLangIdModel.isArchive(status.name)) "Auto language detection (${com.jstar.g1companion.download.SpokenLangIdModel.SIZE_LABEL})" else if (status.name == com.jstar.g1companion.assistant.Lfm3ChatProtocol.MODEL_FILE_NAME) "Local AI Assistant (~697 MB)" else status.url.substringAfterLast('/'),
                         isDownloaded = status.isDownloaded,
                         progress = status.progress,
                         isDownloading = status.status == android.app.DownloadManager.STATUS_RUNNING ||

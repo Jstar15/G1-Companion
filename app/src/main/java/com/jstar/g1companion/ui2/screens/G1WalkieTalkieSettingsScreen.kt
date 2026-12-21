@@ -196,9 +196,15 @@ fun G1WalkieTalkieSettingsScreen(
                                 ?.second ?: "Phone",
                             onClick = { picker = WalkiePicker.Mic }
                         )
+                        G1GroupDivider(indent = false)
+                        SettingRow(
+                            label = "Auto language detector",
+                            value = if (controller.useTrainedHead) "Trained head (beta)" else "Whisper (tuned)",
+                            onClick = { controller.toggleTrainedHead() }
+                        )
                     }
                     G1HelperText(
-                        "One shared microphone feeds both models. Each side has its own speech and " +
+                        "Trained head only applies to Thai \u2194 English. One shared microphone feeds both models. Each side has its own speech and " +
                             "translation model; the strict-language models ignore the other language."
                     )
                     Spacer(Modifier.height(24.dp))

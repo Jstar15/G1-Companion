@@ -25,11 +25,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -194,6 +196,12 @@ fun G1TelepromptScreen(
                                             )
                                         }
                                         if (!multiSelect) {
+                                            // Same two-tap delete as the Transcribe list: first tap
+                                            // arms (red), second tap deletes; disarms after 3 s.
+                                            TelepromptRowDelete(
+                                                scriptId = script.id,
+                                                onDelete = { onDeleteSelected(setOf(script.id)) }
+                                            )
                                             G1Icon(
                                                 name = "icon_s_arrow_right",
                                                 modifier = Modifier
@@ -281,6 +289,36 @@ fun G1TelepromptScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TelepromptRowDelete(scriptId: Long, onDelete: () -> Unit) {
+    var armed by remember(scriptId) { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (armed) {
+            delay(3_000)
+            armed = false
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .g1Pressable {
+                if (armed) {
+                    armed = false
+                    onDelete()
+                } else {
+                    armed = true
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        G1Icon(
+            name = if (armed) "icon_delete_red" else "icon_delete",
+            modifier = Modifier.size(18.dp),
+            tint = if (armed) G1Colors.Alert else G1Colors.TextDim
+        )
     }
 }
 

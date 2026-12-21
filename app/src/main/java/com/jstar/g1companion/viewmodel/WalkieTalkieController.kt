@@ -13,6 +13,9 @@ import com.jstar.g1companion.repository.G1Repository
 import com.jstar.g1companion.transcribe.CloudWhisperTranscriber
 import com.jstar.g1companion.transcribe.NativeSpeechTranscriber
 import com.jstar.g1companion.transcribe.SherpaZipformerThaiTranscriber
+import com.jstar.g1companion.transcribe.SpokenLanguageClassifier
+import com.jstar.g1companion.utils.TranscriptProcessor
+import com.jstar.g1companion.utils.textstabilizer.TranscriptStabilizer
 import com.jstar.g1companion.transcribe.TranscriberEngine
 import com.jstar.g1companion.translator.TranslationEngine
 import com.jstar.g1companion.utils.AudioCapturePipeline
@@ -20,6 +23,7 @@ import com.jstar.g1companion.utils.G1HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import com.google.mlkit.nl.languageid.LanguageIdentification
@@ -55,7 +59,28 @@ class WalkieTalkieController(
 ) {
     companion object {
         private const val TAG = "WalkieTalkie"
+
+        /** Minimum restricted-pair probability before the acoustic verdict overrides the text arbiter. */
+        private const val LID_CONFIDENCE = 0.6f
+
+        /** Offline text is already final, so flush an unfinished tail quickly (Translate uses 900 ms). */
+        private const val WALKIE_TAIL_FLUSH_MS = 350L
+
+        /** Longest we hold the first final waiting for the other recognizer before deciding. */
+        private const val ARBITRATION_WAIT_MS = 500L
+
+        /** Per-language logit offsets for the restricted language ID (tuned on the benchmark clips). */
+        // Whisper-tiny (int8) scores Thai ~3 logits below English even on Thai audio; +3.5 gave 94%
+        // balanced accuracy on 173 Thai/English clips (plain argmax: 77%). Re-tune if the model
+        // changes. Other languages default to 0.
+        private val LANGUAGE_BIAS: Map<String, Float> = mapOf("th" to 3.5f)
     }
+
+    /**
+     * Which language(s) the shared mic listens for. [AUTO] runs both recognizers and lets the
+     * acoustic language classifier pick the winner; a pinned side feeds only that side's recognizer.
+     */
+    enum class ListenMode(val sideId: Int) { AUTO(-1), SIDE_A(0), SIDE_B(1) }
 
     data class Side(
         val id: Int,
@@ -80,7 +105,9 @@ class WalkieTalkieController(
         val transcriber: TranscriberEngine,
         val translation: TranslationEngine,
         var translationJob: Job? = null,
-        var stateJob: Job? = null
+        var stateJob: Job? = null,
+        /** Splits a long recognised segment into short chunks, exactly like the Translate page. */
+        val stabilizer: TranscriptStabilizer? = null
     )
 
     private data class FinalCandidate(
@@ -100,6 +127,44 @@ class WalkieTalkieController(
     val sides: List<Side> get() = listOf(sideA, sideB)
 
     var sharedMic by mutableStateOf(loadMic())
+        private set
+
+    var listenMode by mutableStateOf(
+        ListenMode.entries.firstOrNull { it.name == prefs.getString("v4_listen_mode", null) }
+            ?: ListenMode.AUTO
+    )
+        private set
+
+    /**
+     * Beta: use the trained Thai/English head instead of Whisper logits + bias. On 173 real clips the
+     * head scored 87% vs 94% for the tuned logits, so it is off by default.
+     */
+    var useTrainedHead by mutableStateOf(prefs.getBoolean("v4_lid_trained_head", false))
+        private set
+
+    fun toggleTrainedHead() {
+        useTrainedHead = !useTrainedHead
+        prefs.edit().putBoolean("v4_lid_trained_head", useTrainedHead).apply()
+    }
+
+    /**
+     * True from the moment listening is requested until every speech model has finished loading.
+     * The offline ONNX engines take several seconds (the English Parakeet far longer) to load, and
+     * nothing is transcribed until then, so the UI must not claim it is listening yet.
+     */
+    var isPreparing by mutableStateOf(false)
+        private set
+
+    private var readinessJob: Job? = null
+
+    /** True while the acoustic classifier is working out which language was just spoken. */
+    var detectingLanguage by mutableStateOf(false)
+        private set
+
+    private val languageClassifier = SpokenLanguageClassifier(appContext)
+
+    /** Whether the downloadable language detector is installed (Auto falls back to text scoring without it). */
+    var detectorReady by mutableStateOf(languageClassifier.isAvailable())
         private set
 
     var messages by mutableStateOf<List<Message>>(emptyList())
@@ -149,6 +214,8 @@ class WalkieTalkieController(
     private val pendingFinals = mutableListOf<FinalCandidate>()
     private val pendingFinalsLock = Any()
     private var arbitrationJob: Job? = null
+    /** True from the first final of an utterance until its winner is being decided (guarded by [arbiterMutex]). */
+    @Volatile private var arbitrationRunning = false
     @Volatile private var lastWinnerSideId: Int = -1
     @Volatile private var lastWinnerAtMs: Long = 0L
     @Volatile private var whisperArbiterDisabled: Boolean = false
@@ -229,6 +296,28 @@ class WalkieTalkieController(
         }
     }
 
+    /** Re-checks whether the language detector model has been installed since the screen opened. */
+    fun refreshDetector() {
+        detectorReady = languageClassifier.isAvailable()
+    }
+
+    fun selectListenMode(mode: ListenMode) {
+        if (mode == listenMode) return
+        listenMode = mode
+        prefs.edit().putString("v4_listen_mode", mode.name).apply()
+        detectorReady = languageClassifier.isAvailable()
+        synchronized(pendingFinalsLock) { pendingFinals.clear() }
+        arbitrationJob?.cancel()
+        arbitrationRunning = false
+        detectingLanguage = false
+    }
+
+    /** Channels that should receive microphone audio under the current [listenMode]. */
+    private fun audioTargets(): List<Channel> {
+        val mode = listenMode
+        return snapshotChannels().filter { mode == ListenMode.AUTO || it.side.id == mode.sideId }
+    }
+
     fun swapLanguages() {
         val a = sideA.languageCode
         val asrA = sideA.asrModel
@@ -261,6 +350,7 @@ class WalkieTalkieController(
             return
         }
         blockingError = null
+        detectorReady = languageClassifier.isAvailable()
         messages = emptyList()
         synchronized(seenKeysLock) { seenKeys.clear() }
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
@@ -273,7 +363,8 @@ class WalkieTalkieController(
         errorA = null
         errorB = null
         isListening = true
-        status = "Listening on the shared microphone\u2026"
+        isPreparing = true
+        status = "Loading speech models\u2026 not listening yet"
 
         // stop() hands its cleanup to teardownScope; that cleanup clears `channels` and releases the
         // per-side engines. Building the new session before it finishes let a rapid stop()â†’start()
@@ -350,6 +441,9 @@ class WalkieTalkieController(
                 launch {
                     channel.transcriber.partialTranscript.collect { text ->
                         if (channel.side.id == 0) partialA = text else partialB = text
+                        // Same as Translate: stream the running text through the chunker so each
+                        // sentence/clause is translated as soon as it is complete.
+                        channel.stabilizer?.processTranscript(text, channel.side.languageCode, scope)
                     }
                 }
                 launch {
@@ -367,6 +461,20 @@ class WalkieTalkieController(
                     }
                 }
             }
+        }
+        // Track model loading so the UI can say "loading" until every engine is really ready.
+        readinessJob?.cancel()
+        // Speech engines only: the NLLB translator loads lazily on the first phrase, while the
+        // mic is already live, so it must not flip the UI back to "not listening yet".
+        val loadingFlows = snapshotChannels().map { it.transcriber.isLocalInitializing }
+        readinessJob = scope.launch {
+            kotlinx.coroutines.flow.combine(loadingFlows) { states -> states.any { it } }
+                .collect { loading ->
+                    if (!isListening) return@collect
+                    isPreparing = loading
+                    status = if (loading) "Loading speech models\u2026 not listening yet"
+                    else "Ready \u2014 listening now"
+                }
         }
         // The join above can take a moment; stop() may have run in the meantime, in which case
         // launching the capture loop would resurrect a session the user already stopped.
@@ -387,12 +495,45 @@ class WalkieTalkieController(
         }
         val transcriber = createTranscriber(side)
         transcriber.sourceLanguage = side.languageCode
-        transcriber.onFinalPhrase = { text ->
-            Log.i(TAG, "${side.name} final: $text")
-            submitFinal(side, text)
+        // Exactly what the Translate page does for every engine: stream the running text through the
+        // language's chunking strategy, translate each clause/sentence as soon as it is complete, and
+        // keep only the unfinished remainder live. (Native Android recognition in particular only
+        // finalises after a long pause, so without this a whole minute of speech arrived as one block.)
+        val stabilizer = TranscriptProcessor.createStabilizer(
+            sourceLangSupplier = { side.languageCode },
+            onValidChunk = { chunk, remainder ->
+                transcriber.updateLiveText(remainder)
+                Log.i(TAG, "${side.name} chunk: $chunk")
+                submitFinal(side, chunk)
+            },
+            onDropChunk = { remainder -> transcriber.updateLiveText(remainder) }
+        ).also {
+            // Streaming engines (Native, cloud) emit growing partials, so a short pause mid-sentence
+            // must not flush: use the same debounce as Translate. Offline engines hand over whole,
+            // already-final segments, so their unfinished tail can flush quickly.
+            it.debounceDelayMs = if (transcriber is SherpaZipformerThaiTranscriber) {
+                minOf(settings.debounceDelayMs.value, WALKIE_TAIL_FLUSH_MS)
+            } else {
+                settings.debounceDelayMs.value
+            }
+        }
+        if (transcriber !is SherpaZipformerThaiTranscriber) {
+            // Engines that emit a final phrase (Native, cloud): what is left after the chunker has
+            // already sent its chunks is the final remainder, as on the Translate page.
+            transcriber.onFinalPhrase = { text ->
+                stabilizer.clear()
+                val clean = text.trim()
+                if (clean.isNotEmpty() &&
+                    TranscriptProcessor.isExpectedLanguage(clean, side.languageCode) &&
+                    !TranscriptProcessor.isGibberish(clean)
+                ) {
+                    Log.i(TAG, "${side.name} final: $clean")
+                    submitFinal(side, clean)
+                }
+            }
         }
         transcriber.start()
-        return Channel(side, transcriber, translation)
+        return Channel(side, transcriber, translation, stabilizer = stabilizer)
     }
 
     private suspend fun captureShared() {
@@ -409,7 +550,7 @@ class WalkieTalkieController(
                     val pcm = Cpp.decodeLC3(decoder, encoded, 48_000)
                     if (pcm != null && pcm.isNotEmpty()) {
                         appendPcm(pcm)
-                        snapshotChannels().forEach { it.transcriber.sendAudio(pcm) }
+                        audioTargets().forEach { it.transcriber.sendAudio(pcm) }
                     }
                     packets++
                     val now = System.currentTimeMillis()
@@ -447,7 +588,7 @@ class WalkieTalkieController(
                     if (read == 0) continue
                     val pcm = buffer.copyOf(read)
                     appendPcm(pcm)
-                    snapshotChannels().forEach { it.transcriber.sendAudio(pcm) }
+                    audioTargets().forEach { it.transcriber.sendAudio(pcm) }
                     total += read
                     val now = System.currentTimeMillis()
                     if (now - lastLog >= 2_000L) {
@@ -483,6 +624,9 @@ class WalkieTalkieController(
     fun stop() {
         if (!isListening) return
         isListening = false
+        isPreparing = false
+        readinessJob?.cancel()
+        readinessJob = null
         status = "Stopped"
         partialA = ""
         partialB = ""
@@ -494,6 +638,7 @@ class WalkieTalkieController(
         sessionStartJob = null
         startJob?.cancel()
         arbitrationJob?.cancel()
+        arbitrationRunning = false
         arbitrationJob = null
         synchronized(pendingFinalsLock) { pendingFinals.clear() }
         clearPcmHistory()
@@ -619,12 +764,28 @@ class WalkieTalkieController(
     fun dispose() {
         stop()
         runCatching { languageIdentifier.close() }
+        teardownScope.launch { languageClassifier.release() }
     }
 
     private fun submitFinal(side: Side, text: String) {
         if (text.isBlank()) return
+        val mode = listenMode
+        if (mode != ListenMode.AUTO) {
+            // Pinned language: the user already chose the side, so no language arbitration is needed.
+            if (mode.sideId != side.id) return
+            scope.launch {
+                arbiterMutex.withLock {
+                    val now = System.currentTimeMillis()
+                    lastWinnerSideId = side.id
+                    lastWinnerAtMs = now
+                    commitWinner(FinalCandidate(side.id, text, 1.0, now))
+                }
+            }
+            return
+        }
         scope.launch {
-            val confidence = languageConfidence(text, side.languageCode)
+            // Short chunks give ML Kit too little to judge, so only longer ones can be rejected by it.
+            val confidence = if (text.trim().length < 12) 0.5 else languageConfidence(text, side.languageCode)
             if (confidence < 0.45) {
                 Log.i(TAG, "Dropped low-confidence ${side.languageCode} text: $text ($confidence)")
                 return@launch
@@ -642,16 +803,51 @@ class WalkieTalkieController(
                     pendingFinals.removeAll { now - it.atMs > 2_000L }
                     pendingFinals.add(FinalCandidate(side.id, text, confidence, now))
                 }
-                arbitrationJob?.cancel()
+                // One decision per utterance. Later finals join the running job instead of restarting a
+                // fixed timer, so the phrase is committed as soon as it can be, not a second later.
+                if (arbitrationRunning) return@withLock
+                arbitrationRunning = true
                 arbitrationJob = scope.launch {
-                    delay(1_000L)
+                    // Start the acoustic check right away (the utterance is already complete) so it
+                    // runs while we wait for the other recognizer's final.
+                    val classifierOn = languageClassifier.isAvailable()
+                    val probsDeferred = if (classifierOn) {
+                        async(Dispatchers.Default) {
+                            detectingLanguage = true
+                            try {
+                                languageClassifier.classify(
+                                    snapshotPcm(), 48_000, sides.map { it.languageCode }, LANGUAGE_BIAS, useTrainedHead
+                                )
+                            } finally {
+                                detectingLanguage = false
+                            }
+                        }
+                    } else null
+                    // Wait for the other recognizer only briefly, and stop as soon as both finals are in.
+                    val waitUntil = System.currentTimeMillis() + ARBITRATION_WAIT_MS
+                    while (System.currentTimeMillis() < waitUntil &&
+                        synchronized(pendingFinalsLock) { pendingFinals.map { it.sideId }.toSet().size } < 2
+                    ) {
+                        delay(25L)
+                    }
+                    val probsEarly = probsDeferred?.await()
                     arbiterMutex.withLock {
-                        val candidates = synchronized(pendingFinalsLock) {
+                        arbitrationRunning = false
+                        val rawCandidates = synchronized(pendingFinalsLock) {
                             val snapshot = pendingFinals.toList()
                             pendingFinals.clear()
                             snapshot
                         }
-                        if (candidates.isEmpty()) return@withLock
+                        if (rawCandidates.isEmpty()) return@withLock
+                        val chunksBySide = rawCandidates.groupBy { it.sideId }
+                        // One entry per side (its chunks joined) is what gets compared; the winning
+                        // side's chunks are then committed one by one below.
+                        val candidates = chunksBySide.map { (sideId, parts) ->
+                            FinalCandidate(
+                                sideId, parts.joinToString(" ") { it.text },
+                                parts.maxOf { it.confidence }, parts.minOf { it.atMs }
+                            )
+                        }
                         val arbiterInputs = candidates.map { c ->
                             val lang = sides.firstOrNull { it.id == c.sideId }?.languageCode ?: ""
                             WalkieLanguageArbiter.Candidate(
@@ -666,9 +862,35 @@ class WalkieTalkieController(
                             ?: candidates.firstOrNull()
                         var runnerUpText = decision?.runnerUp?.text
 
-                        // Only spend an OpenAI Whisper round-trip when linguistic scores are close.
+                        // Acoustic classifier first: it hears the audio, so a wrong-language recognizer
+                        // hallucinating fluent text cannot fool it. Skipped when not installed.
+                        var classifierDecided = false
+                        if (classifierOn) {
+                            // Restricted to the two configured languages, so it works for any pair.
+                            val probs = probsEarly
+                            val best = probs?.maxByOrNull { it.value }
+                            Log.i(TAG, "Acoustic language probs: $probs")
+                            if (best != null && best.value >= LID_CONFIDENCE) {
+                                val spokenSide = sides.firstOrNull {
+                                    it.languageCode.take(2).equals(best.key, true)
+                                }
+                                val match = candidates.firstOrNull { it.sideId == spokenSide?.id }
+                                if (match == null) {
+                                    // Confidently one configured language, but only the OTHER
+                                    // recognizer produced text: a wrong-language hallucination.
+                                    Log.i(TAG, "Dropped ${best.key}-mismatched candidate(s): ${candidates.map { it.text }}")
+                                    status = "Listening on the shared microphone\u2026"
+                                    return@withLock
+                                }
+                                winnerCandidate = match
+                                runnerUpText = candidates.firstOrNull { it.sideId != match.sideId }?.text
+                                classifierDecided = true
+                            }
+                        }
+
+                        // Otherwise only spend an OpenAI Whisper round-trip when linguistic scores are close.
                         val margin = if (decision != null) decision.winnerScore - decision.runnerUpScore else 0.0
-                        if (candidates.size >= 2 && margin < 0.25) {
+                        if (!classifierDecided && candidates.size >= 2 && margin < 0.25) {
                             val acousticLang = detectAudioLanguage()
                             if (acousticLang != null) {
                                 Log.i(TAG, "Audio language tie-break: $acousticLang (margin=${"%.2f".format(margin)})")
@@ -684,13 +906,16 @@ class WalkieTalkieController(
                         }
                         if (winnerCandidate != null) {
                             lastWinnerSideId = winnerCandidate.sideId
-                            lastWinnerAtMs = winnerCandidate.atMs
+                            lastWinnerAtMs = System.currentTimeMillis()
                             Log.i(
                                 TAG,
                                 "Arbiter scores: win=${"%.2f".format(decision?.winnerScore ?: 0.0)} " +
                                     "alt=${"%.2f".format(decision?.runnerUpScore ?: 0.0)}"
                             )
-                            commitWinner(winnerCandidate, runnerUpText)
+                            val winnerChunks = rawCandidates.filter { it.sideId == winnerCandidate.sideId }
+                            winnerChunks.forEachIndexed { i, chunk ->
+                                commitWinner(chunk, if (i == 0) runnerUpText else null)
+                            }
                         }
                     }
                 }
@@ -819,7 +1044,10 @@ class WalkieTalkieController(
         // Cut the losing side's in-progress utterance so overlapping speakers do not both
         // produce a translation from the same mixed audio.
         otherChannel?.transcriber?.clearLive()
-        channel?.transcriber?.clearLive()
+        otherChannel?.stabilizer?.clear()
+        // The winner keeps its live text: it may hold the unfinished rest of a long utterance.
+        // Next utterance's language check should hear only audio from after this one.
+        clearPcmHistory()
         status = "${side.name} speaking\u2026"
         Log.i(
             TAG,

@@ -105,6 +105,10 @@ fun G1YouTubeRoute(
 ) {
     val context = LocalContext.current
     val client = remember { YouTubeInnerTubeClient() }
+    // Captions are cached on disk so a video opened once works again with no network.
+    val transcriptCache = remember {
+        com.jstar.g1companion.youtube.YouTubeTranscriptCache(java.io.File(context.filesDir, "youtube_transcripts"))
+    }
     val scope = rememberCoroutineScope()
     val cleanupScope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
 
@@ -292,7 +296,10 @@ fun G1YouTubeRoute(
         loadingTranscript = true
         transcriptError = null
         scope.launch {
-            val res = client.fetchTranscript(track)
+            val res = transcriptCache.loadCues(video.videoId, track)?.let { Result.success(it) }
+                ?: client.fetchTranscript(track).also { r ->
+                    r.getOrNull()?.let { transcriptCache.saveCues(video.videoId, track, it) }
+                }
             loadingTranscript = false
             res.onSuccess { loaded ->
                 rawCues = loaded
@@ -319,8 +326,20 @@ fun G1YouTubeRoute(
         transcriptError = null
         loadingTranscript = true
         scope.launch {
+            val deviceLang = Locale.getDefault().language.ifBlank { "en" }
+            // Cache first: a video whose captions are already on the phone opens instantly and offline.
+            val cachedTracks = transcriptCache.loadTracks(video.videoId)
+            val cachedBest = cachedTracks?.let { YouTubeParsers.selectBestTrack(it, deviceLang) }
+            if (cachedTracks != null && cachedBest != null &&
+                transcriptCache.loadCues(video.videoId, cachedBest) != null
+            ) {
+                tracks = cachedTracks
+                loadTrack(cachedBest, restoreSavedPosition = true)
+                return@launch
+            }
             val res = client.fetchCaptionTracks(video.videoId)
             res.onSuccess { foundTracks ->
+                if (foundTracks.isNotEmpty()) transcriptCache.saveTracks(video.videoId, foundTracks)
                 tracks = foundTracks
                 val best = YouTubeParsers.selectBestTrack(foundTracks, Locale.getDefault().language.ifBlank { "en" })
                 if (best == null) {
@@ -331,7 +350,8 @@ fun G1YouTubeRoute(
                 }
             }.onFailure { err ->
                 loadingTranscript = false
-                transcriptError = err.message ?: "Could not fetch video captions."
+                transcriptError = (err.message ?: "Could not fetch video captions.") +
+                    " These captions are not saved on the phone yet, so open the video once while online."
             }
         }
     }
@@ -495,6 +515,12 @@ fun G1YouTubeRoute(
             onSearch = { runSearch(it) },
             results = searchResults,
             recents = recents,
+            offlineIds = recents.map { it.video.videoId }.filter { transcriptCache.hasCached(it) }.toSet(),
+            onDeleteRecent = { video ->
+                transcriptCache.delete(video.videoId)
+                YouTubePreferences.removeRecent(context, video.videoId)
+                recents = YouTubePreferences.loadRecents(context)
+            },
             searching = searching,
             loadingMore = loadingMore,
             hasMore = continuationToken != null,
@@ -513,6 +539,8 @@ private fun YouTubeSearchScreen(
     onSearch: (String) -> Unit,
     results: List<YouTubeVideo>,
     recents: List<YouTubeRecentEntry>,
+    offlineIds: Set<String> = emptySet(),
+    onDeleteRecent: (YouTubeVideo) -> Unit = {},
     searching: Boolean,
     loadingMore: Boolean,
     hasMore: Boolean,
@@ -678,13 +706,17 @@ private fun YouTubeSearchScreen(
                         contentPadding = PaddingValues(bottom = 24.dp)
                     ) {
                         items(recents, key = { it.video.videoId }) { entry ->
-                            val resumeText = if (entry.positionMs > 0L) {
-                                "Resume at ${YouTubeParsers.formatTimestamp(entry.positionMs)}"
-                            } else null
+                            val resumeText = listOfNotNull(
+                                if (entry.positionMs > 0L) {
+                                    "Resume at ${YouTubeParsers.formatTimestamp(entry.positionMs)}"
+                                } else null,
+                                if (entry.video.videoId in offlineIds) "Saved offline" else null
+                            ).joinToString(" \u00b7 ").ifEmpty { null }
                             YouTubeVideoCard(
                                 video = entry.video,
                                 resumeLabel = resumeText,
-                                onClick = { onSelectVideo(entry.video) }
+                                onClick = { onSelectVideo(entry.video) },
+                                onDelete = { onDeleteRecent(entry.video) }
                             )
                         }
                     }
@@ -711,7 +743,8 @@ private fun YouTubeSearchScreen(
 private fun YouTubeVideoCard(
     video: YouTubeVideo,
     resumeLabel: String?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -751,7 +784,37 @@ private fun YouTubeVideoCard(
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        if (onDelete != null) {
+            // Same two-tap delete as the Transcribe list: first tap arms (red), second removes the
+            // saved captions and the resume entry; disarms after 3 s.
+            var armed by remember(video.videoId) { mutableStateOf(false) }
+            LaunchedEffect(armed) {
+                if (armed) {
+                    delay(3_000)
+                    armed = false
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .g1Pressable {
+                        if (armed) {
+                            armed = false
+                            onDelete()
+                        } else {
+                            armed = true
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                G1Icon(
+                    name = if (armed) "icon_delete_red" else "icon_delete",
+                    modifier = Modifier.size(18.dp),
+                    tint = if (armed) G1Colors.Alert else G1Colors.TextDim
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         G1Icon("icon_s_arrow_right", Modifier.size(16.dp), G1Colors.TextSecondary)
     }
 }

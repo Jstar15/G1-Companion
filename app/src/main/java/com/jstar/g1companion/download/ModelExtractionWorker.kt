@@ -100,6 +100,12 @@ class ModelExtractionWorker(
                 )
             }
             Log.d(TAG, "Extracted ${zipSpec.modelName} INT8 bundle to ${destDir.absolutePath}")
+        } else if (SpokenLangIdModel.isArchive(fileName)) {
+            setProgressAsync(workDataOf(KEY_PROGRESS_TEXT to "Extracting ${SpokenLangIdModel.MODEL_NAME}"))
+            val destDir = File(context.getFilesDir(), SpokenLangIdModel.MODEL_DIR_NAME)
+            if (!SpokenLangIdModel.extractFromArchive(from, destDir)) {
+                throw IOException("Failed to extract ${SpokenLangIdModel.MODEL_NAME}")
+            }
         } else {
             setProgressAsync(workDataOf(KEY_PROGRESS_TEXT to "Installing $fileName"))
             val to = File(context.getFilesDir(), fileName)
@@ -125,14 +131,15 @@ class ModelExtractionWorker(
             }
             return
         }
-        if (zipSpec != null || ModelDownloader.isLlmModel(fileName)) {
+        if (zipSpec != null || SpokenLangIdModel.isArchive(fileName) || ModelDownloader.isLlmModel(fileName)) {
             // Individual Zipformer or local GGUF LLM download completed - don't auto-queue NLLB.
             prefs.edit().remove("currentDownloadId").apply()
             return
         }
         val nextMissingIndex = downloader.findNextMissingModelIndex()
         if (nextMissingIndex != -1 &&
-            ZipformerModelSpec.findByArchiveName(ModelDownloader.DOWNLOAD_NAMES[nextMissingIndex]) == null
+            ZipformerModelSpec.findByArchiveName(ModelDownloader.DOWNLOAD_NAMES[nextMissingIndex]) == null &&
+            !SpokenLangIdModel.isArchive(ModelDownloader.DOWNLOAD_NAMES[nextMissingIndex])
         ) {
             val newDownloadId = downloader.downloadModel(nextMissingIndex)
             prefs.edit().putLong("currentDownloadId", newDownloadId).apply()

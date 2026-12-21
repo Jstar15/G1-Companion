@@ -49,6 +49,8 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             val sizeLabel = if (isDownloaded) {
                 if (zipSpec != null) {
                     formatFileSize(com.jstar.g1companion.download.ZipformerModelSpec.totalSizeBytes(getApplication(), zipSpec))
+                } else if (com.jstar.g1companion.download.SpokenLangIdModel.isArchive(name)) {
+                    formatFileSize(com.jstar.g1companion.download.SpokenLangIdModel.totalSizeBytes(getApplication()))
                 } else {
                     // Try internal first for size, then external
                     val internalFile = File(getApplication<Application>().filesDir, name)
@@ -62,8 +64,18 @@ class DownloaderViewModel(application: Application) : AndroidViewModel(applicati
             } else null
             
             val existing = currentStatuses.find { it.url == url }
-            val progress = if (isDownloaded) 1f else (existing?.progress ?: 0f)
-            val status = if (isDownloaded) DownloadManager.STATUS_SUCCESSFUL else (existing?.status ?: -1)
+            // A finished archive that is not installed yet is being unpacked: show it as busy so the
+            // row does not look idle (and tappable) for the minute the extraction takes.
+            val unpacking = !isDownloaded && !ModelDownloader.isLlmModel(name) &&
+                java.io.File(getApplication<Application>().getExternalFilesDir(null), name)
+                    .let { it.isFile && it.length() > 0L } &&
+                !downloader.hasActiveDownload(url)
+            val progress = if (isDownloaded) 1f else if (unpacking) 1f else (existing?.progress ?: 0f)
+            val status = when {
+                isDownloaded -> DownloadManager.STATUS_SUCCESSFUL
+                unpacking -> DownloadManager.STATUS_RUNNING
+                else -> existing?.status ?: -1
+            }
 
             statuses.add(DownloadStatus(name, url, progress, status, isDownloaded = isDownloaded, sizeLabel = sizeLabel))
         }
