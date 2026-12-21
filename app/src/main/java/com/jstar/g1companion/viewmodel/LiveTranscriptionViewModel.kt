@@ -196,6 +196,7 @@ class LiveTranscriptionViewModel(
 
     fun startLiveTranscription() {
         stabilizer.clear()
+        activeTranscriber.clearLive()
         lastSentToGlassesId = 0
         activeTranscriber.sourceLanguage = settings.sourceLanguage.value
 

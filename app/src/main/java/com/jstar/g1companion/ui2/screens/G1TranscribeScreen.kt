@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ import com.jstar.g1companion.ui2.theme.G1Type
 fun G1TranscribeScreen(
     notes: List<TranscriptionNote>,
     liveLines: List<String>,
+    partialTranscript: String = "",
     isListening: Boolean,
     isStarting: Boolean,
     onEngage: () -> Unit,
@@ -69,6 +71,13 @@ fun G1TranscribeScreen(
     errorMessage: String? = null
 ) {
     val groups = NoteFormat.groupByMonth(notes)
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(isListening, liveLines.size, partialTranscript) {
+        if (isListening && (liveLines.isNotEmpty() || partialTranscript.isNotBlank())) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
 
     G1Theme {
         G1Scaffold(
@@ -81,7 +90,7 @@ fun G1TranscribeScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                 ) {
                     if (micLabel.isNotBlank()) {
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -113,7 +122,7 @@ fun G1TranscribeScreen(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (liveLines.isEmpty()) {
+                            if (liveLines.isEmpty() && partialTranscript.isBlank()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -131,6 +140,13 @@ fun G1TranscribeScreen(
                             } else {
                                 liveLines.takeLast(12).forEach { line ->
                                     Text(text = line, style = G1Type.RowLabel, color = G1Colors.TextPrimary)
+                                }
+                                if (partialTranscript.isNotBlank()) {
+                                    Text(
+                                        text = partialTranscript,
+                                        style = G1Type.RowValue.copy(fontStyle = FontStyle.Italic),
+                                        color = G1Colors.TextDim
+                                    )
                                 }
                             }
                         }

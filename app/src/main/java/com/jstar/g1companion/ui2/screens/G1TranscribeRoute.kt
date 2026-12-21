@@ -39,7 +39,9 @@ fun G1TranscribeRoute(
 
     val isListening by transcription.liveTranscriptionController.isListening.collectAsState()
     val errorMessage by transcription.errorMessage.collectAsState()
+    val whisperError by transcription.whisperError.collectAsState()
     val phrases by transcription.transcribedPhrases.collectAsState()
+    val partialTranscript by transcription.partialTranscript.collectAsState()
 
     var sessionStart by remember { mutableLongStateOf(0L) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
@@ -47,7 +49,10 @@ fun G1TranscribeRoute(
     var sessionText by remember { mutableStateOf("") }
     var sessionSaved by remember { mutableStateOf(false) }
 
-    fun currentText(): String = phrases.joinToString("\n") { it.originalText.trim() }.trim()
+    fun currentText(): String = mergeLiveTranscript(
+        lines = phrases.map { it.originalText },
+        partialTranscript = partialTranscript
+    )
 
     fun persistSession(text: String) {
         if (sessionSaved) return
@@ -84,7 +89,7 @@ fun G1TranscribeRoute(
 
     // Keep a copy of the latest live text while listening. This survives the view-model clear that
     // happens when a glasses session stops.
-    LaunchedEffect(isListening, phrases) {
+    LaunchedEffect(isListening, phrases, partialTranscript) {
         if (isListening) sessionText = currentText()
     }
 
@@ -115,9 +120,10 @@ fun G1TranscribeRoute(
     G1TranscribeScreen(
         notes = notes,
         liveLines = phrases.map { it.originalText },
+        partialTranscript = partialTranscript,
         isListening = isListening,
         isStarting = false,
-        errorMessage = errorMessage,
+        errorMessage = errorMessage ?: whisperError,
         onEngage = {
             sessionStart = System.currentTimeMillis()
             elapsedSeconds = 0L
@@ -152,3 +158,15 @@ fun G1TranscribeRoute(
         onOpenSettings = onOpenSettings
     )
 }
+
+internal fun mergeLiveTranscript(lines: List<String>, partialTranscript: String): String =
+    buildList {
+        lines.forEach { line ->
+            val clean = line.trim()
+            if (clean.isNotEmpty()) add(clean)
+        }
+        val live = partialTranscript.trim()
+        if (live.isNotEmpty() && lastOrNull() != live) {
+            add(live)
+        }
+    }.joinToString("\n")
