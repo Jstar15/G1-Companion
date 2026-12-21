@@ -134,6 +134,28 @@ object YouTubePreferences {
             .apply()
     }
 
+    /** Forgets [videoId] from the Continue Reading list (its saved position goes with it). */
+    fun removeRecent(context: Context, videoId: String) {
+        val remaining = loadRecents(context).filterNot { it.video.videoId == videoId }
+        val arr = JSONArray()
+        remaining.forEach { entry ->
+            arr.put(
+                JSONObject()
+                    .put("id", entry.video.videoId)
+                    .put("title", entry.video.title)
+                    .put("channel", entry.video.channelName)
+                    .put("duration", entry.video.durationText)
+                    .put("views", entry.video.viewCountText)
+                    .put("posMs", entry.positionMs)
+                    .put("totalMs", entry.totalMs)
+                    .put("updatedAt", entry.updatedAtMillis)
+            )
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_RECENTS, arr.toString())
+            .apply()
+    }
+
     fun savedPositionFor(context: Context, videoId: String): Long =
         loadRecents(context).firstOrNull { it.video.videoId == videoId }?.positionMs ?: 0L
 }
